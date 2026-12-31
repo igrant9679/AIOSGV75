@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ACCENTS, type Accent } from "@/lib/accents";
-import { FIND_PAGES, answerOf, knownItems, type PageItem } from "@/lib/quickFindItems";
+import { FIND_KIND as KIND, FIND_PAGES, answerOf, chatItems, knownItems, type PageItem } from "@/lib/quickFindItems";
 import { isQuestion, quickFind, readItems, worthAsking, type FindIndex, type FindItem } from "@/lib/quickFindRules";
 import { pageShown } from "@/lib/peopleRules";
 import Markdown from "./Markdown";
@@ -18,14 +18,6 @@ import { useMe } from "./hub/PeoplePanel";
  * to where it is done. When nothing fits, the same words go to Help or the Hub. Ranking: lib/quickFindRules.ts; what is
  * known by heart: lib/quickFindItems.ts; conversations and projects: GET /api/find. Rendered globally from Shell.
  */
-const KIND: Record<FindItem["kind"], { say: string; accent: Accent }> = {
-  page: { say: "Page", accent: "violet" },
-  setting: { say: "Setting", accent: "cyan" },
-  how: { say: "Answer", accent: "lime" },
-  project: { say: "Project", accent: "magenta" },
-  session: { say: "Conversation", accent: "amber" },
-  agent: { say: "Chat", accent: "violet" },
-};
 const RECENT = "mc-find-recent";
 /** before anything is typed: what was opened from here last, then the pages of every day */
 const EVERYDAY = ["/inbox", "/sessions", "/work", "/projects", "/mail", "/fleet", "/settings"];
@@ -65,16 +57,8 @@ export default function CommandPalette() {
   // read the first time it is opened: 350 items, a few milliseconds
   const known = useMemo<FindIndex | null>(() => {
     if (!open) return null;
-    const all: FindItem[] = [
-      { id: "chat:claude", kind: "agent", label: "Claude", hint: "chat · operator", href: "/claude" },
-      { id: "chat:auto", kind: "agent", label: "Auto", hint: "chat · smart router", href: "/auto" },
-      ...agents.map((a) => ({ id: `chat:${a.id}`, kind: "agent" as const, label: a.name, hint: `chat · ${a.tagline.slice(0, 30)}`, href: `/${a.id}` })),
-      ...registry.llms.map((l) => ({ id: `chat:${l.id}`, kind: "agent" as const, label: l.name, hint: `chat · ${l.model}`, href: `/agent/${l.id}` })),
-      ...registry.commandAgents.map((c) => ({ id: `chat:${c.id}`, kind: "agent" as const, label: c.name, hint: `chat · ${c.tagline.slice(0, 30)}`, href: `/agent/${c.id}` })),
-    ];
-    const chats = all.filter((c, i) => all.findIndex((x) => x.href === c.href) === i);
     // a member or viewer is offered their own pages only (rule 84)
-    return readItems([...knownItems(), ...chats].filter((c) => !c.href || pageShown(me?.role, c.href)));
+    return readItems([...knownItems(), ...chatItems(agents, registry)].filter((c) => !c.href || pageShown(me?.role, c.href)));
   }, [open, agents, registry, me?.role]);
 
   // conversations and projects, by name: asked once the typing pauses
@@ -168,8 +152,8 @@ export default function CommandPalette() {
   );
 
   useEffect(() => {
-    const show = () => {
-      setQuery("");
+    const show = (q = "") => {
+      setQuery(q);
       setIndex(0);
       setShownAnswer(null);
       setRecent(readRecent());
@@ -184,8 +168,10 @@ export default function CommandPalette() {
       }
     };
     // the Studio top bar's search box opens it too
-    const onOpen = () => {
-      show();
+    const onOpen = (e: Event) => {
+      // with words of its own from a page that wasn't found (rule 300)
+      const q = (e as CustomEvent<{ q?: unknown } | null>).detail?.q;
+      show(typeof q === "string" ? q.slice(0, 80) : "");
       setOpen(true);
     };
     window.addEventListener("mc-open-palette", onOpen);

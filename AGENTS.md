@@ -109,6 +109,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `briefPointRules.ts` + `briefCheck.ts` + `components/BriefPoints.tsx` (the brief's points, ticked off during the day; rule 270),
   `autopilotRules.ts` + `autopilot.ts` + `autopilotViewRules.ts` + `autopilotFleet.ts` + `components/hub/Pilot.tsx` (Autopilot, also until the owner stops it; rules 155, 276, 278, 279;
   a machine that doesn't answer keeps its cards, and the owner's answers wait for it: rule 297),
+  `deadlineRules.ts` + `components/hub/DueBy.tsx` (a question that has to be answered by a certain time: read from its words, first in the
+  list, and one ring before; rule 299),
   `turnSoFarRules.ts` (what a turn that is still running has committed and written; rule 292),
   `midTurnRules.ts` (words for a session at work, and what the owner typed while it worked; rules 293, 294),
   `planUseRules.ts` + `planUse.ts` (how much of the Claude plan is used, in percent; rule 277),
@@ -125,7 +127,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   waits), `pageJumpRules.ts` + `components/PageJump.tsx` ("On this page"), `waitGroups.ts` (the Inbox's filter),
   `components/hub/HubNow.tsx` (what waits and runs, on the Hub), `components/ui/Choices.tsx` (one of a few); rule 260,
   `asked.ts` + `askedRules.ts` (one session's question by itself, for whoever tapped its alert, or what became of it; rule 258),
-  `oneByOneRules.ts` + `components/hub/OneByOne.tsx` (what waits, one card at a time; the offers of finished sessions; rule 262),
+  `oneByOneRules.ts` + `components/hub/OneByOne.tsx` (what waits, one card at a time; the offers of finished sessions; rule 262;
+  each question an Autopilot run keeps: rule 301; its buttons, `quickAnswers` in needsYouRules.ts: rule 302),
+  `lostPageRules.ts` + `components/LostPage.tsx` + `app/not-found.tsx` (an address that isn't a page; rule 300),
   `needsYouRules.ts` (does a reply wait on the owner, what it offers, the words it names as buttons; rules 68, 263),
   `stopRules.ts` + `serverStops.ts` (when and why Daedalus's own server stopped by itself; rule 298),
   `restarts.ts` + `restartRules.ts` (rule 131: why a machine was gone: restarts, crashes, sleep from its System log),
@@ -425,8 +429,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     Resolve the command to an absolute path (`resolveAcpCommand`): the server's PATH is not your
     terminal's, and `where gemini` also lists npm's extensionless script that cmd.exe can't run.
     And a CLI installed with `npm install -g` from a terminal INSIDE the Claude desktop app (MSIX) lives in
-    that app's private %LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming
-pm: it works in Claude Code's
+    that app's private %LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\npm: it works in Claude Code's
     shell and doesn't exist for the server (`fs.existsSync` false). Raider18's Gemini CLI is one.
     Test: scripts/test-fallback.mjs; a mock agent is the quickest end-to-end check.
 40. **Team hand-offs are background work: one instance sends them, the pause holds them, a cap ends them.**
@@ -943,7 +946,7 @@ pm: it works in Claude Code's
       and opens only those holding every query word; unindexed sessions are still scanned within the budget.
     - ONEDRIVE WATCH FIX: OneDrive's main account runs WITHOUT a /client= switch ("OneDrive.exe /updateInstalled
       /background"), so `oneDriveTick` also counts the account as running when its log folder
-      (%LOCALAPPDATA%MicrosoftOneDrivelogs<account>) was written in the last 15 minutes. Before, Idris-2 and Sabine-1
+      (%LOCALAPPDATA%\Microsoft\OneDrive\logs\<account>) was written in the last 15 minutes. Before, Idris-2 and Sabine-1
       were "restarted" ~47 times each while syncing fine, and Health and the morning briefing reported a failure.
 
 68. **"Idle" is not "done": a reply that asks the owner for something leaves the session waiting on them.** Claude Code
@@ -5151,6 +5154,68 @@ pm: it works in Claude Code's
     - server.cmd is read by cmd.exe WHILE it runs, by position in the file, and an update replaces it under the running one. Add
       lines only BELOW the line that starts node; one byte more above it and the old cmd.exe goes on in the middle of a word.
     Tests: scripts/test-stops.mjs, scripts/test-server-cmd.mjs (runs the real file with a stand-in server, also replaced midway).
+
+299. **A question that has to be answered by a certain time says so, stands first and rings before that time.** (2026-12-30. Two
+    Autopilot runs kept 14 questions for the owner. Two of them named a time the next morning: "I need your answer before 9 AM ET on
+    31 December". They stood somewhere in a card of ten, and such a card never rings, because the run goes on meanwhile.)
+    - WHEN: `deadlineOf(text, said)` (lib/deadlineRules.ts, pure) reads it from the question's own words: "before / by / no later
+      than / due / expires / works until" + a clock time, a day, or both, in its own time zone, counted from when it was asked. Only a
+      real time counts ("before the campaign starts" is none), nothing in quotes, nothing that happens every day, nothing over 92
+      days away; a zone it doesn't know = no time rather than a wrong one. On 427 real questions it found three times, all right.
+    - It is read on the machine that SHOWS it (`dressAsks`, lib/autopilotFleet.ts; `withDue`, lib/board.ts), so runs on machines
+      with an older version have it too. Sessions' own closing questions as well.
+    - ORDER: within a day of it (`soon`) the card stands before everything else (`byNewest`, `roundOrder`), and in a card the nearest
+      time comes first. A snooze ends before it (`ends`, rule 275). When it has passed the line says so; the question stays.
+    - RING: once for each time, two hours before (`remindAt`), or at seven the evening before when that would be before 9 AM or after
+      9 PM; at once when it is asked later than that. `remind.at` is the last time among those that are near, so answering the
+      first of two doesn't ring for the second. Kept under `due:…` in the push state, so what a run keeps (`told`) still rings for this
+      and for nothing else. Quiet hours hold it like any other. The alert says "Before 9:00 AM tomorrow: …" and the question itself.
+    - Runs are told to name the time in the question (`untilFooter`).
+    - The buttons under what a run keeps: rule 302.
+    Tests: scripts/test-deadlines.mjs.
+
+300. **An address that isn't a page opens the page of that name, or offers the nearest ones.** (2026-12-30. The page called Email is at
+    /mail, Networks at /environments, Board at /city; "/email" gave the framework's bare "404 - This page could not be found" and an
+    error in the browser's log. A chat with an agent that was removed said "Loading agent registry…" for good.)
+    - `lostPage` (lib/lostPageRules.ts, pure): one page goes by that name or address, whatever the capitals, plural or dashes
+      ("/Inbox", "/client-pulse", "/schedules") = it opens by itself, with what follows "?" and "#". Anything less sure is a list: the
+      page the rest hangs on ("/work/123"), a slip of one or two letters (never a word that is known here for something else), then
+      the quick search's own answers (rule 296). Ids and numbers say nothing.
+    - **Search** opens the quick search with those words (`mc-open-palette` takes `detail.q`).
+    - `registryRead` (components/store.tsx): only after the registry was read is an agent that isn't in it gone.
+    - The server renders ONE page for all such addresses (/_not-found), so what it draws may not depend on the address: `metaForPath`
+      says "Page not found" for every path without a line in ROUTE_META, and the address is read in the browser.
+    - The test also reads every link in app, components and lib and fails when one leads to a page that isn't there, and when a page
+      has no title (lib/accents.ts) or isn't in FIND_PAGES (lib/quickFindItems.ts).
+    Tests: scripts/test-lost-page.mjs.
+
+301. **One at a time, every question an Autopilot run keeps is a card of its own.** (2026-12-30. Two cards held 15 questions. A
+    round counted a card of ten as one, showed all ten at once, and **Later** put all ten off.)
+    - `askByAsk` (lib/autopilotViewRules.ts, pure) splits a run's card on the page only (`part` on the item; the Board, the alerts
+      and the list are as they were). Answers on their way (rule 297) aren't asked again. The ids name the question, not the moment
+      the run stopped, so a round goes on when the first answer sets the run going again.
+    - A run's questions stay together, in its own order; one with a time within a day comes first (rule 299); an alert that names
+      the card brings all of them first (`of`, lib/oneByOneRules.ts).
+    - Why the run stands still is said on each. Its own choice when it spares the plan ("Go on, use the rest" / "Let it rest") is one
+      more card. Stop, Go on and Snooze belong to the whole run and stay on its card in the list.
+    - Under "3 waiting on you" the Inbox says how many answers that is ("14 to answer in all").
+    Tests: scripts/test-one-by-one.mjs.
+
+302. **What an Autopilot run keeps for the owner is answered in one tap, by the answers that fit its words.** (2026-12-30. Two runs kept
+    17 questions and not one had a button: "May I rename …?", "Copy the folder …", "Do you want …? If so, add …" each had to be typed,
+    on a phone. Fifteen have buttons now.)
+    - `quickAnswers` (lib/needsYouRules.ts, pure), read in `dressAsks` (lib/autopilotFleet.ts), so runs on older versions have them too.
+      Yes / No: a single closed question that a yes answers whole. **It’s done**: something to do ("Before 5 PM, open …"). It’s done / No:
+      a yes here is something the owner does ("If so, add …"). No alone: "any of them?". Nothing where only their own words will do
+      ("tell me what to change", "who …?", "this or that?").
+    - Rule 242's limits don't hold here, because the question goes along with the answer (`answersText`) and a tap can't land on another
+      one. But a yes that may cost money, reach people or be hard to undo (`sure`) takes a SECOND tap, **Yes, go ahead**; the first sends
+      nothing. The buttons under a session's own closing question (rule 242) are as they were.
+    - A choice: runs are told to write the answers out at the end, "Which colour? [the blue one | the red one]" (`untilFooter`); they
+      become the buttons and leave the shown text. Two to four, 60 characters each, or the text stays as it is.
+    - A question is kept whole, up to 600 characters (`harvest`, lib/autopilotRules.ts): at 300 one stood in the Inbox cut off mid-sentence.
+    - Before touching the words it goes by, run it over real questions and read what each kind picks; they stay out of the repository.
+    Tests: scripts/test-quick-answers.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

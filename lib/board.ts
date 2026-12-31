@@ -21,7 +21,8 @@ import { CODEX_CARD_RE } from "./codexSignInRules";
 import { actionsFor, answerOptions, ASK_LABEL, checkFixPrompt, opening } from "./needsYouRules";
 import type { SessionEvent } from "./sessionEvents";
 import { unsnoozed } from "./snoozeRules";
-import { isOn, pilotItems, type PilotView } from "./autopilotViewRules";
+import { isOn, openAsks, pilotItems, type AskPart, type PilotView } from "./autopilotViewRules";
+import { deadlineOf, dueOn } from "./deadlineRules";
 import { againBody, askedAgain, askedSince, cardAsk, cardCanRetry, cardStands, cardView, pressUntil, changeItHref, nothingDone, type FullText } from "./cardRules";
 import { readStoredSync, replaceFile } from "./safeWrite";
 
@@ -105,6 +106,12 @@ export interface BoardItem {
   stands?: number;
   /** what it warns of happens then: a snooze is over before it */
   ends?: number;
+  /** rule 301: on the page only, one at a time: this is one question of a card that holds several */
+  part?: AskPart;
+  /** rule 299: it has to be answered by then; `soon`: within a day; `remind`: the phone is told once more, once for each `at` */
+  due?: number;
+  soon?: boolean;
+  remind?: { at: number; lead: string; text: string };
   /** rule 276: the Autopilot run it is about, with what it keeps for the owner */
   pilot?: PilotView;
 }
@@ -480,14 +487,23 @@ export async function buildBoard(): Promise<Board> {
     .filter((i) => (seen.has(i.id) ? false : (seen.add(i.id), true)))
     .filter((i) => !((i.state === "failed" || i.kind === "session" || i.kind === "agent" || CODEX_CARD_RE.test(i.id)) && dismissed[i.id]))
     .map((i) => (i.state === "failed" ? { ...i, actions: [...(i.actions ?? []), { label: "Dismiss", method: "POST" as const, path: "/api/board", body: { action: "dismiss", ids: [i.id] } }] } : i));
+  const now = Date.now();
   return snoozedBoard({
-    at: Date.now(),
-    items: unique,
+    at: now,
+    items: unique.map((i) => withDue(i, now)),
     counts: { waiting: 0, snoozed: 0, pending: 0, running: 0, done: 0, failed: 0 }, // counted there
     machines: (snap.machines ?? []).map((m: Any) => ({ host: m.host, label: m.label, online: m.online, noSync: m.oneDriveNotSyncing === true || undefined, master: m.master, cpu: m.load?.cpu, mem: m.load?.commitUsed ?? m.load?.memUsed, version: m.version })),
     yours,
     notes,
   });
+}
+
+/** Rule 299: a session's question, or what an Autopilot run keeps, that has to be answered by a certain time. */
+function withDue(i: BoardItem, now: number): BoardItem {
+  if (i.state !== "waiting") return i;
+  const asks = i.pilot ? openAsks(i.pilot) : i.kind === "session" && i.detail && i.at ? [{ text: i.detail, at: i.at, due: deadlineOf(i.detail, i.at) }] : [];
+  const d = dueOn(asks, now, !i.pilot);
+  return d.due ? { ...i, ...d, ends: Math.min(i.ends ?? d.due, d.due) } : i;
 }
 
 /** Rule 241: a reply that went into a session's open window, with what the session answered (or that it is still at it). */

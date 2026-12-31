@@ -58,6 +58,8 @@ interface MissionStore {
   summaries: Record<string, { text: string; covered: number }>;
   setSummary: (chatId: string, text: string, covered: number) => void;
   registry: RegistryInfo;
+  /** the registry has been read: an agent that isn't in it isn't there (rule 300) */
+  registryRead: boolean;
   refreshRegistry: () => Promise<void>;
   memory: string;
   refreshMemory: () => Promise<void>;
@@ -213,10 +215,14 @@ export function MissionProvider({ children }: { children: ReactNode }) {
 
   // registry (custom LLMs, command agents, workspaces)
   const [registry, setRegistry] = useState<RegistryInfo>({ llms: [], commandAgents: [], workspaces: ["Default"] });
+  const [registryRead, setRegistryRead] = useState(false);
   const refreshRegistry = useCallback(async () => {
     try {
       const res = await fetch("/api/registry");
-      if (res.ok) setRegistry((await res.json()) as RegistryInfo);
+      if (res.ok) {
+        setRegistry((await res.json()) as RegistryInfo);
+        setRegistryRead(true);
+      }
     } catch {
       /* server not ready */
     }
@@ -437,6 +443,7 @@ export function MissionProvider({ children }: { children: ReactNode }) {
       summaries,
       setSummary,
       registry,
+      registryRead,
       refreshRegistry,
       memory,
       refreshMemory,
@@ -466,6 +473,7 @@ export function MissionProvider({ children }: { children: ReactNode }) {
       summaries,
       setSummary,
       registry,
+      registryRead,
       refreshRegistry,
       memory,
       refreshMemory,

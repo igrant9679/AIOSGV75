@@ -113,3 +113,33 @@ console.log("ok - what the end says");
   assert.equal(askedIn("?one=needs%3A1"), null, "not one question's own link");
 }
 console.log("ok - the link of an alert about several");
+
+// ── rule 301: the questions a run keeps, each a card of its own
+{
+  const { askByAsk } = await import("../lib/autopilotViewRules.ts");
+  const now = Date.UTC(2026, 11, 30, 21), H = 3600e3;
+  const q = (id, h, more = {}) => ({ id, text: `Question ${id}?`, at: now - h * H, ...more });
+  const run = (forMe, more = {}) => ({ id: "ap-1", host: "PC2", label: "Kitchen", state: "running", title: "Shop", did: [], log: [], startedAt: now - 9 * H, forMe, ...more });
+  const card = (p, id = "pilot-ask:PC2:ap-1") => ({ id, at: now - H, kindLabel: "Kept for you", pilot: p, due: 5, soon: true });
+  const other = { id: "needs:PC1:x", at: now - 2 * H };
+  const some = askByAsk([other, card(run([q("a", 4), q("b", 4, { due: now + 12 * H }), q("c", 1, { due: now + 80 * H }), q("d", 1, { sent: { what: "answer", text: "Yes", at: now } })]))], now, 24 * H);
+  assert.deepEqual(some.map((x) => x.id), ["needs:PC1:x", "pilot-ask:PC2:ap-1#a", "pilot-ask:PC2:ap-1#b", "pilot-ask:PC2:ap-1#c"], "an answer on its way isn't asked again");
+  assert.deepEqual(some.slice(1).map((x) => [x.pilot.forMe.length, x.soon, x.part.n]), [[1, false, 3], [1, true, 3], [1, false, 3]]);
+  const rows = some.map((i) => ({ id: i.id, at: i.at, group: "questions", ...(i.soon ? { due: i.due } : {}), ...(i.part ? { of: i.part.of } : {}) }));
+  assert.deepEqual(roundOrder(rows, []), ["pilot-ask:PC2:ap-1#b", "pilot-ask:PC2:ap-1#a", "pilot-ask:PC2:ap-1#c", "needs:PC1:x"], "the one with a time first, then a run's questions together");
+  assert.equal(roundOrder(rows, ["needs:PC1:x"])[0], "needs:PC1:x");
+  assert.deepEqual(roundOrder([rows[0], rows[1], rows[3]], ["pilot-ask:PC2:ap-1"]), ["pilot-ask:PC2:ap-1#a", "pilot-ask:PC2:ap-1#c", "needs:PC1:x"], "an alert names the card: all its questions come first");
+
+  // it stands still: every question says why; the id stays the same when it goes on again
+  const still = askByAsk([card(run([q("a", 4), q("b", 4)], { state: "held", rest: { kind: "you", why: "It can't go on before you choose.", at: now } }), `pilot-ask:PC2:ap-1:${now}`)], now, 24 * H);
+  assert.deepEqual(still.map((x) => [x.id, x.part.why, x.part.of]), [["pilot-ask:PC2:ap-1#a", "It can't go on before you choose.", `pilot-ask:PC2:ap-1:${now}`], ["pilot-ask:PC2:ap-1#b", "It can't go on before you choose.", `pilot-ask:PC2:ap-1:${now}`]]);
+  const same = askByAsk([card(run([q("a", 4)], { state: "held", rest: { kind: "you", why: "Question a?", at: now } }))], now, 24 * H);
+  assert.equal(same[0].part.why, undefined, "not said twice");
+  const none = card(run([], { state: "held", rest: { kind: "you", why: "What next?", at: now } }));
+  assert.deepEqual(askByAsk([none], now, 24 * H), [none], "nothing to split");
+
+  // it rests to spare the plan: that choice is a card of its own
+  const rests = askByAsk([card(run([q("a", 4)], { state: "held", rest: { kind: "plan", why: "87% used", at: now, until: now + 60 * H } }))], now, 24 * H);
+  assert.deepEqual(rests.map((x) => [x.id, x.pilot.forMe.length, Boolean(x.part)]), [["pilot-ask:PC2:ap-1", 0, false], ["pilot-ask:PC2:ap-1#a", 1, true]]);
+}
+console.log("ok - the questions a run keeps, one at a time");

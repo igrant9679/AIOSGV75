@@ -31,7 +31,7 @@ export interface PilotView {
   /** rule 292: the turn that is running: what it last wrote, and what it has committed so far, oldest first */
   sofar?: { said?: { at: number; text: string }; steps: { at: number; text: string }[] };
   /** kept for the owner */
-  forMe: { id: string; text: string; at: number; say?: string[]; sent?: Sent }[];
+  forMe: { id: string; text: string; at: number; say?: string[]; /** rule 302: a yes takes a second tap */ sure?: boolean; sent?: Sent; /** rule 299: it has to be answered by then (read here, from its words) */ due?: number }[];
   testsOpen: number;
   log: { at: number; text: string }[];
   /** rule 297: its machine doesn't answer now; all of this is what it said then */
@@ -300,6 +300,30 @@ export function pilotItems(pilots: PilotView[], now: number) {
   return out;
 }
 
+/** Rule 301: one question out of the several a run keeps: `of` its card's id, `n` how many it keeps, `why` it stands still. */
+export interface AskPart {
+  of: string;
+  n: number;
+  why?: string;
+}
+
+/**
+ * Rule 301: one at a time, every question a run keeps is a card of its own (15 of them stood on two cards, each counted as
+ * one). They stay together, in the run's own order; what has to be answered within a day (`soonMs`) says so by itself. A
+ * run that rests to spare the plan keeps its own card for that choice. An id doesn't change when the run goes on again.
+ */
+export function askByAsk<T extends { id: string; at?: number; due?: number; soon?: boolean; pilot?: PilotView; part?: AskPart }>(items: T[], now: number, soonMs: number): T[] {
+  return items.flatMap((i) => {
+    const p = i.pilot;
+    const asks = p && i.id.startsWith("pilot-ask:") ? openAsks(p) : [];
+    if (!p || !asks.length) return [i];
+    const first = Math.min(...asks.map((q) => q.at));
+    const why = isBlocked(p) && p.rest?.why && !p.forMe.some((x) => x.text === p.rest!.why) ? p.rest.why : undefined;
+    const each = asks.map((q, k): T => ({ ...i, id: `pilot-ask:${p.host}:${p.id}#${q.id}`, at: first + k, due: q.due, soon: q.due !== undefined && q.due - now < soonMs, pilot: { ...p, forMe: [q] }, part: { of: i.id, n: asks.length, ...(why ? { why } : {}) } }));
+    return isSparing(p) ? [{ ...i, due: undefined, soon: undefined, pilot: { ...p, forMe: [] } }, ...each] : each;
+  });
+}
+
 /** For the morning brief: what is on, and what it got done in the last day (else what it said last). */
 export function pilotLines(pilots: PilotView[], now: number): string[] {
   const lately = (p: PilotView): string => {
@@ -308,7 +332,9 @@ export function pilotLines(pilots: PilotView[], now: number): string[] {
     return ` In the last day it got done: ${did.slice(-6).map((d) => d.text.replace(/[.\s]+$/, "")).join("; ")}${did.length > 6 ? `; and ${did.length - 6} step${did.length === 7 ? "" : "s"} before that` : ""}.`;
   };
   return pilots.filter(isOn).map((p) => {
-    const n = openAsks(p).length;
-    return `"${p.title}" on ${p.label}: ${pilotHow(p, now)}.${isQuiet(p, now) ? ` ${quietSay(p, now)}` : ""}${p.rest ? ` ${pilotNow(p, now)}` : ""}${lately(p)}${n ? ` It keeps ${n} question${n === 1 ? "" : "s"} for the owner.` : ""}`.trim();
+    const asks = openAsks(p);
+    const n = asks.length;
+    const soon = asks.filter((x) => x.due !== undefined && x.due > now && x.due - now < 36 * HOUR); // rule 299
+    return `"${p.title}" on ${p.label}: ${pilotHow(p, now)}.${isQuiet(p, now) ? ` ${quietSay(p, now)}` : ""}${p.rest ? ` ${pilotNow(p, now)}` : ""}${lately(p)}${n ? ` It keeps ${n} question${n === 1 ? "" : "s"} for the owner.${soon.map((x) => ` Needed by ${clock(x.due!, now)}: "${short(x.text.replace(/\s+/g, " "), 240)}"`).join("")}` : ""}`.trim();
   });
 }

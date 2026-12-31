@@ -175,6 +175,10 @@ const EMPTY_LIST = /^(?:none\b.*|n\/a|no|(?:there(?:'s| is) )?nothing(?: (?:new|
 /** an item an older version took from such a line */
 export const saysNothing = (t: string): boolean => EMPTY_LIST.test(t.trim());
 
+/** as long as the list keeps it (`mergeForMe`); a longer one ends where a word does, and says so */
+const ITEM_MAX = 600;
+const fit = (t: string): string => (t.length <= ITEM_MAX ? t : `${t.slice(0, ITEM_MAX - 1).replace(/\s+\S*$/, "")}…`);
+
 function harvest(reply: string | undefined, start: RegExp): string[] {
   if (!reply) return [];
   const lines = reply.split(/\r?\n/);
@@ -199,7 +203,8 @@ function harvest(reply: string | undefined, start: RegExp): string[] {
   }
   const seen = new Set<string>();
   return out
-    .map((t) => t.replace(/`/g, "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim().slice(0, 300))
+    .map((t) => t.replace(/`/g, "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim())
+    .map(fit)
     .filter((t) => t.length >= 4 && !EMPTY_LIST.test(t))
     .filter((t) => {
       const k = testKey(t);
@@ -375,7 +380,7 @@ export function untilFooter(f: Pick<RunFacts, "goal" | "done" | "turns" | "until
       : "Build, test, fix and commit as you go, but don't push, publish or release anything unless I say so.",
     "Never without me: what costs money, reaches other people (an email, a post, a message), deletes something or can't be undone, changes a sign-in, a key or a safety setting, or is a choice only I can make. Keep to this project's own rules.",
     SAY_DONE,
-    "Don't stop to ask. Put what you need from me under a line `FOR ME:`, one per line starting with `- `, each clear enough to answer by itself, and go on with something that doesn't need it. In a long turn, write that as soon as you know it, in a message between two steps: I see it at once, and my answer can reach you while you still work.",
+    "Don't stop to ask. Put what you need from me under a line `FOR ME:`, one per line starting with `- `, each clear enough to answer by itself, and go on with something that doesn't need it. Ask one thing at a time, so that yes or no answers it; is it a choice, write the answers out at its end: “Which colour? [the blue one | the red one]”. I get them as buttons. Does one have to be done by a certain time? Say so in it (“before 5 PM ET on Friday”): then I'm reminded in time. In a long turn, write that as soon as you know it, in a message between two steps: I see it at once, and my answer can reach you while you still work.",
     stillMine(f.forMe),
     "End your reply with a line `TESTS:` followed by the new things a person or a tester should check because of this turn, one per line starting with `- ` (or `TESTS: none`).",
     `If nothing at all can go on before I answer, end with the line ${WAIT_MARK}. If you honestly see nothing left that is worth doing, end with the line ${DONE_MARK}`,
