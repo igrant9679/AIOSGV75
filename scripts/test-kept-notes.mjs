@@ -80,6 +80,7 @@ async function page(net, storage, session) {
     const { keptNotes, resumeNotes, unsavedNotes } = await lib("keptNotes", `?p=${++count}`);
     me.kept = keptNotes({
       name: "journal",
+      called: (key) => key,
       empty: "",
       wait: 4,
       merge: mergeText,

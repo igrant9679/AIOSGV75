@@ -29,7 +29,7 @@ export default function GoalsSection() {
   const [draft, setDraft] = useState("");
   const [mic, setMic] = useState<MicState>({ listening: false, interim: "" });
   const inputRef = useRef<HTMLInputElement>(null);
-  const { value: tasks, state: saveState, open, close, change, settle } = useKept(goalNotes, {
+  const { value: tasks, state: saveState, open, close, change } = useKept(goalNotes, {
     failed: (why) => addEvent("VAULT", `Goals not saved yet, it tries again by itself: ${why}`, "rose"),
   });
 
@@ -37,7 +37,6 @@ export default function GoalsSection() {
     let gone = false;
     setLoaded(false);
     void (async () => {
-      await settle();
       const at = Date.now();
       const { data, why } = await askFor<{ tasks: Task[]; on?: string }>(`/api/vault/goals?workspace=${encodeURIComponent(workspace)}`);
       if (gone) return;
@@ -49,7 +48,7 @@ export default function GoalsSection() {
     return () => {
       gone = true;
     };
-  }, [workspace, again, settle, open, close]);
+  }, [workspace, again, open, close]);
 
   const persist = useCallback(
     (next: Task[]) => {

@@ -35,6 +35,8 @@ export interface Saved<T> {
 }
 export interface Kind<T> {
   name: string;
+  /** what the note is called in a sentence: “the journal of 30 December” */
+  called: (key: string) => string;
   empty: T;
   /** a save starts this long after the last key */
   wait: number;
@@ -114,6 +116,8 @@ function writePut<T>(slot: string, put: Put<T> | null): boolean {
 
 interface Keeper {
   unsaved: () => number;
+  /** notes that aren't on the page any more and couldn't be saved so far */
+  unsent: () => string[];
   saveAll: (leaving: boolean) => void;
   resume: () => void;
 }
@@ -139,6 +143,21 @@ export const resumeNotes = (): void => {
   for (const k of keepers) k.resume();
 };
 
+let unsent: string[] = [];
+const unsentViews = new Set<() => void>();
+const lookUnsent = (): void => {
+  const now = [...new Set([...keepers].flatMap((k) => k.unsent()))];
+  if (now.join("|") === unsent.join("|")) return;
+  unsent = now;
+  for (const v of [...unsentViews]) v();
+};
+/** Notes with words that couldn't be saved, whose page was left: nothing else on the screen says so. */
+export const unsentNotes = (): string[] => unsent;
+export const watchUnsent = (view: () => void): (() => void) => {
+  unsentViews.add(view);
+  return () => void unsentViews.delete(view);
+};
+
 export interface Kept<T> {
   subscribe: (view: () => void) => () => void;
   shown: () => Shown<T>;
@@ -149,7 +168,6 @@ export interface Kept<T> {
   close: () => void;
   /** `drawn`: what the page shows at this moment; a key pressed changes THAT, whatever came in since. A function changes what is there. */
   change: (next: T | ((now: T) => T), drawn?: Shown<T>) => void;
-  settle: () => Promise<string | undefined>;
   isDirty: () => boolean;
 }
 
@@ -219,6 +237,7 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
           note.timer ??= setTimeout(() => void flush(note), AGAIN_MS[Math.min(note.fails, AGAIN_MS.length - 1)]);
           publish(note, "error");
           if (!note.fails++) to.failed(why);
+          lookUnsent();
           return why;
         }
         note.was = now ?? sent;
@@ -237,6 +256,7 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
         }
         forget(note);
         left.delete(note);
+        lookUnsent();
         // words of an earlier page, and the same note is open here
         if (cur && cur !== note && cur.key === note.key && !busy(cur)) {
           cur.was = note.was;
@@ -248,13 +268,14 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
     return (note.saving = answer);
   };
 
-  /** The note that was open: what isn't saved yet is saved all the same. */
+  /** The note that was open: what isn't saved yet is saved now, and nobody waits for it. */
   const leave = (): void => {
     const note = cur;
     if (!note || !busy(note)) return;
     left.add(note);
     store(note);
-    if (!note.saving) note.timer ??= setTimeout(() => void flush(note), kind.wait);
+    if (!note.saving) void flush(note);
+    lookUnsent();
   };
 
   const kept: Kept<T> = {
@@ -285,6 +306,7 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
         left.delete(own);
         cur = own;
         if (!own.saving) own.timer ??= setTimeout(() => void flush(own), kind.wait);
+        lookUnsent();
         return publish(own, own.fails ? "error" : "saving");
       }
       cur = noteOf(key, text, on);
@@ -326,12 +348,12 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
       note.timer = setTimeout(() => void flush(note), kind.wait);
       note.putAway ??= setTimeout(() => store(note), 400);
     },
-    settle: () => (cur ? flush(cur) : Promise.resolve(undefined)),
     isDirty: () => Boolean(cur && busy(cur)),
   };
 
   keepers.add({
     unsaved: () => left.size + (cur && busy(cur) ? 1 : 0),
+    unsent: () => [...left].filter((n) => n.fails > 0).map((n) => kind.called(n.key)),
     saveAll: (leaving) => {
       for (const note of new Set(cur ? [...left, cur] : left)) {
         if (busy(note)) void flush(note, leaving);

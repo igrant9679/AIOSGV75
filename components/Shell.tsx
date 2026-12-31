@@ -82,6 +82,7 @@ function DeckFrame({ children }: { children: ReactNode }) {
             <div className="page-body">
               <PageJump />
               <div className="page-content">
+                <KeptNotes />
                 <PersonGate>
                   <ModuleGate>{children}</ModuleGate>
                 </PersonGate>
@@ -111,7 +112,6 @@ export default function Shell({ children }: { children: ReactNode }) {
         <PermissionPrompts />
         <FleetLookSync />
         <FrontFlag />
-        <KeptNotes />
         <AppChrome />
         <VersionWatch />
       </MissionProvider>

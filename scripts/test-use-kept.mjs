@@ -34,7 +34,7 @@ const seen = {};
 globalThis.document = { visibilityState: "visible", addEventListener: (k, f) => (seen[k] = f), removeEventListener: () => {} };
 const { H, start } = await import(REACT);
 const { useKept } = await import("../components/ui/useKept.ts");
-const { keptNotes } = await import("../lib/keptNotes.ts");
+const { keptNotes, unsentNotes } = await import("../lib/keptNotes.ts");
 const { mergeText, mergeTicks } = await import("../lib/noteMergeRules.ts");
 const home = process.cwd();
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "mc-kept-"));
@@ -62,6 +62,7 @@ const page = (files, { merge = mergeText, delay = 0, empty = "" } = {}) => {
   let turn = Promise.resolve();
   const kept = keptNotes({
     name: "test",
+    called: (key) => `note ${key}`,
     empty,
     wait: 30,
     merge,
@@ -167,13 +168,14 @@ await t("another note opened after a failed save: the words are saved all the sa
   p.mode = "down";
   type(" that matters");
   await until("down", () => H.out.state === "error");
-  assert.ok(await H.out.settle());
   H.out.open("b", files.b);
   await sleep(5);
   assert.equal(H.out.value, "B");
+  await until("said", () => unsentNotes().join() === "note a");
   H.out.open("a", "A\nentry");
   await sleep(5);
   assert.equal(H.out.value, "A that matters", "opened again before it was saved: what was typed here");
+  assert.deepEqual(unsentNotes(), [], "it is on the page again, which says so itself");
   H.out.close();
   files.a = "A\nentry";
   p.mode = "ok";
@@ -181,6 +183,7 @@ await t("another note opened after a failed save: the words are saved all the sa
   assert.equal(files.a, "A that matters\nentry");
   assert.equal(files.b, "B");
   assert.equal(H.out.value, "");
+  await until("settled", () => !unsentNotes().length);
 });
 await t("a key meant for the note that was open before doesn't get into this one", async () => {
   const files = { a: "A", b: "B" };

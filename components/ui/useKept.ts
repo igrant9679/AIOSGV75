@@ -27,7 +27,7 @@ export function useKept<T>(kept: Kept<T>, o: { failed: (why: string) => void; on
     };
   }, [kept]);
   const change = useCallback((next: T | ((now: T) => T)) => kept.change(next, drawn.current), [kept]);
-  return { value: shown.value, state: shown.state, open: kept.open, close: kept.close, settle: kept.settle, isDirty: kept.isDirty, change };
+  return { value: shown.value, state: shown.state, open: kept.open, close: kept.close, isDirty: kept.isDirty, change };
 }
 
 /** For a text box: when others' words come in, the caret and the scroll stay where they are. */

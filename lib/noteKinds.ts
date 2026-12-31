@@ -16,9 +16,12 @@ async function put(url: string, body: object): Promise<{ data?: Answer; why?: st
   return askFor<Answer>(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 }
 
+const dayWords = (day: string): string => new Date(`${day}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+
 /** a day of the journal: key "<day> <workspace>" */
 export const journalNotes: Kept<string> = keptNotes<string>({
   name: "journal",
+  called: (key) => `the journal of ${dayWords(key.slice(0, 10))}`,
   empty: "",
   wait: 900,
   merge: mergeText,
@@ -30,6 +33,7 @@ export const journalNotes: Kept<string> = keptNotes<string>({
 
 export const memoryNotes: Kept<string> = keptNotes<string>({
   name: "memory",
+  called: () => "Shared Memory",
   empty: "",
   wait: 900,
   merge: mergeText,
@@ -43,6 +47,7 @@ const NONE: Tick[] = [];
 /** the goals of a workspace */
 export const goalNotes: Kept<Tick[]> = keptNotes<Tick[]>({
   name: "goals",
+  called: () => "Goals",
   empty: NONE,
   wait: 500,
   merge: mergeTicks,

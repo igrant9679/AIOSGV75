@@ -119,11 +119,11 @@ function pairsOf(a: string[], b: string[]): [number, number][] {
     }
     for (let k = 0; k < z; k++) out.push([ae + k, be + k]);
   };
-  /** the longest common run of lines, the usual way */
+  /** the longest common run of lines, the usual way; a line with words says more about what belongs together than an empty one */
   const common = (a0: number, a1: number, b0: number, b1: number): void => {
     const width = b1 - b0 + 1;
     const same = new Uint32Array((a1 - a0 + 1) * width);
-    for (let i = a1 - a0 - 1; i >= 0; i--) for (let j = b1 - b0 - 1; j >= 0; j--) same[i * width + j] = a[a0 + i] === b[b0 + j] ? same[(i + 1) * width + j + 1] + 1 : Math.max(same[(i + 1) * width + j], same[i * width + j + 1]);
+    for (let i = a1 - a0 - 1; i >= 0; i--) for (let j = b1 - b0 - 1; j >= 0; j--) same[i * width + j] = a[a0 + i] === b[b0 + j] ? same[(i + 1) * width + j + 1] + (a[a0 + i].trim() ? 3 : 1) : Math.max(same[(i + 1) * width + j], same[i * width + j + 1]);
     let [i, j] = [0, 0];
     while (i < a1 - a0 && j < b1 - b0) {
       if (a[a0 + i] === b[b0 + j]) out.push([a0 + i++, b0 + j++]);

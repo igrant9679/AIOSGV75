@@ -103,21 +103,16 @@ export default function JournalSection() {
   const [mic, setMic] = useState<MicState>({ listening: false, interim: "" });
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const keepCaret = useRef<(before: string, after: string) => void>(() => {});
-  const { value: content, state: saveState, open, close, change, settle } = useKept(journalNotes, {
+  const { value: content, state: saveState, open, close, change } = useKept(journalNotes, {
     failed: (why) => addEvent("VAULT", `Journal not saved yet, it tries again by itself: ${why}`, "rose"),
     onMerged: (before, after) => keepCaret.current(before, after),
   });
   keepCaret.current = useCaret(textareaRef, content);
 
   const asked = useRef(0);
-  /** the workspace of the day that is open */
-  const openIn = useRef<string | null>(null);
   const load = useCallback(
     async (d?: string) => {
       const n = ++asked.current;
-      // the last words of the day that is open; couldn't they be saved, it stays open with them
-      if ((await settle()) && d && openIn.current === workspace) return;
-      if (n !== asked.current) return;
       setLoaded(false);
       const params = new URLSearchParams();
       if (d) params.set("date", d);
@@ -128,14 +123,13 @@ export default function JournalSection() {
       setMissed(why ? { day: d, why } : null);
       // not read: nothing to type in, or the words of another day (or workspace) would be saved as this one's
       setDate(data?.date ?? null);
-      openIn.current = data ? workspace : null;
       if (!data) return close();
       open(`${data.date} ${workspace}`, data.content, { asked: at, on: data.on });
       setToday(data.today);
       setDates(data.dates.includes(data.today) ? data.dates : [data.today, ...data.dates]);
       setLoaded(true);
     },
-    [workspace, settle, open, close],
+    [workspace, open, close],
   );
 
   useEffect(() => {
