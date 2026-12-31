@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.13",
+  version: "6.14",
 };
 
 const SUMMARY = [
@@ -90,6 +90,15 @@ const SECTIONS = [
       { name: "One message", date: "31 Dec", what: "The session is told once, with every step you approved written out in full, instead of once for each." },
       { name: "One alert", date: "31 Dec", what: "A step that joins the card later doesn't ring again. The first one after you have dealt with all of them does." },
       { name: "Where the file is", date: "31 Dec", what: "A question like “Read list.ts” now says where that file is: from the project's folder on, or the whole path when it lies outside, because that is the reason it asks. Long buttons no longer break into three lines on a phone." },
+    ],
+  },
+  {
+    title: "An Ollama update no longer stops Daedalus (31 Dec)",
+    intro: "Health on one PC said that somebody had closed Daedalus's window, or pressed Ctrl+C in it. It has no window. The logs of another PC showed what it really was (rule 315). Built, tested and put live by Autopilot on 31 December (054d234).",
+    items: [
+      { name: "What happened", date: "31 Dec", what: "When Ollama updates itself, it first stops the Ollama that runs, by sending Ctrl+C to the hidden console that one sits in. Had Daedalus started that Ollama, it was Daedalus's own console, and Daedalus stopped too, for up to five minutes. On one PC the two logs agree to the second. In the last two weeks five stops on four PCs carry the same mark; for the other four the cause can't be proved any more." },
+      { name: "Kept apart", date: "31 Dec", what: "Ollama, llama.cpp and Hermes's gateway now each get a hidden console of their own. Tried with a real Ollama: it starts, loads and unloads a model three times, and no window appears." },
+      { name: "The right words", date: "31 Dec", what: "Health and Fleet now say “another program's Ctrl+C reached it” when Daedalus ran without a window, instead of blaming somebody at the PC. A moment on another day reads “yesterday at 7:46 PM” instead of “at yesterday 7:46 PM”." },
     ],
   },
   {
@@ -1891,6 +1900,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.14: an Ollama update no longer stops Daedalus: what it starts in the background has a console of its own (rule 315). Released 054d234." },
   { date: "31 Dec 2026", change: "6.13: a message can never run as a command, and Hermes goals start again (rule 314). Released 56fe103." },
   { date: "31 Dec 2026", change: "6.12: one card asks which project an app is, for all of its failures (rule 313). Not released yet." },
   { date: "31 Dec 2026", change: "6.11: one permission question at a time on a phone, with its session's name, and “not now” (rule 312). Not released yet." },

@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 315, day: "2026-12-31", title: "An Ollama update no longer stops Daedalus", say: "On a Windows PC, Ollama updating itself could stop Daedalus along with it, for up to five minutes, and Health said that somebody had closed its window. The two are kept apart now, and Health names the real reason.", href: "/fleet#wake-power-cuts" },
   { rule: 314, day: "2026-12-31", title: "A message can never run as a command", say: "What you write to Hermes or Talos now reaches them exactly as it is. Before, certain signs in a text could make Windows run a part of it. Hermes goals of more than one word start again too.", href: "/hermes" },
   { rule: 313, day: "2026-12-31", title: "One question per app when several things fail", say: "When an app that isn't on your project map fails in more than one way, the Inbox asks once which project it is. Your answer is for all of its failures.", href: "/incidents" },
   { rule: 312, day: "2026-12-31", title: "Allow or Deny no longer covers your phone", say: "When several sessions asked at once, their cards filled the whole screen. Now you see one at a time, the most urgent first, with the name of the session that asks. Press not now to fold it into a small line. A double tap can't answer the next one by mistake.", href: "/fleet#session-alerts" },
