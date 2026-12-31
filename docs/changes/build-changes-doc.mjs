@@ -75,7 +75,7 @@ const SECTIONS = [
   },
   {
     title: "An update that tripped over itself (31 Dec)",
-    intro: "One computer missed the release of 8:08 AM: it asked GitHub for the new version in the same second in which Daedalus looked at GitHub by itself. The two shared a small file of git's, and git gave up (rule 30). The second try worked. Built and tested on 31 December, not released yet.",
+    intro: "One computer missed the release of 8:08 AM: it asked GitHub for the new version in the same second in which Daedalus looked at GitHub by itself. The two shared a small file of git's, and git gave up (rule 30). The second try worked. Built, tested and put live by Autopilot on 31 December (8b8a8b9).",
     items: [
       { name: "Two at once is fine now", date: "31 Dec", what: "The update no longer uses that shared file. Tried 40 times each with something else asking GitHub at the same moment, the old way failed 34 times and the new way never." },
       { name: "It says what is wrong", date: "31 Dec", what: "When GitHub can't be reached, the update says so. It tries three times first." },
@@ -84,7 +84,7 @@ const SECTIONS = [
   },
   {
     title: "Your settings and lists are saved more safely (31 Dec)",
-    intro: "A virus scan, a backup or OneDrive can have a file open just when Daedalus wants to save it. There was one careful way to save, but many places still did it their own way (rule 316). Built and tested on 31 December, not released yet.",
+    intro: "A virus scan, a backup or OneDrive can have a file open just when Daedalus wants to save it. There was one careful way to save, but many places still did it their own way (rule 316). Built, tested and put live by Autopilot on 31 December (8b8a8b9).",
     items: [
       { name: "One way to save", date: "31 Dec", what: "About 140 places now save the same way: the new version is written beside the old one and put in its place in one step, after waiting for whatever has the file open. A stop in the middle no longer leaves half a list." },
       { name: "A computer's setup file", date: "31 Dec", what: "Each computer keeps its own setup in one file. If that file was busy at the moment one setting changed, Daedalus took it for empty and could have written it back with that one line. Now the change is refused in plain words and everything stays as it was." },
@@ -106,7 +106,7 @@ const SECTIONS = [
   },
   {
     title: "One question per app when several things fail (31 Dec)",
-    intro: "Two failures of the same app stood in the Inbox, each asking which project the app is. Answering one left the other asking (rule 313). Built and tested on 31 December, not released yet.",
+    intro: "Two failures of the same app stood in the Inbox, each asking which project the app is. Answering one left the other asking (rule 313). Built, tested and put live by Autopilot on 31 December (8b8a8b9).",
     items: [
       { name: "Asked once", date: "31 Dec", what: "An app that isn't on your **Project map** has one card, with everything that failed on it. Your answer places all of it, and **Close all** closes all of it. A failure that comes later joins the card." },
       { name: "Nothing starts by surprise", date: "31 Dec", what: "The investigation starts for the newest failure, the one you answered. The others wait for **Investigate & fix**, or start by themselves where you allowed that for the app." },
@@ -1982,16 +1982,15 @@ const WAITING = [
 const HISTORY = [
   { date: "31 Dec 2026", change: "6.22: Goals, Journal and Shared Memory keep what others write while the page is open (rule 319). Not released yet." },
   { date: "31 Dec 2026", change: "6.21: A session's conversation comes light and only what is new; an opened step stays open (rule 318). Not released yet." },
-  { date: "31 Dec 2026", change: "6.20: repaired: an update could fail when Daedalus looked at GitHub in the same second, and one failure rang twice (rules 30, 217). Not released yet." },
-  { date: "31 Dec 2026", change: "6.20: your own notes (task board, goals, journal, shared memory) and the nightly copy to GitHub are held to the same care as every other save (rule 316). Not released yet." },
+  { date: "31 Dec 2026", change: "6.20: your own notes (task board, goals, journal, shared memory) and the nightly copy to GitHub are held to the same care as every other save (rule 316). Released 8b8a8b9." },
   { date: "31 Dec 2026", change: "6.19: Recent questions lists what people asked; what Claude sessions asked is one tap away (rule 317). Not released yet." },
-  { date: "31 Dec 2026", change: "6.18: the reading side of every save: a busy file never counts as empty, and a switch that is off stays off (rule 316). Not released yet." },
+  { date: "31 Dec 2026", change: "6.18: the reading side of every save: a busy file never counts as empty, and a switch that is off stays off (rule 316). Released 8b8a8b9." },
   { date: "31 Dec 2026", change: "6.17: repaired: answers with one tap (rules 301, 302, 306 and 307). Released 1c726be." },
   { date: "31 Dec 2026", change: "6.16: repaired: a message could start while its session was at work, and a time to answer by could be the wrong day (rules 299, 304, 314). Released 8929855." },
-  { date: "31 Dec 2026", change: "6.15: every setting and list is saved the careful way, and hours are written one way (rule 316). Not released yet." },
+  { date: "31 Dec 2026", change: "6.15: every setting and list is saved the careful way, and hours are written one way (rule 316). Released 8b8a8b9." },
   { date: "31 Dec 2026", change: "6.14: an Ollama update no longer stops Daedalus: what it starts in the background has a console of its own (rule 315). Released 054d234." },
   { date: "31 Dec 2026", change: "6.13: a message can never run as a command, and Hermes goals start again (rule 314). Released 56fe103." },
-  { date: "31 Dec 2026", change: "6.12: one card asks which project an app is, for all of its failures (rule 313). Not released yet." },
+  { date: "31 Dec 2026", change: "6.12: one card asks which project an app is, for all of its failures (rule 313). Released 8b8a8b9." },
   { date: "31 Dec 2026", change: "6.11: one permission question at a time on a phone, with its session's name, and “not now” (rule 312). Released d756cf5." },
   { date: "31 Dec 2026", change: "6.10: a computer can let Daedalus's own runs read outside their folder without asking (rule 311). Released d756cf5." },
   { date: "31 Dec 2026", change: "6.09: what one session was refused while nobody answered is one card, answered once; each step can be read whole first (rule 310). Released d756cf5." },
