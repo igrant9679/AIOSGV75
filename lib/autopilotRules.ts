@@ -199,8 +199,10 @@ const fit = (t: string): string => (t.length <= ITEM_MAX ? t : `${t.slice(0, ITE
 
 // ─── what the session itself would choose (rule 306) ───
 
-/** the answers a question wrote out at its end */
-const OFFERED = /\s*\[[^\[\]\n]*\|[^\[\]\n]*\]\s*$/;
+/** the answers a question wrote out at its end; by when it has to be answered may stand behind them */
+const OFFERED = /\s*\[[^\[\]\n|]*(?:\|[^\[\]\n|]*)+\][.!]?(?:\s+(?:please\s+)?(?:answer|decide|reply|respond|confirm|say|let me know)\b(?:(?!\bI(?:['’]d| would)\b)[^?\n\[\]]){0,80})?\s*$/i;
+/** "She wrote: “I'd recommend it.”" is somebody else's word */
+const QUOTED = /“[^”]*(?:”|$)|"[^"\n]*"/g;
 /** "I'd say yes: …", "I would go with the red one, because …", as a sentence of its own */
 const WOULD = /(?:^|[.?!…)\]”"]\s+|\s[–—-]\s+|\s\()I(?:['’]d| would)\s+(?:say|choose|pick|suggest|advise|recommend|go (?:for|with))\b\s*[:,]?\s+/gi;
 const ADVICE_MAX = 260;
@@ -211,7 +213,8 @@ const NO_VIEW = /(?<=[.?!…)\]])\s+(?:I have )?no (?:strong |clear )?view\b[^?\
 export function adviceIn(text: string): { text: string; advice?: string } {
   const offered = OFFERED.exec(text)?.[0] ?? "";
   const body = offered ? text.slice(0, -offered.length) : text;
-  const m = [...body.matchAll(WOULD)].at(-1);
+  const quotes = [...body.matchAll(QUOTED)].map((q) => [q.index, q.index + q[0].length]);
+  const m = [...body.matchAll(WOULD)].filter((x) => { const i = x.index + x[0].search(/I(?:['’]d| would)/i); return !quotes.some(([a, b]) => i > a && i < b); }).at(-1);
   if (!m) return { text: body.replace(NO_VIEW, "") + offered };
   const said = body.slice(m.index + m[0].length).trim();
   const lead = m[0].slice(0, m[0].search(/I(?:['’]d| would)/i));
@@ -234,6 +237,8 @@ export function withAdvice(text: string, advice: string): string {
   return own ? `${line} I'd say ${own[0].toLowerCase()}${own.slice(1)}${offered}` : text;
 }
 
+/** "Yes, but only after Monday", "Yes and no": one tap wouldn't say that */
+const ON_TERMS = /^[\s,–—-]*(?:but|if|unless|only|once|when|until|till|after|provided|as long as|and no\b|and not\b|or)\b/i;
 /** Which of its answers the advice names: "Yes, because …" is Yes, "The red one: …" is "the red one". Nothing sure, no button. */
 export function adviceButton(advice: string | undefined, say: string[]): string | undefined {
   const norm = (s: string) => s.toLowerCase().replace(/[“”"'‘’*]+/g, "").replace(/^the\s+/, "").trim();
@@ -241,7 +246,8 @@ export function adviceButton(advice: string | undefined, say: string[]): string 
   if (!a) return undefined;
   return [...say].sort((x, y) => y.length - x.length).find((w) => {
     const o = norm(w);
-    return Boolean(o) && a.startsWith(o) && /^(?:$|\s*[.,:;!…–—(-]|\s+(?:because|since|as|so|for|to|if|but|and|unless|until|once|when)\b)/.test(a.slice(o.length));
+    const then = a.slice(o.length);
+    return Boolean(o) && a.startsWith(o) && !ON_TERMS.test(then) && /^(?:$|\s*[.,:;!…–—(-]|\s+(?:because|since|as|so|for|to)\b)/.test(then);
   });
 }
 
@@ -541,7 +547,7 @@ export function nowText(answers: NonNullable<TurnFacts["answers"]>, list?: ForMe
 export function answersText(answers: NonNullable<TurnFacts["answers"]>): string {
   const own = answers.filter((x) => !x.q).map((x) => x.a.trim().slice(0, 4000)); // their own words, not an answer to something it asked
   const rest = answers.filter((x) => x.q);
-  return [...own, ...(rest.length ? ["My answers to what you kept for me:"] : []), ...rest.map((x) => (x.was ? `- About "${clean(x.q, 300)}" I changed my mind: ${x.a.trim().slice(0, 4000)}${/[.!?…]$/.test(x.a.trim()) ? "" : "."} Before, I said "${clean(x.was, 300)}". Where you acted on that already, put back what can safely be put back, and tell me what can't.` : x.say ? `- ${x.a}` : `- About "${clean(x.q, 300)}": ${x.a.trim().slice(0, 4000)}`))].join("\n");
+  return [...own, ...(rest.length ? ["My answers to what you kept for me:"] : []), ...rest.map((x) => (x.was ? `- About "${clean(x.q, ITEM_MAX)}" I changed my mind: ${x.a.trim().slice(0, 4000)}${/[.!?…]$/.test(x.a.trim()) ? "" : "."} Before, I said "${clean(x.was, 300)}". Where you acted on that already, put back what can safely be put back, and tell me what can't.` : x.say ? `- ${x.a}` : `- About "${clean(x.q, ITEM_MAX)}": ${x.a.trim().slice(0, 4000)}`))].join("\n");
 }
 
 function decideUntil(f: RunFacts, last: LastTurn | null, checks: CheckFacts, now: number, x: TurnFacts): Decision {
@@ -681,18 +687,49 @@ export const KEEP_DEFAULT = 20;
 
 const EMPTY = new Set("the a an and or but of to in on at by for from with is are be it its this that these those your you my i me we our please can could should may will would do does has have had not no yes so then than as if when which what how about still also too now today already".split(" "));
 const tokens = (t: string) => [...new Set(testKey(t).split(" ").filter((w) => w.length > 2 && !EMPTY.has(w)))];
+/** the names and numbers in it: a capital in the middle of a sentence, or a digit */
+const namesIn = (t: string): Set<string> => {
+  const out = new Set<string>();
+  const w = t.split(/\s+/);
+  w.forEach((x, i) => {
+    const bare = x.replace(/^[^\p{L}\d]+/u, "");
+    if (/\d/.test(bare) || (i > 0 && /^\p{Lu}/u.test(bare) && !/[.?!:][)”"]*$/.test(w[i - 1]))) for (const k of testKey(bare).split(" ")) if (k) out.add(k);
+  });
+  return out;
+};
+/** what it comes down to: its question, else its first sentence */
+const core = (t: string): string => { const s = t.split(/(?<=[.?!])\s+/); return s.find((x) => /\?[)”"]*$/.test(x)) ?? s[0] ?? ""; };
+const nots = (t: string): number => (core(t).match(/\b(?:not|no|never|without|cannot|none)\b|n['’]t\b/gi) ?? []).length;
 /**
  * The same need in other words? Only when one says all the other says (one word in eight may differ): "connect Gmail on
- * PC-1" and "connect the calendar on PC-1" are two. A name with a number in it (PC-1) is never the word that differs.
+ * PC-1" and "connect the calendar on PC-1" are two. A name, a number or a "not" is never the word that differs: "the
+ * Oakfield shop" and "the Elmfield shop", "with tax" and "without tax" are two questions, each with an answer of its own.
  */
 export function sameNeed(a: string, b: string): boolean {
   if (testKey(a) === testKey(b)) return true;
   const names = (t: string) => (t.toLowerCase().match(/\b[a-z]+[a-z-]*\d+\b/g) ?? []).sort().join(" ");
   if (names(a) !== names(b)) return false;
   const [s, l] = [tokens(a), tokens(b)].sort((x, y) => x.length - y.length);
-  if (s.length < 4) return false;
-  const has = new Set(l);
-  return s.filter((w) => !has.has(w)).length <= Math.floor(s.length / 8);
+  if (s.length < 4 || nots(a) !== nots(b)) return false;
+  // "the 12 boxes" and "the 40 boxes"; one that leaves its number out may be the same
+  const [m, n] = [a, b].map((t) => new Set(core(t).match(/\d+(?:[.,]\d+)*/g) ?? []));
+  if ([...m].some((x) => !n.has(x)) && [...n].some((x) => !m.has(x))) return false;
+  const [has, own] = [new Set(l), new Set(s)];
+  const gone = s.filter((w) => !has.has(w));
+  if (!gone.length) return true;
+  const named = new Set([...namesIn(a), ...namesIn(b)]);
+  return gone.length <= Math.floor(s.length / 8) && ![...gone, ...l.filter((w) => !own.has(w))].some((w) => named.has(w));
+}
+
+/** words so short that they say nothing without what they answer */
+const BARE_WORDS = /^(?:yes|no|ok(?:ay)?|sure|done|ready|it['’]s done|all done|go(?: ahead| on)?|do it|start|stop|next|continue|proceed|finished|approved?)[.!]?$/i;
+/** May these words go to the session by themselves, without the question? 'push the release now' may, "done" may not. */
+export const standsAlone = (words: string): boolean => !BARE_WORDS.test(words.trim());
+
+/** The question as a card shows it is still the one that is asked: apart from the advice and the answers it wrote out. */
+export function sameWording(kept: string, shown: string): boolean {
+  const bare = (t: string) => testKey(adviceIn(t).text.replace(/\[[^\[\]\n|]*(?:\|[^\[\]\n|]*)+\]/g, " "));
+  return bare(kept) === bare(shown);
 }
 
 /** Without what the session says is settled. */
@@ -703,7 +740,9 @@ export function settleForMe(list: ForMe[], numbers: number[], now: number): ForM
 /** What is kept for the owner, with what a turn added. The same thing twice is one; what they said to leave stays away a while. */
 export function mergeForMe(list: ForMe[], found: { text: string; say?: string[] }[], turn: number, now: number, idOf: (i: number) => string, given: { q: string }[] = []): ForMe[] {
   const out = list.map((x) => ({ ...x }));
-  const same = (a: { text: string; say?: string[] }, b: { text: string; say?: string[] }) => (a.say?.length && b.say?.length ? a.say.join("|").toLowerCase() === b.say.join("|").toLowerCase() : sameNeed(adviceIn(a.text).text, adviceIn(b.text).text));
+  const saidNow = new Set<string>(); // what this turn has said already: two of its own lines are two things, whatever words they ask for
+  const same = (a: ForMe, b: { text: string; say?: string[] }) =>
+    a.say?.length && b.say?.length && a.say.some(standsAlone) && !saidNow.has(a.id) ? a.say.join("|").toLowerCase() === b.say.join("|").toLowerCase() : sameNeed(adviceIn(a.text).text, adviceIn(b.text).text);
   const next = () => Math.max(0, ...out.map((o) => o.n ?? 0)) + 1;
   for (const o of out) if (!o.done) o.n ??= next(); // kept by the version before
   found.forEach((n, i) => {
@@ -718,9 +757,12 @@ export function mergeForMe(list: ForMe[], found: { text: string; say?: string[] 
     // the newest wording says what those words are for now; the advice stays when it is left out this time
     if (had) {
       const was = adviceIn(had.text).advice;
+      saidNow.add(had.id);
       return void Object.assign(had, item, was && !adviceIn(text).advice ? { text: withAdvice(text, was) } : {});
     }
-    out.push({ id: idOf(i), ...item, n: next(), turn, at: now });
+    const id = idOf(i);
+    saidNow.add(id);
+    out.push({ id, ...item, n: next(), turn, at: now });
   });
   const open = out.filter((o) => !o.done);
   const drop = new Set(open.slice(0, Math.max(0, open.length - FOR_ME_MAX)).map((o) => o.id));

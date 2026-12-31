@@ -198,6 +198,10 @@ await t("rule 282: the session sees what is on the owner's list, and takes back 
     ["Renew the Google sign-in on PC-1 in the Inbox.", "Renew the Google sign-in on PC-2 in the Inbox."],
     ["Which price should the small box have?", "Which price should the large box have?"],
     ["May I write to the supplier?", "May I write to the customer?"],
+    ["May I send the spring newsletter to all members of the Oakfield shop on Monday morning?", "May I send the spring newsletter to all members of the Elmfield shop on Monday morning?"],
+    ["Should the prices in the shop's list be shown with tax for every customer?", "Should the prices in the shop's list be shown without tax for every customer?"],
+    ["May I close the bills of the customers who have paid since Monday morning?", "May I close the bills of the customers who have not paid since Monday morning?"],
+    ["May I move the 12 old boxes from the front shelf to the back room today?", "May I move the 40 old boxes from the front shelf to the back room today?"],
   ]) assert.equal(R.sameNeed(a, b), false, `${a} / ${b}`);
   assert.equal(R.sameNeed("Renew the Google sign-in on PC-1 by tonight (Inbox card).", "Tonight at the latest: renew the Google sign-in on PC-1, its card is in the Inbox."), true);
   // settled by its number
@@ -207,6 +211,26 @@ await t("rule 282: the session sees what is on the owner's list, and takes back 
   const after = R.settleForMe(list, [2, 9], now);
   assert.deepEqual(after.map((x) => x.done?.how), [undefined, "settled"]);
   assert.equal(R.mergeForMe(after, [{ text: "Which price should the small box have?" }], 3, now, id).at(-1).n, 3, "asked again later: a new line with a number of its own");
+});
+await t("two things that end with the same short words are two, and such words go with their question", () => {
+  let i = 0;
+  const id = () => `f-cccc${++i}`;
+  const two = [{ text: 'Sign in on the supplier\'s page, then say "done".', say: ["done"] }, { text: 'Plug the printer in again, then say "done".', say: ["done"] }];
+  assert.equal(R.mergeForMe([], two, 1, now, id).length, 2);
+  assert.equal(R.mergeForMe(R.mergeForMe([], two, 1, now, id), two, 2, now, id).length, 2, "the next turn doesn't double them");
+  const push = (text) => ({ text, say: ["push it now"] });
+  assert.equal(R.mergeForMe([], [push('Say "push it now" for the menu.'), push('Say "push it now" for the sign.')], 1, now, id).length, 2, "two lines of one reply");
+  assert.deepEqual(R.mergeForMe(R.mergeForMe([], [push('Say "push it now" for the menu.')], 1, now, id), [push('Menu and sign wait: say "push it now".')], 2, now, id).map((x) => x.text), ['Menu and sign wait: say "push it now".'], "the newest wording says what they are for");
+  assert.deepEqual(["done", "Yes.", "ok", "push it now", "release the shop"].map(R.standsAlone), [false, false, false, true, true]);
+});
+await t("a long question goes to the session whole", () => {
+  const q = `${"The list came in two versions, and the second one has the new prices. ".repeat(6)}May I use the second list and delete the first one for good?`;
+  assert.ok(q.length > 400 && q.length < 600);
+  assert.match(R.answersText([{ q, a: "Yes, go ahead" }]), /delete the first one for good\?": Yes, go ahead$/);
+});
+await t("the question as a card showed it, and the one that is asked now", () => {
+  for (const [kept, shown] of [["May I rename it? I'd say yes: it helps.", "May I rename it?"], ["Which colour? [blue | red] Answer by Friday.", "Which colour? Answer by Friday."], ["May I  rename it", "May I rename it?"]]) assert.equal(R.sameWording(kept, shown), true, kept);
+  for (const [kept, shown] of [["May I rename the Elmfield shop?", "May I rename the Oakfield shop?"], ["May I rename it? It costs 50 euros.", "May I rename it?"]]) assert.equal(R.sameWording(kept, shown), false, kept);
 });
 await t("the owner's answers go in front of the next message", () => {
   const d = decide({}, said("x"), { worked: true, answers: [{ q: "Which price?", a: "12 euro" }, { q: "Say it", a: "push it", say: true }, { q: "", a: "Do the login page first", say: true }] });
@@ -524,9 +548,11 @@ await t("rule 292 in the engine: a long turn in its window shows its commits and
   assert.deepEqual([w.did.map((x) => [x.text, x.steps]), w.forMe.map((x) => x.text), w.sofar], [[["The cart and its prices work.", ["Add the cart", "Round the prices"]]], ["Which colour?"], undefined]);
   assert.match(jobs().at(-1).prompt, /^My answers to what you kept for me:\n- About "Which price should the small box have\?": 12 euro/);
   taken();
+  const colour = (await view()).forMe[0];
   tells("SETTLED: 2");
   await pass(MIN);
   assert.equal((await view()).forMe.length, 0, "settled in the middle of a turn");
+  await assert.rejects(A.autopilotTell({ id: v.id, what: "answer", item: colour.id, text: "Red", asked: colour.text }), (e) => e.status === 409 && V.isGone(e.message), "a page that still showed it is told why its answer went nowhere");
 });
 await t("rule 293 in the engine: an answer reaches a session while it works, once, and the question isn't asked again", async () => {
   await A.autopilotStop(null, { id: (await view()).id });
@@ -596,7 +622,8 @@ await t("an answer from the owner goes along with the next message, once", async
   headless("Built.\n\nFOR ME:\n- Which price should the small box have?");
   await pass(20_000);
   const v = await view();
-  await A.autopilotTell({ id: v.id, what: "answer", item: v.forMe[0].id, text: "12 euro" });
+  await assert.rejects(A.autopilotTell({ id: v.id, what: "answer", item: v.forMe[0].id, text: "12 euro", asked: "Which price should the large box have?" }), (e) => e.status === 409 && /in other words now, so nothing was sent/.test(e.message));
+  await A.autopilotTell({ id: v.id, what: "answer", item: v.forMe[0].id, text: "12 euro", asked: v.forMe[0].text });
   assert.match((await A.autopilotTell({ id: v.id, what: "answer", item: v.forMe[0].id, text: "12 euro" })).reply, /already has that answer/, "pressed on two pages: it goes once");
   await A.autopilotTell({ id: v.id, what: "leave", item: v.forMe[0].id });
   await assert.rejects(A.autopilotTell({ id: v.id, what: "answer", item: "f-gone", text: "13" }), /no longer on its list/);

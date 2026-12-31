@@ -33,9 +33,9 @@ export interface PilotView {
   /** rule 292: the turn that is running: what it last wrote, and what it has committed so far, oldest first */
   sofar?: { said?: { at: number; text: string }; steps: { at: number; text: string }[] };
   /** kept for the owner */
-  forMe: { id: string; text: string; at: number; say?: string[]; /** rule 302: a yes takes a second tap */ sure?: boolean; /** rule 306: what the session would choose, and which button that is */ advice?: string; pick?: string; sent?: Sent; /** rule 299: it has to be answered by then (read here, from its words) */ due?: number }[];
+  forMe: { id: string; text: string; at: number; say?: string[]; /** rule 302: a yes takes a second tap; "all": a no as well */ sure?: true | "all"; /** rule 306: what the session would choose, and which button that is */ advice?: string; pick?: string; sent?: Sent; /** rule 299: it has to be answered by then (read here, from its words) */ due?: number }[];
   /** rule 307: what the owner answered (`a`) or left there lately, newest first; `got`: the session has it, `became`: what came of it. Missing: an older version */
-  answered?: { id: string; text: string; at: number; how: "answered" | "left"; a?: string; say?: string[]; sure?: boolean; got?: true; became?: string; sent?: Sent }[];
+  answered?: { id: string; text: string; at: number; how: "answered" | "left"; a?: string; say?: string[]; sure?: true | "all"; got?: true; became?: string; sent?: Sent }[];
   testsOpen: number;
   /** rule 308: what it built, to be tried: how many are open, worked, didn't, need a person; the address the tester opens (or those the session names) */
   tests?: { open: number; worked: number; failed: number; person: number; app?: { url: string; live?: true; login?: true; /** its work isn't at that address before the run stops */ after?: true }; sites?: string[]; trying?: number };
@@ -62,6 +62,8 @@ export interface SentRow extends Sent {
   host: string;
   id: string;
   item?: string;
+  /** the question as the card showed it: an answer never goes to one that was put in its place */
+  asked?: string;
 }
 /** still on its way */
 const under = (s: Sent | undefined): boolean => Boolean(s && !s.why);
@@ -120,10 +122,18 @@ export function cleanSent(raw: unknown): SentRow[] {
     if (!x || !HOST.test(String(x.host ?? "")) || !RUN_ID.test(String(x.id ?? "")) || !["answer", "leave", "go", "stop", "rest"].includes(String(x.what)) || !num(x.at)) return [];
     const item = x.what === "answer" || x.what === "leave";
     if (item !== ITEM_ID.test(String(x.item ?? "")) || (x.what === "answer" && !str(x.text, 4_000).trim())) return [];
-    return [{ host: x.host!, id: x.id!, what: x.what!, at: x.at!, ...(item ? { item: x.item } : {}), ...(str(x.text, 4_000).trim() ? { text: str(x.text, 4_000).trim() } : {}), ...(x.now === true ? { now: true } : {}), ...(str(x.why, 300) ? { why: str(x.why, 300) } : {}) }];
+    return [{ host: x.host!, id: x.id!, what: x.what!, at: x.at!, ...(item ? { item: x.item } : {}), ...(str(x.text, 4_000).trim() ? { text: str(x.text, 4_000).trim() } : {}), ...(item && str(x.asked, 900) ? { asked: str(x.asked, 900) } : {}), ...(x.now === true ? { now: true } : {}), ...(str(x.why, 300) ? { why: str(x.why, 300) } : {}) }];
   });
 }
 const sameSent = (a: SentRow, b: Pick<SentRow, "host" | "id" | "item">): boolean => a.host.toLowerCase() === b.host.toLowerCase() && a.id === b.id && a.item === b.item;
+/** Refusals after which the question itself goes from the page: said at the top of it, or the reason would go along. */
+export const GONE_SAYS = {
+  stopped: "Autopilot has stopped there. Answer in the session itself.",
+  off: "That is no longer on its list.",
+  settled: "The session says that is settled. Nothing was sent.",
+} as const;
+export const isGone = (refusal: string): boolean => Object.values<string>(GONE_SAYS).includes(refusal);
+
 /** The owner's newest word about a thing is the one that counts; a Stop takes the place of everything else for that run. */
 export const addSent = (rows: SentRow[], x: SentRow): SentRow[] => [...rows.filter((r) => !(sameSent(r, x) || (x.what === "stop" && sameSent({ ...r, item: undefined }, { ...x, item: undefined })))), x];
 export const dropSent = (rows: SentRow[], x: Pick<SentRow, "host" | "id" | "item">): SentRow[] => rows.filter((r) => !sameSent(r, x));
@@ -344,7 +354,7 @@ export function pilotItems(pilots: PilotView[], now: number) {
   return out;
 }
 
-/** Rule 301: one question out of the several a run keeps: `of` its card's id, `n` how many it keeps, `why` it stands still. */
+/** Rule 301: one question out of the several a run keeps: `of` its card's id (without what changes when the run goes on), `n` how many it keeps, `why` it stands still. */
 export interface AskPart {
   of: string;
   n: number;
@@ -364,7 +374,7 @@ export function askByAsk<T extends { id: string; at?: number; due?: number; soon
     if (!p || !asks.length) return [i];
     const first = Math.min(...asks.map((q) => q.at));
     const why = isBlocked(p) && p.rest?.why && !p.forMe.some((x) => x.text === p.rest!.why) ? p.rest.why : undefined;
-    const each = asks.map((q, k): T => ({ ...i, id: `pilot-ask:${p.host}:${p.id}#${q.id}`, at: first + k, due: q.due, soon: q.due !== undefined && q.due > now && q.due - now < soonMs, pilot: { ...p, forMe: [q] }, part: { of: i.id, n: asks.length, ...(why ? { why } : {}) } }));
+    const each = asks.map((q, k): T => ({ ...i, id: `pilot-ask:${p.host}:${p.id}#${q.id}`, at: first + k, due: q.due, soon: q.due !== undefined && q.due > now && q.due - now < soonMs, pilot: { ...p, forMe: [q] }, part: { of: `pilot-ask:${p.host}:${p.id}`, n: asks.length, ...(why ? { why } : {}) } }));
     return isSparing(p) || isStuck(p) ? [{ ...i, due: undefined, soon: undefined, pilot: { ...p, forMe: [] } }, ...each] : each;
   });
 }
