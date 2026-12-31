@@ -7,7 +7,7 @@ import { stepWords } from "./stepWords";
 import { launchSurface } from "./launchSurface";
 import { redactSecrets } from "./sessionDigest";
 import { claudeTranscript } from "./sessionTools";
-import { linesFrom } from "./growingFile";
+import { linesBack, linesFrom } from "./growingFile";
 
 /**
  * What each OPEN session on this machine is doing right now - its current
@@ -65,8 +65,44 @@ interface Parsed {
   tokens: number;
 }
 
-async function tailLines(file: string): Promise<string[]> {
-  return linesFrom(file, Math.max(0, (await fsp.stat(file)).size - TAIL_BYTES), ['"type":"user"', '"type":"assistant"']);
+const WANT = ['"type":"user"', '"type":"assistant"'];
+
+/** when each session's turn began, as last seen, and how much of its file had been looked through by then */
+const began = new Map<string, { since: number; seen: number }>();
+
+/** A long turn begins further back than the end of the file that is read: found once, then remembered while the turn goes on. */
+export async function sinceOf(file: string, size: number, inTail: number | undefined): Promise<number | undefined> {
+  const from = Math.max(0, size - TAIL_BYTES);
+  const known = began.get(file);
+  let since = inTail;
+  if (since === undefined && from > 0 && !(known && from <= known.seen && size >= known.seen)) {
+    await linesBack(
+      file,
+      from,
+      (line) => {
+        if (line.includes('"type":"tool_result"') || line.includes('"type":"assistant"')) return;
+        try {
+          since = promptAt(JSON.parse(line));
+        } catch {
+          return;
+        }
+        if (since !== undefined) return false;
+      },
+      { want: WANT, downTo: known && size >= known.seen ? known.seen : 0 },
+    );
+  }
+  since ??= known && size >= known.seen ? known.since : undefined;
+  if (since === undefined) began.delete(file);
+  else began.set(file, { since, seen: size });
+  return since;
+}
+
+type Line = { type?: string; isMeta?: boolean; isSidechain?: boolean; isCompactSummary?: boolean; timestamp?: string; message?: { content?: unknown } };
+/** When the owner's message in this line was written; undefined when it isn't one. A long session's summary of itself isn't (rule 250). */
+function promptAt(o: Line): number | undefined {
+  if (o.type !== "user" || o.isSidechain || o.isMeta || o.isCompactSummary || !o.message || !cleanPromptText(textOf(o.message.content))) return undefined;
+  const at = Date.parse(o.timestamp ?? "");
+  return Number.isFinite(at) ? at : undefined;
 }
 
 function parseClaude(lines: string[]): Parsed {
@@ -74,13 +110,13 @@ function parseClaude(lines: string[]): Parsed {
   const byId = new Map<string, Call>();
   for (const line of lines) {
     if (!line.includes('"type":"user"') && !line.includes('"type":"assistant"')) continue;
-    let o: { type?: string; isMeta?: boolean; isSidechain?: boolean; timestamp?: string; message?: { content?: unknown; usage?: { input_tokens?: number; output_tokens?: number } } };
+    let o: { type?: string; isMeta?: boolean; isSidechain?: boolean; isCompactSummary?: boolean; timestamp?: string; message?: { content?: unknown; usage?: { input_tokens?: number; output_tokens?: number } } };
     try {
       o = JSON.parse(line);
     } catch {
       continue;
     }
-    if (o.isSidechain || o.isMeta || !o.message) continue;
+    if (o.isSidechain || o.isMeta || o.isCompactSummary || !o.message) continue;
     const c = o.message.content;
     if (o.type === "user") {
       if (Array.isArray(c) && c.some((x) => (x as { type?: string })?.type === "tool_result")) {
@@ -194,8 +230,10 @@ export async function liveSnapshot(): Promise<LiveSession[]> {
     const file = await findSessionFile(s.key);
     if (!file) continue;
     try {
-      const mtime = (await fsp.stat(file)).mtimeMs;
-      const p = claudeTranscript(s.tool) ? parseClaude(await tailLines(file)) : parseCodex(await readCodexText(file));
+      const { mtimeMs: mtime, size } = await fsp.stat(file);
+      const claude = claudeTranscript(s.tool);
+      const p = claude ? parseClaude(await linesFrom(file, Math.max(0, size - TAIL_BYTES), WANT)) : parseCodex(await readCodexText(file));
+      const since = claude ? await sinceOf(file, size, p.since).catch(() => p.since) : p.since;
       const pending = [...p.calls].reverse().find((c) => !c.done);
       const step =
         s.status === "waiting"
@@ -217,7 +255,7 @@ export async function liveSnapshot(): Promise<LiveSession[]> {
         status: s.status,
         cwd: s.cwd,
         interactive,
-        since: p.since,
+        since,
         lastActivity: mtime,
         step: redactSecrets(step).slice(0, 200),
         call: pending && s.status !== "waiting" ? redactSecrets(pending.summary).slice(0, 200) : undefined,

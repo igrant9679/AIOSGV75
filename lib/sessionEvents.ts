@@ -11,7 +11,7 @@ import { hookStatus, installHooks, removeHooks } from "./hooks";
 import { answeredByResult, askFromTool, asksOwner, ASK_LABEL, autoModeStopped, checkFailureText, opening, permissionSays, stoppedStep, suggestsNext, tapAnswers, waitLasts, type AskReason, type NextStep, type ToolAsk } from "./needsYouRules";
 import { cleanGoing, goingOf, type GoingPick, type GoingTold } from "./keepGoingRules";
 import { drainSpoolFile } from "./hookSpool";
-import { linesFrom } from "./growingFile";
+import { linesBack, linesFrom } from "./growingFile";
 import { mustRead, readStored, replaceFile } from "./safeWrite";
 
 /**
@@ -192,6 +192,9 @@ interface TurnStats {
   going?: { level: GoingPick; at: number };
 }
 
+/** how much of the end of a transcript is read when a turn ends */
+const TURN_END_BYTES = 3 * 1024 * 1024;
+
 /** What the last turn of a Claude Code session did, from the end of its transcript. */
 async function claudeTurnStats(file: string, at: number): Promise<TurnStats> {
   const st = await fsp.stat(file).catch(() => null);
@@ -207,7 +210,10 @@ async function claudeTurnStats(file: string, at: number): Promise<TurnStats> {
   const open = new Map<string, { name: string; input: unknown }>();
   let lastCall: { id: string; name: string; input: unknown } | undefined;
   let stopped: TurnStats["stopped"];
-  for (const line of await linesFrom(file, Math.max(0, st.size - 3 * 1024 * 1024), ['"type":"user"', '"type":"assistant"'])) {
+  const from = Math.max(0, st.size - TURN_END_BYTES);
+  const want = ['"type":"user"', '"type":"assistant"'];
+  let begun = false;
+  for (const line of await linesFrom(file, from, want)) {
     let o: { type?: string; isMeta?: boolean; isSidechain?: boolean; isCompactSummary?: boolean; toolDenialKind?: unknown; timestamp?: string; message?: { content?: unknown } };
     try {
       o = JSON.parse(line);
@@ -231,6 +237,7 @@ async function claudeTurnStats(file: string, at: number): Promise<TurnStats> {
       const said = cleanPromptText(textOf(c));
       if (!said) continue;
       // a new prompt: the turn starts here
+      begun = true;
       turnStart = o.timestamp ? Date.parse(o.timestamp) : 0;
       const g = goingOf(said);
       if (g) going = { level: g, at: turnStart || at };
@@ -260,6 +267,42 @@ async function claudeTurnStats(file: string, at: number): Promise<TurnStats> {
         }
       }
     }
+  }
+  // Pictures and long outputs make a turn bigger than that: its beginning stands further back. Without it nobody knew how long the turn
+  // took, and the answer to a message that went into its window was looked for in the turn after it (rule 241).
+  if (!begun && from > 0) {
+    await linesBack(
+      file,
+      from,
+      (line) => {
+        if (line.includes('"type":"tool_result"')) return;
+        let o: { type?: string; isMeta?: boolean; isSidechain?: boolean; isCompactSummary?: boolean; timestamp?: string; message?: { content?: unknown } };
+        try {
+          o = JSON.parse(line);
+        } catch {
+          return;
+        }
+        if (o.isSidechain || o.isMeta || o.isCompactSummary || !o.message) return;
+        const c = o.message.content;
+        if (o.type === "user") {
+          const said = cleanPromptText(textOf(c));
+          if (!said) return;
+          turnStart = o.timestamp ? Date.parse(o.timestamp) : 0;
+          const g = goingOf(said);
+          if (g) going = { level: g, at: turnStart || at };
+          return false;
+        }
+        if (o.type !== "assistant" || !Array.isArray(c)) return;
+        for (const x of [...c].reverse() as { type?: string; text?: string; name?: string; input?: { file_path?: string; notebook_path?: string } }[]) {
+          if (x?.type === "text" && !text) text = x.text?.trim() ?? "";
+          if (x?.type !== "tool_use") continue;
+          calls++;
+          const f = /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(x.name ?? "") ? (x.input?.file_path ?? x.input?.notebook_path) : undefined;
+          if (f) files.add(f);
+        }
+      },
+      { want },
+    ).catch(() => {}); // what the end of it says still counts
   }
   return { turnMs: turnStart ? Math.max(0, at - turnStart) : undefined, filesChanged: files.size, toolCalls: calls, lastText: text, toolAsk, open: [...open.values()], stopped, going };
 }

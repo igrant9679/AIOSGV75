@@ -4129,6 +4129,12 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       settles it at once, and `rerunUnclaimed` still reads it). `live` stays on the machine that has the session, so other
       machines know such a reply by its first words: change that sentence in sessionActions.ts and `SENT` together. No Stop
       button on one: nothing here can stop a window. A waiting Stop event also carries `said`, how its reply began.
+      WHERE THE TURN BEGAN must be known for that. Only the last 3 MB of a transcript are read when a turn ends, and a long turn (pictures,
+      long outputs) is bigger: it had no length, so its message stayed "running" until the NEXT turn ended and then showed that one's answer,
+      each Autopilot session stood twice on Flow, and the alert for a long run never came for the longest ones (2026-12-31). `linesBack`
+      (lib/growingFile.ts) now reads on backwards to the owner's message, 0.8 s at worst here (a 1.2 GB file); lib/sessionLive.ts remembers it
+      while the turn goes on (`sinceOf`). An Autopilot message goes only to a session that has finished, so the first turn that ends after it
+      is its answer even when no start is known (an older machine). Test: scripts/test-long-turn.mjs, with the real files.
     - AN ASK FOR A PHONE (`telling`, lib/needsYouRules.ts): 163 of 394 real asks were under 75 characters. A short one gets
       the sentence before it, a choice the names on its list, one cut at a list number the first item. It changes the words
       only. Before touching it, compare old and new on real session endings (0 of 394 reasons changed). `clipAsk` cuts what

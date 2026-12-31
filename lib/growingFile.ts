@@ -97,6 +97,58 @@ export async function linesFrom(file: string, start: number, want?: string[]): P
   return out;
 }
 
+/**
+ * The lines before a reading that began at `start`, from the last one to the first: `eachLine` leaves out the line `start` falls in,
+ * here it comes first. For something further back than the end of the file that was read, such as where a long turn begins. Lines that
+ * ended before `downTo` are left alone. Return false when there is enough.
+ */
+export async function linesBack(file: string, start: number, take: (line: string) => boolean | void, o: { want?: string[]; downTo?: number } = {}): Promise<void> {
+  const fh = await fs.promises.open(file, "r");
+  try {
+    const size = (await fh.stat()).size;
+    const down = o.downTo ?? 0;
+    const read = async (from: number, to: number) => {
+      const buf = Buffer.allocUnsafe(to - from);
+      for (let n = 0; n < buf.length; ) {
+        const { bytesRead } = await fh.read(buf, n, buf.length - n, from + n);
+        if (!bytesRead) return buf.subarray(0, n);
+        n += bytesRead;
+      }
+      return buf;
+    };
+    const give = (line: Buffer) => !line.length || !wanted(line, o.want) || take(textOfLine(line)) !== false;
+    let pos = Math.min(Math.max(0, start), size);
+    // the pieces of the line whose beginning hasn't been reached yet; first what follows `start` of the line it falls in
+    let rest: Buffer[] = [];
+    for (let at = pos; at < size; ) {
+      const buf = await read(at, Math.min(size, at + CHUNK));
+      const i = buf.indexOf(FEED);
+      rest.push(i < 0 ? buf : buf.subarray(0, i));
+      if (i >= 0 || !buf.length) break;
+      at += buf.length;
+    }
+    while (pos > 0) {
+      const from = Math.max(0, pos - CHUNK);
+      const buf = await read(from, pos);
+      let end = buf.length;
+      for (;;) {
+        const i = end > 0 ? buf.lastIndexOf(FEED, end - 1) : -1;
+        if (i < 0) break;
+        const line = rest.length ? Buffer.concat([buf.subarray(i + 1, end), ...rest]) : buf.subarray(i + 1, end);
+        rest = [];
+        if (!give(line)) return;
+        end = i;
+        if (from + i < down) return;
+      }
+      if (end) rest.unshift(buf.subarray(0, end));
+      pos = from;
+    }
+    if (rest.length) give(Buffer.concat(rest));
+  } finally {
+    await fh.close();
+  }
+}
+
 export interface Reader<S, R> {
   /** what is worked out, with the file: one of each is kept */
   name: string;

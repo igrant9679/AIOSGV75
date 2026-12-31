@@ -38,6 +38,10 @@ ok("a turn already going when it came is not the answer; the next one is", () =>
   // a turn whose start isn't known counts only once another one ended before it
   assert.match(settleHanded(job, [turn(0, 2 * min, { turnMs: undefined, message: "Something older." })], [], T + 9 * min).reply, /^Handed to its open window\. The answer is in its thread\.$/);
   assert.equal(settleHanded(job, [before, turn(0, 5 * min, { turnMs: undefined })], [], T + 9 * min).reply, "The header is fixed.");
+  // Autopilot only ever writes to a session that has finished: the first turn that ends is its answer, not the one after it
+  const pilot = { ...job, origin: "autopilot" };
+  const open = [{ key, status: "running" }];
+  assert.equal(settleHanded(pilot, [turn(0, 5 * min, { turnMs: undefined, message: "Its own." }), turn(0, 8 * min, { turnMs: undefined, message: "The next one's." })], open, T + 9 * min).reply, "Its own.");
 });
 ok("only the first answer counts, and only this session's", () => {
   const evs = [turn(20 * min, 30 * min, { message: "A later question." }), turn(1_000, 2 * min), { ...turn(500, min), key: "claude:other", message: "Another session." }];

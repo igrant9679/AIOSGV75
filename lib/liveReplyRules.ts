@@ -18,6 +18,8 @@ export interface HandedJob {
   nextStep?: boolean;
   readAt?: number;
   reply?: string;
+  /** who asked for it ("autopilot": only ever sent to a session that has finished its turn) */
+  origin?: string;
   createdAt?: number;
   finishedAt?: number;
 }
@@ -137,10 +139,11 @@ export function settleHanded<J extends HandedJob>(j: J, events: TurnEvent[], ope
   const later = events.filter((e) => e.key === key && e.ts >= sent - SLACK_MS).sort((a, b) => a.ts - b.ts);
   // the end of a turn, told by the session itself (a failed check or a note of Daedalus's own has no turn)
   const ends = later.filter((e) => !e.windowOnly && (e.kind === "finished" || e.kind === "waiting") && (e.turnMs !== undefined || e.toolCalls !== undefined));
-  // a turn that was already going when the reply came is not its answer; one whose start is unknown is, once another ended before it
+  // a turn that was already going when the reply came is not its answer; one whose start is unknown is, once another ended before it,
+  // or when no turn can have been going
   // …unless it was put into that very turn: then the turn's end is what came of it (rule 293)
   const inTurn = j.nextStep === true;
-  const answer = inTurn ? ends.find((e) => e.ts >= (j.readAt ?? sent)) : ends.find((e, k) => (e.turnMs !== undefined ? e.ts - e.turnMs >= sent - SLACK_MS : k > 0));
+  const answer = inTurn ? ends.find((e) => e.ts >= (j.readAt ?? sent)) : ends.find((e, k) => (e.turnMs !== undefined ? e.ts - e.turnMs >= sent - SLACK_MS : k > 0 || j.origin === "autopilot"));
   if (answer) {
     const asks = answer.kind === "waiting" ? `It asks: ${answer.message ?? ""}`.trim() : "";
     const reply = answer.kind === "waiting" ? [answer.said, asks].filter(Boolean).join(" ") : answer.message || "It finished without a word. Its thread shows what it did.";

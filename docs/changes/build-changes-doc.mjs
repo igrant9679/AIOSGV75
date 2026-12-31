@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.23",
+  version: "6.24",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "The right answer beside each message (31 Dec)",
+    intro: "When a session's turn was very long, Daedalus didn't find where it had begun: only the end of its record was read (rule 241). Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "A session on Autopilot stood twice on Flow", date: "31 Dec", what: "Its last message still counted as running after the next one had started. It is now done as soon as its turn ends." },
+      { name: "The answer of the turn after it", date: "31 Dec", what: "On the Board and on Flow such a message then showed what the session said one turn later. It now shows its own answer." },
+      { name: "Alerts for long runs", date: "31 Dec", what: "The message that a long run has finished never came for the very longest ones, because their length wasn't known. It does now." },
+    ],
+  },
   {
     title: "Nothing cut off on a phone (31 Dec)",
     intro: "Every page was checked at three phone sizes, this time also for what a panel silently cuts off at its edge (rule 57). Built and tested on 31 December, not released yet.",
@@ -1980,6 +1989,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.24: a message to a session shows its own answer, also after a very long turn (rule 241). Not released yet." },
   { date: "31 Dec 2026", change: "6.23: nothing cut off on a phone any more (rule 57). Not released yet." },
   { date: "31 Dec 2026", change: "6.22: Goals, Journal and Shared Memory keep what others write while the page is open (rule 319). Not released yet." },
   { date: "31 Dec 2026", change: "6.21: A session's conversation comes light and only what is new; an opened step stays open (rule 318). Not released yet." },

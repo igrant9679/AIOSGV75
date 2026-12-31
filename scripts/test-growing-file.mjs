@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { eachLine, linesFrom, readOn, restAfter, rests } from "../lib/growingFile.ts";
+import { eachLine, linesBack, linesFrom, readOn, restAfter, rests } from "../lib/growingFile.ts";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mc-grow-"));
 const at = (n) => path.join(dir, n);
@@ -142,6 +142,35 @@ try {
     assert.equal(await o.look(), "0:1|1:2|2:3");
     await o.look();
     assert.equal(o.taken.length, 3);
+  });
+
+  await test("backwards: the lines a reading from somewhere left out, the last one first", async () => {
+    const f = at("back");
+    const back = async (start, o) => {
+      const out = [];
+      await linesBack(f, start, (l) => void out.push(l), o);
+      return out;
+    };
+    fs.writeFileSync(f, "one\ntwo\r\nthree\nfour");
+    assert.deepEqual(await back(6), ["two", "one"]); // in the middle of "two"
+    assert.deepEqual(await back(4), ["two", "one"]); // a reading from exactly there leaves "two" out as well
+    assert.deepEqual(await back(99), ["four", "three", "two", "one"]);
+    assert.deepEqual(await back(0), ["one"]);
+    assert.deepEqual(await back(99, { downTo: 5 }), ["four", "three", "two"]); // "two" ends after 5, "one" before it
+    assert.deepEqual(await back(99, { want: ["o"] }), ["four", "two", "one"]);
+    const few = [];
+    await linesBack(f, 99, (l) => (few.push(l), few.length < 2));
+    assert.deepEqual(few, ["four", "three"]);
+    fs.writeFileSync(f, "");
+    assert.deepEqual(await back(0), []);
+
+    // both together are the whole file, wherever the cut falls: also in a line longer than what is read at once
+    for (let i = 0; i < 60; i++) {
+      const lines = Array.from({ length: 1 + (i % 9) }, (_, k) => `${k} ${"é\u2028x".repeat(Math.floor(Math.random() ** 6 * 400_000))}`);
+      fs.writeFileSync(f, lines.join("\n") + (i % 2 ? "\n" : ""));
+      const start = 1 + Math.floor(Math.random() * fs.statSync(f).size);
+      assert.deepEqual([...(await back(start)).reverse(), ...(await linesFrom(f, start))], lines, `case ${i}`);
+    }
   });
 
   await test("a file that is slow to open is left alone for a while, a quick one never", async () => {
