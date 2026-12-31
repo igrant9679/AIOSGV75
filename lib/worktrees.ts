@@ -4,7 +4,7 @@ import path from "path";
 import { git, said, one, isRepo, headCommit, WHO, codeCheckpoint, resolveFolder } from "./codeOps";
 import { samePath } from "./projectFolders";
 import { copyFolderFor, copySlug, COPIES_DIR } from "./worktreeRules";
-import { replaceFile } from "./safeWrite";
+import { readStoredSync, replaceFile } from "./safeWrite";
 
 /**
  * Task copies (rule 134): a project's own git worktree per task, so two sessions can work on one repository at once
@@ -42,7 +42,7 @@ const MAX = 200;
 
 function read(): TaskCopy[] {
   try {
-    const j = JSON.parse(fs.readFileSync(FILE, "utf8")) as TaskCopy[];
+    const j = readStoredSync(FILE) as TaskCopy[];
     return Array.isArray(j) ? j.filter((c) => c && typeof c.path === "string" && typeof c.of === "string") : [];
   } catch {
     return [];

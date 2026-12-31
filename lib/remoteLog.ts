@@ -22,7 +22,7 @@ import { vaultAvailable, vaultInfo } from "./vault";
 export type { RemoteKind, RemoteAction, SharedLog, CheckedAction } from "./remoteCheck";
 export { crossCheck } from "./remoteCheck";
 import type { RemoteAction, SharedLog } from "./remoteCheck";
-import { replaceFile } from "./safeWrite";
+import { replaceFile, shortenLog } from "./safeWrite";
 
 const LOG = path.join(process.cwd(), "data", "remote-actions.jsonl");
 const KEEP = 1_000;
@@ -63,8 +63,7 @@ export async function readRemoteLog(limit = KEEP): Promise<RemoteAction[]> {
     }
   }
   if (lines.length > KEEP * 2) {
-    const keep = lines.slice(-KEEP).join("\n") + "\n";
-    await replaceFile(LOG, keep).catch(() => {});
+    await shortenLog(LOG, raw, lines.slice(-KEEP).join("\n") + "\n");
   }
   return out.reverse().slice(0, limit);
 }

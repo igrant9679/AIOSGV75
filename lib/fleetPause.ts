@@ -1,9 +1,8 @@
-import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
-import { replaceFile } from "./safeWrite";
+import { readSwitchSync, replaceFile } from "./safeWrite";
 
 /**
  * One switch that holds the autonomous work of EVERY machine: before a reboot, an update, or
@@ -40,8 +39,8 @@ const file = () => path.join(vaultInfo().base, "Cluster", "pause.json");
 /** The pause as it stands now (an expired one reads as not paused). Read fresh each time: rule 1. */
 export function readPause(): FleetPause {
   try {
-    const p = JSON.parse(fs.readFileSync(file(), "utf8")) as FleetPause;
-    if (!p.paused) return { paused: false };
+    const p = readSwitchSync(file()) as FleetPause | undefined;
+    if (!p?.paused) return { paused: false };
     if (p.until && p.until <= Date.now()) return { paused: false };
     return p;
   } catch {

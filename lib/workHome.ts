@@ -3,7 +3,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { vaultInfo } from "./vault";
-import { replaceFile } from "./safeWrite";
+import { readStoredSync, replaceFile } from "./safeWrite";
 
 /**
  * The Work home (rule 48): the ONE machine that keeps Work (/work) and does its background duties: the
@@ -23,7 +23,7 @@ const DATA = path.join(process.cwd(), "data");
 
 export function readWorkHome(): WorkHome | null {
   try {
-    const j = JSON.parse(fs.readFileSync(file(), "utf8"));
+    const j = readStoredSync(file());
     return j && typeof j.host === "string" && j.host ? { host: j.host, label: String(j.label || j.host), at: Number(j.at) || 0, by: String(j.by || "") } : null;
   } catch {
     return null;

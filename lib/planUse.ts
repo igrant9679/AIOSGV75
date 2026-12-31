@@ -1,6 +1,7 @@
 import fsp from "fs/promises";
 import path from "path";
 import { cleanWindows, mergeWindows, readRateEvent, type PlanWindow } from "./planUseRules";
+import { readStored } from "./safeWrite";
 
 /**
  * Rule 277: this machine's newest readings of how much of its Claude plan is used (data/plan-use.json, by account: a
@@ -14,7 +15,7 @@ const g = (G.__mcPlanUse ??= { chain: Promise.resolve() });
 type Kept = Record<string, PlanWindow[]>;
 async function readAll(): Promise<Kept> {
   try {
-    const v = JSON.parse(await fsp.readFile(FILE, "utf8")) as { accounts?: Record<string, unknown> };
+    const v = await readStored(FILE) as { accounts?: Record<string, unknown> };
     return Object.fromEntries(Object.entries(v?.accounts ?? {}).slice(0, 20).map(([k, w]) => [k, cleanWindows(w)]));
   } catch {
     return {};

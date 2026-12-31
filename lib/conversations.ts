@@ -2,7 +2,7 @@ import fs from "fs/promises";
 import path from "path";
 import { vaultInfo, vaultAvailable } from "./vault";
 import { runAgentText } from "./runners";
-import { replaceFile } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * Conversation search — parses the vault's daily chat logs
@@ -369,7 +369,7 @@ const SUMMARY_FILE = path.join(process.cwd(), "data", "convo-summaries.json");
 
 async function readSummaries(): Promise<Record<string, string>> {
   try {
-    return JSON.parse(await fs.readFile(SUMMARY_FILE, "utf8")) as Record<string, string>;
+    return await readStored(SUMMARY_FILE) as Record<string, string>;
   } catch {
     return {};
   }

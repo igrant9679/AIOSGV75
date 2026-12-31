@@ -7,7 +7,7 @@ import { cleanLimits, clientInText, docFiles } from "./outputsRules";
 import { areaOfRepo } from "./levelupRules";
 import { vaultInfo } from "./vault";
 import { claudeTranscript } from "./sessionTools";
-import { replaceFile } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * Project outputs, the first run (rule 60): copy the DOCUMENTS this machine's Claude sessions wrote lately
@@ -24,7 +24,7 @@ export interface BackfillStatus { running: boolean; startedAt: number; finishedA
 
 async function readJson<T>(f: string, d: T): Promise<T> {
   try {
-    return JSON.parse(await fsp.readFile(f, "utf8")) as T;
+    return await readStored(f) as T;
   } catch {
     return d;
   }

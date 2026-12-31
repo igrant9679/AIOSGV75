@@ -1,6 +1,6 @@
 import { draftHref } from "./draftRules";
 import { modelFor } from "./aiModels";
-import { replaceFile } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 import { isAuthExpired } from "./signInRules";
 import crypto from "crypto";
 import fsp from "fs/promises";
@@ -46,7 +46,7 @@ interface Store {
 
 async function read(): Promise<Store> {
   try {
-    const j = JSON.parse(await fsp.readFile(FILE, "utf8")) as Partial<Store>;
+    const j = await readStored(FILE) as Partial<Store>;
     return { settings: { ...PULSE_DEFAULTS, ...(j.settings ?? {}) }, drafts: j.drafts ?? [], lastWeek: j.lastWeek, asked: j.asked ?? [], running: j.running };
   } catch {
     return { settings: { ...PULSE_DEFAULTS }, drafts: [], asked: [] };

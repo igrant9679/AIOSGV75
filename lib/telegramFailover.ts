@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import os from "os";
 import { howToStart } from "./plainStart";
-import { replaceFileSync } from "./safeWrite";
+import { readStoredSync, replaceFileSync } from "./safeWrite";
 
 /**
  * Telegram failover (rule 47, step 5). Only ONE machine may poll the Telegram bot (two take each other's
@@ -43,7 +43,7 @@ export function primaryAgeMinutes(o: { online?: boolean; ts?: number; selfSyncSt
 
 export function readFailoverState(): FailoverState {
   try {
-    return JSON.parse(fs.readFileSync(STATE, "utf8"));
+    return readStoredSync(STATE);
   } catch {
     return { active: false };
   }

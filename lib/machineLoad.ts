@@ -384,7 +384,7 @@ export async function sampleLoad(): Promise<MachineLoad> {
   }
   try {
     fs.mkdirSync(path.dirname(FILE), { recursive: true });
-    replaceFileSync(FILE, JSON.stringify(load));
+    replaceFileSync(FILE, JSON.stringify(load), 2);
   } catch {
     /* shown next time */
   }

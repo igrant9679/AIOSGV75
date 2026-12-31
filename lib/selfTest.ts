@@ -1,4 +1,3 @@
-import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
@@ -39,7 +38,7 @@ import {
   type SelfTestRun,
   type SelfTestSettings,
 } from "./selfTestRules";
-import { replaceFile } from "./safeWrite";
+import { readStoredSync, replaceFile } from "./safeWrite";
 
 /**
  * The daily self-test (rule 167): once a day the master proves the four things Daedalus is for, on every machine that
@@ -57,7 +56,7 @@ const MARKER_REL = "Self-test/Marker.md";
 
 export function readSelfTest(): SelfTestFile {
   try {
-    return cleanFile(JSON.parse(fs.readFileSync(file(), "utf8")));
+    return cleanFile(readStoredSync(file()));
   } catch {
     return cleanFile({});
   }

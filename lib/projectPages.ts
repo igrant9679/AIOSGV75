@@ -4,7 +4,7 @@ import fsp from "fs/promises";
 import path from "path";
 import { vaultInfo } from "./vault";
 import { cleanPage, newNotes, pageFile, pageMarkdown, pagePrompt, pageProjects, readPageMeta, type PRow } from "./projectPagesRules";
-import { replaceFile, replaceFileSync } from "./safeWrite";
+import { readStoredSync, replaceFile, replaceFileSync } from "./safeWrite";
 
 /**
  * Living project pages (rule 67; pure parts lib/projectPagesRules.ts): Agentic OS/Project Pages/<project>.md, written by
@@ -28,7 +28,7 @@ interface State {
 }
 const readState = (): State => {
   try {
-    return JSON.parse(fs.readFileSync(STATE, "utf8")) as State;
+    return readStoredSync(STATE) as State;
   } catch {
     return {};
   }

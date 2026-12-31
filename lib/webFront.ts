@@ -9,7 +9,7 @@ import { connectorAllows, describeRequest, frontAllows, SETUP_ALPHABET, type Fro
 import { PERSON_ID_RE, roleAllows, type Actor } from "./peopleRules";
 import { readPeople } from "./people";
 import { envIdOfKey } from "./environmentsRules";
-import { readStored, replaceFile } from "./safeWrite";
+import { readSwitch, replaceFile } from "./safeWrite";
 
 /**
  * The hosted web front (rule 55): Mission Control's pages served from a web host, for the owner, from any
@@ -43,10 +43,10 @@ export interface FrontState { connected: boolean; at: number; note?: string; ser
 
 export async function readFront(): Promise<FrontConfig> {
   try {
-    const j = await readStored(FILE);
+    const j = (await readSwitch(FILE)) ?? {};
     return { url: typeof j.url === "string" ? j.url : undefined, key: typeof j.key === "string" ? j.key : undefined, mode: j.mode === "view" || j.mode === "off" ? j.mode : "full", passkeys: Array.isArray(j.passkeys) ? j.passkeys : [], setup: j.setup, revoked: Array.isArray(j.revoked) ? j.revoked.filter((x: unknown) => typeof x === "string").slice(-50) : [], optOut: j.optOut === true || undefined, connectorOff: j.connectorOff === true || undefined, connectorEpoch: Number.isInteger(j.connectorEpoch) && j.connectorEpoch >= 0 ? j.connectorEpoch : undefined };
   } catch {
-    return { mode: "full", passkeys: [] };
+    return { mode: "off", passkeys: [] }; // it is there, but was never read: maybe it says off
   }
 }
 async function writeFront(c: FrontConfig): Promise<void> {

@@ -5,7 +5,7 @@ import os from "os";
 import path from "path";
 import { CATEGORIES, MAX_REL, MC_DATA_SKIP, backupDue, shortRel, claudeJsonForBackup, cleanConfig, localDay, machineFolder, needsCopy, redactJson, redactToml, skipName, type BackupConfig, type CategoryId } from "./machineBackupRules";
 import { vaultAvailable, vaultInfo } from "./vault";
-import { replaceFile } from "./safeWrite";
+import { readStoredSync, readToChange, replaceFile } from "./safeWrite";
 
 /**
  * Machine backup (rule 65): each machine copies its own sessions, Claude data and skills into
@@ -48,7 +48,7 @@ export interface BackupState {
 
 function readJson<T>(f: string, fallback: T): T {
   try {
-    return JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, "")) as T;
+    return readStoredSync(f) as T;
   } catch {
     return fallback;
   }
@@ -326,7 +326,8 @@ export async function runBackup(requestedBy = "schedule"): Promise<BackupState> 
   const note = (arr: string[], s: string) => arr.length < 60 && arr.push(s);
   try {
     await fsp.mkdir(dest, { recursive: true });
-    const longMap = readJson<Record<string, string>>(path.join(dest, LONG_MAP), {});
+    // without the names it gave long paths before, a Restore couldn't give those files their place back: busy = this run ends, and is tried again
+    const longMap: Record<string, string> = (await readToChange(path.join(dest, LONG_MAP))) ?? {};
     const mapBefore = JSON.stringify(longMap);
     await shortenExisting(dest, longMap, st.errors);
     for (const s of sources()) {

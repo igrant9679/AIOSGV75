@@ -9,7 +9,7 @@ import { endIfStuck, launchLine, looksOldLaunch, quietEnough, STARTER, type List
 import { routerDaemonArgs } from "./llamaCpp";
 import { LLAMA_PORT } from "./llamaCppRules";
 import { webappMode, webappPort } from "./hermesWebapp";
-import { replaceFileSync } from "./safeWrite";
+import { readStoredSync, replaceFileSync } from "./safeWrite";
 
 /**
  * Local service supervisor. Some app features depend on companion daemons that
@@ -207,7 +207,7 @@ const marksFile = () => path.join(process.cwd(), "data", "daemon-console.json");
 type Marks = Record<string, { pid: number; created: string; waiting?: { since: number; why: string } }>;
 function readMarks(): Marks {
   try {
-    const j = JSON.parse(fs.readFileSync(marksFile(), "utf8")) as Marks;
+    const j = readStoredSync(marksFile()) as Marks;
     return j && typeof j === "object" ? j : {};
   } catch {
     return {};

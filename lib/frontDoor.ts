@@ -4,7 +4,7 @@ import os from "os";
 import path from "path";
 import { vaultInfo } from "./vault";
 import { DOOR_RESUME_RE, changeDoorSetting, cleanDoorSetting, doorCard, doorPrompt, pickFrontDoor, type DoorMachine, type DoorSetting, type FrontDoor } from "./frontDoorRules";
-import { replaceFile, replaceFileSync } from "./safeWrite";
+import { readStoredSync, replaceFile, replaceFileSync } from "./safeWrite";
 
 /**
  * The front door (rule 165): the ONE Hermes Bot that answers the Hub, for the whole network. The choice is a vault
@@ -16,7 +16,7 @@ const file = () => path.join(vaultInfo().base, "Cluster", "front-door.json");
 
 export function readDoorSetting(): DoorSetting {
   try {
-    return cleanDoorSetting(JSON.parse(fs.readFileSync(file(), "utf8")));
+    return cleanDoorSetting(readStoredSync(file()));
   } catch {
     return {};
   }
@@ -65,7 +65,7 @@ const TALK_MS = 60 * 60_000;
 type Talk = Record<string, { sid: string; at: number; host: string; bot: string }>;
 const readTalk = (): Talk => {
   try {
-    const j = JSON.parse(fs.readFileSync(TALK, "utf8"));
+    const j = readStoredSync(TALK);
     return j && typeof j === "object" ? (j as Talk) : {};
   } catch {
     return {};

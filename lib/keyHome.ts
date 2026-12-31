@@ -4,7 +4,7 @@ import os from "os";
 import path from "path";
 import { ACCENT_IDS, isLocalEndpoint, readRegistry, uniqueId, writeRegistry, type LlmConfig } from "./registry";
 import { readWorkHome } from "./workHome";
-import { replaceFile } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * The primary machine for shared keys (rule 75): the Work home (rule 48, Legion7 on the owner's own network: always
@@ -250,7 +250,7 @@ interface ShareRecord { fp: string; baseline: boolean }
 const STATE = path.join(process.cwd(), "data", "key-share.json");
 async function readShareState(): Promise<Record<string, ShareRecord>> {
   try {
-    const j = JSON.parse(await fsp.readFile(STATE, "utf8"));
+    const j = await readStored(STATE);
     return j && typeof j.models === "object" && j.models ? j.models : {};
   } catch {
     return {};

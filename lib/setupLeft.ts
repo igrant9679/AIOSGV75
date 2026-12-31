@@ -1,9 +1,9 @@
-import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { cleanSkips, setupItems, setupLine, type SetupFacts, type SetupItem } from "./setupLeftRules";
+import { readStoredSync } from "./safeWrite";
 
 /**
  * Rule 229: the facts behind "what is left to set up", read on the agents' home (their mailboxes, calendars and test
@@ -12,7 +12,7 @@ import { cleanSkips, setupItems, setupLine, type SetupFacts, type SetupItem } fr
 const FILE = () => path.join(vaultInfo().base, "Cluster", "setup-skips.json");
 function readSkips(): string[] {
   try {
-    return cleanSkips(JSON.parse(fs.readFileSync(FILE(), "utf8")));
+    return cleanSkips(readStoredSync(FILE()));
   } catch {
     return [];
   }

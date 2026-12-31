@@ -5545,7 +5545,21 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       same millisecond wrote into the same copy.
     - `.env.local` is every setting of a machine. A change to it adds one line to what was READ: only "there is no such file" may
       start an empty one; a busy file refuses the change (`setEnvVar`, lib/envFile.ts).
-    - `sweepTemps()` (four minutes after start) removes copies a stop in the middle of a save left in data/, when a day old.
+    - **What is read to be changed is read with `readStored` / `readStoredSync`** (rule 285), also a settings file of a few lines: with
+      `catch { return {} }` over a plain read, a busy moment is an empty list, and the careful save then writes that emptiness over
+      everything (found in about 50 files). A failed reading refuses every save of that file for a minute, or until it is read again.
+      A plain read is for a file written whole each time, or one that others deliver: the same test holds both lists, and why.
+    - **A file that holds something back never opens because it was busy** (web front off / view, Replies from my other machines, a
+      machine's session limits, the fleet pause, a module): `readSwitch` / `readSwitchSync` give what it said LAST; the defaults only when there
+      is no such file; never read yet = the strictest, chosen by the caller. "Can't be read, so the defaults" stood in all five.
+    - Only our own files are ever put aside when damaged (data/, and `Agentic OS/` in the vault). Claude's own settings are read
+      through a shared helper too: they stay where they are, whatever is in them. PowerShell's mark at a file's start isn't damage.
+    - Something taken out of a queue by renaming it and then not readable is put back (`readTaken`, lib/sessionInbox.ts); a "stop" for
+      a project run that can't be read yet waits up to ten minutes for it instead of being dropped.
+    - A log grows by its last line, so it isn't replaced like a list: `shortenLog(file, was, text)` does it only when nothing was
+      written meanwhile and nobody has it open, else at the next look.
+    - `sweepAll()` (four minutes after start) removes copies a stop in the middle of a save left behind, when a day old: in the app's
+      folder (`.env.local`), data/ and its folders, and the vault's Cluster folder.
     - A lib file that imports "./safeWrite" can't be loaded by a test on its own: `registerHooks` before the import, as in
       scripts/test-hooks.mjs.
     Found in the same look: an hour is written by `hourText(h)` (lib/hourWords.ts: "6 AM", not "06 AM"; scripts/test-hour-words.mjs),

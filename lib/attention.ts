@@ -5,7 +5,7 @@ import { listMissions } from "./missions";
 import { listSchedules } from "./schedules";
 import { sendTelegram } from "./telegram";
 import { scheduleFailures, type RunState } from "./scheduleRules";
-import { replaceFile } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * "Needs Attention" aggregator: everything currently blocked on the owner or
@@ -83,7 +83,7 @@ export async function nudgeStaleApprovals(): Promise<void> {
 
   let nudged: Record<string, number> = {};
   try {
-    nudged = JSON.parse(await fs.readFile(NUDGE_FILE, "utf8")) as Record<string, number>;
+    nudged = await readStored(NUDGE_FILE) as Record<string, number>;
   } catch {
     /* first nudge */
   }

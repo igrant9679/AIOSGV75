@@ -7,7 +7,6 @@
  * one holds the rollout until the owner sends it on anyway or cancels it. Every update is an ordinary update job, so
  * every update rule (wait until idle, rollback, rule 124's build hand-over) still applies.
  */
-import fs from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -15,14 +14,14 @@ import { NETS_WAIT_MS, cleanUpdView, netDone, netStands, quietEnd, rolloutNote, 
 import { cleanUpdatesTold, noteUpdateTold, type UpdatesTold } from "./netAlertRules";
 import { vaultInfo } from "./vault";
 import { blocksNewRollout, planRollout, rolloutStep, type Rollout, type RolloutMachine } from "./rolloutRules";
-import { replaceFile } from "./safeWrite";
+import { readStoredSync, replaceFile } from "./safeWrite";
 import type { NewsTold } from "./whatsNew";
 
 const FILE = path.join(process.cwd(), "data", "rollout.json");
 
 export function readRollout(): Rollout | null {
   try {
-    const r = JSON.parse(fs.readFileSync(FILE, "utf8")) as Rollout;
+    const r = readStoredSync(FILE) as Rollout;
     return r?.id && r.commit ? r : null;
   } catch {
     return null;

@@ -13,7 +13,7 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), "mc-safe-write-"));
 const dir = path.join(home, "data"); // this app's own folder
 fs.mkdirSync(dir);
 process.chdir(home);
-const { readStored, readStoredSync, readToChange, renameOver, replaceFile, replaceFileSync, sweepTemps } = await import(lib);
+const { readStored, readStoredSync, readSwitch, readSwitchSync, readToChange, renameOver, replaceFile, replaceFileSync, shortenLog, sweepAll, sweepTemps } = await import(lib);
 const { tellWhy } = await import(new URL("../lib/tellWhy.ts", import.meta.url).href);
 const f = (n) => path.join(dir, n);
 const temps = () => fs.readdirSync(dir).filter((x) => x.endsWith(".tmp"));
@@ -132,6 +132,69 @@ await t("copies left by a stop in the middle of a save go after a day; nothing e
   assert.deepEqual(fs.readdirSync(d).sort(), ["jobs.json", "jobs.json.30672.tmp", "jobs.json.4.1798555560864.tmp", "notes.tmp", "report.2026.1798555560863.txt", "x.1.1798555560863.tmp"]);
   assert.equal(await sweepTemps(path.join(home, "not there")), 0);
 });
+await t("everywhere this app saves, one level of folders with it; not a folder of anybody else's", async () => {
+  const app = path.join(home, "app"), shared = path.join(home, "shared");
+  const left = "x.json.7.1798555560863.ab1.tmp";
+  const at = [path.join(app, ".env.local.7.1798555560863.ab1.tmp"), path.join(app, "data", left), path.join(app, "data", "semantic", left), path.join(shared, left), path.join(shared, "nodes", left)];
+  const stays = [path.join(app, ".env.local"), path.join(app, "lib", left), path.join(app, "data", "a", "b", left)];
+  for (const p of [...at, ...stays]) {
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, "x");
+    fs.utimesSync(p, 1e9, 1e9);
+  }
+  assert.equal(await sweepAll(shared, app), 5);
+  assert.deepEqual([at.filter((p) => fs.existsSync(p)), stays.filter((p) => !fs.existsSync(p))], [[], []]);
+});
+await t("a full disk: the save is refused, and half a copy doesn't stay", async () => {
+  const file = put("full.json", ["a"]);
+  const real = fs.promises.writeFile;
+  fs.promises.writeFile = async (f) => {
+    fs.writeFileSync(f, "[");
+    throw Object.assign(new Error("no space left"), { code: "ENOSPC" });
+  };
+  try {
+    await assert.rejects(replaceFile(file, "[1]"), { code: "ENOSPC" });
+  } finally {
+    fs.promises.writeFile = real;
+  }
+  assert.deepEqual([got(file), temps()], [["a"], []]);
+});
+await t("a log is shortened only when nothing was written to it meanwhile", async () => {
+  const log = f("remote.jsonl");
+  fs.writeFileSync(log, "é1\n2\n3\n");
+  const was = fs.readFileSync(log, "utf8");
+  fs.appendFileSync(log, "4\n");
+  assert.equal(await shortenLog(log, was, "3\n"), false);
+  assert.equal(fs.readFileSync(log, "utf8"), "é1\n2\n3\n4\n");
+  assert.equal(await shortenLog(log, fs.readFileSync(log, "utf8"), "3\n4\n"), true);
+  assert.equal(fs.readFileSync(log, "utf8"), "3\n4\n");
+  if (process.platform === "win32") {
+    const { closed } = await held(log, 700, "Read");
+    const at = Date.now();
+    assert.equal(await shortenLog(log, "3\n4\n", "4\n"), false);
+    assert.ok(Date.now() - at < 400, "it doesn't wait for it");
+    await closed;
+    assert.equal(fs.readFileSync(log, "utf8"), "3\n4\n");
+  }
+});
+await t("a file that begins with PowerShell's mark is a good file", async () => {
+  const file = put("mark.json", '\uFEFF["a"]');
+  fs.utimesSync(file, 1e9, 1e9);
+  assert.deepEqual([await readStored(file), readStoredSync(file)], [["a"], ["a"]]);
+});
+if (process.platform === "win32")
+  await t("ten readers of one busy file don't stand still ten times, and what they would save is refused", async () => {
+    const file = put("ten.json", { a: 1 });
+    const { closed } = await held(file, 2500);
+    const at = Date.now();
+    for (let i = 0; i < 10; i++) assert.throws(() => readStoredSync(file));
+    assert.ok(Date.now() - at < 900, `${Date.now() - at} ms`);
+    assert.throws(() => replaceFileSync(file, "{}"), { status: 503 });
+    await closed;
+    assert.deepEqual(readStoredSync(file), { a: 1 });
+    replaceFileSync(file, '{"a":2}');
+    assert.deepEqual(got(file), { a: 2 });
+  });
 await t("a machine's setup file that is busy is never written back with one line", async () => {
   const { setEnvVar } = await import(new URL("../lib/envFile.ts", import.meta.url).href);
   assert.equal(typeof setEnvVar, "function");
@@ -149,7 +212,7 @@ await t("a machine's setup file that is busy is never written back with one line
 });
 await t("every save goes through replaceFile", () => {
   // these rename for another reason: a claim (who renames first has it), putting aside, moving a folder, a log, a big file made by a program
-  const KNOWN = new Set(["bridge.ts", "buildShare.ts", "hookSpool.ts", "machineBackup.ts", "outputsBackfill.ts", "projectFolders.ts", "rollup.ts", "safeWrite.ts", "serverLog.ts", "sessionActions.ts", "sessionInbox.ts", "skillCopy.ts"]);
+  const KNOWN = new Set(["bridge.ts", "buildShare.ts", "hermesChatName.ts", "hermesGateway.ts", "hookSpool.ts", "machineBackup.ts", "outputsBackfill.ts", "projectFolders.ts", "rollup.ts", "safeWrite.ts", "serverLog.ts", "sessionActions.ts", "sessionInbox.ts", "skillCopy.ts"]);
   // shared files of the group in which a claim or a lease is written in place on purpose
   const STRAIGHT = new Set(["cluster.ts", "masterWatch.ts", "morningOnce.ts", "quietWatch.ts", "wake.ts", "wifiWatch.ts"]);
   const root = new URL("../lib/", import.meta.url);
@@ -157,10 +220,39 @@ await t("every save goes through replaceFile", () => {
   for (const n of fs.readdirSync(root).filter((x) => x.endsWith(".ts")))
     fs.readFileSync(new URL(n, root), "utf8").split("\n").forEach((l, i) => {
       if (/^\s*(\/\/|\*)/.test(l)) return;
-      if (/\.rename(Sync)?\(/.test(l) && !KNOWN.has(n)) bad.push(`lib/${n}:${i + 1} renames by itself`);
-      if (/\.writeFile(Sync)?\((?!tmp)[^\n]*JSON\.stringify\(/.test(l) && !STRAIGHT.has(n)) bad.push(`lib/${n}:${i + 1} writes straight over the file`);
+      if (/\brename(Sync)?\(/.test(l) && !KNOWN.has(n)) bad.push(`lib/${n}:${i + 1} renames by itself`);
+      if (/\bwriteFile(Sync)?\((?!tmp)[^\n]*JSON\.stringify\(/.test(l) && !STRAIGHT.has(n)) bad.push(`lib/${n}:${i + 1} writes straight over the file`);
+      if (/process\.pid\}\.tmp`/.test(l) && !["buildShare.ts", "connections.ts"].includes(n)) bad.push(`lib/${n}:${i + 1} gives its copy a name that another part of the server uses too`);
     });
   assert.deepEqual(bad, [], "use replaceFile / replaceFileSync (lib/safeWrite.ts), or say here why not");
+});
+await t("what is read to be changed and saved is read with readStored", () => {
+  const WHOLE = new Set([
+    // written whole every time, never from what was read: a busy moment costs that look and nothing else
+    "abacusSessions.ts file", "alertRing.ts FILE", "buildShare.ts meta", "cpuLook.ts FILE()", "environments.ts reportFile(id)",
+    "environments.ts FRONT_STATUS", "githubReport.ts REPORT", "githubReport.ts PROGRESS", "giveWay.ts FILE()", "hermesPush.ts FILE",
+    "hermesWebapp.ts FILE", "keepAwake.ts FILE()", "levelup.ts STATUS", "machineLoad.ts FILE", "netAlerts.ts ASKED()",
+    "netAlerts.ts stateFile(id)", "nousModels.ts CACHE", "ollamaAdmin.ts PROGRESS", "repoTasks.ts SMART_LAST", "restarts.ts FILE()",
+    "semanticIndex.ts META", "sessionShare.ts STATE_FILE", "siteHealth.ts PROGRESS", "terminalFront.ts FILE", "wake.ts INFO_FILE()",
+    "webFront.ts STATE",
+    // written by another machine or program, looked at and taken away: one that can't be read now is read at the next look
+    "cluster.ts leaseFile()", "cluster.ts file", "environments.ts p", "machineUpkeep.ts ADMIN_RESULT", "masterWatch.ts file",
+    "onedrivePing.ts file", "runs.ts file", "sessionActions.ts handoffFile(job.id)", "sessionActions.ts handoffFile(j.id)", "sessionActions.ts file",
+    "sessionInbox.ts f", "wake.ts p", "windowWatch.ts out", "windowWatch.ts RESULT()",
+    // with a care of their own: another tool's file (never touched when it can't be read), the list of jobs (listJobsSure), Work's move
+    "hooks.ts file", "sessionActions.ts JOBS_FILE", "workHome.ts target",
+  ]);
+  const root = new URL("../lib/", import.meta.url);
+  const bad = [];
+  for (const n of fs.readdirSync(root).filter((x) => x.endsWith(".ts") && x !== "safeWrite.ts")) {
+    const text = fs.readFileSync(new URL(n, root), "utf8");
+    if (!/\breplaceFile(Sync)?\(/.test(text)) continue;
+    for (const m of text.matchAll(/JSON\.parse\(\(?(?:await )?(?:\w+\.)*readFile(?:Sync)?\((\w+(?:\([^()\n]*\))?), "utf8"\)/g)) {
+      const at = `${n} ${m[1]}`;
+      if (!WHOLE.has(at)) bad.push(`lib/${at} (line ${text.slice(0, m.index).split("\n").length})`);
+    }
+  }
+  assert.deepEqual(bad, [], "readStored / readStoredSync (lib/safeWrite.ts), or say here that it is written whole");
 });
 await t("half-written: not a list, and not wiped; read whole a moment later", async () => {
   const file = put("half.json", '["a","b"');
@@ -185,7 +277,9 @@ await t("damaged for good: kept beside it, and a new one begins", async () => {
   }
 });
 await t("the same in the vault: a file that is still arriving keeps its place", async () => {
-  const file = path.join(home, "people.json"); // not in this app's own folder
+  const cluster = path.join(home, "vault", "Agentic OS", "Cluster"); // not in this app's own folder
+  const file = path.join(cluster, "people.json");
+  fs.mkdirSync(cluster, { recursive: true });
   fs.writeFileSync(file, '["a",');
   const old = Date.now() / 1000 - 3600; // OneDrive gives a file the time it was made
   fs.utimesSync(file, old, old);
@@ -198,10 +292,58 @@ await t("the same in the vault: a file that is still arriving keeps its place", 
     assert.ok(fs.existsSync(file));
     Date.now = () => real() + 11 * 60_000;
     assert.throws(() => readStoredSync(file), { code: "ENOENT" }, "ten minutes the same: damaged, or nothing could be saved there again");
-    assert.equal(fs.readdirSync(home).filter((x) => x.startsWith("people.broken-")).length, 1);
+    assert.equal(fs.readdirSync(cluster).filter((x) => x.startsWith("people.broken-")).length, 1);
   } finally {
     Date.now = real;
   }
+});
+await t("a file that holds something back says what it said last while it can't be read, and its defaults only when there is none", async () => {
+  const file = f("limits.json");
+  assert.deepEqual([await readSwitch(file), readSwitchSync(file)], [undefined, undefined]);
+  const busy = Object.assign(new Error("busy"), { code: "EBUSY" });
+  const real = { a: fs.promises.readFile, s: fs.readFileSync };
+  const hold = () => {
+    fs.promises.readFile = () => Promise.reject(busy);
+    fs.readFileSync = () => {
+      throw busy;
+    };
+  };
+  const free = () => {
+    fs.promises.readFile = real.a;
+    fs.readFileSync = real.s;
+  };
+  put("limits.json", { commands: false });
+  try {
+    hold();
+    await assert.rejects(readSwitch(file), { code: "EBUSY" }, "never read: the caller takes the strictest");
+    free();
+    assert.deepEqual(readSwitchSync(file), { commands: false });
+    hold();
+    assert.deepEqual([await readSwitch(file), readSwitchSync(file)], [{ commands: false }, { commands: false }]);
+    readSwitchSync(file).commands = true;
+    assert.deepEqual(readSwitchSync(file), { commands: false }, "whoever got it can't change what it said");
+  } finally {
+    free();
+  }
+  await assert.doesNotReject(readSwitch(file));
+  fs.unlinkSync(file);
+  assert.equal(readSwitchSync(file), undefined);
+});
+await t("a file of another program is never moved away, however damaged", async () => {
+  const file = path.join(home, ".claude.json");
+  fs.writeFileSync(file, '{"mcpServers":');
+  fs.utimesSync(file, 1e9, 1e9);
+  const real = Date.now;
+  try {
+    for (const later of [0, 11 * 60_000, 60 * 60_000]) {
+      Date.now = () => real() + later;
+      assert.throws(() => readStoredSync(file), SyntaxError);
+      await assert.rejects(readStored(file), SyntaxError);
+    }
+  } finally {
+    Date.now = real;
+  }
+  assert.deepEqual([fs.readFileSync(file, "utf8"), fs.readdirSync(home).filter((x) => x.includes("broken"))], ['{"mcpServers":', []]);
 });
 await t("a failure that isn't about being busy is still told, and leaves nothing behind", async () => {
   fs.writeFileSync(f("x.tmp"), "1");

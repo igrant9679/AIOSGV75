@@ -163,7 +163,7 @@ const pickerFile = () => path.join(vaultInfo().base, "Cluster", "run-picker.json
  */
 export async function readRunPicker(): Promise<string | undefined> {
   try {
-    const j = JSON.parse(await fsp.readFile(pickerFile(), "utf8")) as { bot?: unknown };
+    const j = await readStored(pickerFile()) as { bot?: unknown };
     return typeof j.bot === "string" && BOT_RE.test(j.bot) && j.bot !== "default" ? j.bot : undefined;
   } catch {
     return (await readWorkerModelSettings()).picker;

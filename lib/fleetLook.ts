@@ -1,11 +1,10 @@
-import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { sanitizeAppearance, type Appearance } from "./appearance";
 import { cleanLook, type CustomLook } from "./lookCustom";
-import { replaceFile } from "./safeWrite";
+import { readStoredSync, replaceFile } from "./safeWrite";
 
 /**
  * The fleet look: one appearance the owner pushes to every machine (Appearance → Push to the whole
@@ -36,7 +35,7 @@ const file = () => path.join(vaultInfo().base, "Cluster", "look.json");
 
 export function readFleetLook(): FleetLook | null {
   try {
-    const j = JSON.parse(fs.readFileSync(file(), "utf8"));
+    const j = readStoredSync(file());
     if (!j || typeof j.version !== "number") return null;
     return {
       v: 1,

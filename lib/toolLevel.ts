@@ -5,6 +5,7 @@ import { SIGNIN_CONTROLS } from "./controlRules";
 import type { FlowJob } from "./flowRules";
 import { vaultInfo } from "./vault";
 import { autoLevelDue, behindBy, cleanLevelSettings, LEVEL_CONTROLS, LEVEL_TOOLS, levelBlocks, levelNote, levelStep, planLevel, toolLine, type LevelMachine, type LevelRun, type LevelSettings, type LevelTool } from "./toolLevelRules";
+import { readStoredSync } from "./safeWrite";
 
 /**
  * Rule 236, the part that reads and sends (what goes where, and when: lib/toolLevelRules.ts). The run is one vault file,
@@ -16,7 +17,7 @@ const RUN_FILE = () => path.join(cluster(), "tool-level-run.json");
 const SETTINGS_FILE = () => path.join(cluster(), "tool-level.json");
 const readJson = (f: string): unknown => {
   try {
-    return JSON.parse(fs.readFileSync(f, "utf8"));
+    return readStoredSync(f);
   } catch {
     return null; // not there, or half-synced
   }

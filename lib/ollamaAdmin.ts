@@ -46,7 +46,7 @@ export function readPullProgress(): PullProgress | null {
 function writeProgress(p: PullProgress): void {
   try {
     fs.mkdirSync(path.dirname(PROGRESS), { recursive: true });
-    replaceFileSync(PROGRESS, JSON.stringify(p));
+    replaceFileSync(PROGRESS, JSON.stringify(p), 2);
   } catch {
     /* progress is a courtesy */
   }

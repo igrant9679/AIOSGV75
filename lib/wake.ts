@@ -4,7 +4,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { broadcastOf, cleanWake, magicPacket, wakeMacs, type WakeInfo } from "./wakeRules";
-import { replaceFileSync } from "./safeWrite";
+import { readStoredSync, replaceFileSync } from "./safeWrite";
 
 /**
  * Wake a machine that is off (rule 94). Each machine records its own network cards and the settings that decide
@@ -98,7 +98,7 @@ type Known = Record<string, { label: string; lanAddrs: string[]; wake: WakeInfo;
 
 function readKnown(): Known {
   try {
-    return JSON.parse(fs.readFileSync(KNOWN_FILE(), "utf8")) as Known;
+    return readStoredSync(KNOWN_FILE()) as Known;
   } catch {
     return {};
   }

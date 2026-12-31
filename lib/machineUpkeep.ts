@@ -2,7 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { spawn } from "child_process";
-import { replaceFileSync } from "./safeWrite";
+import { readStoredSync, replaceFileSync } from "./safeWrite";
 
 /**
  * Setup steps that used to be manual on every machine (the owner, 2026-11-30: "make the Daedalus Claude desktop
@@ -31,7 +31,7 @@ interface UpkeepState {
 
 function read(): UpkeepState {
   try {
-    return JSON.parse(fs.readFileSync(FILE, "utf8")) as UpkeepState;
+    return readStoredSync(FILE) as UpkeepState;
   } catch {
     return {};
   }
@@ -130,7 +130,7 @@ const OD_FILE = path.join(DATA, "onedrive-watch.json");
 
 export function oneDriveState(): OneDriveState | null {
   try {
-    return JSON.parse(fs.readFileSync(OD_FILE, "utf8")) as OneDriveState;
+    return readStoredSync(OD_FILE) as OneDriveState;
   } catch {
     return null;
   }

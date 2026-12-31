@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.17",
+  version: "6.18",
 };
 
 const SUMMARY = [
@@ -53,6 +53,9 @@ const SECTIONS = [
     items: [
       { name: "One way to save", date: "31 Dec", what: "About 140 places now save the same way: the new version is written beside the old one and put in its place in one step, after waiting for whatever has the file open. A stop in the middle no longer leaves half a list." },
       { name: "A computer's setup file", date: "31 Dec", what: "Each computer keeps its own setup in one file. If that file was busy at the moment one setting changed, Daedalus took it for empty and could have written it back with that one line. Now the change is refused in plain words and everything stays as it was." },
+      { name: "Busy is not empty", date: "31 Dec", what: "About 50 places read a list, changed one thing and saved the list again. If the list couldn't be read at that moment, they took it for empty and would have saved it with that one thing in it. They now try again, and otherwise leave the list alone and say so." },
+      { name: "Off stays off", date: "31 Dec", what: "Five switches that hold something back could count as open while their file was busy: the web front, **Replies from my other machines**, what a session may do, the fleet pause, and a feature you switched off. They now keep what they said last." },
+      { name: "Nothing dropped on the way", date: "31 Dec", what: "A message to an open session, or a pause for a project run, could be lost when a virus scan opened it just as it arrived. Both now wait for the next look. When the backup computer takes over, it first keeps its own schedules." },
       { name: "Two saves at once", date: "31 Dec", what: "Two parts of Daedalus that saved the same list in the same instant could write into each other's copy. Each copy has a name of its own now, and copies left behind by a stop are cleared after a day." },
       { name: "A check for every place", date: "31 Dec", what: "A test goes through all the places that save something. A new one that does it its own way doesn't pass." },
       { name: "Hours written one way", date: "31 Dec", what: "Some pages said “06 AM”, others “6 AM”. All of them say **6 AM** now." },
@@ -1938,6 +1941,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.18: the reading side of every save: a busy file never counts as empty, and a switch that is off stays off (rule 316). Not released yet." },
   { date: "31 Dec 2026", change: "6.17: repaired: answers with one tap (rules 301, 302, 306 and 307). Not released yet." },
   { date: "31 Dec 2026", change: "6.16: repaired: a message could start while its session was at work, and a time to answer by could be the wrong day (rules 299, 304, 314). Released 8929855." },
   { date: "31 Dec 2026", change: "6.15: every setting and list is saved the careful way, and hours are written one way (rule 316). Not released yet." },

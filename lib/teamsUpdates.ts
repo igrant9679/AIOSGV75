@@ -2,7 +2,6 @@ import { draftHref, updateDraft } from "./draftRules";
 import { modelFor } from "./aiModels";
 import { isAuthExpired } from "./signInRules";
 import crypto from "crypto";
-import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
 import { mustRead, readStoredSync, replaceFile } from "./safeWrite";
@@ -634,7 +633,7 @@ interface Replies {
 const RFILE = path.join(DATA, "teams-updates-replies.json");
 function readReplies(): Record<string, Replies> {
   try {
-    return JSON.parse(fs.readFileSync(RFILE, "utf8")) as Record<string, Replies>;
+    return readStoredSync(RFILE) as Record<string, Replies>;
   } catch {
     return {};
   }

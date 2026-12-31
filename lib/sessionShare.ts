@@ -22,7 +22,7 @@ import type { AcpAgentInfo } from "./acpPresets";
 import { ACP_AGENT_RE } from "./sessionTools";
 import { localChoice, localModelFits, servedLocalModel } from "./localModel";
 import { CONTROLS } from "./controlRules";
-import { readStored, replaceFile } from "./safeWrite";
+import { readSwitch, replaceFile } from "./safeWrite";
 
 /**
  * Session sharing across the machine group — the same channel as cluster
@@ -239,9 +239,9 @@ const DEFAULT_SETTINGS: ShareSettings = { conversations: true, toolMemory: true,
 
 export async function readShareSettings(): Promise<ShareSettings> {
   try {
-    return { ...DEFAULT_SETTINGS, ...((await readStored(SETTINGS_FILE)) as Partial<ShareSettings>) };
+    return { ...DEFAULT_SETTINGS, ...((await readSwitch(SETTINGS_FILE)) as Partial<ShareSettings> | undefined) };
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return { ...DEFAULT_SETTINGS, remoteReplies: "off", remoteUpdates: false }; // it is there, but was never read: nothing is let in
   }
 }
 

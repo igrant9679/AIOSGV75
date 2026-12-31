@@ -168,7 +168,7 @@ function alive(pid: number): boolean {
   }
 }
 
-const writeJson = (file: string, data: unknown): void => replaceFileSync(file, JSON.stringify(data));
+const writeJson = (file: string, data: unknown): void => replaceFileSync(file, JSON.stringify(data), file === PROGRESS ? 2 : undefined);
 
 let progress: GithubProgress | null = null;
 function setProgress(p: Partial<GithubProgress>): void {

@@ -1,7 +1,7 @@
 import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
-import { replaceFile } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * The threads of ACP sessions Mission Control ran (lib/acpClient.ts), one file each:
@@ -48,7 +48,7 @@ const fileOf = (key: string) => path.join(DIR, `${key.slice("acp:".length)}.json
 export async function readAcpSession(key: string): Promise<AcpSessionRecord | null> {
   if (!key.startsWith("acp:") || !FILE_RE.test(`${key.slice(4)}.json`)) return null;
   try {
-    return JSON.parse(await fsp.readFile(fileOf(key), "utf8")) as AcpSessionRecord;
+    return await readStored(fileOf(key)) as AcpSessionRecord;
   } catch {
     return null;
   }

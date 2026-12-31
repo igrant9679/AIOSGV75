@@ -1,10 +1,10 @@
-import { existsSync, readFileSync } from "fs";
+import { existsSync } from "fs";
 import fs from "fs/promises";
 import path from "path";
 import { cleanAlertsTo, type AlertsTo } from "./alertRouteRules";
 import { cleanAlertsDrafts, cleanAlertsGather, cleanAlertsWait } from "./inboxRules";
 import { vaultInfo } from "./vault";
-import { replaceFile } from "./safeWrite";
+import { readStoredSync, readToChange, replaceFile } from "./safeWrite";
 
 /**
  * Network-wide settings: one file in the shared vault,
@@ -63,9 +63,7 @@ function blank(): NetSettings {
   return { v: 1, networkName: "", ownerName: "", appName: "", appTagline: "", productName: "", telegram: { botToken: "", chatId: "" } };
 }
 
-function parse(raw: string): NetSettings {
-  const text = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw; // PowerShell 5.1 may write a BOM
-  const j = JSON.parse(text) as Partial<NetSettings>;
+function whole(j: Partial<NetSettings>): NetSettings {
   const b = blank();
   return {
     ...b,
@@ -82,13 +80,14 @@ const TTL_MS = 30_000;
 export function readNetSettingsSync(): NetSettings | null {
   if (cache && Date.now() - cache.at < TTL_MS) return cache.value;
   let value: NetSettings | null = null;
+  let failed = false;
   try {
-    const f = file();
-    if (existsSync(f)) value = parse(readFileSync(f, "utf8"));
-  } catch {
-    value = cache?.value ?? null; // half-synced file: keep the last good copy
+    value = whole(readStoredSync(file()));
+  } catch (e) {
+    failed = (e as NodeJS.ErrnoException).code !== "ENOENT";
+    if (failed) value = cache?.value ?? null; // half-synced file: keep the last good copy
   }
-  cache = { at: Date.now(), value };
+  cache = { at: Date.now() - (failed ? TTL_MS - 3_000 : 0), value };
   return value;
 }
 
@@ -169,7 +168,9 @@ export type NetSettingsPatch = Partial<Omit<NetSettings, "v" | "telegram">> & { 
 /** Merge a change into the vault file (creating it). Empty strings clear a value. */
 export async function writeNetSettings(patch: NetSettingsPatch, by: string): Promise<NetSettings> {
   const f = file();
-  let cur = readNetSettingsSync();
+  // as it is now, not as it was half a minute ago: another machine may have changed something else in it
+  const stored = await readToChange(f);
+  let cur = stored ? whole(stored) : null;
   if (!cur) {
     // first save on a network that had no file: start from what's in effect, so
     // saving one field doesn't silently drop the defaults this network relied on

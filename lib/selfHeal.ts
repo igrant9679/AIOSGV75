@@ -1,4 +1,3 @@
-import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
@@ -28,7 +27,7 @@ import {
   type OwnSync,
   type VersionRow,
 } from "./selfHealRules";
-import { replaceFile } from "./safeWrite";
+import { readStoredSync, replaceFile } from "./safeWrite";
 
 /**
  * Self-healing (rule 173). The MASTER's scheduler instance (rule 1) looks every two minutes for the problems it knows how
@@ -44,7 +43,7 @@ const STATE_FILE = () => path.join(cluster(), "self-heal.json");
 
 const readJson = (f: string): unknown => {
   try {
-    return JSON.parse(fs.readFileSync(f, "utf8"));
+    return readStoredSync(f);
   } catch {
     return null;
   }

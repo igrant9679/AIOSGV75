@@ -1,4 +1,3 @@
-import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
@@ -645,7 +644,7 @@ export async function alertsTick(sessions: SessionSummary[]): Promise<void> {
   if (!t.waiting && !t.longFinished) return;
   let sent: string[] | null = null;
   try {
-    sent = JSON.parse(await fsp.readFile(SENT, "utf8")) as string[];
+    sent = await readStored(SENT) as string[];
   } catch {
     sent = null;
   }

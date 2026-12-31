@@ -5,10 +5,9 @@
  *
  * data/light-mode.json is read fresh each time (rule 1: route handlers and the scheduler are separate instances).
  */
-import fs from "node:fs";
 import path from "node:path";
 import { bgReply, cleanBg, heavyAllowed, slowNow, type BgLevel, type BgSettings } from "./backgroundRules";
-import { replaceFileSync } from "./safeWrite";
+import { readStoredSync, replaceFileSync } from "./safeWrite";
 
 const FILE = () => path.join(process.cwd(), "data", "light-mode.json");
 
@@ -20,7 +19,7 @@ export interface LightMode extends BgSettings {
 
 export function readLightMode(): LightMode {
   try {
-    const j = JSON.parse(fs.readFileSync(FILE(), "utf8")) as Record<string, unknown>;
+    const j = readStoredSync(FILE()) as Record<string, unknown>;
     const s = cleanBg(j);
     return { ...s, on: s.level === "light", at: typeof j.at === "number" ? j.at : undefined, by: typeof j.by === "string" ? j.by.slice(0, 80) : undefined };
   } catch {

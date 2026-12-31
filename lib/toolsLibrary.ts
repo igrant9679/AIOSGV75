@@ -4,7 +4,7 @@ import os from "os";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { BUILTIN_TOOLS, cleanTool, fillTool, type LibraryTool } from "./toolRules";
-import { readStoredSync, replaceFile } from "./safeWrite";
+import { readStored, readStoredSync, replaceFile } from "./safeWrite";
 
 /**
  * The Tools library (/tools, rule 52): short forms that produce a finished piece of writing.
@@ -70,7 +70,7 @@ export function localSkills(): SkillInfo[] {
 
 export async function readResults(): Promise<ToolResult[]> {
   try {
-    const j = JSON.parse(await fsp.readFile(RESULTS, "utf8"));
+    const j = await readStored(RESULTS);
     return Array.isArray(j) ? j : [];
   } catch {
     return [];

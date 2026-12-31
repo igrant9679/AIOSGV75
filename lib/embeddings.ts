@@ -1,7 +1,7 @@
 import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
-import { replaceFile } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * Optional semantic layer for vault retrieval. Activates only when an
@@ -35,8 +35,9 @@ function hash(text: string): string {
 async function loadCache(): Promise<Record<string, number[]>> {
   if (cache) return cache;
   try {
-    cache = JSON.parse(await fs.readFile(CACHE_FILE, "utf8")) as Record<string, number[]>;
-  } catch {
+    cache = await readStored(CACHE_FILE) as Record<string, number[]>;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") return {}; // busy: not kept, or the whole store would be saved empty later
     cache = {};
   }
   return cache;

@@ -13,7 +13,7 @@ import { midUpdateError } from "./versionWatchRules";
 import { updateAtWork } from "./versionRules";
 import { handlePhone } from "./phoneAccess";
 import { BACKOFF_MS, callPlan, THERE_TIMEOUT_MS, thereWait } from "./peerWaitRules";
-import { replaceFile } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * Direct machine-to-machine link over the local network, so the machine group
@@ -47,7 +47,7 @@ const keyFile = () => path.join(clusterDir(), "peer-key.txt");
 
 export async function readNetwork(): Promise<NetworkFile> {
   try {
-    const f = JSON.parse(await fsp.readFile(netFile(), "utf8")) as NetworkFile;
+    const f = await readStored(netFile()) as NetworkFile;
     if (f && f.hosts) return f;
   } catch {
     /* none yet */

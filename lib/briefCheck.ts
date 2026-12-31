@@ -3,6 +3,7 @@ import fsp from "fs/promises";
 import path from "path";
 import { modelFor } from "./aiModels";
 import { briefParts, checkDue, checkPrompt, goneSince, leaves, readCheck, type BriefThen, type PointMarks } from "./briefPointRules";
+import { readStored } from "./safeWrite";
 
 /**
  * Rule 270: during the day the master compares the morning brief's open points with what has happened since, and ticks
@@ -23,7 +24,7 @@ interface Kept {
 }
 async function readKept(): Promise<Kept | null> {
   try {
-    const k = JSON.parse(await fsp.readFile(FILE, "utf8")) as Kept;
+    const k = await readStored(FILE) as Kept;
     return k && typeof k.at === "number" && Array.isArray(k.then?.waiting) ? k : null;
   } catch {
     return null;

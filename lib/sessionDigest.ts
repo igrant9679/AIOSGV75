@@ -1,4 +1,3 @@
-import fs from "fs";
 import { productName } from "./netSettings";
 import fsp from "fs/promises";
 import os from "os";

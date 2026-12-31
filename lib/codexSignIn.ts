@@ -3,7 +3,7 @@ import os from "os";
 import path from "path";
 import { spawn } from "child_process";
 import { cleanEnv } from "./runners";
-import { replaceFile } from "./safeWrite";
+import { readStoredSync, replaceFile } from "./safeWrite";
 import { accountShown } from "./signInRules";
 import { CODEX_SIGNIN_MINUTES, codexAnswer, codexOutNow, codexOutcome, codexPage, codexTarget, nextCodex, timeToProve, type CodexAnswer, type CodexLimits, type CodexMemory, type CodexPage } from "./codexSignInRules";
 
@@ -130,7 +130,7 @@ async function askLimits(use: Use): Promise<CodexAnswer> {
 
 export function readCodexMemory(file = FILE): CodexMemory | null {
   try {
-    const m = JSON.parse(fs.readFileSync(file, "utf8")) as CodexMemory;
+    const m = readStoredSync(file) as CodexMemory;
     return m && ["ok", "failing", "out", "never"].includes(m.state) && typeof m.at === "number" && typeof m.fileAt === "number" ? m : null;
   } catch {
     return null;

@@ -1,9 +1,8 @@
-import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { MODULES, type ModuleDef } from "./moduleList";
-import { readStoredSync, replaceFile } from "./safeWrite";
+import { readSwitchSync, replaceFile } from "./safeWrite";
 
 /**
  * Modules (/modules, rule 53): whole features the owner can switch off and on. A module is a set of pages
@@ -16,7 +15,7 @@ const file = () => path.join(vaultInfo().base, "Cluster", "modules.json");
 
 export function readModuleState(): Record<string, boolean> {
   try {
-    const j = readStoredSync(file());
+    const j = readSwitchSync(file());
     return j && typeof j.off === "object" && j.off ? Object.fromEntries(Object.keys(j.off).map((k) => [k, false])) : {};
   } catch {
     return {};

@@ -1,5 +1,4 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "crypto";
-import fs from "fs";
 import fsp from "fs/promises";
 import http from "http";
 import path from "path";

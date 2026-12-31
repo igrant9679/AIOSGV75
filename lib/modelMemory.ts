@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { idleModels, isWarm, llamaActive, llamaUnloadDue, parsePs, pickUnload, pickUnloadBeside, releasePlan, slotsBusy, WARM_BACKOFF_MS, warmPlan } from "./modelMemoryRules";
-import { replaceFileSync } from "./safeWrite";
+import { readStoredSync, replaceFileSync } from "./safeWrite";
 
 /**
  * Rule 96: the memory guard for local models, and the model a machine keeps loaded. `modelMemoryTick` runs every
@@ -33,7 +33,7 @@ interface State {
 
 function read(): State {
   try {
-    const s = JSON.parse(fs.readFileSync(STATE(), "utf8")) as State;
+    const s = readStoredSync(STATE()) as State;
     return { lastExpires: s.lastExpires ?? {}, unloads: Array.isArray(s.unloads) ? s.unloads : [], warm: s.warm ?? null, backoffUntil: s.backoffUntil ?? 0, warmedAt: s.warmedAt, llamaIdle: s.llamaIdle === true, pinned: typeof s.pinned === "string" ? s.pinned : null };
   } catch {
     return { lastExpires: {}, unloads: [], warm: null, backoffUntil: 0 };

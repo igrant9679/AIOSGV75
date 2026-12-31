@@ -2,7 +2,7 @@ import { claudeName, modelFor } from "./aiModels";
 import fs from "fs";
 import path from "path";
 import type { ReportData, ReportInsights } from "./reports";
-import { replaceFileSync } from "./safeWrite";
+import { readStoredSync, replaceFileSync } from "./safeWrite";
 
 /**
  * Written insights for any report: what the numbers mean, what to watch and what to do next, by Claude Sonnet with
@@ -17,7 +17,7 @@ const keyOf = (id: string, days?: number) => (days ? `${id}:${days}` : id);
 
 function readAll(): Record<string, ReportInsights> {
   try {
-    return JSON.parse(fs.readFileSync(FILE, "utf8")) as Record<string, ReportInsights>;
+    return readStoredSync(FILE) as Record<string, ReportInsights>;
   } catch {
     return {};
   }

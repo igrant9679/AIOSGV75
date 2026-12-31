@@ -4,7 +4,7 @@ import os from "os";
 import path from "path";
 import { backText, baseHashes, gapText, handBack, handBackText, isAnnouncer, masterGap, mirrorPlan, NO_MASTER_ALERT_MS, slotFile, type MasterGap } from "./masterWatchRules";
 import { BACK_TRIES, claim, mayTell, mayTry, settle, wasTold, type Claim } from "./steadyRules";
-import { replaceFile, replaceFileSync } from "./safeWrite";
+import { readStored, readStoredSync, replaceFile, replaceFileSync } from "./safeWrite";
 
 /**
  * Rule 95: say when nothing is master, and let a backup take the master's schedules with it.
@@ -35,7 +35,7 @@ interface GapState extends Claim {
 
 async function readGapState(dir: string): Promise<GapState | null> {
   try {
-    return JSON.parse(await fsp.readFile(path.join(dir, "no-master.json"), "utf8")) as GapState;
+    return await readStored(path.join(dir, "no-master.json")) as GapState;
   } catch {
     return null;
   }
@@ -121,7 +121,7 @@ interface Mirror {
 }
 function readMirror(): Mirror | null {
   try {
-    return JSON.parse(fs.readFileSync(MIRROR(), "utf8")) as Mirror;
+    return readStoredSync(MIRROR()) as Mirror;
   } catch {
     return null;
   }
@@ -158,15 +158,15 @@ export async function scheduleMirrorTick(isMaster: boolean): Promise<void> {
     return;
   }
   if (plan === "adopt" && m) {
+    // keep this machine's own list once, unless it is just the previous takeover's copy. Busy: at the next tick, or it would be gone
+    let own: unknown = [];
     try {
-      const own = fs.existsSync(SCHEDULES()) ? fs.readFileSync(SCHEDULES(), "utf8") : "[]";
-      const ownList = JSON.parse(own) as unknown[];
-      // keep this machine's own list once, unless it is just the previous takeover's copy
-      if (Array.isArray(ownList) && ownList.length && !fs.existsSync(path.join(process.cwd(), "data", "schedules-own.json")))
-        fs.writeFileSync(path.join(process.cwd(), "data", "schedules-own.json"), own);
-    } catch {
-      /* unreadable: the copy replaces it, which is what a takeover needs */
+      own = readStoredSync(SCHEDULES());
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") return; // none, or damaged (put aside): the copy takes its place
     }
+    const kept = path.join(process.cwd(), "data", "schedules-own.json");
+    if (Array.isArray(own) && own.length && !fs.existsSync(kept)) replaceFileSync(kept, JSON.stringify(own, null, 2));
     const now = Date.now();
     const list: Record<string, unknown>[] = m.schedules.map((s) => ({ createdAt: now, ...s }));
     replaceFileSync(SCHEDULES(), JSON.stringify(list, null, 2));
@@ -226,7 +226,7 @@ interface HandBackState {
 }
 function readHandBack(): HandBackState {
   try {
-    return JSON.parse(fs.readFileSync(HANDBACK(), "utf8")) as HandBackState;
+    return readStoredSync(HANDBACK()) as HandBackState;
   } catch {
     return { seen: {} };
   }
@@ -256,7 +256,7 @@ async function takeBackTick(): Promise<void> {
     if (!theirs) continue;
     let mine: Record<string, unknown>[] = [];
     try {
-      mine = JSON.parse(fs.readFileSync(SCHEDULES(), "utf8"));
+      mine = readStoredSync(SCHEDULES());
     } catch {
       /* none */
     }

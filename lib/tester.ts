@@ -5,7 +5,7 @@ import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
 import { appFor, batchLine, canTry, cleanApp, cleanUrl, dueRuns, freeId, isLocal, openTests, parseResults, sitesIn, testerPrompt, toRetry, triedLine, type Batch, type RunLike, type TesterApp } from "./testerRules";
-import { readStored, renameOver } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * The tester (rule 157). On each machine, it works through the things its Autopilot runs said to test (rule 155):
@@ -49,15 +49,12 @@ export async function readSettings(): Promise<TesterSettings> {
 }
 
 async function writeJson(file: string, v: unknown): Promise<void> {
-  await fsp.mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 6)}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(v, null, 1));
-  await renameOver(tmp, file);
+  await replaceFile(file, JSON.stringify(v, null, 1));
 }
 
 async function readBatches(): Promise<Batch[]> {
   try {
-    const v = JSON.parse(await fsp.readFile(STATE, "utf8"));
+    const v = await readStored(STATE);
     return Array.isArray(v?.batches) ? v.batches : [];
   } catch {
     return [];

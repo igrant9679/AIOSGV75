@@ -3,7 +3,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { enteredIds, takesMidTurn } from "./midTurnRules";
-import { replaceFile } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * Messages for a session that is OPEN in the Claude app or a terminal (rule 59).
@@ -169,7 +169,7 @@ export async function claim(sessionId: string, version?: string | null): Promise
       if (unattended && JSON.parse(await fsp.readFile(f, "utf8")).now !== true) continue;
       const taken = `${f}.${can ? "given" : "taken"}`;
       await fsp.rename(f, taken); // whoever renames it first has it: handed over once
-      const m = JSON.parse(await fsp.readFile(taken, "utf8"));
+      const m = await readTaken(taken, f);
       if (!can) await fsp.unlink(taken).catch(() => {});
       // answered in its window in the seconds since: this answer would land on what it asks next (rule 242)
       if (typeof m.answers === "number" && (await sessionMovedOn(sessionId, m.answers))) {
@@ -185,6 +185,16 @@ export async function claim(sessionId: string, version?: string | null): Promise
   // what the owner told a session on Autopilot since its turn began
   if (can) out.push(...(await import("./autopilot").then((a) => a.answersNow(sessionId)).catch(() => [])));
   return out;
+}
+
+/** The words just taken. Busy for a moment: read again; busy for longer: put back, so the next ask gets them and they aren't lost. */
+async function readTaken(taken: string, back: string) {
+  try {
+    return await readStored(taken);
+  } catch (e) {
+    await fsp.rename(taken, back).catch(() => {});
+    throw e;
+  }
 }
 
 /** The panel says its session has read these: they are settled, and whoever sent them can say so. */
@@ -284,7 +294,7 @@ export async function takeUnclaimed(olderThanMs = UNCLAIMED_MS): Promise<{ sessi
       try {
         const taken = `${f}.taken`;
         await fsp.rename(f, taken);
-        const m = JSON.parse(await fsp.readFile(taken, "utf8"));
+        const m = await readTaken(taken, f);
         await fsp.unlink(taken).catch(() => {});
         if (typeof m.text === "string") out.push({ sessionId, jobId: typeof m.jobId === "string" ? m.jobId : undefined, text: m.text });
       } catch {

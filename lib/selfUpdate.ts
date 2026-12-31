@@ -5,7 +5,7 @@ import os from "os";
 import path from "path";
 import { cleanEnv } from "./runners";
 import { docsOnly, holdForUpdate } from "./versionRules";
-import { replaceFileSync } from "./safeWrite";
+import { readStoredSync, replaceFileSync } from "./safeWrite";
 
 /**
  * Updating Mission Control on any machine from Fleet → Versions.
@@ -61,7 +61,7 @@ const BRANCH_RE = /^[\w./-]{1,100}$/;
 
 const readJson = <T>(file: string): T | null => {
   try {
-    return JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")) as T;
+    return readStoredSync(file) as T;
   } catch {
     return null;
   }

@@ -15,14 +15,14 @@ import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { CHECK_EVERY_MS, missingFrom, newsAfter, restorePlan, STARTUP_FILES, trimRestores, type Restore, type StartupState } from "./startupFilesRules";
-import { replaceFile } from "./safeWrite";
+import { readStoredSync, replaceFile } from "./safeWrite";
 
 const DIR = () => process.cwd();
 const FILE = () => path.join(DIR(), "data", "startup-files.json");
 
 export function startupFilesState(): StartupState | null {
   try {
-    const s = JSON.parse(fs.readFileSync(FILE(), "utf8")) as StartupState;
+    const s = readStoredSync(FILE()) as StartupState;
     return { ...s, restores: Array.isArray(s.restores) ? s.restores : [] };
   } catch {
     return null;

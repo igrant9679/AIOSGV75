@@ -2,7 +2,7 @@ import { spawn } from "child_process";
 import fs from "fs";
 import path from "path";
 import { KEEP_CHECK_MS, KEEP_HOLD_MS, LLAMA_BASE_URL, LLAMA_PORT, cleanKeep, contextFor, cpuMoeFor, keepPlan, modelRef, parseVersion, presetIni, quantInfo, quantOf, readSseLine, routerArgs, servedId, sumFiles, testSummary, trimKeep, type KeepState } from "./llamaCppRules";
-import { replaceFileSync } from "./safeWrite";
+import { readStoredSync, replaceFileSync } from "./safeWrite";
 
 /**
  * Rule 179: llama.cpp on this machine. Installed by Windows' package manager (winget, ggml.llamacpp: the official
@@ -40,7 +40,7 @@ export interface LlamaPull {
 
 const readJson = <T>(file: string): T | null => {
   try {
-    return JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")) as T;
+    return readStoredSync(file) as T;
   } catch {
     return null;
   }

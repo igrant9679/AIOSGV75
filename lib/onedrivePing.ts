@@ -4,7 +4,7 @@ import path from "path";
 import { readConfig } from "./cluster";
 import { vaultAvailable } from "./vault";
 import { requestsDir, writeVaultJson } from "./sessionActions";
-import { replaceFile } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * "Is it really talking to me through OneDrive?" — a round trip you can ask for.
@@ -36,7 +36,7 @@ const HOST_RE = /^[\w.-]{1,80}$/;
 
 async function readPings(): Promise<Record<string, PingState>> {
   try {
-    const j = JSON.parse(await fsp.readFile(FILE, "utf8"));
+    const j = await readStored(FILE);
     return j && typeof j === "object" ? j : {};
   } catch {
     return {};

@@ -1,9 +1,8 @@
-import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { cleanAiSettings, isClaudeModel, ownUse, type AiSettings, type ClaudeModel } from "./controlRules";
-import { replaceFile } from "./safeWrite";
+import { readStoredSync, replaceFile } from "./safeWrite";
 
 /**
  * Which Claude model each of Daedalus's own jobs uses, and what Claude and Codex sessions run on when a request names
@@ -15,7 +14,7 @@ const LOCAL = path.join(process.cwd(), "data", "ai-models.json");
 
 function readFile(f: string): AiSettings | null {
   try {
-    return cleanAiSettings(JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, "")));
+    return cleanAiSettings(readStoredSync(f));
   } catch {
     return null;
   }

@@ -56,6 +56,20 @@ try {
   assert.equal(await inbox.sessionMovedOn(id, asked + 50_000), false, "a question asked after that");
   assert.equal(await inbox.sessionMovedOn("no-such-session-1234", asked), false, "not found: delivered as before");
 
+  // rule 316: a virus scan opens the file just when it was taken: the words still arrive, now or at the next ask
+  const readFile = fs.promises.readFile;
+  for (const [times, first] of [[1, ["Not lost"]], [99, []]]) {
+    await inbox.enqueue(id, "Not lost", `sj-b${times}`);
+    let left = times;
+    fs.promises.readFile = (p, ...a) => (String(p).endsWith(".taken") && left-- > 0 ? Promise.reject(Object.assign(new Error("busy"), { code: "EBUSY" })) : readFile(p, ...a));
+    try {
+      assert.deepEqual((await inbox.claim(id)).map((m) => m.text), first);
+    } finally {
+      fs.promises.readFile = readFile;
+    }
+    assert.deepEqual((await inbox.claim(id)).map((m) => m.text), first.length ? [] : ["Not lost"], "exactly once");
+  }
+
   // rule 293: a session that can read while it works
   const box = path.join(tmp, "data", "session-inbox", id);
   const left = () => fs.readdirSync(box).map((x) => x.replace(/^.*?\.json/, ".json")).sort();

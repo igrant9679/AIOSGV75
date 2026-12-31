@@ -31,7 +31,7 @@ import {
   type ProviderChoice,
   type ToolsState,
 } from "./hermesGatewayRules";
-import { replaceFileSync } from "./safeWrite";
+import { readStoredSync, replaceFileSync } from "./safeWrite";
 
 /**
  * Rule 203: an open line to Hermes's running gateway on this machine, so a message to the front door doesn't start
@@ -81,7 +81,7 @@ export interface GatewayState {
 }
 export function readGatewayState(): GatewayState | null {
   try {
-    const j = JSON.parse(fs.readFileSync(STATE, "utf8")) as GatewayState;
+    const j = readStoredSync(STATE) as GatewayState;
     return j && typeof j.at === "number" ? j : null;
   } catch {
     return null;

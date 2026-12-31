@@ -12,18 +12,17 @@
  * two tries per GitHub commit, six hours apart, then it waits for a newer commit, because a build that fails on a
  * commit fails again. The summary carries `buildDamaged` so Fleet → Versions says so on every machine.
  */
-import fs from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { buildDamaged, repairStep, type BuildRepair } from "./versionRules";
-import { replaceFile } from "./safeWrite";
+import { readStoredSync, replaceFile } from "./safeWrite";
 
 const FILE = path.join(process.cwd(), "data", "build-repair.json");
 
 export function readRepair(): BuildRepair | null {
   try {
-    const r = JSON.parse(fs.readFileSync(FILE, "utf8")) as BuildRepair;
+    const r = readStoredSync(FILE) as BuildRepair;
     return typeof r?.since === "number" ? r : null;
   } catch {
     return null;

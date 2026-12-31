@@ -25,7 +25,7 @@ import { readPause } from "./fleetPause";
 import { REPORT_FRESH_MS, snapshotPlan } from "./healthRules";
 import { hasCard, healthAlerts } from "./healthAlertRules";
 import { TOOL_TRIES } from "./hermesGatewayRules";
-import { replaceFile } from "./safeWrite";
+import { readStored, readStoredSync, replaceFile } from "./safeWrite";
 import { serverTaskSay } from "./restartRules";
 
 /**
@@ -109,7 +109,7 @@ const RANK: Record<HealthLevel, number> = { skip: 0, info: 0, ok: 1, warn: 2, fa
 
 export async function readHealthFile(): Promise<HealthFile> {
   try {
-    const f = JSON.parse(await fsp.readFile(FILE, "utf8")) as Partial<HealthFile>;
+    const f = await readStored(FILE) as Partial<HealthFile>;
     return { settings: { telegram: false, ...(f.settings ?? {}) }, notified: f.notified ?? {}, eased: f.eased ?? {}, report: f.report, lastAlertAt: f.lastAlertAt };
   } catch {
     return { settings: { telegram: false }, notified: {} };
@@ -184,7 +184,7 @@ async function signInMark(c: HealthCheck, problem: "out" | "failing" | null): Pr
   const { nextMemory, accountShown } = await import("./signInRules");
   let prev = null;
   try {
-    prev = JSON.parse(await fsp.readFile(SIGNIN_FILE, "utf8"));
+    prev = await readStored(SIGNIN_FILE);
   } catch {
     /* first time */
   }
@@ -334,7 +334,7 @@ let headlessProbe: Promise<void> | null = null;
 
 function readHeadless(): HeadlessProof | null {
   try {
-    const j = JSON.parse(fs.readFileSync(HEADLESS_FILE, "utf8")) as HeadlessProof;
+    const j = readStoredSync(HEADLESS_FILE) as HeadlessProof;
     return typeof j?.version === "string" && typeof j.at === "number" ? j : null;
   } catch {
     return null;

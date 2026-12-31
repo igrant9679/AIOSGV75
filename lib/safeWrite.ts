@@ -11,7 +11,7 @@ const codeOf = (e: unknown) => (e as NodeJS.ErrnoException)?.code ?? "";
  * and writes it back would write back only the change: so a save within a few seconds of such a read is refused instead.
  */
 const unread = new Map<string, number>();
-const UNREAD_MS = 10_000;
+const UNREAD_MS = 60_000; // what was read may be worked on for a while before it is saved; reading it again ends this at once
 const keyOf = (file: string) => path.resolve(file).toLowerCase();
 
 function refuseUnread(file: string): void {
@@ -27,16 +27,21 @@ export const mustRead = refuseUnread;
 const notNow = (file: string, why = "couldn't be read just now, so nothing was changed") => Object.assign(new Error(`${path.basename(file)} ${why}. Try again in a moment.`), { status: 503 });
 /** whatever is in it, like JSON.parse says it */
 type Parsed = ReturnType<typeof JSON.parse>;
+/** PowerShell 5.1 begins a file with a mark that JSON.parse refuses: a good file would count as damaged */
+const parsed = (text: string): Parsed => JSON.parse(text.replace(/^\uFEFF/, ""));
 const missing = (file: string) => Object.assign(new Error(`${path.basename(file)} is damaged: put aside`), { code: "ENOENT" });
 
 /**
  * Damaged for good? In this app's own folder: untouched for a minute (`brokenForGood`). A file in the vault arrives through
  * OneDrive with its OLD time, so a half-arrived one looks untouched too: it must have been the same broken file for ten minutes,
  * because putting it aside takes it from every machine.
+ * Only OUR files are put aside. One of another program (Claude's own settings, a build's stamp) stays where it is, whatever is in it.
  */
 const brokenSince = new Map<string, { mtime: number; at: number }>();
 const OWN = path.join(process.cwd(), "data").toLowerCase() + path.sep;
+const SHARED = `${path.sep}Agentic OS${path.sep}`.toLowerCase();
 const SHARED_BROKEN_MS = 10 * 60_000;
+const ours = (file: string) => keyOf(file).startsWith(OWN) || keyOf(file).includes(SHARED);
 function damaged(file: string, stamps: number[], now = Date.now()): boolean {
   if (!brokenForGood(stamps, now)) return false;
   const k = keyOf(file);
@@ -71,7 +76,7 @@ export async function readStored(file: string, tries = 5): Promise<Parsed> {
   let broken = true;
   for (let i = 0; ; i++) {
     try {
-      const v: unknown = JSON.parse(await fsp.readFile(file, "utf8"));
+      const v: unknown = parsed(await fsp.readFile(file, "utf8"));
       unread.delete(keyOf(file));
       return v;
     } catch (e) {
@@ -82,7 +87,7 @@ export async function readStored(file: string, tries = 5): Promise<Parsed> {
       if (!(e instanceof SyntaxError)) broken = false;
       stamps.push((await fsp.stat(file).catch(() => null))?.mtimeMs ?? -1);
       if (i >= tries - 1) {
-        if (broken && damaged(file, stamps)) throw putAside(file);
+        if (broken && damaged(file, stamps)) throw ours(file) ? putAside(file) : e;
         unread.set(keyOf(file), Date.now());
         throw e;
       }
@@ -101,14 +106,49 @@ export async function readToChange(file: string): Promise<Parsed | undefined> {
   }
 }
 
+/**
+ * For a file that holds something BACK (off, view only, no commands, paused): the usual "can't be read = the defaults" would open
+ * what the owner closed. Busy: what it said last. No such file: undefined, the defaults are right. Never read yet: it throws, and
+ * the caller takes the strictest.
+ */
+const said = ((globalThis as { __mcSaid?: Map<string, string> }).__mcSaid ??= new Map<string, string>());
+function saidLast(file: string, e: unknown): Parsed | undefined {
+  if (codeOf(e) === "ENOENT" || codeOf(e) === "ENOTDIR") {
+    said.delete(keyOf(file));
+    return undefined;
+  }
+  const last = said.get(keyOf(file));
+  if (last === undefined) throw e;
+  return JSON.parse(last);
+}
+const keepSaid = (file: string, v: Parsed): Parsed => (said.set(keyOf(file), JSON.stringify(v)), v);
+export async function readSwitch(file: string): Promise<Parsed | undefined> {
+  try {
+    return keepSaid(file, await readStored(file));
+  } catch (e) {
+    return saidLast(file, e);
+  }
+}
+export function readSwitchSync(file: string): Parsed | undefined {
+  try {
+    return keepSaid(file, readStoredSync(file));
+  } catch (e) {
+    return saidLast(file, e);
+  }
+}
+
 const pause = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-/** The same for the readers that can't wait: a third of a second at most, so nothing stands still. */
+/**
+ * The same for the readers that can't wait: a third of a second at most, so nothing stands still. One that failed a moment ago is
+ * tried once: a page that asks for the same busy file ten times must not stand still ten times.
+ */
 export function readStoredSync(file: string, tries = 4): Parsed {
+  if (Date.now() - (unread.get(keyOf(file)) ?? 0) < 2_000) tries = 1;
   const stamps: number[] = [];
   let broken = true;
   for (let i = 0; ; i++) {
     try {
-      const v: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
+      const v: unknown = parsed(fs.readFileSync(file, "utf8"));
       unread.delete(keyOf(file));
       return v;
     } catch (e) {
@@ -119,7 +159,7 @@ export function readStoredSync(file: string, tries = 4): Parsed {
       if (!(e instanceof SyntaxError)) broken = false;
       stamps.push(fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? -1);
       if (i >= tries - 1) {
-        if (broken && damaged(file, stamps)) throw putAside(file);
+        if (broken && damaged(file, stamps)) throw ours(file) ? putAside(file) : e;
         unread.set(keyOf(file), Date.now());
         throw e;
       }
@@ -157,15 +197,45 @@ export async function renameOver(tmp: string, file: string, tries = 8): Promise<
 /** A name of its own for every copy: two parts of one server (rule 1) share the process number, and took each other's copy away. */
 const tempFor = (file: string) => `${file}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 7)}.tmp`;
 
-/** Replace a file whole: a temporary copy, renamed over it (`renameOver`). Every save goes through this (or the one below). */
-export async function replaceFile(file: string, content: string, tries = 8): Promise<void> {
+/**
+ * Replace a file whole: a temporary copy, renamed over it (`renameOver`). Every save goes through this (or the one below). Its
+ * folder is made when it isn't there; `mode` for one that only its owner may read.
+ */
+export async function replaceFile(file: string, content: string | Uint8Array, tries = 8, mode?: number): Promise<void> {
   refuseUnread(file);
+  await fsp.mkdir(path.dirname(file), { recursive: true });
   const tmp = tempFor(file);
-  await fsp.writeFile(tmp, content, "utf8");
+  try {
+    await fsp.writeFile(tmp, content, { encoding: "utf8", ...(mode === undefined ? {} : { mode }) });
+  } catch (e) {
+    await fsp.unlink(tmp).catch(() => {}); // a full disk: half a copy, and another one at every try
+    throw e;
+  }
   await renameOver(tmp, file, tries);
 }
 
-/** The same for code that can't wait: half a second at most, then written in place. Its folder is made when it isn't there. */
+/**
+ * A log made shorter, from what was read of it (`was`): only when nothing was written to it since, and nobody has it open.
+ * Otherwise it is left for another time: a line written meanwhile would be gone.
+ */
+export async function shortenLog(file: string, was: string, content: string): Promise<boolean> {
+  const tmp = tempFor(file);
+  try {
+    await fsp.writeFile(tmp, content, "utf8");
+    if ((await fsp.stat(file)).size !== Buffer.byteLength(was)) return false;
+    await fsp.rename(tmp, file);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    await fsp.unlink(tmp).catch(() => {});
+  }
+}
+
+/**
+ * The same for code that can't wait: half a second at most, then written in place. The server stands still for that long, so one
+ * that is written every few seconds, whole each time, asks for fewer `tries`.
+ */
 export function replaceFileSync(file: string, content: string, tries = 4): void {
   refuseUnread(file);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -187,13 +257,21 @@ export function replaceFileSync(file: string, content: string, tries = 4): void 
 }
 
 /** Copies that a server stopped in the middle of a save left behind: ours by their name (process, time), a day old. How many went. */
-export async function sweepTemps(dir = path.join(process.cwd(), "data"), now = Date.now()): Promise<number> {
+export async function sweepTemps(dir = path.join(process.cwd(), "data"), now = Date.now(), /** its folders too, one level */ below = false): Promise<number> {
   let gone = 0;
-  for (const n of await fsp.readdir(dir).catch(() => [] as string[])) {
-    if (!/\.\d+\.\d{13}(\.[a-z0-9]{1,5})?\.tmp$/.test(n)) continue;
-    const file = path.join(dir, n);
+  for (const d of await fsp.readdir(dir, { withFileTypes: true }).catch(() => [] as fs.Dirent[])) {
+    const file = path.join(dir, d.name);
+    if (d.isDirectory()) {
+      if (below) gone += await sweepTemps(file, now);
+      continue;
+    }
+    if (!d.isFile() || !/\.\d+\.\d{13}(\.[a-z0-9]{1,5})?\.tmp$/.test(d.name)) continue;
     const s = await fsp.lstat(file).catch(() => null);
     if (s?.isFile() && now - s.mtimeMs > 24 * 3_600_000) await fsp.unlink(file).then(() => gone++, () => {});
   }
   return gone;
+}
+/** Everywhere this app saves: its own folder (where a copy of .env.local would lie, keys and all), data/ and the group's shared files. */
+export async function sweepAll(shared?: string, app = process.cwd()): Promise<number> {
+  return (await sweepTemps(app)) + (await sweepTemps(path.join(app, "data"), Date.now(), true)) + (shared ? await sweepTemps(shared, Date.now(), true) : 0);
 }

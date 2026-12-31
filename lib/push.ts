@@ -313,7 +313,7 @@ interface TickState {
 const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 async function readState(): Promise<TickState> {
   try {
-    const j = JSON.parse(await fsp.readFile(STATE, "utf8"));
+    const j = await readStored(STATE);
     const map = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, number>) : undefined);
     const held = (v: unknown) => Object.fromEntries(Object.entries(map(v) ?? {}).filter(([, h]) => ["since", "here"].every((k) => typeof (h as unknown as Record<string, unknown>)?.[k] === "number"))) as unknown as Hold["held"];
     const times = (v: unknown) => Object.fromEntries(Object.entries(map(v) ?? {}).filter(([, t]) => typeof t === "number"));

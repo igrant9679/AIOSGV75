@@ -7,7 +7,7 @@ import { execFile } from "child_process";
 import { promisify } from "util";
 import { runAgentText } from "./runners";
 import { vaultInfo, vaultAvailable, todayStamp } from "./vault";
-import { replaceFile } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * LLM History Import — ingest ChatGPT / Claude.ai data exports and distill them
@@ -102,7 +102,7 @@ const EMPTY_JOB: ImportJob = { status: "idle", processed: 0, total: 0, startedAt
 
 export async function readState(): Promise<ImportState> {
   try {
-    const raw = JSON.parse(await fs.readFile(FILE, "utf8")) as ImportState;
+    const raw = await readStored(FILE) as ImportState;
     return { ...raw, job: raw.job ?? EMPTY_JOB };
   } catch {
     return { scannedAt: 0, exportsDir: exportsDir(), sources: {}, conversations: [], job: { ...EMPTY_JOB } };
@@ -855,7 +855,7 @@ export async function autoImportTick(): Promise<void> {
   if (isPaused()) return;
   let st0: { seen: Record<string, number>; lastDistill?: number } = { seen: {} };
   try {
-    const j = JSON.parse(await fs.readFile(AUTO_FILE, "utf8")) as Partial<typeof st0>;
+    const j = await readStored(AUTO_FILE) as Partial<typeof st0>;
     st0 = { seen: j.seen ?? {}, lastDistill: j.lastDistill };
   } catch {
     /* first time */

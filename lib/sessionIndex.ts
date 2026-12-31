@@ -36,7 +36,7 @@ import { ownerWords } from "./frontDoorRules";
 import { tidyRow } from "./folderRules";
 import { repoOfFolder } from "./folderRepo";
 import { eachLine } from "./growingFile";
-import { replaceFile, replaceFileSync } from "./safeWrite";
+import { readStoredSync, replaceFile, replaceFileSync } from "./safeWrite";
 
 /**
  * The fleet's session record and session notes (rule 66; pure parts in lib/sessionIndexRules.ts).
@@ -249,7 +249,7 @@ function setNote(key: string, startedAt: number, label: string, note: SessionNot
 
 export function readNotesSettings(): NotesSettings {
   try {
-    return cleanNotesSettings(JSON.parse(fs.readFileSync(SETTINGS(), "utf8")));
+    return cleanNotesSettings(readStoredSync(SETTINGS()));
   } catch {
     return cleanNotesSettings({});
   }
@@ -276,7 +276,7 @@ interface NotesState {
 
 function readState(): NotesState {
   try {
-    return JSON.parse(fs.readFileSync(STATE, "utf8")) as NotesState;
+    return readStoredSync(STATE) as NotesState;
   } catch {
     return {};
   }

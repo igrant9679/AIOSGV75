@@ -1,9 +1,8 @@
-import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
 import { autoStep, cleanAutoSettings, cleanAutoState, LOOK_MS, releaseReady, type AutoMachine, type AutoSettings, type AutoState } from "./autoUpdateRules";
 import { vaultInfo } from "./vault";
-import { replaceFile } from "./safeWrite";
+import { readStoredSync, replaceFile } from "./safeWrite";
 
 /**
  * Rule 218, the part that reads and starts (when it may: lib/autoUpdateRules.ts). The switch is the network's own
@@ -19,7 +18,7 @@ const mem = (g.__mcAutoUpdate ??= { looked: 0, busy: false });
 
 const readJson = (f: string): unknown => {
   try {
-    return JSON.parse(fs.readFileSync(f, "utf8"));
+    return readStoredSync(f);
   } catch {
     return null; // not there, or half-synced: off
   }

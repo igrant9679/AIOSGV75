@@ -2,7 +2,7 @@ import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
 import { claudeTranscript } from "./sessionTools";
-import { replaceFile } from "./safeWrite";
+import { readStoredSync, replaceFile } from "./safeWrite";
 import { readOn } from "./growingFile";
 import { QUEUED_MARK } from "./midTurnRules";
 
@@ -60,7 +60,7 @@ function load(): Index | null {
   try {
     const mtime = fs.statSync(FILE).mtimeMs;
     if (G.__mcTx && G.__mcTx.mtime === mtime) return G.__mcTx.idx;
-    const idx = JSON.parse(fs.readFileSync(FILE, "utf8")) as Index;
+    const idx = readStoredSync(FILE) as Index;
     if (!idx?.entries) return null;
     G.__mcTx = { idx, mtime };
     return idx;

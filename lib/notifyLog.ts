@@ -11,7 +11,7 @@ import os from "os";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { cleanShared, cleanWhole, clip, mergeNotify, type NotifyEntry, type NotifyView, type SharedNotifyLog } from "./notifyLogRules";
-import { replaceFile } from "./safeWrite";
+import { replaceFile, shortenLog } from "./safeWrite";
 
 export type { NotifyEntry, NotifyView } from "./notifyLogRules";
 
@@ -61,7 +61,7 @@ export async function readNotifyLog(limit = KEEP): Promise<NotifyEntry[]> {
     }
   }
   if (lines.length > KEEP * 2) {
-    await replaceFile(LOG, lines.slice(-KEEP).join("\n") + "\n").catch(() => {});
+    await shortenLog(LOG, raw, lines.slice(-KEEP).join("\n") + "\n");
   }
   return out.reverse().slice(0, limit);
 }

@@ -501,7 +501,7 @@ async function emailPending(now: number): Promise<void> {
 const DIGEST_FILE = path.join(process.cwd(), "data", "project-reports-digest.json");
 const readDigest = (): DigestState => {
   try {
-    return JSON.parse(fs.readFileSync(DIGEST_FILE, "utf8")) as DigestState;
+    return readStoredSync(DIGEST_FILE) as DigestState;
   } catch {
     return {};
   }

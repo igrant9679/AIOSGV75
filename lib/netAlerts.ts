@@ -3,7 +3,7 @@ import fsp from "fs/promises";
 import path from "path";
 import { cleanAlerts, cleanBox, cleanIds, cleanState, downNote, downStep, emptyState, foldUpdates, freshAlerts, mayGather, netNote, noteSeen, sealedOk, settledNotes, takesAlerts, unheard, upNote, wholeIds, wholeNote, type DownLook, type NetAlertState, type OwnerAlert } from "./netAlertRules";
 import { vaultInfo } from "./vault";
-import { replaceFile } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * Rule 216, the part that reads and sends (what may be said, and when: lib/netAlertRules.ts).
@@ -115,7 +115,7 @@ export async function onlyHomeTells(): Promise<boolean> {
 
 async function readState(id: string): Promise<NetAlertState | null> {
   try {
-    return cleanState(JSON.parse(await fsp.readFile(stateFile(id), "utf8")));
+    return cleanState(await readStored(stateFile(id)));
   } catch {
     return null;
   }

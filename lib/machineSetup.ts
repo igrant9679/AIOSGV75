@@ -15,7 +15,7 @@ import { signInTarget } from "./hermesSignInRules";
 import { claudeTarget } from "./claudeSignInRules";
 import { codexTarget } from "./codexSignInRules";
 import { blockedBy, busyText, cliTarget, provedBadText, TOOL_NAME, updatedText, type LevelTool } from "./toolLevelRules";
-import { replaceFile, replaceFileSync } from "./safeWrite";
+import { readStoredSync, replaceFile, replaceFileSync } from "./safeWrite";
 
 /**
  * Fleet → Setup: what each machine's AI tools are set up with, side by side.
@@ -109,7 +109,7 @@ export const SETUP_NAME_RE = /^[\w@.:-]{1,100}$/;
 
 const readJson = <T>(file: string): T | null => {
   try {
-    return JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")) as T;
+    return readStoredSync(file) as T;
   } catch {
     return null;
   }

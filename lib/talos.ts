@@ -310,7 +310,7 @@ const DOOR = path.join(DATA, "local-door.json");
 /** This machine's switch for routine changes without a confirm card (on unless switched off). Read fresh each time (rule 1). */
 export async function readLocalDoor(): Promise<{ routine: boolean }> {
   try {
-    const j = JSON.parse(await fsp.readFile(DOOR, "utf8"));
+    const j = await readStored(DOOR);
     return { routine: j?.routine !== false };
   } catch {
     return { routine: true };

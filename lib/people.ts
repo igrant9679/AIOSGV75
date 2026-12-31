@@ -1,4 +1,3 @@
-import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
@@ -71,7 +70,7 @@ export async function removePerson(id: string): Promise<void> {
 /** The person this machine's own screen is used by ("owner" unless set here). */
 export function localPersonId(): string {
   try {
-    const j = JSON.parse(fs.readFileSync(LOCAL_FILE, "utf8")) as { id?: string };
+    const j = readStoredSync(LOCAL_FILE) as { id?: string };
     return typeof j.id === "string" && (j.id === "owner" || PERSON_ID_RE.test(j.id)) ? j.id : "owner";
   } catch {
     return "owner";

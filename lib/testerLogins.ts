@@ -1,9 +1,8 @@
 import crypto from "crypto";
-import fsp from "fs/promises";
 import path from "path";
 import { protect } from "./dpapi";
 import { cleanOrigin, type LoginMeta } from "./testerRules";
-import { readStored, renameOver } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * Rule 157: the tester's saved sign-ins, one per app, on THIS machine only. A password is typed by the owner at this
@@ -31,10 +30,7 @@ async function readAll(): Promise<Stored[]> {
 }
 
 async function writeAll(list: Stored[]): Promise<void> {
-  await fsp.mkdir(path.dirname(LOGINS_FILE), { recursive: true });
-  const tmp = `${LOGINS_FILE}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify({ logins: list }, null, 1), { mode: 0o600 });
-  await renameOver(tmp, LOGINS_FILE);
+  await replaceFile(LOGINS_FILE, JSON.stringify({ logins: list }, null, 1), undefined, 0o600);
 }
 
 export const canStore = () => process.platform === "win32";

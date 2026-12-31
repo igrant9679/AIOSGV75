@@ -1,7 +1,6 @@
-import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
-import { replaceFile } from "./safeWrite";
+import { readSwitchSync, replaceFile } from "./safeWrite";
 
 /**
  * How much unattended work THIS machine takes at once and for how long (rule 81). Before, a reply or new
@@ -36,9 +35,9 @@ export function cleanLimits(j: Partial<SessionLimits> | null | undefined): Sessi
 
 export function readLimits(): SessionLimits {
   try {
-    return cleanLimits(JSON.parse(fs.readFileSync(FILE, "utf8")) as Partial<SessionLimits>);
+    return cleanLimits(readSwitchSync(FILE) as Partial<SessionLimits> | undefined);
   } catch {
-    return { ...DEFAULT_LIMITS };
+    return { ...DEFAULT_LIMITS, maxRunning: 1, commands: false, autoChecks: false }; // it is there, but was never read
   }
 }
 

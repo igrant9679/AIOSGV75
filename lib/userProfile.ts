@@ -5,7 +5,7 @@ import { listExchanges } from "./conversations";
 import { readTasks } from "./tasks";
 import { runAgentText } from "./runners";
 import { ownerName } from "./netSettings";
-import { replaceFile } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * The fleet-wide user profile: a maintained "who you are working with" note,
@@ -52,7 +52,7 @@ export interface ProfileState {
 
 export async function readProfileState(): Promise<ProfileState> {
   try {
-    return JSON.parse(await fs.readFile(STATE_FILE, "utf8")) as ProfileState;
+    return await readStored(STATE_FILE) as ProfileState;
   } catch {
     return {};
   }

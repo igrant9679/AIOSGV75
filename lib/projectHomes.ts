@@ -1,4 +1,3 @@
-import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";

@@ -4,7 +4,7 @@ import path from "path";
 import { isClaudeModel, STAND_IN_CONTROLS, type ClaudeModel } from "./controlRules";
 import { isAuthExpired, shortError } from "./signInRules";
 import { cleanAnswer, LOOK_MS, nextOwn, outHere, signedOutWords, tryHere, WRITE_LOG_ID, writeLogId, WRITE_MAX, WRITE_MS, writersFrom, WRITES_AT_ONCE, type OwnCall, type WriteAnswer } from "./standInRules";
-import { replaceFileSync } from "./safeWrite";
+import { readStoredSync, replaceFileSync } from "./safeWrite";
 
 /**
  * Rule 261: Daedalus's own writing goes on while this machine's Claude is signed out. `writeText` is what
@@ -23,7 +23,7 @@ const g = globalThis as { __mcWriting?: number; __mcWriteLogged?: Set<string>; _
 
 const readJson = <T>(file: string): T | null => {
   try {
-    return JSON.parse(fs.readFileSync(file, "utf8")) as T;
+    return readStoredSync(file) as T;
   } catch {
     return null;
   }

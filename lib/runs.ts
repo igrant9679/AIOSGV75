@@ -27,7 +27,7 @@ import { commitAll, finishBranch, startBranch, workingDiff, type RunGit } from "
 import { orderWithPick, pickApplies, pickLabel, pickOptions, readRunPicks, runPickPrompt, type RunPick } from "./runPickRules";
 import { hermesBots } from "./hermesBots";
 import { signInUsable } from "./hermesSignInRules";
-import { replaceFile } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * Project runs — hand over a brief; it is planned into tasks, each task is done
@@ -268,7 +268,7 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n).trimEnd(
 export async function readRun(id: string): Promise<Run | null> {
   if (!RUN_ID_RE.test(id)) return null;
   try {
-    const run = JSON.parse(await fsp.readFile(path.join(dirOf(id), "run.json"), "utf8")) as Run;
+    const run = await readStored(path.join(dirOf(id), "run.json")) as Run;
     return run?.v === 1 && run.id === id && Array.isArray(run.tasks) ? run : null;
   } catch {
     return null;
@@ -1591,7 +1591,9 @@ async function applyCommands(id: string): Promise<void> {
     try {
       cmd = JSON.parse(await fsp.readFile(file, "utf8"));
     } catch {
-      /* half-synced or junk: drop it */
+      // half-arrived, or open elsewhere for a moment: a "stop" must not be lost to that. Still so after ten minutes = junk, dropped.
+      const st = await fsp.stat(file).catch(() => null);
+      if (st && Date.now() - Math.max(st.mtimeMs, st.ctimeMs) < 10 * 60_000) continue;
     }
     await fsp.unlink(file).catch(() => {});
     const by = cmd.by || "someone";

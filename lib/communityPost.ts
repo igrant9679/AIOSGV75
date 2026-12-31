@@ -35,7 +35,7 @@ import {
 } from "./communityPostRules";
 import { canSend } from "./communityPostRules";
 import { CLOSED, addBusinessDays, firstReplyDue, htmlText, threadText, type CommunityItem, type ForumPost, type QueueThread, type Triage } from "./communityRules";
-import { mustRead, readStored, renameOver, replaceFile } from "./safeWrite";
+import { mustRead, readStored, replaceFile } from "./safeWrite";
 
 /**
  * Rule 169: Daedalus posts on MeYouSocial as the site's AI team account, from the agents' home (Legion7). The account
@@ -119,10 +119,7 @@ async function readAccount(): Promise<Account | null> {
 }
 async function writeAccount(a: Account | null): Promise<void> {
   if (!a) return void (await fsp.rm(ACCOUNT, { force: true }));
-  await fsp.mkdir(DATA, { recursive: true });
-  const tmp = `${ACCOUNT}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(a), { mode: 0o600 });
-  await renameOver(tmp, ACCOUNT);
+  await replaceFile(ACCOUNT, JSON.stringify(a), undefined, 0o600);
 }
 
 const err = (message: string, status = 400) => Object.assign(new Error(message), { status });

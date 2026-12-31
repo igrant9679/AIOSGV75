@@ -3,7 +3,7 @@ import fsp from "fs/promises";
 import path from "path";
 import tls from "tls";
 import { AGAIN_MS, cleanSite, diffIssues, headline, isDue, issuesFrom, mayPass, normLink, pluginVersions, readPage, sameSite, wpVersion, type CheckResult, type Issue, type LinkResult, type PageResult, type Site } from "./siteHealthRules";
-import { mustRead, readStored, renameOver, replaceFile } from "./safeWrite";
+import { mustRead, readStored, replaceFile } from "./safeWrite";
 
 /**
  * Rule 143: the site health agent. On the agents' home (lib/agentHome.ts) the scheduler's instance checks each site the
@@ -53,10 +53,7 @@ async function read(): Promise<Store> {
   }
 }
 async function write(s: Store): Promise<void> {
-  await fsp.mkdir(DATA, { recursive: true });
-  const tmp = `${FILE}.${process.pid}.${crypto.randomBytes(3).toString("hex")}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify({ ...s, history: s.history.slice(0, 400) }, null, 1));
-  await renameOver(tmp, FILE);
+  await replaceFile(FILE, JSON.stringify({ ...s, history: s.history.slice(0, 400) }, null, 1));
 }
 async function change<T>(fn: (s: Store) => T): Promise<T> {
   const s = await read();
