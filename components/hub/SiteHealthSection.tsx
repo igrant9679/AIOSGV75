@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { fixPrompt } from "@/lib/siteHealthRules";
 import { SmallButton } from "./SessionPanel";
-import { agentInput, ago, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
+import { agentInput, agentNumber, ago, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
 
 type Issue = { key: string; severity: "high" | "medium" | "low"; kind: string; text: string; url?: string; on?: string };
 type Site = { id: string; name: string; url: string; everyHours: number; maxPages: number; enabled: boolean; external: boolean };
@@ -51,8 +51,8 @@ export default function SiteHealthSection() {
           <label className="flex flex-col gap-1 text-ink-dim">Address<input className={agentInput} value={edit.url} placeholder="https://example.com" onChange={(e) => setEdit({ ...edit, url: e.target.value })} /></label>
           <label className="flex flex-col gap-1 text-ink-dim">Name<input className={agentInput} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
           <div className="flex flex-wrap gap-3">
-            <label className="flex items-center gap-2 text-ink-dim">Every<input className={`${agentInput} w-20`} type="number" min={1} max={168} value={edit.everyHours} onChange={(e) => setEdit({ ...edit, everyHours: Number(e.target.value) })} />hours</label>
-            <label className="flex items-center gap-2 text-ink-dim">Up to<input className={`${agentInput} w-20`} type="number" min={1} max={200} value={edit.maxPages} onChange={(e) => setEdit({ ...edit, maxPages: Number(e.target.value) })} />pages</label>
+            <label className="leading-9 text-ink-dim">Every<input className={agentNumber} type="number" min={1} max={168} value={edit.everyHours} onChange={(e) => setEdit({ ...edit, everyHours: Number(e.target.value) })} />hours</label>
+            <label className="leading-9 text-ink-dim">Up to<input className={agentNumber} type="number" min={1} max={200} value={edit.maxPages} onChange={(e) => setEdit({ ...edit, maxPages: Number(e.target.value) })} />pages</label>
             <label className="flex items-center gap-2 text-ink-dim"><input type="checkbox" checked={edit.external} onChange={(e) => setEdit({ ...edit, external: e.target.checked })} />Check links to other sites too</label>
             <label className="flex items-center gap-2 text-ink-dim"><input type="checkbox" checked={edit.enabled} onChange={(e) => setEdit({ ...edit, enabled: e.target.checked })} />On</label>
           </div>

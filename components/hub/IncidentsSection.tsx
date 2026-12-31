@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { causeAndFix, namedApp, placeKey, readHandoff, withApp } from "@/lib/incidentRules";
 import { SmallButton } from "./SessionPanel";
 import StandingWishes, { SayLink } from "./StandingWishes";
-import { agentInput, ago, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
+import { agentInput, agentNumber, ago, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
 
 type State = "new" | "unplaced" | "elsewhere" | "investigating" | "review" | "stuck" | "shipping" | "live" | "closed" | "muted";
 type App = { id: string; name: string; network: string; repo?: string; senders: string[]; words: string[]; sites: string[]; auto: boolean; mailbox?: string; markFixed?: string };
@@ -312,7 +312,7 @@ export default function IncidentsSection() {
         {handed && <p style={AMBER}>Handed over from another network: check the alert below and press Save.</p>}
         <textarea className={`${agentInput} min-h-[90px]`} value={paste.text} placeholder="Paste an alert (the email's text) to report it by hand" onChange={(e) => setPaste({ ...paste, text: e.target.value })} />
         <div className="flex flex-wrap items-center gap-2">
-          <input className={`${agentInput} w-56`} value={paste.app} placeholder="App (if the alert doesn't say)" onChange={(e) => setPaste({ ...paste, app: e.target.value })} />
+          <input className={`${agentInput} max-w-xs min-w-0 flex-1 basis-60`} value={paste.app} placeholder="App (if the alert doesn't say)" onChange={(e) => setPaste({ ...paste, app: e.target.value })} />
           <SmallButton accent disabled={!!busy || paste.text.trim().length < 10} onClick={() => void run("report", { action: "report", text: paste.text, app: paste.app || undefined, affected: paste.affected.length ? paste.affected : undefined }, (j) => String(j.said ?? "Saved.")).then((j) => {
             if (j) {
               setPaste({ text: "", app: "", affected: [] });
@@ -396,9 +396,9 @@ export default function IncidentsSection() {
         <div className="panel flex flex-col gap-2 p-4 text-[13px] text-ink-dim">
           <p className="text-sm font-semibold text-ink">Settings</p>
           <label className="flex flex-col gap-1">The line a note to customers ends with<input className={agentInput} value={sets.signature} placeholder="Your name" onChange={(e) => setSets({ ...sets, signature: e.target.value })} /></label>
-          <div className="flex flex-wrap gap-3">
-            <label className="flex items-center gap-2">Watch a live fix for<input className={`${agentInput} w-20`} type="number" min={1} max={30} value={sets.watchDays} onChange={(e) => setSets({ ...sets, watchDays: Number(e.target.value) })} />days</label>
-            <label className="flex items-center gap-2">At most<input className={`${agentInput} w-20`} type="number" min={0} max={30} value={sets.perDay} onChange={(e) => setSets({ ...sets, perDay: Number(e.target.value) })} />fixes started by themselves a day</label>
+          <div className="flex flex-wrap gap-x-5 gap-y-1">
+            <label className="leading-9">Watch a live fix for<input className={agentNumber} type="number" min={1} max={30} value={sets.watchDays} onChange={(e) => setSets({ ...sets, watchDays: Number(e.target.value) })} />days</label>
+            <label className="leading-9">At most<input className={agentNumber} type="number" min={0} max={30} value={sets.perDay} onChange={(e) => setSets({ ...sets, perDay: Number(e.target.value) })} />fixes started by themselves a day</label>
           </div>
           <div>
             <SmallButton disabled={!!busy} onClick={() => act("settings", { action: "settings", settings: sets })}>Save settings</SmallButton>

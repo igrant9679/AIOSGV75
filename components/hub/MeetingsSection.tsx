@@ -5,7 +5,7 @@ import { useState } from "react";
 import Markdown from "../Markdown";
 import { SmallButton } from "./SessionPanel";
 import StandingWishes, { SayLink } from "./StandingWishes";
-import { agentInput, ago, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
+import { agentInput, agentNumber, ago, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
 import { useTabInAddress } from "./useTabInAddress";
 
 type Person = { name?: string; email?: string };
@@ -144,7 +144,7 @@ export default function MeetingsSection() {
             <p className="text-sm font-semibold text-ink">Settings</p>
             {s && (
               <div className="flex flex-wrap items-center gap-4 text-ink-dim">
-                <label className="flex items-center gap-2">Brief<input className={`${agentInput} w-20`} type="number" min={5} max={1440} defaultValue={s.leadMinutes} onBlur={(e) => void run("lead", { action: "settings", settings: { leadMinutes: Number(e.target.value) } }, () => "Saved.")} />minutes before</label>
+                <label className="leading-9">Brief<input className={agentNumber} type="number" min={5} max={1440} defaultValue={s.leadMinutes} onBlur={(e) => void run("lead", { action: "settings", settings: { leadMinutes: Number(e.target.value) } }, () => "Saved.")} />minutes before</label>
                 <label className="flex items-center gap-2"><input type="checkbox" checked={s.briefs} onChange={(e) => void run("br", { action: "settings", settings: { briefs: e.target.checked } }, () => "Saved.")} />Briefs</label>
                 <label className="flex items-center gap-2"><input type="checkbox" checked={s.followups} onChange={(e) => void run("fu", { action: "settings", settings: { followups: e.target.checked } }, () => "Saved.")} />Follow-up drafts</label>
                 <label className="flex items-center gap-2"><input type="checkbox" checked={s.onlyWithOthers} onChange={(e) => void run("ow", { action: "settings", settings: { onlyWithOthers: e.target.checked } }, () => "Saved.")} />Only meetings with someone else</label>

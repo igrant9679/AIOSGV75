@@ -58,6 +58,7 @@ const SECTIONS = [
       { name: "Hours written one way", date: "31 Dec", what: "Some pages said “06 AM”, others “6 AM”. All of them say **6 AM** now." },
       { name: "A site nobody checked", date: "31 Dec", what: "When your sites hadn't been checked for two days, the **Agents** page still said that nothing serious was found. It now says that they weren't checked." },
       { name: "Examples in empty fields", date: "31 Dec", what: "The fields for the nightly copy, the backup folder and a few others showed names from your own company as their example, also on another network. **Vault backup** even had a repository filled in. The examples are neutral now, and that field starts empty." },
+      { name: "Numbers inside a sentence", date: "31 Dec", what: "On **Incidents**, **Meeting prep** and **Site health** a field for a number took the whole line on a phone and pushed the words aside. It is small now, and the sentence around it reads on." },
     ],
   },
   {
