@@ -11,6 +11,8 @@ export interface MissedStep {
   machine?: string;
   /** what it wanted to do, on one line */
   what?: string;
+  /** …and all of it, when the line leaves something out */
+  full?: string;
   folder?: string;
   /** the session's key, and its name when known */
   key?: string;
@@ -32,7 +34,9 @@ export interface MissedCard {
   /** what a snooze goes along with: this session's missed steps, whichever they are */
   about: string;
   /** more than one: each step, the oldest first */
-  steps?: { id: string; what: string; at?: number }[];
+  steps?: { id: string; what: string; full?: string; at?: number }[];
+  /** the one step in full, when its title leaves something out */
+  full?: string;
   /** every step's own id on the Board: one that was told before makes the card no news */
   same: string[];
   approve: string;
@@ -45,6 +49,15 @@ export interface MissedCard {
 export const MISSED_KEEP_MS = 48 * 3600e3;
 /** one answer settles this many at most */
 export const MISSED_AT_ONCE = 40;
+
+/** The list of requests kept to `keep`: what nobody waits for goes first, the oldest before the newer ones. A machine that answers by a
+ *  setting writes one for every step, and those used to push out the ones the owner still had to see. */
+export function trimmed<T>(all: T[], keep: number, wanted: (r: T, i: number) => boolean): T[] {
+  let over = all.length - keep;
+  if (over <= 0) return all;
+  const rest = all.filter((r, i) => over <= 0 || wanted(r, i) || over-- <= 0);
+  return rest.slice(-keep);
+}
 
 const minutes = (at: number | undefined, now: number) => Math.max(1, Math.round((now - (at ?? now)) / 60_000));
 const span = (mins: number): string => (mins < 90 ? `${mins} min` : `${Math.round(mins / 60)} h`);
@@ -81,7 +94,7 @@ export function missedCards(rows: MissedStep[], now: number): MissedCard[] {
       ...(last.at ? { stands: last.at + MISSED_KEEP_MS } : {}),
       key: last.key,
       about: `missed:${first.host}:${last.key || first.id}`,
-      ...(many ? { steps: list.map((r) => ({ id: r.id, what: r.what || NO_WORDS, at: r.at })) } : {}),
+      ...(many ? { steps: list.map((r) => ({ id: r.id, what: r.what || NO_WORDS, ...(r.full ? { full: r.full } : {}), at: r.at })) } : last.full ? { full: last.full } : {}),
       same: list.map((r) => `missed:${r.host}:${r.id}`),
       approve: many ? `Approve all ${list.length} and carry on` : "Approve and carry on",
       dismiss: many ? "Dismiss all" : "Dismiss",
@@ -95,6 +108,21 @@ export function missedCards(rows: MissedStep[], now: number): MissedCard[] {
 export function forTicked(label: string, ticked: number, all: number): string {
   if (ticked === all) return label;
   return label.replace(/\ball(?: \d+)?\b/, ticked ? String(ticked) : "").replace(/ {2,}/g, " ").trim();
+}
+
+/**
+ * The steps that start with a tick: all that stand on the card when it is first shown. Not when some of them were left over
+ * from the card before it: then the others joined meanwhile, and nobody has looked at them yet.
+ */
+export const firstTicks = (ids: string[], byHand: ReadonlyMap<string, boolean>): Set<string> => new Set(ids.some((id) => byHand.has(id)) ? [] : ids);
+
+/**
+ * Which steps are ticked: the ones of `firstTicks`, unless a hand took the tick away. One that joined while the card was open
+ * (a tap on "Approve all 7" must not take an eighth along) starts without, and so does one left over from the card before
+ * this one. `byHand` outlives the card: approving some gives the rest a card with another id.
+ */
+export function ticksOf(ids: string[], first: ReadonlySet<string>, byHand: ReadonlyMap<string, boolean>): string[] {
+  return ids.filter((id) => byHand.get(id) ?? first.has(id));
 }
 
 /** The ids a request names: one, or a list (each once, at most MISSED_AT_ONCE); none = an empty list. */
@@ -147,4 +175,53 @@ export function pathSaid(file: string, cwd: string | undefined, max = 120): stri
   const inside = home && f.toLowerCase().startsWith(`${home.toLowerCase()}/`);
   const said = inside ? f.slice(home.length + 1) : f;
   return said.length > max ? `…${said.slice(said.length - max + 1)}` : said;
+}
+
+/** A path as one spelling: forward slashes, and Git Bash's /c/ as C:/. */
+const onePath = (p: string): string => p.replace(/\\/g, "/").replace(/^\/([a-zA-Z])\//, "$1:/").replace(/^[a-z](?=:\/)/, (c) => c.toUpperCase());
+const text = (v: unknown): string => (typeof v === "string" ? v : "");
+const SHELL = /^(?:Bash|PowerShell)$/;
+const SEARCH = /^(?:Grep|Glob)$/;
+const CHANGES = /^(?:Edit|Write|MultiEdit|NotebookEdit)$/;
+/** what a search is about; how its answer is laid out (head_limit, -A, output_mode) is no other ask */
+const SEARCHED = ["pattern", "path", "glob", "type"];
+const only = (o: Record<string, unknown>, keys: string[]) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
+
+/**
+ * What was asked, for "is this the very same ask?": only that is allowed after an approval. A line break is not a blank
+ * (it ends a command), and leaving the sandbox is another ask. What changes nothing is left out: a description, a time
+ * limit, how much of the same file is read.
+ */
+export function askText(tool: string, input: Record<string, unknown>): string {
+  if (SHELL.test(tool)) return `${input.dangerouslyDisableSandbox === true ? "[outside the sandbox] " : ""}${text(input.command).replace(/\r\n/g, "\n").trim()}`;
+  if (tool === "Read") return onePath(text(input.file_path));
+  if (SEARCH.test(tool)) return JSON.stringify(only({ ...input, ...(input.path ? { path: onePath(text(input.path)) } : {}) }, SEARCHED));
+  return JSON.stringify(Object.fromEntries(Object.entries(input).filter(([k]) => k !== "description").sort(([a], [b]) => (a < b ? -1 : 1))));
+}
+
+/** The step as the session is told it was approved: so that it asks for the same thing. Nothing is left out without a word. */
+export function askTold(tool: string, input: Record<string, unknown>, max = 1500): string {
+  const whole = SHELL.test(tool) ? text(input.command).trim() : tool === "Read" ? text(input.file_path) : JSON.stringify(SEARCH.test(tool) ? only(input, SEARCHED) : Object.fromEntries(Object.entries(input).filter(([k]) => k !== "description")));
+  if (CHANGES.test(tool)) return `${text(input.file_path) || text(input.notebook_path)} (exactly the change you asked for then)`;
+  const said = whole.length > max ? `${whole.slice(0, 600)} … (${whole.length - 600} more characters: exactly as you asked it then)` : whole;
+  return input.dangerouslyDisableSandbox === true ? `${said} (outside the sandbox, as you asked)` : said;
+}
+
+/** The step in full for whoever says yes, or undefined when the one line on the card says it all. */
+export function askWhole(tool: string, input: Record<string, unknown>, line: string, max = 6000): string | undefined {
+  const parts: string[] = [];
+  if (SHELL.test(tool)) {
+    if (text(input.description)) parts.push(`What it says this is for: ${text(input.description)}`);
+    if (input.dangerouslyDisableSandbox === true) parts.push("It asks to run this outside the sandbox.");
+    parts.push(text(input.command).trim());
+    if (parts.length === 1 && !/\n/.test(parts[0]) && line.includes(parts[0])) return undefined;
+  } else {
+    const flat = Object.entries(input).filter(([, v]) => v !== undefined && v !== null && v !== "");
+    // a path on the line may start at the session's folder; one that lost its start says so with "…"
+    const onLine = ([k, v]: [string, unknown]) => typeof v === "string" && ((/^(?:file_|notebook_)?path$/.test(k) && !line.includes("…")) || (!v.includes("\n") && line.includes(v)));
+    if (flat.every(onLine)) return undefined;
+    for (const [k, v] of flat) parts.push(`${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`);
+  }
+  const all = parts.join("\n");
+  return all.length > max ? `${all.slice(0, max)}\n… (${all.length - max} more characters aren't shown here; the session has them all)` : all;
 }

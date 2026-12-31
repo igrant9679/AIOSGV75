@@ -13,12 +13,22 @@ import { fileURLToPath } from "node:url";
 const ME = fileURLToPath(import.meta.url);
 const LIB = path.join(path.dirname(ME), "..", "lib");
 if (!process.env.PEERWAIT_TEST_DIR) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mc-peerwait-"));
-  fs.mkdirSync(path.join(dir, "vault", "Cluster"), { recursive: true });
-  fs.writeFileSync(path.join(dir, "vault", "Cluster", "peer-key.txt"), "k".repeat(48));
-  const r = spawnSync(process.execPath, ["--experimental-transform-types", "--no-warnings", ME], { cwd: dir, stdio: "inherit", env: { ...process.env, PEERWAIT_TEST_DIR: dir, MC_NO_PEER: "1" } });
-  fs.rmSync(dir, { recursive: true, force: true });
-  process.exit(r.status ?? 1);
+  const once = () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mc-peerwait-"));
+    fs.mkdirSync(path.join(dir, "vault", "Cluster"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "vault", "Cluster", "peer-key.txt"), "k".repeat(48));
+    const r = spawnSync(process.execPath, ["--experimental-transform-types", "--no-warnings", ME], { cwd: dir, stdio: "inherit", env: { ...process.env, PEERWAIT_TEST_DIR: dir, MC_NO_PEER: "1" } });
+    fs.rmSync(dir, { recursive: true, force: true });
+    return r.status ?? 1;
+  };
+  // It measures tenths of a second, and other tests run beside it: a PC that stood still for a moment fails it once (31 December,
+  // twice in some thirty full runs). A real fault fails it again, by itself.
+  let status = once();
+  if (status) {
+    console.log("--- it failed once; once more, in case this computer was only busy ---");
+    status = once();
+  }
+  process.exit(status);
 }
 const W = (globalThis.__w = { nodes: [], front: null });
 const stubs = {
