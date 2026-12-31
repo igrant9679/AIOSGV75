@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Answer Autopilot with one tap (30 Dec)",
-    intro: "In the evening two Autopilot sessions kept 17 questions for you, and every one of them had to be typed. Autopilot chose this step because it saves you the most: 15 of the 17 now have their answers as buttons (rule 302). Built and tested on 30 December, not released yet.",
+    intro: "In the evening two Autopilot sessions kept 17 questions for you, and every one of them had to be typed. Autopilot chose this step because it saves you the most: 15 of the 17 now have their answers as buttons (rule 302). Built, tested and put live by Autopilot on 30 December (9d5b85d).",
     items: [
       { name: "The answers that fit", date: "30 Dec", what: "“May I …?” has **Yes** and **No**. Something you were to do, like “Copy the folder …”, has **It’s done**. “Do you want …? If so, add …” has **It’s done** and **No**. Your own words are one tap away, and **Leave it** is still there." },
       { name: "Asked twice where it matters", date: "30 Dec", what: "A yes that may cost money, reach other people or be hard to undo isn't sent at once: **Yes, go ahead** sends it, **Not yet** doesn't. Before, those answers had to be typed." },
@@ -61,7 +61,7 @@ const SECTIONS = [
   },
   {
     title: "One question at a time, and wrong addresses lead on (30 Dec)",
-    intro: "Two steps Autopilot chose for you after looking at the live Inbox and trying addresses the way a person would type them (rules 300 and 301). Built and tested on 30 December, not released yet.",
+    intro: "Two steps Autopilot chose for you after looking at the live Inbox and trying addresses the way a person would type them (rules 300 and 301). Built, tested and put live by Autopilot on 30 December (9d5b85d).",
     items: [
       { name: "Each question is its own card", date: "30 Dec", what: "**Inbox → One at a time** showed all the questions an Autopilot session keeps for you on one long card. Now each has a card of its own, with its buttons and a box, and the count says how many there really are." },
       { name: "Put just one off", date: "30 Dec", what: "**Later** puts that one question off, not all of them. The ones that have a time still come first, and the questions of one session stay together." },
@@ -74,7 +74,7 @@ const SECTIONS = [
   },
   {
     title: "Questions with a time come first, and ring (30 Dec)",
-    intro: "Found by Autopilot in the live Inbox: two of the 14 questions its sessions kept for you had to be answered the next morning, and nothing showed that or rang for it (rule 299). Built and tested on 30 December, not released yet.",
+    intro: "Found by Autopilot in the live Inbox: two of the 14 questions its sessions kept for you had to be answered the next morning, and nothing showed that or rang for it (rule 299). Built, tested and put live by Autopilot on 30 December (9d5b85d).",
     items: [
       { name: "It says by when", date: "30 Dec", what: "A question that names a time shows it on a line of its own, in your time and in plain words: **Needed before 9:00 AM tomorrow**. When the time has passed it says that instead." },
       { name: "It stands first", date: "30 Dec", what: "With less than a day to go its card is at the top of the Inbox, the Hub's list and *One at a time*, and in a card with several questions the nearest time comes first." },
@@ -1736,10 +1736,10 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "30 Dec 2026", change: "5.99: what Autopilot keeps for you has its answers as buttons; a yes that matters asks twice (rule 302). Not released yet." },
-  { date: "30 Dec 2026", change: "5.98: one at a time, every question an Autopilot session keeps is a card of its own (rule 301). Not released yet." },
-  { date: "30 Dec 2026", change: "5.97: an address that isn't a page opens the page of that name, or offers the nearest ones (rule 300). Not released yet." },
-  { date: "30 Dec 2026", change: "5.96: a question that has to be answered by a certain time says so, stands first and rings before it; Yes and No on Autopilot's plain questions (rule 299). Not released yet." },
+  { date: "30 Dec 2026", change: "5.99: what Autopilot keeps for you has its answers as buttons; a yes that matters asks twice (rule 302). Released 9d5b85d." },
+  { date: "30 Dec 2026", change: "5.98: one at a time, every question an Autopilot session keeps is a card of its own (rule 301). Released 9d5b85d." },
+  { date: "30 Dec 2026", change: "5.97: an address that isn't a page opens the page of that name, or offers the nearest ones (rule 300). Released 9d5b85d." },
+  { date: "30 Dec 2026", change: "5.96: a question that has to be answered by a certain time says so, stands first and rings before it; Yes and No on Autopilot's plain questions (rule 299). Released 9d5b85d." },
   { date: "30 Dec 2026", change: "5.94: what Autopilot keeps for you stays in the Inbox when its computer goes quiet, and your answer waits for it (rule 297). Released a4537d8." },
   { date: "30 Dec 2026", change: "5.93: the search box finds settings, answers, conversations and projects from your own words (rule 296). Released a4537d8." },
   { date: "30 Dec 2026", change: "5.92: Work, Agents, Connections and GitHub no longer make a computer's Daedalus stand still at every look (rule 295). Released 61ec454." },
