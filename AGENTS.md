@@ -370,6 +370,11 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     own remote, and a failed build goes back with `git reset --keep`. Bump `SELF_UPDATE`
     when the contract changes. Testing tip: stepping a folder back past the commit that
     added a script removes the script too.
+    New commits come in with `git fetch`, then `git merge --ff-only refs/remotes/origin/<branch>`, never with `git pull`: pull reads what
+    it fetched back from .git/FETCH_HEAD, which every other fetch in that folder writes too, and the app looks at GitHub by itself.
+    Both in one second ended Raider18's update with "Cannot fast-forward to multiple branches" (2026-12-31; measured in a race: 34 of 40
+    pulls failed, 0 of 40 this way). Each step is tried three times. scripts/test-installer-code.mjs runs the real installers
+    (`--sh`: the Mac's, through Git Bash) on throwaway copies and refuses a new `git pull` in lib, scripts or the installers.
 31. **Memory on Windows means the COMMIT charge, and a missing number is not a full one.**
     Raider18 crashed at its commit limit with 20 GB of RAM free, so lib/machineLoad.ts
     measures commit (RAM + page file) from `Win32_PerfFormattedData_PerfOS_Memory`.
@@ -3777,7 +3782,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       there without switching the page, an unknown network is a 404 (never another network's answer), and an assistant's
       sign-in keeps to the owner's own network. Each network still runs its own staged rollout (rule 128).
     - the end is told (`tellEnd` in lib/rollout.ts, `rolloutNote`): finished with how many machines and which are off, or
-      stuck and why. Marked told only when it got out.
+      stuck and why. Marked told only when it got out. A machine that didn't update is told there and nowhere else (`rolloutJobs`:
+      its failed request counts as told), with when it is asked again (self-healing, rule 173).
     - a waiting update card closes when the owner starts the same update by hand (`overtakeCards` in lib/talos.ts).
 218. **A network may install releases by itself, when its owner says so.** Asked for on 25 Dec 2026, after eight releases in a day,
     each needing Update all on two networks. Off unless switched on, per network (Cluster/auto-update.json, read as off when it

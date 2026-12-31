@@ -50,6 +50,9 @@ export interface Rollout {
   at: number;
 }
 
+/** The update requests a rollout sent: how they ended is told once, when the rollout ends or gets stuck (rule 217). */
+export const rolloutJobs = (r: Pick<Rollout, "test" | "rest"> | null | undefined): string[] => [r?.test, ...(r?.rest ?? [])].flatMap((m) => (m?.jobId ? [m.jobId] : []));
+
 /** Can an update be sent to it at all (the same rules as the Versions panel's button)? */
 export function updatable(m: RolloutMachine): boolean {
   if (!m.self && !m.selfUpdate) return false;
