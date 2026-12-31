@@ -38,7 +38,7 @@ export interface PilotView {
   answered?: { id: string; text: string; at: number; how: "answered" | "left"; a?: string; say?: string[]; sure?: boolean; got?: true; became?: string; sent?: Sent }[];
   testsOpen: number;
   /** rule 308: what it built, to be tried: how many are open, worked, didn't, need a person; the address the tester opens (or those the session names) */
-  tests?: { open: number; worked: number; failed: number; person: number; app?: { url: string; live?: true; login?: true }; sites?: string[]; trying?: number };
+  tests?: { open: number; worked: number; failed: number; person: number; app?: { url: string; live?: true; login?: true; /** its work isn't at that address before the run stops */ after?: true }; sites?: string[]; trying?: number };
   log: { at: number; text: string }[];
   /** rule 297: its machine doesn't answer now; all of this is what it said then */
   quiet?: number;
@@ -290,7 +290,7 @@ function cleanTests(t: NonNullable<PilotView["tests"]>): NonNullable<PilotView["
     worked: num(t.worked),
     failed: num(t.failed),
     person: num(t.person),
-    ...(SITE_RE.test(url) ? { app: { url, ...(t.app!.live === true ? { live: true as const } : {}), ...(t.app!.login === true ? { login: true as const } : {}) } } : {}),
+    ...(SITE_RE.test(url) ? { app: { url, ...(t.app!.live === true ? { live: true as const } : {}), ...(t.app!.login === true ? { login: true as const } : {}), ...(t.app!.after === true ? { after: true as const } : {}) } } : {}),
     ...(Array.isArray(t.sites) ? { sites } : {}),
     ...(num(t.trying) ? { trying: num(t.trying) } : {}),
   };

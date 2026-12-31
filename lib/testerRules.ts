@@ -113,6 +113,14 @@ export function cleanApp(raw: unknown, loginIds: string[]): TesterApp | null {
   return { id, name, url, match: words, ...(loginId ? { loginId } : {}), ...(r.live === true ? { live: true } : {}) };
 }
 
+/** A new app's own id: two projects may both be called "web", and one must not take the other's place (its address, its sign-in). */
+export function freeId(id: string, taken: string[]): string {
+  for (let n = 1; ; n++) {
+    const x = n === 1 ? id : `${id.slice(0, 36)}-${n}`;
+    if (!taken.includes(x)) return x;
+  }
+}
+
 /** On this machine only: what is being built, not what people use. */
 export function isLocal(url: string): boolean {
   try {
