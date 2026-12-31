@@ -18,6 +18,7 @@ import {
   learnableSender,
   looksLikeAlert,
   matchApp,
+  namedApp,
   notePrompt,
   parseAlert,
   goAlong,
@@ -204,7 +205,7 @@ export async function report(a: Alert): Promise<Incident> {
       const i = s.incidents.find((x) => x.id === r.inc.id);
       if (!i) return;
       const app = s.apps.find((x) => x.id === i.app);
-      const name = app?.name ?? i.appName;
+      const name = app?.name ?? namedApp(i);
       if (r.cameBack) await tell("back", i, `${name}: it came back after the fix`, `${i.title} · ${facts(i)}`);
       else
         await tell(
@@ -247,7 +248,7 @@ export async function startFix(id: string, o: { by: "auto" | "owner"; note?: str
   const inc = s.incidents.find((x) => x.id === id);
   if (!inc) throw fail("No such incident.", 404);
   const app = s.apps.find((a) => a.id === inc.app);
-  if (!app) throw fail(`${inc.appName} isn't on your project map: say which project it is first.`);
+  if (!app) throw fail(`${namedApp(inc) || "Its app"} isn't on your project map: say which project it is first.`);
   if (app.network !== "here") throw fail(`${app.name} belongs to another network: hand it over there.`);
   if (!app.repo) throw fail(`No repository is set for ${app.name} on your project map.`);
   if (inc.state === "investigating") throw fail("It is already being investigated.");
@@ -425,7 +426,7 @@ export async function incidentsTick(): Promise<void> {
     for (const i of s.incidents.filter((x) => isOpen(x) && !x.told.new && Date.now() - x.firstAt < 86_400_000))
       await change(async (x) => {
         const y = x.incidents.find((z) => z.id === i.id);
-        if (y) await tell("new", y, withApp(x.apps.find((a) => a.id === y.app)?.name ?? y.appName, y.title), facts(y));
+        if (y) await tell("new", y, withApp(x.apps.find((a) => a.id === y.app)?.name ?? namedApp(y), y.title), facts(y));
       });
     for (const i of s.incidents.filter((x) => x.state === "new" && /^held:/.test(x.why ?? ""))) {
       const app = s.apps.find((a) => a.id === i.app);
@@ -510,10 +511,11 @@ export async function incidentsPost(b: Record<string, unknown>): Promise<unknown
       let went = 0;
       await change((x) => {
         const i = x.incidents.find((y) => y.id === id)!;
-        let a = x.apps.find((y) => y.id === i.app);
+        // an alert that names no app: the answer's repository says which one it is, and what a new one is called
+        let a = x.apps.find((y) => y.id === i.app) ?? (repo && !namedApp(i) ? x.apps.find((y) => y.repo === repo && y.network === "here") : undefined);
         const learned = learnableSender(i.alerts.find((al) => al.source === "email")?.from);
         if (!a) {
-          a = cleanApp({ name: i.appName, network, repo, senders: learned ? [learned] : [], auto: true }, nets) ?? undefined;
+          a = cleanApp({ name: namedApp(i) || repo?.split("/")[1] || i.appName, network, repo, senders: learned ? [learned] : [], auto: true }, nets) ?? undefined;
           if (!a) throw fail("That app needs a name.");
           if (x.apps.some((y) => y.id === a!.id)) a.id = `${a.id}-${crypto.randomBytes(2).toString("hex")}`;
           x.apps.push(a);

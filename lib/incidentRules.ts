@@ -311,6 +311,13 @@ export function matchApp(apps: App[], m: { from?: string; text?: string; appName
   return undefined;
 }
 
+/** What an incident is called when its alert names no app: that is no name, so two of them are not "the same app" (rule 313). */
+const UNNAMED = "Unknown app";
+/** The app an incident is about, as its alert named it, or "" when it named none. */
+export const namedApp = (i: { appName?: string }) => (i.appName && i.appName !== UNNAMED ? i.appName.trim() : "");
+/** Which "which project?" question an incident belongs to: one per app, and its own when its alert names no app. */
+export const placeKey = (i: { id: string; app?: string; appName?: string }) => i.app || slug(namedApp(i)) || i.id;
+
 const slug = (s: string) => lc(s).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
 
 /** The owner's app entry, checked field by field. `networks` = the ids that may be named ("here" always). */
@@ -410,7 +417,7 @@ export function absorb(list: Incident[], a: Alert, app: App | undefined, now: nu
     id: newId(),
     key,
     ...(app ? { app: app.id } : {}),
-    appName: app?.name ?? (a.appName || "Unknown app"),
+    appName: app?.name ?? (a.appName || UNNAMED),
     title: a.title,
     error: a.error,
     where: a.where,
@@ -433,7 +440,7 @@ export function absorb(list: Incident[], a: Alert, app: App | undefined, now: nu
 
 /** Where a new incident goes next: to another network, to the map, to a fix by itself, or to the owner's tap. */
 export function placeOf(inc: Incident, app: App | undefined): { state: IncidentState; why: string; start: boolean } {
-  if (!app) return { state: "unplaced", why: `${inc.appName} isn't on your project map yet`, start: false };
+  if (!app) return { state: "unplaced", why: namedApp(inc) ? `${inc.appName} isn't on your project map yet` : "its alert doesn't say which app it is", start: false };
   if (app.network !== "here") return { state: "elsewhere", why: `${app.name} belongs to another network`, start: false };
   if (!app.repo) return { state: "unplaced", why: `no repository is set for ${app.name}`, start: false };
   const start = app.auto && inc.trusted && inc.source !== "github";
@@ -449,13 +456,14 @@ export function goAlong(list: Incident[], app: App, now: number, except?: string
   for (const i of list) {
     if (i.id === except || (i.state !== "unplaced" && i.state !== "elsewhere")) continue;
     // by the name its alert gave; the alert's text only when it gave none (it may well mention another app)
-    if (i.app !== app.id && (i.app || !matchApp([app], i.appName ? { appName: i.appName } : { text: i.text }))) continue;
+    if (i.app !== app.id && (i.app || !matchApp([app], namedApp(i) ? { appName: i.appName } : { text: i.text }))) continue;
     const before = i.state;
     i.app = app.id;
     i.appName = app.name;
     const p = placeOf(i, app);
     i.state = p.state;
-    i.why = p.why;
+    // nothing starts it from here, so it doesn't say that it is starting
+    i.why = p.start ? "waiting for your tap" : p.why;
     if (before !== "unplaced" || p.state === "unplaced") continue;
     n++;
     i.log = [...i.log, { at: now, text: `Placed with ${app.name}'s other failures.` }].slice(-40);
@@ -643,10 +651,9 @@ export function incidentItems(list: Incident[], apps: App[], o: { now: number; n
   const facts = (i: Incident) => [`${i.error}`, i.where ? atWhere(i.where) : "", `${i.count}×, last ${ago(i.lastAt, o.now)}`, i.affected.length ? `hit ${i.affected.slice(0, 3).join(", ")}${i.affected.length > 3 ? ` and ${i.affected.length - 3} more` : ""}` : ""].filter(Boolean).join(" · ");
   // rule 313: "which project?" is one question for an app, however many of its failures wait for the answer
   const asked = new Set<string>();
-  const appKey = (i: Incident) => i.app || lc(i.appName).trim() || i.id;
   for (const i of list) {
     const app = apps.find((a) => a.id === i.app);
-    const name = app?.name ?? i.appName;
+    const name = app?.name ?? namedApp(i);
     const base = { id: `agent:incident:${i.id}:${i.state}`, at: i.lastAt, href: page(i) };
     const close = act("Close", { action: "close", id: i.id });
     switch (i.state) {
@@ -654,9 +661,10 @@ export function incidentItems(list: Incident[], apps: App[], o: { now: number; n
         out.push({ ...base, kindLabel: i.back ? "Incident: came back" : "Incident", title: withApp(name, i.title), detail: `${facts(i)}${i.why ? ` · ${i.why}` : ""}`, actions: [act("Investigate & fix", { action: "investigate", id: i.id }, { style: "primary", said: "Autopilot is starting on its own branch on the machine with the repository." }), act("Mute a day", { action: "mute", id: i.id, hours: 24 }), close] });
         break;
       case "unplaced": {
-        if (asked.has(appKey(i))) break;
-        asked.add(appKey(i));
-        const same = list.filter((x) => x.state === "unplaced" && appKey(x) === appKey(i)).sort((a, c) => c.lastAt - a.lastAt);
+        const key = placeKey(i);
+        if (asked.has(key)) break;
+        asked.add(key);
+        const same = list.filter((x) => x.state === "unplaced" && placeKey(x) === key).sort((a, c) => c.lastAt - a.lastAt);
         const lead = same[0];
         const more = same.length > 1;
         const suggest = same.find((x) => x.suggest?.length)?.suggest ?? [];
@@ -666,7 +674,7 @@ export function incidentItems(list: Incident[], apps: App[], o: { now: number; n
         out.push({
           ...base,
           // one card per app: a second failure joins it instead of asking (and ringing) again
-          id: `agent:incident:app-${slug(appKey(i)) || i.id}:unplaced`,
+          id: `agent:incident:app-${key}:unplaced`,
           at: lead.lastAt,
           href: page(lead),
           kindLabel: "Incident: which project?",

@@ -204,6 +204,26 @@ t("the Board: each state's buttons", () => {
   assert.equal(R.goAlong(copy, app(), NOW), 1, "the one left out before");
   assert.equal(copy[2].state, "unplaced", "another app's stays");
   assert.equal(R.goAlong(structuredClone(list), app({ repo: undefined }), NOW), 0, "without a repository they still wait");
+  // nothing starts one that goes along, so none says that it is starting
+  const trusted = structuredClone(list);
+  for (const i of trusted) i.trusted = true;
+  assert.ok(R.placeOf(trusted[0], app()).start, "by itself it would start");
+  R.goAlong(trusted, app(), NOW, "inc-second00001");
+  assert.equal(trusted[0].why, "waiting for your tap");
+  // two alerts that name no app are not the same app: each asks for itself, and each is placed by its own words
+  const nameless = [{ ...second, id: "inc-nameless001", appName: "Unknown app", title: "Something broke", text: "Something broke in ExampleApp" }, { ...second, id: "inc-nameless002", appName: "Unknown app", title: "Something else broke", text: "Something else broke" }].map((i) => structuredClone(i));
+  const two = R.incidentItems(nameless, [], { now: NOW, networks: {} });
+  assert.deepEqual(two.map((i) => i.title), ["Something broke", "Something else broke"]);
+  assert.equal(new Set(two.map((i) => i.id)).size, 2);
+  assert.match(R.placeOf(nameless[0], undefined).why, /doesn't say which app/);
+  assert.equal(R.goAlong(nameless, app(), NOW), 1);
+  assert.deepEqual(nameless.map((i) => i.state), ["new", "unplaced"]);
+  // written in two ways, one app: never two cards under one id
+  const ways = ["My App", "My-App"].map((appName, n) => structuredClone({ ...second, id: `inc-ways0000${n}`, appName }));
+  assert.deepEqual(R.incidentItems(ways, [], { now: NOW, networks: {} }).map((i) => i.title), ["My App: 2 failures"]);
+  // a name without a letter of ours still has a question of its own
+  const foreign = ["アプリ", "店"].map((appName, n) => structuredClone({ ...second, id: `inc-foreign00${n}`, appName }));
+  assert.equal(new Set(R.incidentItems(foreign, [], { now: NOW, networks: {} }).map((i) => i.id)).size, 2);
   list.splice(1);
   incident.app = "exampleapp";
   assert.equal(R.withApp("Shop", "Shop: Checkout is failing"), "Shop: Checkout is failing");

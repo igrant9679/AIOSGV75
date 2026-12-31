@@ -5461,7 +5461,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - `incidentItems` (lib/incidentRules.ts) makes one card per app (id `agent:incident:app-<app>:unplaced`, so a later failure joins it):
       what waits for the answer, newest first, and "Close all N". `goAlong` places the others too, on the tap and when the map is saved,
       by the name their alert gave (its text only when it gave none: it may mention another app). Each goes on by its own trust; none
-      starts because its neighbour was tapped.
+      starts because its neighbour was tapped, and none says it is starting.
+    - An alert that names no app has no app: "Unknown app" is a label, never a key (`namedApp`, `placeKey`; two unrelated alerts stood
+      on one card, and one answer would have placed both). A name written two ways ("My App", "My-App") is one app.
     - `withApp`: an alert's title often begins with the app ("Shop: checkout is failing"); don't write the name twice.
     Tests: scripts/test-incidents.mjs.
 
