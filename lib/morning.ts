@@ -1,6 +1,7 @@
 import { pilotLines } from "./autopilotViewRules";
 import { morningCarries, badStatus, isMorningBrief, standing, waitForBrief, weekOfWork, workedOn, workNotes, type BriefSchedule, type MorningNow } from "./morningRules";
 import { markedText, type PointMarks } from "./briefPointRules";
+import { runWaits } from "./scheduleRules";
 import { newBetween } from "./whatsNew";
 
 /**
@@ -38,7 +39,7 @@ export async function morningNow(since: number, snapIn?: Any): Promise<{ facts: 
       machines: machines.map((m) => ({ host: m.host, label: m.label, online: m.online === true, lastSeenMinutesAgo: m.lastSeenMinutesAgo, whyOffline: m.whyOffline, health: m.health ?? [] })),
       // the Board leaves out a failure that a later try put right (rule 86)
       failed: board.items.filter((i) => i.state === "failed" && !["work", "levelup", "agent"].includes(i.kind)).slice(0, 12).map((i) => ({ machine: i.machine ?? "a machine", what: `${i.kindLabel} "${i.title.replace(/\s+/g, " ").slice(0, 100)}"`, error: i.detail?.replace(/\s+/g, " ").slice(0, 200) })),
-      schedules: ((snap.schedules ?? []) as Any[]).filter((s) => s.enabled && badStatus(s.lastStatus)).map((s) => ({ title: s.title, status: String(s.lastStatus).slice(0, 200) })),
+      schedules: ((snap.schedules ?? []) as Any[]).filter((s) => s.enabled && (badStatus(s.lastStatus) || runWaits(s))).map((s) => ({ title: s.title, status: String(s.lastStatus).slice(0, 200) })),
       limited: machines.flatMap((m) => ((m.subscriptions ?? []) as Any[]).filter((x) => x.status === "limited").map((x) => `${x.tool} on ${m.label}`)),
       paused: snap.pause?.paused === true,
     },

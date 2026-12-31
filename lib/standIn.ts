@@ -2,16 +2,19 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { isClaudeModel, STAND_IN_CONTROLS, type ClaudeModel } from "./controlRules";
+import { needsTools, namedFiles, onlyHereText, withoutTools } from "./owedRunRules";
+import type { RunResult } from "./runners";
 import { isAuthExpired, shortError } from "./signInRules";
 import { cleanAnswer, LOOK_MS, nextOwn, outHere, signedOutWords, tryHere, WRITE_LOG_ID, writeLogId, WRITE_MAX, WRITE_MS, writersFrom, WRITES_AT_ONCE, type OwnCall, type WriteAnswer } from "./standInRules";
-import { readStoredSync, replaceFileSync } from "./safeWrite";
+import { readStoredSync, readText, replaceFileSync } from "./safeWrite";
 
 /**
  * Rule 261: Daedalus's own writing goes on while this machine's Claude is signed out. `writeText` is what
  * `claudeNoTools` (lib/githubReport.ts) runs: here when Claude works here, else on a machine signed in to the SAME
  * account, over the LAN only (POST /peer/claude-text), where Claude writes it with every tool off as it would have
  * been here. Nobody else's allowance, no web front, nothing kept on the other machine. Tasks, replies and missions
- * are NOT covered: they need this machine's folders and tools, and wait for the sign-in.
+ * are NOT covered: they need this machine's folders and tools, and wait for the sign-in. A scheduled run is, as far as it
+ * can be written without tools (`runOrStandIn`, rule 323); one that can't waits too.
  */
 
 const DATA = path.join(process.cwd(), "data");
@@ -148,6 +151,61 @@ export async function claudeOut(): Promise<string | null> {
   const out = claudeOutHere();
   if (!out || tryHere(out, ownCall(), Date.now())) return null;
   return (await look()).say;
+}
+
+/**
+ * For a run that waits for the sign-in (rule 323): can it be done now, here or (unless it needs this machine) through another?
+ * A sign-in that only fails is tried with one word first, so that nothing is started in vain.
+ */
+export async function claudeReady(onlyHere = false): Promise<boolean> {
+  const out = claudeOutHere();
+  if (!out || (!onlyHere && (await look()).by)) return true;
+  if (!tryHere(out, ownCall(), Date.now())) return false;
+  const r = await (await import("./githubReport")).claudeHere("Answer with one word: ready", "haiku");
+  return !r.error || !isAuthExpired(r.error);
+}
+
+/** The notes a task names, for a machine that can't open them: in this vault only, never what coordinates the machines, three at most. */
+async function notesNamed(task: string): Promise<{ name: string; text: string }[]> {
+  const { vaultInfo } = await import("./vault");
+  const root = path.resolve(vaultInfo().root);
+  const cluster = path.join(path.resolve(vaultInfo().base), "Cluster").toLowerCase();
+  const found = new Map<string, { name: string; text: string }>();
+  for (const reads of namedFiles(task))
+    for (const name of reads) {
+      const file = [path.resolve(root, name), path.resolve(vaultInfo().base, name)].find((f) => {
+        const low = f.toLowerCase();
+        return low.startsWith(root.toLowerCase() + path.sep) && !low.startsWith(cluster) && !/[\\/]\./.test(f.slice(root.length)) && fs.statSync(f, { throwIfNoEntry: false })?.isFile();
+      });
+      if (!file) continue;
+      const text = await readText(file).catch(() => null); // busy for two seconds: left out, and the writer says that a part isn't there
+      if (text !== null && found.size < 3) found.set(file.toLowerCase(), { name, text: text.length > NOTE_MAX ? `${text.slice(0, NOTE_MAX)}\n…(the rest was left out by Daedalus)` : text });
+      break; // the longest reading that exists is the one that is meant
+    }
+  return [...found.values()];
+}
+const NOTE_MAX = 20_000;
+
+/**
+ * A scheduled run of Claude (rule 323): here with its tools (`run`), or, while Claude is signed out here, written on another
+ * machine of the same sign-in from what the task holds and the notes it names. `prompt`: all of it, `task`: the owner's own words.
+ */
+export async function runOrStandIn(prompt: string, task: string, run: () => Promise<RunResult>): Promise<RunResult> {
+  const out = claudeOutHere();
+  if (tryHere(out, ownCall(), Date.now())) {
+    const r = await run();
+    noteOwnCall(r);
+    if (!r.error || !isAuthExpired(r.error)) return r;
+    if (!out) void import("./claudeSignIn").then((m) => m.saySo()).catch(() => {});
+  }
+  const began = Date.now();
+  const label = await myLabel();
+  const model = await import("./aiModels").then((m) => m.readAiSettings().claude.model).catch(() => undefined);
+  const other = await elsewhere(withoutTools(prompt, await notesNamed(task).catch(() => []), label), model ?? "opus").catch(() => undefined);
+  const ms = Date.now() - began;
+  if (!other) return { text: "", ms, error: signedOutWords(label) };
+  const needs = needsTools(other.text);
+  return needs ? { text: "", ms, error: onlyHereText(label, needs) } : { ...other, ms };
 }
 
 /** The machine that writes for this one now, for Health and the "Sign in again" card. */

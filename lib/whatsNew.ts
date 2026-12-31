@@ -17,6 +17,8 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 324, day: "2026-12-31", title: "Overview and Inbox say the same", say: "The Overview could say that nothing is blocked on you while your Inbox had things waiting. Now it shows how many there are, with a link, and only says that all is well when there are none.", href: "/overview" },
+  { rule: 323, day: "2026-12-31", title: "A scheduled run waits instead of failing", say: "When Claude was signed out, the plan was at its limit or Daedalus restarted, a scheduled run was lost until the next day or week. Now another machine writes it, or it waits, says for what, and runs by itself once it can.", href: "/schedule" },
   { rule: 322, day: "2026-12-31", title: "A page says when it couldn't look", say: "When Daedalus had a bad moment, some pages looked empty, and the Overview said that nothing waits for you though nobody had looked. Now a line at the top says that what looks empty may not be, with a button to load it again.", href: "/overview" },
   { rule: 321, day: "2026-12-31", title: "No more briefs for the trash", say: "Every calendar entry with someone else on it got a brief and a drafted follow-up email, also a reminder, a deadline or a party. Now only real meetings do. Each entry says why it gets none, and one tap changes that for good.", href: "/meetings" },
   { rule: 320, day: "2026-12-31", title: "Two networks in two tabs no longer mix", say: "Switching the network in one browser tab also changed where the other tabs sent what you pressed, though they still showed the first network. Now each tab stays with the network it was opened for, also after you load it again.", href: "/environments" },

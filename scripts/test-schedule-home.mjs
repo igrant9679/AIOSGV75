@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // Tests lib/scheduleRules.ts: which list of schedules a page shows, and whose failures count (rule 91).
 // Run: node --experimental-strip-types scripts/test-schedule-home.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { shownSchedules, scheduleFailures, lastRunFailed, lastRunText, cleanRemoteSchedules } = await import(pathToFileURL(path.join(here, "..", "lib", "scheduleRules.ts")).href);
+const { shownSchedules, scheduleFailures, lastRunFailed, lastRunText, cleanRemoteSchedules, waitingText } = await import(pathToFileURL(path.join(here, "..", "lib", "scheduleRules.ts")).href);
 
 const T = 1_800_000_000_000;
 const DAY = 86_400_000;
@@ -99,4 +99,12 @@ assert.equal(c[0].weekday, 6);
 assert.equal("secret" in c[0], false);
 assert.deepEqual(c[1], { id: "s2", title: "", prompt: "", strategy: "", agentIds: [], freq: "daily", time: "00:00", deliver: "vault", enabled: false, nextRun: 0 });
 console.log("ok - another machine's list is cleaned");
+{
+  const w = (title, why, enabled = true) => ({ title, enabled, lastStatus: why });
+  assert.equal(waitingText([w("🗞 Brief", "saved to vault"), w("Report", "waits: x", false)]), null, "done, or switched off");
+  assert.equal(waitingText([w("🗞 Brief", "waits: Claude is signed out on WIN-07.")]), "Brief waits: Claude is signed out on WIN-07.");
+  assert.equal(waitingText([w("Brief", "waits: no answer came back."), w("Report", "waits: y")]), "2 runs aren't done yet, and will be: Brief, Report. Brief waits: no answer came back.");
+  assert.equal(lastRunText({ lastRun: 1, lastStatus: `mission failed: ${"a word ".repeat(40)}` }, 60_000).split(" · ")[0].endsWith(" word…"), true, "never cut in the middle of a word");
+}
+console.log("ok - what waits, in words");
 console.log("all passed");

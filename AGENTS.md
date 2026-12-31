@@ -79,6 +79,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `hermesGateway.ts` + `hermesGatewayRules.ts` (the open line to Hermes's gateway: fast front-door answers, a machine's model list, restarting an outdated gateway; rule 203; one that runs the old tools, rule 234),
   `signIns.ts` + `signInRules.ts` (a Claude sign-in that ran out on any machine, here or on a managed network: the "Sign in again" card; rule 200; one that is about to end, rule 256; one without an end date, rule 261),
   `standIn.ts` + `standInRules.ts` (another machine on the same sign-in writes Daedalus's own texts while this one's Claude is signed out; rule 261),
+  `owedRunRules.ts` (a scheduled run that couldn't be done at its time: what it waits for, until when, what is said; rule 323),
   `claudeSignIn.ts` + `claudeSignInAsk.ts` + `claudeSignInRules.ts` (Claude Code signed in again from any browser: on the
   machine, the asking side, the words; rule 256), `components/hub/CardLink.tsx` (a card's link, also into another network),
   `masterWatch.ts` + `masterWatchRules.ts` (nothing is master: tell the owner; the backup's copy of the master's schedules; slot claims; rule 95),
@@ -5739,6 +5740,30 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       for the whole visit, so one bad moment left "No agents" or "vault offline", and a server's error was told as "vault not reachable".
       `vaultOk` null means nobody knows: only `false` is "offline".
     Tests: scripts/test-read-watch.mjs.
+323. **A scheduled run isn't lost because it couldn't be done at that minute.** (2026-12-31, found by going through the kept missions: twelve
+    scheduled runs in a row, 25 October to 4 November, had failed on a Claude sign-in that had ended.) A slot was moved on before it ran, so one
+    that failed was gone until the next day or week, and one that a restart cut off left no trace at all.
+    - `owed` on the schedule (lib/owedRunRules.ts, pure) says what still has to be done, for what it waits (`signin`, `limit`, `moment`: no
+      answer came, `cut`: the server went away under it) and until when it is of use: an hourly one an hour, a daily one ten hours, a weekly one
+      three days, and never within half an hour of the next. A mistake in the task, a wrong agent or another tool's sign-in isn't put off.
+      A run that used up its whole time gets one more try, no answer three (5, 20, 60 minutes), a cut-off one two.
+    - `checkDueSchedules` asks `stepFor` every half minute. `running` marks who does a run (process and start time): a mark of another run of the
+      server means it was cut off. Run now is never put off and never repeated; done by hand, what waited is settled. A backup's copy of the list
+      carries neither (`cleanRemoteSchedules`), and what it did meanwhile settles an old wait.
+    - While Claude is signed out here, a run whose agents are all Claude isn't started in vain (`claudeReady`). Another machine of the same
+      sign-in writes it (`runOrStandIn`, lib/standIn.ts, rule 261's way: over the LAN, no tools) from the prompt and up to three notes it names
+      (this vault only, never Cluster/, nothing hidden). It is told to answer NEEDS TOOLS when it can't be done without: then the run waits for
+      this machine's own sign-in (`here`) rather than come back hollow. Tried with real Claude: data in the prompt, a named note, a web page.
+    - The status begins "waits: " and holds no word that reads as a failure (`badStatus`, `lastRunFailed`): amber on Schedule, a warning in
+      Health (`waitingText`), a line in the morning message. The brief's own time counts as passed at once for a sign-in or a limit, so that
+      message doesn't wait; not for a moment's failure, which is tried again within its twelve minutes.
+    - Every change of data/schedules.json is read, changed and saved in one go (`change`, synchronous): runs that ended together, the page and
+      a backup's changes could each write back a list without what the other had just saved.
+    Tests: scripts/test-owed-runs.mjs (the rules, then the real scheduler with a movable clock), scripts/test-stand-in.mjs.
+324. **Two pages don't contradict each other about what waits.** (2026-12-31, seen on the live Overview: "Nothing is blocked on you" beside an Inbox
+    with six.) Its Needs Attention card looks at approvals, missions and schedules only. It now takes the menu's own count too (`useWaiting`):
+    something in the Inbox is said with a link, and all is well only when both have looked and found nothing. A page that says "nothing" about
+    something the Inbox also counts must ask that count.
 
 ## Dev cycle (production server auto-starts at login)
 

@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.29",
+  version: "6.30",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Scheduled runs that aren't lost (31 Dec)",
+    intro: "Twelve scheduled runs in a row came to nothing in October and November, because a Claude sign-in had ended: each one failed at its time, and the next chance was the next day or week. Now such a run is written by another machine, or it waits and is done later (rule 323). Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "Another machine writes it", date: "31 Dec", what: "While Claude is signed out on the machine that runs your schedules, another one with the same sign-in writes the brief or report, from what the task holds and the notes it names. The schedule says where it was written." },
+      { name: "Or it waits, and says for what", date: "31 Dec", what: "No machine can write it, it needs to open something, the plan is at its limit, or no answer came back: the schedule says so in amber, and runs by itself once it can. A daily one waits up to ten hours, a weekly one up to three days. After that it says that it was too late, and why." },
+      { name: "A restart in the middle", date: "31 Dec", what: "A run that was cut off by a restart left no trace. Now it runs once more." },
+      { name: "What a run came to is always kept", date: "31 Dec", what: "Two runs that ended in the same moment, or a change you made on the page just then, could undo each other in the list. Now each change is made on what stands there." },
+      { name: "The Overview agrees with the Inbox", date: "31 Dec", what: "It could say \"Nothing is blocked on you\" while things waited in your Inbox. Now it shows how many, with a link (rule 324)." },
+    ],
+  },
   {
     title: "Pages that couldn't look say so (31 Dec)",
     intro: "Every page was opened while the server couldn't answer. 28 of the 61 said nothing of it and simply looked empty, or as if all were well (rule 322). Built, tested and put live on your word on 31 December (fa92cdb).",
@@ -2053,6 +2064,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.30: a scheduled run that can't be done at its time is written elsewhere or waits (rule 323), and the Overview agrees with the Inbox (rule 324)." },
   { date: "31 Dec 2026", change: "6.29: a page that couldn't read something says so instead of looking empty (rule 322). Released fa92cdb." },
   { date: "31 Dec 2026", change: "6.28: twenty-three more ways a note or a browser tab could have gone wrong, put right before the release (rules 319, 320). Released 6cf7a72." },
   { date: "31 Dec 2026", change: "6.27: briefs and follow-ups only for real meetings, with a choice per entry (rule 321). Released 6cf7a72." },

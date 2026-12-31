@@ -87,12 +87,27 @@ export function scheduleFailures(local: RunState[], home: ScheduleHome, there?: 
   }));
 }
 
-/** "delivered to Telegram · 6d ago" under a schedule; empty before its first run. */
-export function lastRunText(s: Pick<RunState, "lastRun" | "lastStatus">, now: number): string {
+/** A run that couldn't be done at its time and still will be (rule 323): its status begins so (`waitsText`, lib/owedRunRules.ts). */
+export const runWaits = (s: Pick<RunState, "enabled" | "lastStatus">): boolean => !!s.enabled && !!s.lastStatus && s.lastStatus.startsWith("waits: ");
+
+/** For Health: what waits, and for what. Null when nothing does. */
+export function waitingText(list: Pick<RunState, "title" | "enabled" | "lastStatus">[]): string | null {
+  const wait = list.filter(runWaits).map((s) => ({ name: String(s.title).replace(/^[^\p{L}\p{N}]+/u, ""), why: String(s.lastStatus).slice("waits: ".length) }));
+  if (!wait.length) return null;
+  const all = wait.length > 1 ? `${wait.length} runs aren't done yet, and will be: ${wait.map((w) => w.name).join(", ")}. ` : "";
+  return `${all}${wait[0].name} waits: ${wait[0].why}`;
+}
+
+/** "delivered to Telegram · 6d ago" under a schedule; empty before its first run. One that waits says for what, whole. */
+export function lastRunText(s: Pick<RunState, "lastRun" | "lastStatus"> & { enabled?: boolean }, now: number): string {
+  if (runWaits({ enabled: s.enabled !== false, lastStatus: s.lastStatus })) return String(s.lastStatus);
   if (!s.lastRun) return "";
   const d = Math.max(0, now - s.lastRun);
   const ago = d < 3_600_000 ? `${Math.max(1, Math.round(d / 60_000))}m ago` : d < 86_400_000 ? `${Math.round(d / 3_600_000)}h ago` : `${Math.round(d / 86_400_000)}d ago`;
-  return `${s.lastStatus ? `${String(s.lastStatus).slice(0, 60)} · ` : ""}${ago}`;
+  // why it failed is worth its two lines; never cut in the middle of a word
+  const max = lastRunFailed({ enabled: true, lastStatus: s.lastStatus }) ? 170 : 80;
+  const said = String(s.lastStatus ?? "");
+  return `${said ? `${said.length > max ? `${said.slice(0, max).replace(/\s+\S*$/, "")}…` : said} · ` : ""}${ago}`;
 }
 
 /** The fields of a schedule another machine may be shown or sent; anything else in an answer is dropped. */

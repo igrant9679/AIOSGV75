@@ -9,6 +9,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { cleanEnv } from "./runners";
+import { waitingText } from "./scheduleRules";
 import { listSchedules } from "./schedules";
 import { daemonStatus } from "./daemons";
 import { clusterStatus, groupMasterElsewhere, isMasterNow, readConfig } from "./cluster";
@@ -518,7 +519,10 @@ async function checkSchedules(): Promise<HealthCheck[]> {
       impact: "Briefs, reports and upkeep jobs aren't being produced.",
     });
   } else {
-    out.push({ id: "schedules", label: "Scheduled jobs", level: "ok", detail: `${schedules.length} enabled, all last runs succeeded.` });
+    // rule 323: it isn't lost, and nothing has to be run again by hand
+    const wait = waitingText(schedules);
+    if (wait) out.push({ id: "schedules", label: "Scheduled jobs", level: "warn", detail: wait, fix: "Nothing to run by hand: it goes on by itself. If it waits for a sign-in, that is all it needs from you." });
+    else out.push({ id: "schedules", label: "Scheduled jobs", level: "ok", detail: `${schedules.length} enabled, all last runs succeeded.` });
   }
 
   {

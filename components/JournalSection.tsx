@@ -174,6 +174,7 @@ export default function JournalSection() {
     [date, change],
   );
 
+  const streak = today ? streakOf(new Set(dates), today) : 0;
   const words = content.trim() ? content.trim().split(/\s+/).length : 0;
   const saveLabel =
     saveState === "saving"
@@ -280,8 +281,8 @@ export default function JournalSection() {
             <div>
               <dt className="text-ink-faint">STREAK</dt>
               <dd className="text-lg font-semibold" style={{ color: ACCENTS.rose.base }}>
-                {today ? streakOf(new Set(dates), today) : 0}
-                <span className="pl-1 text-[10px] text-ink-faint">days</span>
+                {streak}
+                <span className="pl-1 text-[10px] text-ink-faint">{streak === 1 ? "day" : "days"}</span>
               </dd>
             </div>
             <div>

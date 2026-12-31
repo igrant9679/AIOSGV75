@@ -30,6 +30,8 @@ export interface RunResult {
   routeReason?: string;
   /** Claude Code's session id (runClaudeText), when the run kept a session */
   sessionId?: string;
+  /** the other machine that wrote it, while Claude is signed out here (rule 323) */
+  by?: string;
 }
 
 const CLI_TIMEOUT_MS = 300_000;
@@ -380,6 +382,8 @@ export async function runAgentText(
     /** Claude: how long it may take (default 5 minutes). Scheduled reports get 10: a status report that opened
      * a few files took 19 s one Monday and over 5 minutes the next (2026-11-23), and was lost. */
     timeoutMs?: number;
+    /** Claude, scheduled runs: while it is signed out here another machine may write it, from this (the owner's own words) and the notes it names; rule 323. */
+    standIn?: string;
   } = {},
 ): Promise<RunResult> {
   // "auto" is virtual: route to a real agent. If the pick errors, climb the cost ladder one
@@ -421,7 +425,9 @@ export async function runAgentText(
 
   let result: RunResult | null = null;
   if (agentId === "claude") {
-    result = await runClaudeText((inject ? memoryBlock(ctx) : "") + prompt, [...(opts.readOnly ? CLAUDE_READ_ONLY : []), ...(opts.noMcp ? ["--strict-mcp-config"] : [])], opts.cwd, opts.timeoutMs);
+    const full = (inject ? memoryBlock(ctx) : "") + prompt;
+    const run = () => runClaudeText(full, [...(opts.readOnly ? CLAUDE_READ_ONLY : []), ...(opts.noMcp ? ["--strict-mcp-config"] : [])], opts.cwd, opts.timeoutMs);
+    result = opts.standIn ? await (await import("./standIn")).runOrStandIn(full, opts.standIn, run) : await run();
   } else if (agentId === "hermes-free") {
     result = await runHermesFree((inject ? memoryBlock(ctx) : "") + prompt);
   } else if (agentId === "codex-cli") {

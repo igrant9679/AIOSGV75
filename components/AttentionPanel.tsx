@@ -5,8 +5,10 @@ import Link from "next/link";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import { askFor } from "@/lib/askFor";
 import type { AttentionItem } from "@/lib/attention";
+import { counted } from "@/lib/countWords";
 import Panel from "./ui/Panel";
 import StatusOrb from "./ui/StatusOrb";
+import { useWaiting } from "./useWaiting";
 import { IconCheck } from "./icons";
 
 const KIND_META: Record<AttentionItem["kind"], { accent: Accent; href: string }> = {
@@ -28,6 +30,8 @@ export default function AttentionPanel({ delay = 0 }: { delay?: number }) {
   const [items, setItems] = useState<AttentionItem[]>([]);
   /** "Nothing is blocked on you" only once somebody has looked */
   const [looked, setLooked] = useState<"not yet" | "no answer" | "yes">("not yet");
+  /** …and not while the Inbox has something: this card's own list holds only approvals, missions and schedules (rule 324) */
+  const waiting = useWaiting()?.waiting;
 
   const load = useCallback(async () => {
     const { data } = await askFor<{ items: AttentionItem[] }>("/api/attention");
@@ -57,8 +61,22 @@ export default function AttentionPanel({ delay = 0 }: { delay?: number }) {
       delay={delay}
     >
       <div className="flex flex-col gap-2 p-4">
+        {!!waiting && (
+          <Link
+            href="/inbox"
+            className="block rounded-xl border border-line px-3 py-2 transition-colors hover:border-line-bright"
+            style={{ borderLeft: `3px solid ${ACCENTS.amber.base}`, background: `radial-gradient(140px 60px at 0% 50%, ${ACCENTS.amber.soft}, transparent 75%)` }}
+          >
+            <span className="flex items-center gap-2">
+              <StatusOrb accent="amber" size={7} />
+              <span className="text-xs font-semibold text-ink">{counted(waiting, "thing waits", "things wait")} for you</span>
+            </span>
+            <span className="block pt-0.5 text-[11px] text-ink-faint">In your Inbox →</span>
+          </Link>
+        )}
+        {looked === "yes" && waiting === undefined && items.length === 0 && <p className="py-5 text-center text-[11px] text-ink-faint">Looking…</p>}
         {looked !== "yes" && <p className="py-5 text-center text-[11px] text-ink-faint">{looked === "not yet" ? "Looking…" : "Couldn't look just now. It tries again by itself."}</p>}
-        {looked === "yes" && items.length === 0 && (
+        {looked === "yes" && waiting === 0 && items.length === 0 && (
           <div className="flex flex-col items-center gap-2 py-5">
             <div className="relative flex h-14 w-14 items-center justify-center">
               <span aria-hidden className="absolute inset-0 rounded-full" style={{ background: ACCENTS.lime.soft }} />

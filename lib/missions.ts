@@ -21,6 +21,8 @@ export interface MissionResult {
   error?: string;
   /** which real agent handled it, when agentId is "auto" */
   routedTo?: string;
+  /** the other machine that wrote it, while Claude is signed out here (rule 323) */
+  by?: string;
 }
 
 export interface Mission {
@@ -31,6 +33,8 @@ export interface Mission {
   agentIds: string[];
   synthesizerId?: string;
   timeoutMs?: number;
+  /** a scheduled run: the owner's own words, for a machine that writes it while Claude is signed out here (rule 323) */
+  standIn?: string;
   status: "running" | "done" | "error";
   createdAt: number;
   finishedAt?: number;
@@ -101,6 +105,7 @@ interface MissionInput {
   synthesizerId?: string;
   /** each agent call's time limit (default: the runner's 5 minutes) */
   timeoutMs?: number;
+  standIn?: string;
 }
 
 async function createMission(input: MissionInput): Promise<Mission> {
@@ -112,6 +117,7 @@ async function createMission(input: MissionInput): Promise<Mission> {
     agentIds: input.agentIds,
     synthesizerId: input.strategy === "moa" || input.strategy === "debate" ? input.synthesizerId : undefined,
     timeoutMs: input.timeoutMs,
+    standIn: input.standIn,
     status: "running",
     createdAt: Date.now(),
     results: input.agentIds.map((agentId) => ({ agentId, status: "pending", text: "", ms: 0 })),
@@ -194,8 +200,8 @@ function pipelinePrompt(original: string, previous: string): string {
   ].join("\n");
 }
 
-/** a mission's own time limit for each agent call, when it has one (scheduled reports) */
-const tmo = (m: Mission) => (m.timeoutMs ? { timeoutMs: m.timeoutMs } : {});
+/** what a scheduled mission gives each agent call: its own time limit, and who may write it while Claude is signed out here */
+const tmo = (m: Mission) => ({ ...(m.timeoutMs ? { timeoutMs: m.timeoutMs } : {}), ...(m.standIn ? { standIn: m.standIn } : {}) });
 
 async function runMission(mission: Mission): Promise<void> {
   try {
@@ -207,6 +213,7 @@ async function runMission(mission: Mission): Promise<void> {
           result.status = "running";
           await saveMission(mission);
           const r = await runAgentText(result.agentId, mission.prompt, tmo(mission));
+          if (r.by) result.by = r.by;
           openings[result.agentId] = r.error ? `(errored: ${r.error})` : r.text;
           result.text = `**Opening**\n\n${r.error ? "" : r.text}`;
           result.ms = r.ms;
@@ -246,6 +253,7 @@ async function runMission(mission: Mission): Promise<void> {
         await saveMission(mission);
         const input = current ? pipelinePrompt(mission.prompt, current) : mission.prompt;
         const r = await runAgentText(result.agentId, input, tmo(mission));
+        if (r.by) result.by = r.by;
         result.text = r.text;
         result.ms = r.ms;
         result.error = r.error;
@@ -261,6 +269,7 @@ async function runMission(mission: Mission): Promise<void> {
           result.status = "running";
           await saveMission(mission);
           const r = await runAgentText(result.agentId, mission.prompt, tmo(mission));
+          if (r.by) result.by = r.by;
           result.text = r.text;
           result.ms = r.ms;
           result.error = r.error;
@@ -293,6 +302,7 @@ async function runMission(mission: Mission): Promise<void> {
   }
 
   mission.finishedAt = Date.now();
+  delete mission.standIn; // it stands in the schedule
   try {
     mission.vaultFile = await writeMissionLog({
       title: mission.title,

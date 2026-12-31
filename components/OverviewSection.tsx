@@ -295,7 +295,7 @@ export default function OverviewSection() {
                   <span className="text-ink-faint">/</span>
                   {respondersTotal}
                 </p>
-                <p className="font-mono text-[10px] text-ink-faint">responders up</p>
+                <p className="font-mono text-[10px] text-ink-faint">are up</p>
               </div>
             </div>
           </div>

@@ -198,4 +198,47 @@ assert.deepEqual([r.ok, r.out], [false, true], "its own sign-in ran out too: the
 assert.equal((await T.writeFor(body, "WIN-08", "WIN-07")).out, true, "and from now on it says so without trying");
 assert.deepEqual(asked(), [], "it never passes the text on to a third machine");
 console.log("ok - the machine that is asked: same sign-in only, two at once, and never passed on");
+
+// ─── a scheduled run (rule 323) ───
+const VAULT = process.env.VAULT_DIR;
+for (const [f, t] of Object.entries({ "Shop/Big plan.md": "Open on Friday.", "Agentic OS/Goals.md": "g".repeat(30_000), "Agentic OS/Cluster/keys.md": "SECRET", ".trash/Old.md": "OLD", "A.md": "a", "B.md": "b" })) {
+  fs.mkdirSync(path.dirname(path.join(VAULT, f)), { recursive: true });
+  fs.writeFileSync(path.join(VAULT, f), t);
+}
+fs.writeFileSync(path.join(VAULT, "..", "outside.md"), "OUTSIDE");
+const seen = () => W.asked.find((a) => a[1] === "/peer/claude-text")[2].body;
+const task = "Write the status. Look at Shop/Big plan.md, Goals.md, Agentic OS/Cluster/keys.md, ../outside.md, .trash/Old.md, Shop/Big plan.md, None.md, A.md and B.md.";
+let ran = 0;
+const run = (r) => async () => (ran++, r);
+fresh();
+assert.deepEqual(await T.runOrStandIn("ALL", task, run({ text: "Here, with tools." })), { text: "Here, with tools." });
+assert.deepEqual([ran, asked()], [1, []]);
+fresh({ health: "out" });
+r = await T.runOrStandIn("MEMORY\n" + task, task, run({ text: "no" }));
+assert.deepEqual([ran, r.text, r.by], [1, "Written by B.", "B (mate)"], "known to be out: not tried here first");
+assert.ok(seen().prompt.startsWith("MEMORY\n") && seen().model === "opus");
+assert.match(seen().prompt, /The file Shop\/Big plan\.md, as it is now[^\n]*\nOpen on Friday\./);
+assert.match(seen().prompt, /g{20000}\n…\(the rest was left out by Daedalus\)/);
+assert.equal(seen().prompt.match(/--- The file /g).length, 3, "three at most, each once");
+assert.doesNotMatch(seen().prompt, /SECRET|OUTSIDE|OLD/, "nothing that coordinates the machines, nothing outside the vault, nothing hidden");
+fresh({ here: fails });
+r = await T.runOrStandIn("ALL", "Write.", run({ text: "", error: OUT }));
+assert.deepEqual([ran, r.by, T.claudeOutHere()], [2, "B (mate)", "failing"], "found out by this very run");
+fresh({ health: "out", there: { B: async () => ({ ok: true, text: "NEEDS TOOLS: the shop's website" }) } });
+r = await T.runOrStandIn("ALL", "Check the site.", run({ text: "no" }));
+assert.deepEqual([r.text, r.error, isAuthExpired(r.error)], ["", "Claude is signed out on WIN-07, and it can't be written on another machine: it needs the shop's website", true]);
+fresh({ health: "out", rows: [] });
+r = await T.runOrStandIn("ALL", "Write.", run({ text: "no" }));
+assert.ok(isAuthExpired(r.error) && !r.text);
+console.log("ok - a scheduled run: here when it can be, else elsewhere with the notes it names, or it says that it needs tools");
+
+fresh();
+assert.deepEqual([await T.claudeReady(), await T.claudeReady(true)], [true, true]);
+fresh({ health: "out" });
+assert.deepEqual([await T.claudeReady(), await T.claudeReady(true), W.hereCalls], [true, false, 0], "what needs this machine isn't ready because another one could write");
+fresh({ health: "failing", here: fails, rows: [] });
+assert.deepEqual([await T.claudeReady(), await T.claudeReady(), W.hereCalls], [false, false, 1], "tried with one word, and not every half minute");
+fresh({ health: "failing", rows: [] });
+assert.deepEqual([await T.claudeReady(), T.claudeOutHere()], [true, undefined], "it works again");
+console.log("ok - ready again: signed in, or somebody else can write it");
 console.log("stand-in: all passed");

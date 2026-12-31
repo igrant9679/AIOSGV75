@@ -555,7 +555,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
   "/schedule": {
     what: "A calendar of everything that runs by itself, and when it runs next.",
     useFor: ["Checking what will happen today and this week", "Pausing, renaming or running a schedule now"],
-    tips: ["New schedules are created on the Missions page (On a schedule).", "Schedules run on one computer, the master. On any other computer this page shows the master's list, and what you change is changed there."],
+    tips: ["New schedules are created on the Missions page (On a schedule).", "Schedules run on one computer, the master. On any other computer this page shows the master's list, and what you change is changed there.", "An amber line under a schedule: its last run couldn't be done at its time. It says what it waits for, and it runs by itself once it can."],
     guide: ["ops-pages", "schedules"],
   },
   "/library": {

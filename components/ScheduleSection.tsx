@@ -6,7 +6,7 @@ import Panel from "./ui/Panel";
 import NumberTicker from "./ui/NumberTicker";
 import StatusOrb from "./ui/StatusOrb";
 import RingGauge from "./ui/RingGauge";
-import { lastRunFailed, lastRunText, shownSchedules, type SchedulesAnswer, type ShownSchedules } from "@/lib/scheduleRules";
+import { lastRunFailed, lastRunText, runWaits, shownSchedules, type SchedulesAnswer, type ShownSchedules } from "@/lib/scheduleRules";
 
 const accentVar = (a: Accent): CSSProperties => ({ "--page-accent": ACCENTS[a].base }) as CSSProperties;
 
@@ -296,7 +296,9 @@ export default function ScheduleSection() {
                       </p>
                     )}
                     <p className="line-clamp-2 pt-0.5 text-[11px] leading-4 text-ink-faint">{s.prompt}</p>
-                    {s.lastRun ? (
+                    {runWaits(s) ? (
+                      <p className="pt-1 font-mono text-[10px] text-neon-amber">{lastRunText(s, now)}</p>
+                    ) : s.lastRun ? (
                       <p className={`pt-1 font-mono text-[10px] ${lastRunFailed(s) ? "text-neon-rose" : "text-ink-faint"}`}>last run: {lastRunText(s, now)}</p>
                     ) : null}
                     <div className="flex items-center justify-between pt-2">
