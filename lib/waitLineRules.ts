@@ -15,6 +15,8 @@ export interface InLine {
   status: string;
   createdAt: number;
   forkAsked?: boolean;
+  whenFree?: boolean;
+  mode?: string;
 }
 
 /** Is `x` at work in, or meant for, the conversation `key` itself? What makes a branch of it only reads it. */
@@ -24,6 +26,22 @@ export const inTalk = (x: InLine, key: string | undefined): boolean => Boolean(k
 export function goesBefore(x: InLine, j: InLine): boolean {
   if (x.id === j.id || !inTalk(x, j.key)) return false;
   return x.status === "running" || (!j.forkAsked && x.createdAt < j.createdAt);
+}
+
+/** What a look at the line found: whose turn was judged, and what holds up those that must wait. */
+export interface Look {
+  seen: Set<string>;
+  why: Map<string, string>;
+}
+
+/**
+ * May this queued message start now? One that waits its turn: only when the look was at IT and found nothing (one that came in while
+ * the look was going on, or a look that failed, says nothing about it: it was started in the middle of a turn, 2026-12-31), and only
+ * when nothing goes before it in the list as it is now. `jobs`: this machine's.
+ */
+export function mayStart(x: InLine, jobs: InLine[], look: Look): boolean {
+  if (!x.whenFree || x.mode !== "reply") return true;
+  return look.seen.has(x.id) && !look.why.has(x.id) && !jobs.some((y) => (y.status === "queued" || y.status === "running") && goesBefore(y, x));
 }
 
 /**
