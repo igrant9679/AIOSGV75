@@ -59,6 +59,7 @@ const SECTIONS = [
       { name: "A site nobody checked", date: "31 Dec", what: "When your sites hadn't been checked for two days, the **Agents** page still said that nothing serious was found. It now says that they weren't checked." },
       { name: "Examples in empty fields", date: "31 Dec", what: "The fields for the nightly copy, the backup folder and a few others showed names from your own company as their example, also on another network. **Vault backup** even had a repository filled in. The examples are neutral now, and that field starts empty." },
       { name: "Numbers inside a sentence", date: "31 Dec", what: "On **Incidents**, **Meeting prep** and **Site health** a field for a number took the whole line on a phone and pushed the words aside. It is small now, and the sentence around it reads on." },
+      { name: "The summary of a long chat", date: "31 Dec", what: "A long chat is summarised now and then so it can go on. When Claude wrote that summary, it was started with all its tools and helpers, which it never needed. It now gets none, and it is written on another computer when Claude is signed out here." },
     ],
   },
   {

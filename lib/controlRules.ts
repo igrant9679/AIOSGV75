@@ -213,7 +213,7 @@ export interface OwnUse {
 export const OWN_USES: OwnUse[] = [
   { id: "hub", label: "The Hub, Telegram and JARVIS", def: "sonnet", what: "Answers from the fleet, and the cards that propose a change (when Hermes isn't the one answering)." },
   { id: "help", label: "Help answers", def: "haiku", what: "Questions asked in the Help panel." },
-  { id: "session-notes", label: "Session notes", def: "haiku", what: "The note written about each finished session." },
+  { id: "session-notes", label: "Session notes", def: "haiku", what: "The note written about each finished session, and the summary that keeps a long chat going." },
   { id: "session-names", label: "Session titles", def: "haiku", what: "Short titles for sessions that have none." },
   { id: "project-pages", label: "Project pages", def: "sonnet", what: "The living page kept for each project." },
   { id: "project-reports", label: "Project reports", def: "sonnet", what: "Reports on a project." },
