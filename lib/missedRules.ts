@@ -1,0 +1,146 @@
+/**
+ * Rule 310: the steps a session of Daedalus's own asked for and nobody answered in time (rule 86), as ONE card for each
+ * session. Eight such cards of one evening stood on one machine, seven of them one session's, and each answer sent that
+ * session a message of its own. No imports; tested by scripts/test-missed.mjs.
+ */
+
+/** One missed step, as the fleet's snapshot lists it. */
+export interface MissedStep {
+  id: string;
+  host: string;
+  machine?: string;
+  /** what it wanted to do, on one line */
+  what?: string;
+  folder?: string;
+  /** the session's key, and its name when known */
+  key?: string;
+  session?: string;
+  at?: number;
+}
+
+export interface MissedCard {
+  id: string;
+  title: string;
+  detail: string;
+  machine?: string;
+  at?: number;
+  /** it can't be approved after this */
+  stands?: number;
+  key?: string;
+  /** what a snooze goes along with: this session's missed steps, whichever they are */
+  about: string;
+  /** more than one: each step, the oldest first */
+  steps?: { id: string; what: string; at?: number }[];
+  /** every step's own id on the Board: one that was told before makes the card no news */
+  same: string[];
+  approve: string;
+  dismiss: string;
+  /** what its buttons send: { host, id } or { host, ids } */
+  target: { host: string; id?: string; ids?: string[] };
+}
+
+/** a missed approval can be given for this long (lib/permissions.ts) */
+export const MISSED_KEEP_MS = 48 * 3600e3;
+/** one answer settles this many at most */
+export const MISSED_AT_ONCE = 40;
+
+const minutes = (at: number | undefined, now: number) => Math.max(1, Math.round((now - (at ?? now)) / 60_000));
+const span = (mins: number): string => (mins < 90 ? `${mins} min` : `${Math.round(mins / 60)} h`);
+const NO_WORDS = "A step that needed your yes";
+
+/** The cards: one for each session, the newest first; a session that missed one step has the card it always had. */
+export function missedCards(rows: MissedStep[], now: number): MissedCard[] {
+  const by = new Map<string, MissedStep[]>();
+  for (const r of rows) {
+    const k = `${r.host}|${r.key || r.id}`;
+    by.set(k, [...(by.get(k) ?? []), r]);
+  }
+  const out: MissedCard[] = [];
+  for (const all of by.values()) {
+    const list = [...all].sort((a, b) => (a.at ?? 0) - (b.at ?? 0)).slice(-MISSED_AT_ONCE);
+    const first = list[0];
+    const last = list[list.length - 1];
+    const old = span(minutes(first.at, now));
+    const young = span(minutes(last.at, now));
+    const when = old === young ? `${old} ago` : `between ${old} and ${young} ago`;
+    const many = list.length > 1;
+    const name = last.session?.replace(/\s+/g, " ").trim();
+    const where = `${last.folder ? ` in ${last.folder}` : ""}${!many && name ? `, by “${name}”` : ""}`;
+    out.push({
+      id: `missed:${first.host}:${first.id}`,
+      title: many ? `${list.length} steps of ${name ? `“${name}”` : last.folder ? `a session in ${last.folder}` : "one session"}` : first.what || NO_WORDS,
+      detail: many
+        ? `Asked ${when}${where}. Nobody answered in time, so they were refused. Approve them and the session is told once to carry on.`
+        : `Asked ${when}${where}. Nobody answered in time, so it was refused. Approve it and the session is told to carry on.`,
+      machine: last.machine,
+      at: last.at,
+      ...(last.at ? { stands: last.at + MISSED_KEEP_MS } : {}),
+      key: last.key,
+      about: `missed:${first.host}:${last.key || first.id}`,
+      ...(many ? { steps: list.map((r) => ({ id: r.id, what: r.what || NO_WORDS, at: r.at })) } : {}),
+      same: list.map((r) => `missed:${r.host}:${r.id}`),
+      approve: many ? `Approve all ${list.length} and carry on` : "Approve and carry on",
+      dismiss: many ? "Dismiss all" : "Dismiss",
+      target: many ? { host: first.host, ids: list.map((r) => r.id) } : { host: first.host, id: first.id },
+    });
+  }
+  return out.sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+}
+
+/** The button when some steps are left out: it says how many it is about. `label` is the card's own. */
+export function forTicked(label: string, ticked: number, all: number): string {
+  if (ticked === all) return label;
+  return label.replace(/\ball(?: \d+)?\b/, ticked ? String(ticked) : "").replace(/ {2,}/g, " ").trim();
+}
+
+/** The ids a request names: one, or a list (each once, at most MISSED_AT_ONCE); none = an empty list. */
+export function idsIn(body: { id?: unknown; ids?: unknown }): string[] {
+  const ok = (x: unknown): x is string => typeof x === "string" && /^[\w-]{1,80}$/.test(x);
+  if (Array.isArray(body.ids)) return [...new Set(body.ids.filter(ok))].slice(0, MISSED_AT_ONCE);
+  return ok(body.id) ? [body.id] : [];
+}
+
+/** What approving or dismissing came to, for the page: how many it was done for, and why not for the rest. */
+export function missedSaid(what: "revive" | "forget", done: number, failed: string[]): { said?: string; warning?: string } {
+  const some = (n: number) => `${n} ${n === 1 ? "step" : "steps"}`;
+  const did = what === "forget" ? `Dismissed ${some(done)}.` : `Approved ${some(done)}. The session is told to carry on.`;
+  if (!failed.length) return done > 1 ? { said: did } : {};
+  return { warning: `${did} ${some(failed.length)} couldn't be: ${[...new Set(failed)].slice(0, 2).join(" ")}` };
+}
+
+/**
+ * What a session is told when steps it was refused are approved afterwards: all of them in one message, each in full, because
+ * the same ask is what is allowed.
+ */
+export function reviveWords(steps: { tool: string; ask: string; at: number }[], now: number): string {
+  const mins = minutes(Math.min(...steps.map((s) => s.at)), now);
+  const ago = mins < 90 ? `${mins} minutes ago` : `${Math.round(mins / 60)} hours ago`;
+  if (steps.length === 1)
+    return [
+      `About ${ago} you asked permission for this step and nobody answered in time, so it was refused:`,
+      "",
+      `${steps[0].tool}: ${steps[0].ask}`,
+      "",
+      "I have approved it now. If the work still needs that step, do it (ask for exactly the same thing and it will be allowed) and carry on from where you stopped. If you already finished another way, say so briefly and change nothing.",
+    ].join("\n");
+  return [
+    `Starting about ${ago} you asked permission for these ${steps.length} steps and nobody answered in time, so each was refused:`,
+    "",
+    ...steps.map((s, i) => `${i + 1}. ${s.tool}: ${s.ask}`),
+    "",
+    "I have approved all of them now. Do the ones the work still needs (ask for exactly the same thing and each is allowed once, within the next hour) and carry on from where you stopped. If you already finished another way, say so briefly and change nothing.",
+  ].join("\n");
+}
+
+/**
+ * The file a step is about, for whoever has to say yes: from the session's own folder on, and the whole path when it lies
+ * outside of it, because that is why it asks. A long one loses its start.
+ */
+export function pathSaid(file: string, cwd: string | undefined, max = 120): string {
+  const flat = (p: string) => p.replace(/\\/g, "/").replace(/^\/([a-zA-Z])\//, "$1:/").replace(/\/+$/, "");
+  const f = flat(file);
+  const home = flat(cwd ?? "");
+  const inside = home && f.toLowerCase().startsWith(`${home.toLowerCase()}/`);
+  const said = inside ? f.slice(home.length + 1) : f;
+  return said.length > max ? `…${said.slice(said.length - max + 1)}` : said;
+}

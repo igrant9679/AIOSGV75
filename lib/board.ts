@@ -24,6 +24,7 @@ import { unsnoozed } from "./snoozeRules";
 import { isOn, openAsks, pilotItems, type AskPart, type PilotView } from "./autopilotViewRules";
 import { deadlineOf, dueOn } from "./deadlineRules";
 import { againBody, askedAgain, askedSince, cardAsk, cardCanRetry, cardStands, cardView, pressUntil, changeItHref, nothingDone, type FullText } from "./cardRules";
+import { missedCards } from "./missedRules";
 import { readStoredSync, replaceFile } from "./safeWrite";
 
 type Any = any;
@@ -104,6 +105,10 @@ export interface BoardItem {
   about?: string;
   /** it can't be answered after this moment: no snooze lasts longer */
   stands?: number;
+  /** rule 310: one card for several steps a session was refused, each with the id its buttons send */
+  steps?: { id: string; what: string; at?: number }[];
+  /** …and the ids they would have as cards of their own: told before, the card is no news */
+  same?: string[];
   /** what it warns of happens then: a snooze is over before it */
   ends?: number;
   /** rule 301: on the page only, one at a time: this is one question of a card that holds several */
@@ -128,8 +133,6 @@ export interface Board {
 }
 
 const DAY = 24 * 3600e3;
-/** a missed approval can be given for this long (lib/permissions.ts) */
-const MISSED_KEEP_MS = 48 * 3600e3;
 const engineName = (t?: string) => (t === "claude" ? "Claude Code" : t === "glm" ? "GLM (Claude Code)" : t === "pi" ? "Pi (Qwen 4)" : t === "codex" ? "Codex" : t === "hermes" ? "Hermes" : t === "acp" ? "ACP agent" : t === "local" ? "Local model" : t || undefined);
 const machineOf = (who?: string) => (who && who.includes(" · ") ? who.split(" · ")[0] : undefined);
 const engineOf = (who?: string) => (who && who.includes(" · ") ? who.split(" · ")[1] : undefined);
@@ -336,11 +339,10 @@ export async function buildBoard(): Promise<Board> {
     items.push({ id: `approval:${a.id}`, kind: "approval", kindLabel: "Mission approval", title: a.what || "A mission wants to start", detail: `Asked by ${a.source}, ${a.ageMinutes} min ago`, state: "waiting", href: "/overview", actions: [{ label: "Approve", style: "primary", method: "PATCH", path: "/api/approvals", body: { id: a.id, approve: true } }, { label: "Reject", style: "danger", method: "PATCH", path: "/api/approvals", body: { id: a.id, approve: false } }] });
   for (const p of snap.permissionPrompts ?? [])
     items.push({ id: `perm:${p.host}:${p.id}`, kind: "permission", kindLabel: "AI asks permission", title: p.what || "Permission request", detail: p.project ? `In ${p.project}` : undefined, state: "waiting", machine: p.machine, engine: engineName(p.tool), actions: [{ label: "Allow", style: "primary", method: "POST", path: "/api/hub/permissions", body: { action: "decide", host: p.host, id: p.id, behavior: "allow" } }, { label: "Deny", style: "danger", method: "POST", path: "/api/hub/permissions", body: { action: "decide", host: p.host, id: p.id, behavior: "deny" } }] });
-  // a step one of the app's own runs asked for and nobody answered in time (it was refused): still approvable (rule 86)
-  for (const p of snap.missedPermissions ?? []) {
-    const mins = Math.max(1, Math.round((Date.now() - (p.at ?? Date.now())) / 60_000));
-    items.push({ id: `missed:${p.host}:${p.id}`, kind: "permission", kindLabel: "Missed approval", title: p.what || "A step that needed your yes", detail: `Asked ${mins < 90 ? `${mins} min` : `${Math.round(mins / 60)} h`} ago${p.folder ? ` in ${p.folder}` : ""}. Nobody answered in time, so it was refused. Approve it and the session is told to carry on.`, state: "waiting", machine: p.machine, at: p.at, ...(p.at ? { stands: p.at + MISSED_KEEP_MS } : {}), sessionKey: p.key, href: p.key ? `/projects?session=${encodeURIComponent(p.key)}` : undefined, actions: [{ label: "Approve and carry on", style: "primary", method: "POST", path: "/api/hub/permissions", body: { action: "revive", host: p.host, id: p.id } }, { label: "Dismiss", method: "POST", path: "/api/hub/permissions", body: { action: "forget", host: p.host, id: p.id } }] });
-  }
+  // a step one of the app's own runs asked for and nobody answered in time (it was refused): still approvable (rule 86), all of one
+  // session's on one card (rule 310)
+  for (const m of missedCards(snap.missedPermissions ?? [], Date.now()))
+    items.push({ id: m.id, kind: "permission", kindLabel: "Missed approval", title: m.title, detail: m.detail, state: "waiting", machine: m.machine, at: m.at, stands: m.stands, about: m.about, steps: m.steps, same: m.same, sessionKey: m.key, href: m.key ? `/projects?session=${encodeURIComponent(m.key)}` : undefined, actions: [{ label: m.approve, style: "primary", method: "POST", path: "/api/hub/permissions", body: { action: "revive", ...m.target } }, { label: m.dismiss, method: "POST", path: "/api/hub/permissions", body: { action: "forget", ...m.target } }] });
 
   // sessions waiting on the owner: a reply that ended by asking them to sign in / approve / answer / do something
   // (rule 68), or a Claude notification that isn't a permission prompt (those are listed above)

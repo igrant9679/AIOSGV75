@@ -16,7 +16,7 @@ const EMPTY: FleetBoard = { at: 0, counts: { waiting: 0, pending: 0, running: 0,
 const board = atom({ plugin: 'daedalus', key: 'board' } as const, EMPTY, { shape: 'board-3' })
 
 type RawAction = { label?: string; style?: string; method?: string; path?: string; body?: unknown }
-type RawItem = { id?: string; kind?: string; kindLabel?: string; title?: string; detail?: string; state?: string; machine?: string; engine?: string; actions?: RawAction[]; asked?: string; answer?: string; href?: string; hrefLabel?: string; at?: number; words?: { text?: string; quiet?: boolean } }
+type RawItem = { id?: string; kind?: string; kindLabel?: string; title?: string; detail?: string; state?: string; machine?: string; engine?: string; actions?: RawAction[]; asked?: string; answer?: string; href?: string; hrefLabel?: string; at?: number; words?: { text?: string; quiet?: boolean }; steps?: unknown[] }
 
 const clip = (s: unknown, n: number) => {
   const t = String(s ?? '').replace(/\s+/g, ' ').trim()
@@ -24,7 +24,8 @@ const clip = (s: unknown, n: number) => {
 }
 // rule 249: a card whose ten minutes are over is pressed on Daedalus's own page, which shows its whole message
 const late = (r: RawItem) => (r.actions ?? []).some(a => (a.body as { late?: unknown } | undefined)?.late === true)
-const item = (raw: RawItem): FleetItem => fleetItem(late(raw) ? { ...raw, href: '/inbox', hrefLabel: 'Read and answer', actions: [] } : raw)
+// …and so is one card for several steps: they are read and ticked there (rule 310)
+const item = (raw: RawItem): FleetItem => fleetItem(late(raw) || raw.steps?.length ? { ...raw, href: '/inbox', hrefLabel: 'Read and answer', actions: [] } : raw)
 const fleetItem = (r: RawItem): FleetItem => ({
   id: String(r.id ?? ''),
   kind: clip(r.kindLabel ?? r.kind, 24),

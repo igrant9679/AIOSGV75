@@ -1,5 +1,6 @@
-import { askPermission, decideFleet, pendingFleet, reviveFleet, revivePrompt, waitForDecision, type HookAsk } from "@/lib/permissions";
+import { askPermission, decideFleet, pendingFleet, reviveFleet, revivePrompt, waitForDecision, type HookAsk, type PermissionRequest } from "@/lib/permissions";
 import { actorOf } from "@/lib/people";
+import { idsIn, missedSaid } from "@/lib/missedRules";
 import { readAlertSettings } from "@/lib/sessionEvents";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +15,7 @@ export const dynamic = "force-dynamic";
  *                                      time (GET's `missed`): the session is told to carry on, and the same ask is
  *                                      allowed once in the next hour → { ok, request, job }
  *   POST {action:"forget", host, id}   take a missed request off the list
+ *                                      both also take ids: [several missed requests of one session]: the session is told once
  *   GET ?bypass=1                      every machine's Bypass permissions level (rule 111): { machines }
  *   POST {action:"bypass", host?, level:"off"|"runs"|"all"}   change it here or on another machine (owner only; never
  *                                      through the web front; another machine must allow changes from the fleet)
@@ -58,17 +60,31 @@ export async function POST(req: Request) {
       return Response.json({ ok: true, setting });
     }
     if (body.action === "revive" || body.action === "forget") {
-      if (!body.id) return Response.json({ error: "id required" }, { status: 400 });
+      const ids = idsIn(body);
+      if (!ids.length) return Response.json({ error: "id or ids required" }, { status: 400 });
       const actor = await actorOf(req);
       if (actor.role === "viewer") return Response.json({ error: `${actor.name} can look but not approve (viewer).` }, { status: 403 });
-      const r = await reviveFleet(body.host ?? "", body.id, body.action, actor.role === "owner" ? undefined : actor.name);
-      if (body.action === "forget") return Response.json({ ok: true, request: r });
+      // rule 310: several steps of one session with one answer; what is gone already doesn't hold up the rest
+      const done: PermissionRequest[] = [];
+      const failed: string[] = [];
+      for (const id of ids) {
+        try {
+          done.push(await reviveFleet(body.host ?? "", id, body.action, actor.role === "owner" ? undefined : actor.name));
+        } catch (e) {
+          if (ids.length === 1 || (!done.length && id === ids[ids.length - 1])) throw e;
+          failed.push((e as Error).message);
+        }
+      }
+      const said = missedSaid(body.action, done.length, failed);
+      const r = done[done.length - 1];
+      if (body.action === "forget") return Response.json({ ok: true, request: r, ...said });
       // tell the session; what it may do is what the run that asked was allowed (the job's own access), decided on its machine
       const { startJob, listJobs } = await import("@/lib/sessionActions");
       const was = r.jobId ? (await listJobs()).find((j) => j.id === r.jobId) : undefined;
+      const mine = done.filter((x) => x.key === r.key); // a card's steps are one session's
       try {
-        const job = await startJob({ mode: "reply", key: r.key, prompt: revivePrompt(r), access: was ? was.access : "edit", same: true, whenFree: true, origin: "you", ...(actor.role === "owner" ? {} : { by: actor.name }) } as Parameters<typeof startJob>[0]);
-        return Response.json({ ok: true, request: r, job });
+        const job = await startJob({ mode: "reply", key: r.key, prompt: revivePrompt(...mine), access: was ? was.access : "edit", same: true, whenFree: true, origin: "you", ...(actor.role === "owner" ? {} : { by: actor.name }) } as Parameters<typeof startJob>[0]);
+        return Response.json({ ok: true, request: r, job, ...said });
       } catch (e) {
         return Response.json({ ok: true, request: r, warning: `Approved, but the session couldn't be told to carry on: ${(e as Error).message}. Open it and reply yourself.` });
       }

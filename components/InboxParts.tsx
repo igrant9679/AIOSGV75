@@ -15,14 +15,15 @@ export const post = async (path: string, body: object, method = "POST") => {
   }
 };
 
-export function Btn({ children, onClick, kind, disabled, small }: { children: React.ReactNode; onClick: () => void; kind?: "primary" | "danger"; disabled?: boolean; small?: boolean }) {
+/** `long`: its words keep to one line, and what no longer fits beside it goes under it. */
+export function Btn({ children, onClick, kind, disabled, small, long }: { children: React.ReactNode; onClick: () => void; kind?: "primary" | "danger"; disabled?: boolean; small?: boolean; long?: boolean }) {
   const c = kind === "primary" ? ACCENTS.violet : kind === "danger" ? ACCENTS.rose : null;
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`${small ? "min-h-[36px] px-3 text-[12px]" : "min-h-[44px] flex-1 px-4 text-[14px]"} cursor-pointer rounded-xl border font-medium transition-opacity disabled:cursor-default disabled:opacity-40`}
+      className={`${small ? "min-h-[36px] px-3 text-[12px]" : `min-h-[44px] ${long ? "flex-auto" : "flex-1"} px-4 text-[14px]`} cursor-pointer rounded-xl border font-medium transition-opacity disabled:cursor-default disabled:opacity-40`}
       style={c ? { borderColor: c.border, background: c.soft, color: c.base } : { borderColor: "var(--color-line)", color: "var(--color-ink-dim)" }}
     >
       {children}

@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.08",
+  version: "6.09",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Missed approvals of one session on one card (31 Dec)",
+    intro: "Eight missed approvals stood in the Inbox for one PC, and seven of them belonged to one session. Each had its own card and its own alert, and each answer would have sent that session another message (rule 310). Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "One card", date: "31 Dec", what: "All the steps a session was refused stand on one card with the session's name, the oldest first. Each has a tick: untick what you don't want, and **Approve 5 and carry on** or **Dismiss 5** is about the ticked ones. The others stay." },
+      { name: "One message", date: "31 Dec", what: "The session is told once, with every step you approved written out in full, instead of once for each." },
+      { name: "One alert", date: "31 Dec", what: "A step that joins the card later doesn't ring again. The first one after you have dealt with all of them does." },
+      { name: "Where the file is", date: "31 Dec", what: "A question like “Read list.ts” now says where that file is: from the project's folder on, or the whole path when it lies outside, because that is the reason it asks. Long buttons no longer break into three lines on a phone." },
+    ],
+  },
   {
     title: "A coding session can't stop Daedalus by mistake any more (31 Dec)",
     intro: "On 30 December Daedalus stopped on one PC for four minutes. The first answer was that it had ended by itself. That was wrong: a command in a coding session on the same PC ran out of time in that very second, and took Daedalus along (rule 309). Built and tested on 31 December, not released yet.",
@@ -1833,6 +1843,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.09: what one session was refused while nobody answered is one card, answered once (rule 310). Not released yet." },
   { date: "31 Dec 2026", change: "6.08: Daedalus runs in a Windows task of its own, where a coding session's time limit can't end it by mistake (rule 309). Not released yet." },
   { date: "30 Dec 2026", change: "6.07: the tester tries what an Autopilot session built while the session goes on, only looking where people use the app for real (rule 308). Not released yet." },
   { date: "30 Dec 2026", change: "6.06: an answer given to Autopilot can be taken back or changed, and says what came of it (rule 307). Not released yet." },

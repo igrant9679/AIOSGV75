@@ -6,6 +6,7 @@ import { ACCENTS } from "@/lib/accents";
 import type { AskedView } from "@/lib/asked";
 import { endOf, endsAsking, saysMore, settledSay, type Words } from "@/lib/askedRules";
 import type { BoardAction, BoardItem } from "@/lib/board";
+import { forTicked } from "@/lib/missedRules";
 import { goingLabel, saysNo, sentLine, withGoing, type GoingPick } from "@/lib/keepGoingRules";
 import { ASK_LABEL } from "@/lib/needsYouRules";
 import { appendSpoken } from "@/lib/voiceRules";
@@ -113,8 +114,13 @@ function Asked({ item, canAct, owner, onDone, view, onClose, slim }: { item: Boa
   const pilot = (words: string, asked?: unknown) => post("/api/autopilot", { action: "start", key: item.sessionKey, say: words, live: going === "live", keep: item.sessionKey?.startsWith("glm:") ? 0 : keep, ...(typeof asked === "number" ? { answers: asked } : item.at ? { answers: item.at } : {}) });
   // going on by itself takes commands (tests, commits): asked for a session that is run from here; an open window has its own mode
   const mayRun = (item.sessionKey?.startsWith("claude:") || item.sessionKey?.startsWith("glm:")) && going !== "ask" ? { permit: "auto" } : {};
+  // rule 310: several steps of one session: the buttons are for the ticked ones, the rest stays
+  const steps = item.steps ?? [];
+  const [unticked, setUnticked] = useState<string[]>([]);
+  const ticked = steps.filter((x) => !unticked.includes(x.id)).map((x) => x.id);
   const act = async (a: BoardAction, choice = false) => {
     setBusy(a.label);
+    if (Array.isArray(a.body.ids)) a = { ...a, body: { ...a.body, ids: a.body.ids.filter((id) => !unticked.includes(String(id))) } };
     // the words it sends: the button's own, or the ones an offer's card shows
     const words = offer ? String(a.body.prompt ?? "") : a.label;
     const r = choice && until && !saysNo(words) ? await pilot(words, a.body.answers) : await post(a.path, choice ? { ...a.body, prompt: withGoing(words, going, told), ...(saysNo(words) ? {} : mayRun) } : a.body, a.method);
@@ -183,6 +189,18 @@ function Asked({ item, canAct, owner, onDone, view, onClose, slim }: { item: Boa
       {view === "asking" && <p className="mt-1 text-[12px] text-ink-faint">Reading its whole message…</p>}
       {whole && whole !== "asking" && whole.note && <p className="mt-1 text-[12px] text-ink-dim">{whole.note}</p>}
       {item.words && <FullWords words={item.words} />}
+      {steps.length > 0 && (
+        <fieldset className="mt-2 min-w-0 rounded-xl border border-line px-3 py-1">
+          <legend className="px-1 text-[11px] text-ink-faint">What it asked for{unticked.length ? " · the unticked ones stay here" : ""}</legend>
+          {steps.map((x) => (
+            <label key={x.id} className="flex min-h-[40px] cursor-pointer items-start gap-2.5 border-b border-line py-2 text-[13px] leading-snug text-ink last:border-b-0">
+              <input type="checkbox" className="mt-0.5 shrink-0" disabled={!canAct || busy !== null} checked={!unticked.includes(x.id)} onChange={(e) => setUnticked((l) => (e.target.checked ? l.filter((id) => id !== x.id) : [...l, x.id]))} />
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{x.what}</span>
+              {x.at ? <span className="shrink-0 text-[11px] text-ink-faint">{ago(x.at)}</span> : null}
+            </label>
+          ))}
+        </fieldset>
+      )}
       {item.windowOnly && (
         <p className="mt-2 rounded-lg border border-line px-3 py-2 text-[12px] leading-relaxed text-ink-dim">
           {item.stopped ? "The question stands in that window" : "It stopped in the middle of its turn, so this one is answered in the session's own window"}
@@ -238,8 +256,8 @@ function Asked({ item, canAct, owner, onDone, view, onClose, slim }: { item: Boa
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {others.map((a) => (
-          <Btn key={a.label} kind={a.style} small={question && a.label === "Dismiss"} disabled={!canAct || busy !== null} onClick={() => void act(a)}>
-            {busy === a.label ? "…" : a.label}
+          <Btn key={a.label} kind={a.style} small={question && a.label === "Dismiss"} long={a.label.length > 12} disabled={!canAct || busy !== null || (steps.length > 0 && !ticked.length)} onClick={() => void act(a)}>
+            {busy === a.label ? "…" : steps.length ? forTicked(a.label, ticked.length, steps.length) : a.label}
           </Btn>
         ))}
         {item.href && (

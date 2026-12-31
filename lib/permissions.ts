@@ -8,6 +8,7 @@ import { PeerUnavailable, peerFetch } from "./peer";
 import { sendTelegram } from "./telegram";
 import { productName } from "./netSettings";
 import { mustRead, readStored, renameOver } from "./safeWrite";
+import { pathSaid, reviveWords } from "./missedRules";
 
 /**
  * Permission prompts answered from the app.
@@ -89,15 +90,14 @@ function mutate<T>(fn: (all: PermissionRequest[]) => T): Promise<T> {
   return run;
 }
 
-function describe(tool: string, input: Record<string, unknown>): string {
+function describe(tool: string, input: Record<string, unknown>, cwd?: string): string {
   const s = (v: unknown) => (typeof v === "string" ? v : "");
-  const base = (p: string) => p.split(/[\\/]/).pop() || p;
   const clip = (t: string, n = 140) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
   if (tool === "Bash" || tool === "PowerShell") return clip(`$ ${s(input.command).replace(/\s+/g, " ")}`);
-  if (["Read", "Edit", "Write", "MultiEdit", "NotebookEdit"].includes(tool)) return `${tool} ${base(s(input.file_path) || s(input.notebook_path))}`;
+  if (["Read", "Edit", "Write", "MultiEdit", "NotebookEdit"].includes(tool)) return `${tool} ${pathSaid(s(input.file_path) || s(input.notebook_path), cwd)}`;
   if (tool === "WebFetch") return clip(`Fetch ${s(input.url)}`);
   if (tool === "WebSearch") return clip(`Search: ${s(input.query)}`);
-  if (tool === "Grep" || tool === "Glob") return clip(`${tool} ${s(input.pattern)}`);
+  if (tool === "Grep" || tool === "Glob") return clip(`${tool} ${clip(s(input.pattern), 60)}${input.path ? ` in ${pathSaid(s(input.path), cwd, 70)}` : ""}`);
   return tool.replace(/^mcp__([^_]+)__/, "$1: ");
 }
 
@@ -127,7 +127,7 @@ export async function askPermission(a: HookAsk): Promise<{ id: string; waitMs: n
     key: `claude:${p.session_id}`,
     cwd: p.cwd ?? "",
     toolName: p.tool_name,
-    summary: describe(p.tool_name, input),
+    summary: describe(p.tool_name, input, p.cwd),
     input: JSON.stringify(input, null, 1).slice(0, 4000),
     suggestions: Array.isArray(p.permission_suggestions) && p.permission_suggestions.length ? p.permission_suggestions.slice(0, 5) : undefined,
     jobId: a.jobId,
@@ -235,17 +235,19 @@ export async function forgetLocal(id: string): Promise<PermissionRequest> {
   return r.ok;
 }
 
-/** What the session is told when the owner approves a step it was refused earlier. */
-export function revivePrompt(r: PermissionRequest): string {
-  const mins = Math.max(1, Math.round((Date.now() - r.createdAt) / 60_000));
-  const ago = mins < 90 ? `${mins} minutes ago` : `${Math.round(mins / 60)} hours ago`;
-  return [
-    `About ${ago} you asked permission for this step and nobody answered in time, so it was refused:`,
-    "",
-    `${r.toolName}: ${r.summary}`,
-    "",
-    "I have approved it now. If the work still needs that step, do it (ask for exactly the same thing and it will be allowed) and carry on from where you stopped. If you already finished another way, say so briefly and change nothing.",
-  ].join("\n");
+/** What the session is told when the owner approves steps it was refused earlier: one message for all of them (rule 310). */
+export function revivePrompt(...list: PermissionRequest[]): string {
+  return reviveWords(list.map((r) => ({ tool: r.toolName, ask: fullAsk(r), at: r.createdAt })), Date.now());
+}
+
+/** The step in full: only the very same ask is allowed, and the summary leaves off the end of a long command. */
+function fullAsk(r: PermissionRequest): string {
+  try {
+    const j = JSON.parse(r.input) as Record<string, unknown>;
+    const said = j.command ?? j.file_path ?? j.notebook_path;
+    if (typeof said === "string" && said.trim() && said.length <= 1500) return said.trim();
+  } catch {}
+  return r.summary;
 }
 
 /** Claude Code's PermissionRequest hook output for a decided request. */

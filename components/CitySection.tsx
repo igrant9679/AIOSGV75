@@ -237,6 +237,16 @@ function Card({ item, act, busy }: { item: BoardItem; act: (i: BoardItem, a: Boa
           <p className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-line p-2 text-ink">{item.words.text}</p>
         </details>
       )}
+      {!!item.steps?.length && (
+        <details className="text-[12px] leading-4 text-ink-dim">
+          <summary className="cursor-pointer text-ink underline">See the {item.steps.length} steps</summary>
+          <ul className="mt-1 max-h-72 list-disc overflow-auto rounded-lg border border-line p-2 pl-6 text-ink [overflow-wrap:anywhere]">
+            {item.steps.map((x) => (
+              <li key={x.id}>{x.what}</li>
+            ))}
+          </ul>
+        </details>
+      )}
       {(item.machine || item.engine || item.machines) && <p className="text-[11px] text-ink-faint">{[item.machine ?? (item.kindLabel === "Update" ? undefined : item.machines?.join(", ")), item.engine].filter(Boolean).join(" · ")}</p>}
       <div className="flex flex-wrap items-center gap-1.5">
         {/* the button that settles it is on the page this leads to: it stands first, as a button */}

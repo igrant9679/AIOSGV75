@@ -20,6 +20,8 @@ export interface InboxItem {
   told?: boolean;
   /** what it is about, when its id changes while it stays the same thing */
   about?: string;
+  /** rule 310: one card for several steps of a session: the ids each would have as a card of its own */
+  same?: string[];
   /** rule 299: it has to be answered by a certain time, and that is near: the phone is told once for each `at`, in these words */
   remind?: { at: number; lead: string; text: string };
   /** a session's card: the session, and when the owner last wrote to it (rule 251) */
@@ -383,10 +385,12 @@ export function freshWaiting(items: InboxItem[], seen: Record<string, number>, n
   for (const i of items) {
     if (i.state !== "waiting") continue;
     const session = i.sessionKey ? `told:${i.sessionKey}|${i.kindLabel}` : "";
+    // rule 310: a card for several steps is no news when one of them was told already, on a card of its own or another
+    const told = seen[i.id] || i.same?.some((id) => seen[id] || seen[`step:${id}`]);
     const back = i.back !== undefined && (seen[i.id] ?? 0) < i.back;
     const dueKey = dueKeyOf(i);
     const near = Boolean(dueKey && !seen[dueKey]);
-    if (back || near || (!seen[i.id] && !i.told)) {
+    if (back || near || (!told && !i.told)) {
       const last = session ? seen[session] : undefined;
       if (!back && !near && last && i.wroteAt !== undefined && i.wroteAt < last && now - last < AGAIN_MS) continue; // not marked as told: it is still due
       if (!back && !near && hold && hold.ms > 0 && i.sessionKey && atItsWindow(i)) {
@@ -407,6 +411,7 @@ export function freshWaiting(items: InboxItem[], seen: Record<string, number>, n
       if (dueKey) seen[dueKey] = now;
     }
     seen[i.id] = now;
+    for (const id of i.same ?? []) seen[`step:${id}`] = now;
   }
   for (const [id, t] of Object.entries(seen)) if (now - t > 14 * 24 * 3600e3) delete seen[id];
   if (hold)
@@ -475,6 +480,7 @@ export function freshToRing(items: InboxItem[], seen: Record<string, number>, no
     }
     g.held[k] ??= now;
     delete next[i.id];
+    for (const id of i.same ?? []) if (!(`step:${id}` in seen)) delete next[`step:${id}`];
     const told = `told:${i.sessionKey}|${i.kindLabel}`;
     if (told in seen) next[told] = seen[told];
     else delete next[told];
@@ -514,8 +520,8 @@ const GONE_MS = 90e3;
  * alert. `seen` holds when each was last seen waiting (freshWaiting).
  */
 export function settledTags(items: InboxItem[], seen: Record<string, number>, now: number, max = 20): string[] {
-  const waits = new Set(items.filter((i) => i.state === "waiting").map((i) => waitTag(i.id)));
-  const gone = Object.entries(seen).filter(([id, t]) => !/^(?:told|due):/.test(id) && now - t >= GONE_MS && now - t < 48 * 3600e3 && !waits.has(waitTag(id)));
+  const waits = new Set(items.filter((i) => i.state === "waiting").flatMap((i) => [i.id, ...(i.same ?? [])].map(waitTag)));
+  const gone = Object.entries(seen).filter(([id, t]) => !/^(?:told|due|step):/.test(id) && now - t >= GONE_MS && now - t < 48 * 3600e3 && !waits.has(waitTag(id)));
   return [...new Set(gone.sort((a, b) => b[1] - a[1]).map(([id]) => waitTag(id)))].slice(0, max);
 }
 

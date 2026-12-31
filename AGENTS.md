@@ -137,6 +137,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   when an Autopilot run stands still because of one; rule 305),
   `lostPageRules.ts` + `components/LostPage.tsx` + `app/not-found.tsx` (an address that isn't a page; rule 300),
   `needsYouRules.ts` (does a reply wait on the owner, what it offers, the words it names as buttons; rules 68, 263),
+  `missedRules.ts` (a session's missed approvals as one card, answered once; rule 310),
   `stopRules.ts` + `serverStops.ts` (when and why Daedalus's own server stopped by itself; rule 298; ended by a coding session's Git
   Bash, and the server's own scheduled task in watchdog.ps1 that keeps it out of reach: rule 309),
   `restarts.ts` + `restartRules.ts` (rule 131: why a machine was gone: restarts, crashes, sleep from its System log),
@@ -5336,6 +5337,22 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - scripts/release.mjs runs its checks five at a time, so a slow test doesn't make a release slower: a test must not share ports,
       task names or folders with another.
     Tests: scripts/test-server-task.mjs (the real watchdog.ps1 with a stand-in server, port and task names), scripts/test-stops.mjs.
+
+310. **What one session was refused is one card, answered once.** (2026-12-31. Eight missed approvals stood on one PC, seven of them one
+    session's within an hour: seven cards, seven alerts, and seven messages to that session if each had been approved.)
+    - `missedCards` (lib/missedRules.ts, pure) makes one Board item for each session from the snapshot's `missedPermissions`: its id is its
+      oldest step's, `steps` lists them, `same` holds the id each would have as a card of its own, `about` is the session (a snooze goes
+      along). One step = the card of rule 86, unchanged.
+    - ALERTS: `freshWaiting` calls a card known when ANY of its `same` ids was told; the marks are `step:<id>`, so `settledTags` never
+      makes a tag for a step and `freshToRing` can take them back. A step that joins or leaves doesn't ring; the first one after all were
+      settled does.
+    - POST /api/hub/permissions revive / forget take `ids` as well: each goes to its machine as before (`reviveFleet`, so an older machine
+      understands it), then the session gets ONE reply with every step in full (`reviveWords`: only the very same ask is allowed). What was
+      settled meanwhile is named, and doesn't stop the rest.
+    - In the Inbox the steps have ticks, and the buttons are for the ticked ones (`forTicked`). The Claude app's panel leads to the Inbox
+      for such a card: nobody approves a list they can't see.
+    - A step names its file from the session's folder on, and the WHOLE path when it lies outside (`pathSaid`): that is why it asks.
+    Tests: scripts/test-missed.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 
