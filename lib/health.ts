@@ -852,7 +852,7 @@ async function checkHook(): Promise<HealthCheck | null> {
     return {
       ...base,
       level: "warn",
-      detail: `Claude Code's settings file (.claude\\settings.json in this user's folder) isn't valid JSON, so ${productName()} can't check or add its hook: it never changes a file it can't read.`,
+      detail: `Claude Code's settings file (.claude\\settings.json in this user's folder) can't be read or isn't valid JSON, so ${productName()} can't check or add its hook: it never changes a file it can't read.`,
       fix: "Open the file and correct it (a comment, a trailing comma or a second {...} are the usual causes), then press Re-check. Claude Code also reports the problem when it starts.",
     };
   }

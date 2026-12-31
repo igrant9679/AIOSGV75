@@ -1,8 +1,8 @@
-import fs from "fs/promises";
 import { productName } from "@/lib/netSettings";
 import path from "path";
 import crypto from "crypto";
 import { vaultInfo } from "@/lib/vault";
+import { readText, readToChange, replaceFile } from "@/lib/safeWrite";
 
 /**
  * Operator task board (kanban): pending → in_progress → done.
@@ -97,28 +97,20 @@ function renderBoard(tasks: BoardTask[], preamble: string): string {
 }
 
 async function migrateLegacy(): Promise<BoardTask[]> {
-  try {
-    const legacy = JSON.parse(await fs.readFile(LEGACY_FILE, "utf8")) as BoardTask[];
-    if (Array.isArray(legacy) && legacy.length > 0) return legacy;
-  } catch {
-    /* nothing to migrate */
-  }
-  return [];
+  const legacy = (await readToChange(LEGACY_FILE)) as BoardTask[] | undefined;
+  return Array.isArray(legacy) ? legacy : [];
 }
 
+/** Throws (503, "try again in a moment") when the board is there but busy: whoever adds a line to it writes the whole of it back. */
 export async function readTasks(): Promise<{ tasks: BoardTask[]; preamble: string }> {
-  try {
-    return parseBoard(await fs.readFile(boardFile(), "utf8"));
-  } catch {
-    // First run on this machine: adopt any pre-vault board from data/tasks.json.
-    const migrated = await migrateLegacy();
-    if (migrated.length > 0) await writeTasks(migrated, "");
-    return { tasks: migrated, preamble: "" };
-  }
+  const raw = await readText(boardFile());
+  if (raw !== null) return parseBoard(raw);
+  // First run on this machine: adopt any pre-vault board from data/tasks.json.
+  const migrated = await migrateLegacy();
+  if (migrated.length > 0) await writeTasks(migrated, "");
+  return { tasks: migrated, preamble: "" };
 }
 
 export async function writeTasks(tasks: BoardTask[], preamble: string): Promise<void> {
-  const file = boardFile();
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  await fs.writeFile(file, renderBoard(tasks.slice(0, MAX_TASKS), preamble), "utf8");
+  await replaceFile(boardFile(), renderBoard(tasks.slice(0, MAX_TASKS), preamble));
 }

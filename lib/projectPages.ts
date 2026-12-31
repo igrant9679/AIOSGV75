@@ -4,7 +4,7 @@ import fsp from "fs/promises";
 import path from "path";
 import { vaultInfo } from "./vault";
 import { cleanPage, newNotes, pageFile, pageMarkdown, pagePrompt, pageProjects, readPageMeta, type PRow } from "./projectPagesRules";
-import { readStoredSync, replaceFile, replaceFileSync } from "./safeWrite";
+import { readStoredSync, readText, replaceFile, replaceFileSync } from "./safeWrite";
 
 /**
  * Living project pages (rule 67; pure parts lib/projectPagesRules.ts): Agentic OS/Project Pages/<project>.md, written by
@@ -51,8 +51,9 @@ async function allRows(): Promise<PRow[]> {
   return dedupeRows((await readAllIndexes()).flatMap((m) => Object.values(m.rows).filter((r) => !notAProjectName(r.project) && !isTestProject(r.project)).map((r) => ({ machine: m.label, r }))));
 }
 
+/** null: there is none yet. Busy: it throws, and the page is looked at again later; taken for none it would be written anew from the last notes alone. */
 async function readPage(project: string): Promise<string | null> {
-  return fsp.readFile(path.join(dir(), pageFile(project)), "utf8").catch(() => null);
+  return readText(path.join(dir(), pageFile(project)));
 }
 
 const G = globalThis as { __mcPagesAt?: number; __mcPagesBusy?: boolean };

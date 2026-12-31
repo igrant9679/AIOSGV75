@@ -1,16 +1,17 @@
 import { readTasks, writeTasks, newTaskId, BOARD_STATUSES, type BoardStatus, type BoardTask } from "@/lib/tasks";
 import { vaultAvailable } from "@/lib/vault";
+import { tellWhy } from "@/lib/tellWhy";
 
 export const dynamic = "force-dynamic";
 
 const NO_VAULT = () => Response.json({ error: "vault not available" }, { status: 503 });
 
-export async function GET() {
+export const GET = tellWhy(async () => {
   const { tasks } = await readTasks();
   return Response.json({ tasks });
-}
+});
 
-export async function POST(request: Request) {
+export const POST = tellWhy(async (request: Request) => {
   if (!(await vaultAvailable())) return NO_VAULT();
   const body = (await request.json()) as { title?: string; status?: BoardStatus };
   const title = (body.title ?? "").toString().trim().slice(0, 200);
@@ -21,9 +22,9 @@ export async function POST(request: Request) {
   tasks.unshift(task);
   await writeTasks(tasks, preamble);
   return Response.json({ ok: true, task });
-}
+});
 
-export async function PATCH(request: Request) {
+export const PATCH = tellWhy(async (request: Request) => {
   if (!(await vaultAvailable())) return NO_VAULT();
   const body = (await request.json()) as { id?: string; status?: BoardStatus; title?: string };
   if (!body.id) return Response.json({ error: "id required" }, { status: 400 });
@@ -35,13 +36,13 @@ export async function PATCH(request: Request) {
   task.updatedAt = Date.now();
   await writeTasks(tasks, preamble);
   return Response.json({ ok: true });
-}
+});
 
-export async function DELETE(request: Request) {
+export const DELETE = tellWhy(async (request: Request) => {
   if (!(await vaultAvailable())) return NO_VAULT();
   const id = new URL(request.url).searchParams.get("id");
   if (!id) return Response.json({ error: "id required" }, { status: 400 });
   const { tasks, preamble } = await readTasks();
   await writeTasks(tasks.filter((t) => t.id !== id), preamble);
   return Response.json({ ok: true });
-}
+});

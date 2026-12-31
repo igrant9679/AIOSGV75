@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.18",
+  version: "6.20",
 };
 
 const SUMMARY = [
@@ -54,6 +54,10 @@ const SECTIONS = [
       { name: "One way to save", date: "31 Dec", what: "About 140 places now save the same way: the new version is written beside the old one and put in its place in one step, after waiting for whatever has the file open. A stop in the middle no longer leaves half a list." },
       { name: "A computer's setup file", date: "31 Dec", what: "Each computer keeps its own setup in one file. If that file was busy at the moment one setting changed, Daedalus took it for empty and could have written it back with that one line. Now the change is refused in plain words and everything stays as it was." },
       { name: "Busy is not empty", date: "31 Dec", what: "About 50 places read a list, changed one thing and saved the list again. If the list couldn't be read at that moment, they took it for empty and would have saved it with that one thing in it. They now try again, and otherwise leave the list alone and say so." },
+      { name: "Your own notes", date: "31 Dec", what: "The task board, your goals, the journal, the shared memory and your profile are notes that are read, changed and written back whole. Taken for empty at the wrong moment, only the new line would have been left. They now wait for the file, or refuse the change and say so. **Goals**, **Journal** and **Shared Memory** offer **Try again** and let nobody type until the note is there." },
+      { name: "The nightly copy to GitHub", date: "31 Dec", what: "Each changed note is looked through for keys and passwords before it is copied. One that couldn't be read just then was copied unchecked. It now waits for the next copy, and the result names it. A note that was held back also vanished from the newest copy; it now stays there as it was copied last." },
+      { name: "Nothing said or sent twice", date: "31 Dec", what: "The morning message, the daily summary and the news of an update note that they were sent. A busy moment could wipe that note, and they would have gone out again." },
+      { name: "Work moves whole", date: "31 Dec", what: "Moving **Work** to another computer stops when one of its lists can't be read, instead of arriving there without its tasks." },
       { name: "Off stays off", date: "31 Dec", what: "Five switches that hold something back could count as open while their file was busy: the web front, **Replies from my other machines**, what a session may do, the fleet pause, and a feature you switched off. They now keep what they said last." },
       { name: "Nothing dropped on the way", date: "31 Dec", what: "A message to an open session, or a pause for a project run, could be lost when a virus scan opened it just as it arrived. Both now wait for the next look. When the backup computer takes over, it first keeps its own schedules." },
       { name: "Two saves at once", date: "31 Dec", what: "Two parts of Daedalus that saved the same list in the same instant could write into each other's copy. Each copy has a name of its own now, and copies left behind by a stop are cleared after a day." },
@@ -1941,6 +1945,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.20: your own notes (task board, goals, journal, shared memory) and the nightly copy to GitHub are held to the same care as every other save (rule 316). Not released yet." },
   { date: "31 Dec 2026", change: "6.18: the reading side of every save: a busy file never counts as empty, and a switch that is off stays off (rule 316). Not released yet." },
   { date: "31 Dec 2026", change: "6.17: repaired: answers with one tap (rules 301, 302, 306 and 307). Not released yet." },
   { date: "31 Dec 2026", change: "6.16: repaired: a message could start while its session was at work, and a time to answer by could be the wrong day (rules 299, 304, 314). Released 8929855." },

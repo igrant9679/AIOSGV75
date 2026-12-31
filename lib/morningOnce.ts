@@ -1,4 +1,4 @@
-import fsp from "fs/promises";
+import { readStored, readToChange, replaceFile } from "./safeWrite";
 import { hostname } from "os";
 import path from "path";
 import { mergeMarks, type PointMarks } from "./briefPointRules";
@@ -35,13 +35,15 @@ async function file(): Promise<string | null> {
 export async function readMorning(): Promise<Morning> {
   try {
     const f = await file();
-    const j = f ? JSON.parse(await fsp.readFile(f, "utf8")) : null;
-    if (!j || typeof j !== "object" || Array.isArray(j)) return {};
-    const w = j.written;
-    return { ...j, written: w && typeof w.day === "string" && typeof w.text === "string" && typeof w.at === "number" ? w : undefined };
+    return f ? shaped(await readStored(f)) : {};
   } catch {
     return {};
   }
+}
+function shaped(j: ReturnType<typeof JSON.parse>): Morning {
+  if (!j || typeof j !== "object" || Array.isArray(j)) return {};
+  const w = j.written;
+  return { ...j, written: w && typeof w.day === "string" && typeof w.text === "string" && typeof w.at === "number" ? w : undefined };
 }
 
 // the message, the phone's note and the schedule write within the same minute: one after the other, in one process
@@ -50,8 +52,8 @@ function put(patch: Morning | ((m: Morning) => Morning)): Promise<void> {
   const run = (g.__mcMorning ?? Promise.resolve()).then(async () => {
     const f = await file();
     if (!f) throw new Error("no vault");
-    const had = await readMorning();
-    await fsp.writeFile(f, JSON.stringify({ ...had, ...(typeof patch === "function" ? patch(had) : patch) }, null, 2));
+    const had = shaped(await readToChange(f)); // busy: it throws, or "sent today" and the written brief would be gone
+    await replaceFile(f, JSON.stringify({ ...had, ...(typeof patch === "function" ? patch(had) : patch) }, null, 2));
   });
   g.__mcMorning = run.catch(() => {});
   return run;

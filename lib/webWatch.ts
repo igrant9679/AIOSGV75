@@ -1,6 +1,6 @@
 import { modelFor } from "./aiModels";
 import { draftHref } from "./draftRules";
-import { readStored, replaceFile } from "./safeWrite";
+import { readStored, readText, replaceFile } from "./safeWrite";
 import crypto from "crypto";
 import fs from "fs";
 import fsp from "fs/promises";
@@ -183,9 +183,16 @@ export async function checkWatch(w: WebWatch, opts: { judge?: boolean } = {}): P
   st.error = undefined;
   const lines = stableLines(text);
   const hash = crypto.createHash("sha256").update(lines.join("\n")).digest("hex").slice(0, 24);
-  const before = await fsp.readFile(textFile(w.id), "utf8").catch(() => null);
-  await fsp.mkdir(DIR, { recursive: true });
-  await fsp.writeFile(textFile(w.id), text);
+  let before: string | null;
+  try {
+    before = await readText(textFile(w.id));
+    await replaceFile(textFile(w.id), text);
+  } catch (e) {
+    // the last look's text is busy: taken for "never looked", a change since then would go by unsaid. The next look compares.
+    st.error = (e as Error).message.slice(0, 300);
+    await save();
+    return { changed: false, error: st.error };
+  }
   if (before === null || !st.hash) {
     st.hash = hash;
     await save();

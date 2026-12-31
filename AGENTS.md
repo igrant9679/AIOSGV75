@@ -4958,9 +4958,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Whoever looks an item up before changing it says `mustRead(file)` right after the read (or uses `readToChange`): "couldn't be
       read" must never become "That task isn't in the list any more", and nothing is started that can't be written down.
     - Damaged for good (no JSON, untouched for a minute; in the vault ten minutes the same, because OneDrive gives a file its old
-      time): kept beside it as `.broken-<ms>.json`, and the list starts again.
+      time): kept beside it as `.broken-<ms>.json`, and the list starts again (a file that holds something back: rule 316).
     - Not for a file another program owns, for the lease or the heartbeats (rule 95 has its own way), or for a value that is
-      written whole without being read first (the fleet pause): a refused save would only be in the way there.
+      written whole without being read first (the fleet pause: `replaceWhole`): a refused save would only be in the way there.
     - A route that changes something is wrapped in `tellWhy` (lib/tellWhy.ts) or has its own catch, so the page can say why.
     - The events the hook kept are taken aside whole, stored, and what can't be stored now goes back (lib/hookSpool.ts): the file used
       to be emptied first.
@@ -5547,7 +5547,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       start an empty one; a busy file refuses the change (`setEnvVar`, lib/envFile.ts).
     - **What is read to be changed is read with `readStored` / `readStoredSync`** (rule 285), also a settings file of a few lines: with
       `catch { return {} }` over a plain read, a busy moment is an empty list, and the careful save then writes that emptiness over
-      everything (found in about 50 files). A failed reading refuses every save of that file for a minute, or until it is read again.
+      everything (found in about 50 files).
       A plain read is for a file written whole each time, or one that others deliver: the same test holds both lists, and why.
     - **A file that holds something back never opens because it was busy** (web front off / view, Replies from my other machines, a
       machine's session limits, the fleet pause, a module): `readSwitch` / `readSwitchSync` give what it said LAST; the defaults only when there
@@ -5558,8 +5558,21 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       a project run that can't be read yet waits up to ten minutes for it instead of being dropped.
     - A log grows by its last line, so it isn't replaced like a list: `shortenLog(file, was, text)` does it only when nothing was
       written meanwhile and nobody has it open, else at the next look.
+    - **A note that is changed and written back whole is read with `readText`** (shared memory, goals, journal, profile, the task board,
+      project pages): null = there is none; busy = tried for two seconds, then told (503). `readFile(…).catch(() => "")` stood in all of
+      them: one busy moment while an agent added a goal, and that goal was the whole list. The test names the places where such a read
+      is only looked at. What a check must see (the keys in a note before the nightly copy to GitHub) counts as NOT checked when it
+      can't be read: that note stays as the last copy has it (`git reset`, not `rm --cached`, which took it out of the copy).
+    - **A page never lets anyone write into what it couldn't read.** An empty list shown for a failed load was saved over the real one
+      by the next click (Goals, Journal, Shared memory; also an agent's `<goal>` tag): `askFor` + `NotRead` (components/ui/NotRead.tsx).
+    - After a failed read of a file (`unread`): nobody has read it since = its saves are refused for a minute; somebody has = only a save
+      that would drop more than half of it, because another reader's success says nothing about what THIS save was made from. What is
+      written whole and never from a reading (a pause, a switch, a map that is rebuilt) uses `replaceWhole`.
+    - A damaged switch file is never put aside (no file = the defaults = open): its last known value is written back. Never read yet =
+      the strictest: paused, no routine work through the local door, a viewer on this machine's screen.
+    - Another program's file that can't be read is never written (`readCodex`, lib/hooks.ts: Codex's settings would have been one line).
     - `sweepAll()` (four minutes after start) removes copies a stop in the middle of a save left behind, when a day old: in the app's
-      folder (`.env.local`), data/ and its folders, and the vault's Cluster folder.
+      folder (`.env.local`), data/ and its folders, and in the vault `Agentic OS/`, Cluster and the folders in both.
     - A lib file that imports "./safeWrite" can't be loaded by a test on its own: `registerHooks` before the import, as in
       scripts/test-hooks.mjs.
     Found in the same look: an hour is written by `hourText(h)` (lib/hourWords.ts: "6 AM", not "06 AM"; scripts/test-hour-words.mjs),

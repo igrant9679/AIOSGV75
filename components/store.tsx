@@ -13,6 +13,7 @@ import {
 import type { Accent } from "@/lib/accents";
 import type { AgentInfo, ConsoleEntry, RegistryInfo, RunStats, SystemStats } from "@/lib/types";
 import { renderChatMarkdown } from "@/lib/chatMarkdown";
+import { askFor } from "./ui/NotRead";
 import { REMEMBER_RE, GOAL_RE, JOURNAL_RE, MISSION_RE } from "@/lib/memoryPrompt";
 
 export interface FeedEvent {
@@ -62,6 +63,8 @@ interface MissionStore {
   registryRead: boolean;
   refreshRegistry: () => Promise<void>;
   memory: string;
+  /** "" = the shared memory has been read; null = not yet; else why it couldn't be */
+  memoryWhy: string | null;
   refreshMemory: () => Promise<void>;
   workspace: string;
   setWorkspace: (w: string) => void;
@@ -233,13 +236,12 @@ export function MissionProvider({ children }: { children: ReactNode }) {
 
   // shared memory (Agentic OS/Memory.md)
   const [memory, setMemory] = useState("");
+  const [memoryWhy, setMemoryWhy] = useState<string | null>(null);
   const refreshMemory = useCallback(async () => {
-    try {
-      const res = await fetch("/api/memory");
-      if (res.ok) setMemory(((await res.json()) as { content: string }).content ?? "");
-    } catch {
-      /* vault offline */
-    }
+    const { data, why } = await askFor<{ content: string }>("/api/memory");
+    if (data) setMemory(data.content ?? "");
+    // read once is enough to write in it: a later look that fails leaves what is there
+    setMemoryWhy((was) => (data ? "" : was === "" ? was : (why ?? "")));
   }, []);
   useEffect(() => {
     refreshMemory();
@@ -300,16 +302,18 @@ export function MissionProvider({ children }: { children: ReactNode }) {
           },
           goal: async (payload: string) => {
             try {
-              const res = await fetch(`/api/vault/goals?workspace=${encodeURIComponent(workspace)}`);
-              const tasks = res.ok ? (((await res.json()) as { tasks: { text: string; done: boolean }[] }).tasks ?? []) : [];
-              await fetch("/api/vault/goals", {
+              // a list that couldn't be read is not an empty one: this goal would be all that is left of it
+              const { data, why } = await askFor<{ tasks: { text: string; done: boolean }[] }>(`/api/vault/goals?workspace=${encodeURIComponent(workspace)}`);
+              if (!data) throw new Error(why);
+              const saved = await askFor("/api/vault/goals", {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ tasks: [...tasks, { text: payload, done: false }], workspace }),
+                body: JSON.stringify({ tasks: [...(data.tasks ?? []), { text: payload, done: false }], workspace }),
               });
+              if (saved.why) throw new Error(saved.why);
               addEvent("GOALS", `${chatId} added a goal: ${payload.slice(0, 70)}`, "lime");
-            } catch {
-              addEvent("GOALS", "agent goal failed to save", "rose");
+            } catch (e) {
+              addEvent("GOALS", `${chatId}'s goal wasn't saved ("${payload.slice(0, 70)}"): ${(e as Error).message}`, "rose");
             }
           },
           journal: (payload: string) => {
@@ -446,6 +450,7 @@ export function MissionProvider({ children }: { children: ReactNode }) {
       registryRead,
       refreshRegistry,
       memory,
+      memoryWhy,
       refreshMemory,
       workspace,
       setWorkspace,

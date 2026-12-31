@@ -3,7 +3,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { vaultInfo } from "./vault";
-import { readStoredSync, replaceFile } from "./safeWrite";
+import { readStoredSync, readText, replaceFile } from "./safeWrite";
 
 /**
  * The Work home (rule 48): the ONE machine that keeps Work (/work) and does its background duties: the
@@ -49,11 +49,8 @@ export const WORK_FILES = ["repo-tasks.json", "repo-tasks-settings.json", "areas
 export async function packWork(): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   for (const f of WORK_FILES) {
-    try {
-      out[f] = await fsp.readFile(path.join(DATA, f), "utf8");
-    } catch {
-      /* not there */
-    }
+    const text = await readText(path.join(DATA, f)); // busy: the move stops here, or Work would arrive without its tasks
+    if (text !== null) out[f] = text;
   }
   return out;
 }

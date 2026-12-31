@@ -14,7 +14,7 @@ import { NETS_WAIT_MS, cleanUpdView, netDone, netStands, quietEnd, rolloutNote, 
 import { cleanUpdatesTold, noteUpdateTold, type UpdatesTold } from "./netAlertRules";
 import { vaultInfo } from "./vault";
 import { blocksNewRollout, planRollout, rolloutStep, type Rollout, type RolloutMachine } from "./rolloutRules";
-import { readStoredSync, replaceFile } from "./safeWrite";
+import { mustRead, readStored, readStoredSync, readToChange, replaceFile } from "./safeWrite";
 import type { NewsTold } from "./whatsNew";
 
 const FILE = path.join(process.cwd(), "data", "rollout.json");
@@ -46,6 +46,7 @@ async function send(m: { host: string; label: string; off?: boolean }, byLabel: 
 /** Update all: start a rollout (or, with one machine or only machines that are off, just send it). */
 export async function startRollout(machines: RolloutMachine[], commit: string, byLabel: string, auto = false): Promise<{ rollout?: Rollout; sent: number }> {
   const live = readRollout();
+  mustRead(FILE); // before anything is sent: an update nobody follows would be left
   if (blocksNewRollout(live)) throw new Error(`${live!.test?.label ?? "A machine"} is trying ${live!.commit.slice(0, 7)} first; Update all again once it runs it.`);
   const plan = planRollout(machines);
   if (!plan) return { sent: 0 };
@@ -105,12 +106,14 @@ async function sendRest(r: Rollout): Promise<void> {
 /** The owner's buttons on a held rollout. */
 export async function continueRollout(): Promise<Rollout> {
   const r = readRollout();
+  mustRead(FILE);
   if (!r || r.state !== "held") throw new Error("No rollout is held.");
   await sendRest(r);
   return r;
 }
 export async function cancelRollout(): Promise<void> {
   const r = readRollout();
+  mustRead(FILE);
   if (!r || r.state === "done" || r.state === "cancelled") return;
   r.state = "cancelled";
   await save(r);
@@ -128,7 +131,7 @@ export async function rolloutFailures(r: Rollout, runningIt: string[] = []): Pro
 // ─── rule 237: one message for every network ───
 
 const UPDATES_TOLD = () => path.join(vaultInfo().base, "Cluster", "updates-told.json");
-export const readUpdatesTold = (): Promise<UpdatesTold> => fsp.readFile(UPDATES_TOLD(), "utf8").then((t) => cleanUpdatesTold(JSON.parse(t)), () => ({}));
+export const readUpdatesTold = (): Promise<UpdatesTold> => readStored(UPDATES_TOLD()).then(cleanUpdatesTold, () => ({}));
 
 /** Will this network say something about that version itself, or has it just done so? Its other networks' messages wait. */
 export async function homeComing(): Promise<(short: string) => boolean> {
@@ -213,7 +216,7 @@ async function untoldNews(commit: string, running: string | undefined): Promise<
   try {
     if (running !== commit || (await (await import("./netAlerts")).homeAskedAt()) !== null) return null;
     const { newLine, newSince, nowTold } = await import("./whatsNew");
-    const last = await fsp.readFile(NEWS_TOLD(), "utf8").then((t) => JSON.parse(t) as NewsTold | null).catch(() => null);
+    const last = ((await readToChange(NEWS_TOLD())) as NewsTold | undefined) ?? null; // busy: no news this time, not all of it again
     const line = newLine(newSince(last));
     if (!line) return null;
     return { line, told: async () => (await import("./safeWrite")).replaceFile(NEWS_TOLD(), JSON.stringify(nowTold(Date.now()))).catch(() => {}) };

@@ -35,7 +35,7 @@ const commandFor = (ev: (typeof EVENTS)[number]) => (ev === "PermissionRequest" 
 
 export interface HookStatus {
   claude: "installed" | "missing" | "outdated" | "unreadable" | "no-claude";
-  codex: "installed" | "missing" | "outdated" | "other-notify" | "no-codex";
+  codex: "installed" | "missing" | "outdated" | "other-notify" | "no-codex" | "unreadable";
   script: string;
 }
 
@@ -100,6 +100,8 @@ function stripOurs(s: Settings): Settings {
 }
 
 const NOTIFY_RE = /^\s*notify\s*=.*$/m;
+/** "" when there is none yet; null when it is there and can't be read now (open elsewhere): then it is not ours to write (rule 316) */
+const readCodex = () => fsp.readFile(CODEX_CONFIG, "utf8").catch((e: NodeJS.ErrnoException) => (e.code === "ENOENT" ? "" : null));
 const codexLine = () => `notify = ["node", "${scriptPath()}", "codex"]`;
 
 function codexState(text: string | null): HookStatus["codex"] {
@@ -114,8 +116,8 @@ export async function hookStatus(): Promise<HookStatus> {
   const claudeDir = await fsp.stat(path.dirname(CLAUDE_SETTINGS)).catch(() => null);
   const s = claudeDir ? await readJson(CLAUDE_SETTINGS) : null;
   const codexDir = await fsp.stat(path.dirname(CODEX_CONFIG)).catch(() => null);
-  const toml = codexDir ? await fsp.readFile(CODEX_CONFIG, "utf8").catch(() => "") : null;
-  return { claude: !claudeDir ? "no-claude" : s ? claudeState(s) : "unreadable", codex: codexState(toml), script: scriptPath() };
+  const toml = codexDir ? await readCodex() : null;
+  return { claude: !claudeDir ? "no-claude" : s ? claudeState(s) : "unreadable", codex: codexDir && toml === null ? "unreadable" : codexState(toml), script: scriptPath() };
 }
 
 /** Add (or refresh) our hooks. Returns what changed. */
@@ -134,9 +136,9 @@ export async function installHooks(): Promise<HookStatus> {
   }
   // Codex: notify must be a top-level key, so it goes above the first [table]
   if (await fsp.stat(path.dirname(CODEX_CONFIG)).catch(() => null)) {
-    const text = (await fsp.readFile(CODEX_CONFIG, "utf8").catch(() => "")).replace(/^\uFEFF/, "");
-    const st = codexState(text);
-    if (st === "missing" || st === "outdated") {
+    const text = (await readCodex())?.replace(/^\uFEFF/, "");
+    const st = text === undefined ? "unreadable" : codexState(text);
+    if (text !== undefined && (st === "missing" || st === "outdated")) {
       const nl = text.includes("\r\n") ? "\r\n" : "\n";
       const without = text.replace(NOTIFY_RE, "").replace(/^(\r?\n)+/, "");
       await writeAtomic(CODEX_CONFIG, `${codexLine()}${nl}${without}`);

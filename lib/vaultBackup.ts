@@ -6,7 +6,7 @@ import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { cleanEnv } from "./runners";
 import { BACKUP_EXCLUDE, copySince, secretIn } from "./vaultBackupRules";
-import { readStoredSync, replaceFile } from "./safeWrite";
+import { readStoredSync, readText, replaceFile } from "./safeWrite";
 
 /**
  * A nightly backup of the vault (the shared brain) to a PRIVATE GitHub repository (rule 61). OneDrive /
@@ -27,6 +27,8 @@ import { readStoredSync, replaceFile } from "./safeWrite";
 export interface VaultBackupConfig { repo: string; enabled: boolean; hour: number; lastAt?: number; lastBy?: string; lastResult?: string; lastTryAt?: number; lastTryBy?: string }
 const cfgFile = () => path.join(vaultInfo().base, "Cluster", "vault-backup.json");
 const GIT_DIR = path.join(process.cwd(), "data", "vault-backup.git");
+/** files that hold words: looked through for keys however big they are */
+const WORDS_RE = /\.(md|txt|jsonl?|canvas|csv|html?|ya?ml|xml|log|toml|ini)$/i;
 
 export function readBackupConfig(): VaultBackupConfig | null {
   try {
@@ -143,17 +145,25 @@ export async function runBackup(due?: number): Promise<string> {
     // anything that looks like a key or token stays out of GitHub
     const staged = (await git(["diff", "--cached", "--name-only", "--diff-filter=AM", "-z"])).out.split("\0").filter(Boolean);
     const held: string[] = [];
+    const unread: string[] = []; // couldn't be looked through: not checked is not clean, so it waits for tomorrow's copy
     for (const rel of staged) {
       const abs = path.join(vaultInfo().root, rel);
       const st = await fsp.stat(abs).catch(() => null);
-      if (!st || st.size > 2 * 1024 * 1024) continue;
-      const text = await fsp.readFile(abs, "utf8").catch(() => "");
-      if (secretIn(text)) held.push(rel);
+      if (st && st.size > 2 * 1024 * 1024 && !WORDS_RE.test(rel)) continue; // a picture, a video
+      const text = await readText(abs, 3).catch(() => undefined);
+      if (text === undefined) unread.push(rel);
+      else if (text !== null && secretIn(text)) held.push(rel);
     }
-    if (held.length) await git(["rm", "--cached", "--quiet", "--", ...held]);
+    const out = [...held, ...unread];
+    for (let i = 0; i < out.length; i += 50) {
+      // back to how the last copy has it (`rm --cached` took the note out of the copy altogether); literal: "[Draft] plan.md" is a name, not a pattern
+      const r = await git(["--literal-pathspecs", "reset", "--quiet", "--", ...out.slice(i, i + 50)]);
+      if (r.code !== 0) throw new Error(`a file that must stay out couldn't be left out: ${r.err.trim().slice(0, 200)}`);
+    }
+    const left = `${held.length ? `; held back (they look like they hold a key): ${held.join(", ")}` : ""}${unread.length ? `; couldn't be checked, so left for the next copy: ${unread.slice(0, 5).join(", ")}${unread.length > 5 ? ` and ${unread.length - 5} more` : ""}` : ""}`;
     const changed = (await git(["diff", "--cached", "--name-only"])).out.split("\n").filter(Boolean).length;
     if (!changed) {
-      const msg = `No changes since the last copy${held.length ? `; held back (they look like they hold a key): ${held.join(", ")}` : ""}.`;
+      const msg = `No changes since the last copy${left}.`;
       await writeConfig({ ...(readBackupConfig() ?? c), lastAt: Date.now(), lastBy: me, lastResult: msg });
       return msg;
     }
@@ -161,7 +171,7 @@ export async function runBackup(due?: number): Promise<string> {
     if (cm.code !== 0) throw new Error(`git commit: ${(cm.err || cm.out).trim().slice(0, 200)}`);
     const p = await git(["push", "origin", "HEAD:main"], 600_000);
     if (p.code !== 0) throw new Error(`git push: ${p.err.trim().slice(-240)}`);
-    const msg = `Copied ${changed} changed file${changed === 1 ? "" : "s"} to ${c.repo}${held.length ? `; held back (they look like they hold a key): ${held.join(", ")}` : ""}.`;
+    const msg = `Copied ${changed} changed file${changed === 1 ? "" : "s"} to ${c.repo}${left}.`;
     await writeConfig({ ...(readBackupConfig() ?? c), lastAt: Date.now(), lastBy: me, lastResult: msg });
     return msg;
   } catch (e) {

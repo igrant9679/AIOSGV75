@@ -1,20 +1,21 @@
 import { readMemory, writeMemory, appendMemory, vaultAvailable } from "@/lib/vault";
+import { tellWhy } from "@/lib/tellWhy";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export const GET = tellWhy(async () => {
   if (!(await vaultAvailable())) return Response.json({ error: "vault not reachable" }, { status: 503 });
   return Response.json({ content: await readMemory() });
-}
+});
 
-export async function PUT(request: Request) {
+export const PUT = tellWhy(async (request: Request) => {
   const body = (await request.json()) as { content?: string };
   const content = (body.content ?? "").toString();
   if (content.length > 500_000) return Response.json({ error: "too large" }, { status: 413 });
   if (!(await vaultAvailable())) return Response.json({ error: "vault not reachable" }, { status: 503 });
   await writeMemory(content);
   return Response.json({ ok: true });
-}
+});
 
 export async function POST(request: Request) {
   const body = (await request.json()) as { entry?: string; source?: string };

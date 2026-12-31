@@ -13,7 +13,8 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), "mc-safe-write-"));
 const dir = path.join(home, "data"); // this app's own folder
 fs.mkdirSync(dir);
 process.chdir(home);
-const { readStored, readStoredSync, readSwitch, readSwitchSync, readToChange, renameOver, replaceFile, replaceFileSync, shortenLog, sweepAll, sweepTemps } = await import(lib);
+process.env.VAULT_DIR = path.join(home, "notes");
+const { mustRead, readStored, readStoredSync, readSwitch, readSwitchSync, readText, readToChange, renameOver, replaceFile, replaceFileSync, replaceWhole, shortenLog, sweepAll, sweepTemps } = await import(lib);
 const { tellWhy } = await import(new URL("../lib/tellWhy.ts", import.meta.url).href);
 const f = (n) => path.join(dir, n);
 const temps = () => fs.readdirSync(dir).filter((x) => x.endsWith(".tmp"));
@@ -135,14 +136,14 @@ await t("copies left by a stop in the middle of a save go after a day; nothing e
 await t("everywhere this app saves, one level of folders with it; not a folder of anybody else's", async () => {
   const app = path.join(home, "app"), shared = path.join(home, "shared");
   const left = "x.json.7.1798555560863.ab1.tmp";
-  const at = [path.join(app, ".env.local.7.1798555560863.ab1.tmp"), path.join(app, "data", left), path.join(app, "data", "semantic", left), path.join(shared, left), path.join(shared, "nodes", left)];
+  const at = [path.join(app, ".env.local.7.1798555560863.ab1.tmp"), path.join(app, "data", left), path.join(app, "data", "semantic", left), path.join(shared, left), path.join(shared, "Journal", left), path.join(shared, "Cluster", "nodes", left)];
   const stays = [path.join(app, ".env.local"), path.join(app, "lib", left), path.join(app, "data", "a", "b", left)];
   for (const p of [...at, ...stays]) {
     fs.mkdirSync(path.dirname(p), { recursive: true });
     fs.writeFileSync(p, "x");
     fs.utimesSync(p, 1e9, 1e9);
   }
-  assert.equal(await sweepAll(shared, app), 5);
+  assert.equal(await sweepAll(shared, app), 6);
   assert.deepEqual([at.filter((p) => fs.existsSync(p)), stays.filter((p) => !fs.existsSync(p))], [[], []]);
 });
 await t("a full disk: the save is refused, and half a copy doesn't stay", async () => {
@@ -195,6 +196,106 @@ if (process.platform === "win32")
     replaceFileSync(file, '{"a":2}');
     assert.deepEqual(got(file), { a: 2 });
   });
+await t("somebody else has read it since: a save made from the empty list is still refused, an ordinary one goes through", async () => {
+  const file = put("since.json", ["a", "b", "c", "d"]);
+  const busy = Object.assign(new Error("busy"), { code: "EBUSY" });
+  const real = fs.promises.readFile;
+  fs.promises.readFile = () => Promise.reject(busy);
+  const mine = await readStored(file, 2).catch(() => []);
+  fs.promises.readFile = real;
+  assert.throws(() => mustRead(file), { status: 503 });
+  assert.deepEqual(await readStored(file), ["a", "b", "c", "d"], "a page reads the same list");
+  await assert.rejects(replaceFile(file, JSON.stringify([...mine, "e"])), { status: 503 });
+  assert.throws(() => replaceFileSync(file, "[]"), { status: 503 });
+  await replaceFile(file, JSON.stringify(["a", "b", "c", "e"]));
+  assert.deepEqual(got(file), ["a", "b", "c", "e"]);
+});
+await t("what is written whole and never from what was read doesn't wait for a look that failed", async () => {
+  const file = put("pause.json", { paused: true, why: "a long enough reason" });
+  const busy = Object.assign(new Error("busy"), { code: "EBUSY" });
+  const real = fs.promises.readFile;
+  fs.promises.readFile = () => Promise.reject(busy);
+  await assert.rejects(readStored(file, 1), { code: "EBUSY" });
+  fs.promises.readFile = real;
+  await assert.rejects(replaceFile(file, "{}"), { status: 503 });
+  await replaceWhole(file, "{}");
+  assert.deepEqual(got(file), {});
+});
+await t("a switch that is damaged keeps what it said last, and stays where it is", async () => {
+  const file = put("door.json", { off: true });
+  assert.deepEqual(readSwitchSync(file), { off: true });
+  fs.writeFileSync(file, '{"off":');
+  fs.utimesSync(file, 1e9, 1e9);
+  assert.deepEqual(readSwitchSync(file), { off: true });
+  assert.deepEqual(got(file), { off: true }, "written back");
+  fs.writeFileSync(f("never.json"), '{"off":');
+  fs.utimesSync(f("never.json"), 1e9, 1e9);
+  await assert.rejects(readSwitch(f("never.json")), SyntaxError);
+  assert.ok(fs.existsSync(f("never.json")), "never read, damaged: closed, not taken away");
+  await replaceFile(f("never.json"), "{}");
+});
+await t("a damaged file that is asked for all the time is put aside as well", async () => {
+  const file = put("polled.json", '["a",');
+  fs.utimesSync(file, 1e9, 1e9);
+  const m = readStoredSync;
+  let code;
+  for (let i = 0; i < 4 && code !== "ENOENT"; i++) {
+    try {
+      m(file);
+    } catch (e) {
+      code = e.code;
+    }
+  }
+  assert.equal(code, "ENOENT");
+});
+{
+  const vault = await import(new URL("../lib/vault.ts", import.meta.url).href);
+  const base = vault.vaultInfo().base;
+  assert.ok(base.startsWith(home), "a made-up vault");
+  const day = vault.todayStamp();
+  const notes = [
+    ["the goals", path.join(base, "Goals.md"), async () => vault.writeGoals([...(await vault.readGoals()), { text: "new", done: false }])],
+    ["the journal", path.join(base, "Journal", `${day}.md`), () => vault.appendJournalEntry("new", "claude")],
+    ["the shared memory", path.join(base, "Memory.md"), async () => vault.writeMemory(`${await vault.readMemory()}new\n`)],
+    ["the profile", path.join(base, "User Profile.md"), async () => vault.writeUserProfile(`${await vault.readUserProfile()}new\n`)],
+  ];
+  const before = "# Mine\n\nwords of my own\n\n- [ ] one\n- [x] two\n";
+  await t("a note that isn't there yet begins with what is added", async () => {
+    for (const [name, file, change] of notes) {
+      await change();
+      assert.match(fs.readFileSync(file, "utf8"), /new/, name);
+    }
+  });
+  if (process.platform === "win32")
+    await t("the owner's own notes, busy for a moment or for long: nothing in them is ever lost", async () => {
+      for (const [, file] of notes) fs.writeFileSync(file, before);
+      const kept = (file, name) => ["words of my own", "- [ ] one", "- [x] two"].forEach((w) => assert.ok(fs.readFileSync(file, "utf8").includes(w), `${name}: ${w}`));
+      await Promise.all(notes.map(async ([name, file, change]) => {
+        const { closed } = await held(file, 600);
+        await change();
+        await closed;
+        kept(file, name);
+        assert.match(fs.readFileSync(file, "utf8"), /new/, name);
+      }));
+      for (const [, file] of notes) fs.writeFileSync(file, before);
+      await Promise.all(notes.map(async ([name, file, change]) => {
+        const { closed } = await held(file, 4000);
+        await assert.rejects(change(), (e) => e.status === 503 && /couldn't be read just now, so nothing was changed/.test(e.message), name);
+        await closed;
+        assert.equal(fs.readFileSync(file, "utf8"), before, name);
+      }));
+    });
+  await t("a text that isn't there is none; one that is busy is told", async () => {
+    assert.equal(await readText(path.join(base, "Nothing.md")), null);
+    const real = fs.promises.readFile;
+    fs.promises.readFile = () => Promise.reject(Object.assign(new Error("x"), { code: "UNKNOWN" }));
+    try {
+      await assert.rejects(readText(path.join(base, "Goals.md"), 2), { status: 503 });
+    } finally {
+      fs.promises.readFile = real;
+    }
+  });
+}
 await t("a machine's setup file that is busy is never written back with one line", async () => {
   const { setEnvVar } = await import(new URL("../lib/envFile.ts", import.meta.url).href);
   assert.equal(typeof setEnvVar, "function");
@@ -253,6 +354,24 @@ await t("what is read to be changed and saved is read with readStored", () => {
     }
   }
   assert.deepEqual(bad, [], "readStored / readStoredSync (lib/safeWrite.ts), or say here that it is written whole");
+});
+await t("a text that can't be read isn't taken for an empty one where that would be saved, sent or let through", () => {
+  // looked at only, compared with what is about to be written, or made anew from somewhere else: a busy moment costs that look and nothing else
+  const LOOKS = new Set([
+    "bridge.ts readme", "bridge.ts path.join(outboxDir(), f)", "bridge.ts src", "bridge.ts file", "conversations.ts abs", "health.ts cfgFile", "hooks.ts CODEX_CONFIG",
+    "machineBackup.ts dest", "outputsBackfill.ts file", 'outputsBackfill.ts path.join(src, "README.md")', "projectPages.ts path.join(dir(), n)",
+    "projectReports.ts path.join(DATA, `${e.id}.html`)", "rollup.ts file", "runLessons.ts path.join(lessonsDir(), `${lessonsKey(run)}.md`)", "runs.ts mdFile",
+    "sessionActions.ts outFile", "sessionDigest.ts file", "vault.ts file",
+  ]);
+  const root = new URL("../lib/", import.meta.url);
+  const bad = [];
+  for (const n of fs.readdirSync(root).filter((x) => x.endsWith(".ts") && x !== "safeWrite.ts")) {
+    const text = fs.readFileSync(new URL(n, root), "utf8");
+    if (!/\b(writeFile(Sync)?|replaceFile(Sync)?|replaceWhole|git)\(/.test(text)) continue;
+    for (const m of text.matchAll(/readFile\(([^;\n]*?), "utf8"\)\.catch\(\(\) => (?:""|null|\[\]|\(?\{\}\)?)\)/g))
+      if (!LOOKS.has(`${n} ${m[1]}`)) bad.push(`lib/${n}:${text.slice(0, m.index).split("\n").length} ${m[1]}`);
+  }
+  assert.deepEqual(bad, [], "readText (lib/safeWrite.ts), or say here that it is only looked at");
 });
 await t("half-written: not a list, and not wiped; read whole a moment later", async () => {
   const file = put("half.json", '["a","b"');

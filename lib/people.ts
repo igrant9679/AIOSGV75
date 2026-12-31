@@ -2,7 +2,7 @@ import fsp from "fs/promises";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { OWNER, PERSON_ID_RE, cleanPerson, personId, type Actor, type Person, type Role } from "./peopleRules";
-import { mustRead, readStoredSync, replaceFile } from "./safeWrite";
+import { mustRead, readStoredSync, readSwitchSync, replaceFile, replaceWhole } from "./safeWrite";
 
 export { mayChangeCode, roleAllows, OWNER } from "./peopleRules";
 export type { Actor, Person, Role } from "./peopleRules";
@@ -67,19 +67,19 @@ export async function removePerson(id: string): Promise<void> {
   await writePeople(people.filter((p) => p.id !== id));
 }
 
-/** The person this machine's own screen is used by ("owner" unless set here). */
+/** The person this machine's own screen is used by ("owner" unless set here). There, but never read yet: "unknown", who may only look. */
 export function localPersonId(): string {
   try {
-    const j = readStoredSync(LOCAL_FILE) as { id?: string };
-    return typeof j.id === "string" && (j.id === "owner" || PERSON_ID_RE.test(j.id)) ? j.id : "owner";
+    const j = readSwitchSync(LOCAL_FILE) as { id?: string } | undefined;
+    return typeof j?.id === "string" && (j.id === "owner" || PERSON_ID_RE.test(j.id)) ? j.id : "owner";
   } catch {
-    return "owner";
+    return "unknown";
   }
 }
 export async function setLocalPerson(id: string): Promise<string> {
   if (id !== "owner" && !readPeople().some((p) => p.id === id && !p.off)) throw new Error("No such person.");
   await fsp.mkdir(path.dirname(LOCAL_FILE), { recursive: true });
-  await replaceFile(LOCAL_FILE, JSON.stringify({ id }));
+  await replaceWhole(LOCAL_FILE, JSON.stringify({ id }));
   return id;
 }
 

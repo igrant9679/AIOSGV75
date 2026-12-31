@@ -7,6 +7,7 @@ import RingDial from "./ui/RingDial";
 import NumberTicker from "./ui/NumberTicker";
 import EmptyState from "./ui/EmptyState";
 import StatusOrb from "./ui/StatusOrb";
+import NotRead, { askFor } from "./ui/NotRead";
 import MicButton, { type MicState } from "./MicButton";
 import { IconPlus, IconCheck, IconTrash } from "./icons";
 import { useMission } from "./store";
@@ -22,53 +23,56 @@ export default function GoalsSection() {
   const { addEvent, vaultOk, registry, workspace, setWorkspace } = useMission();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [why, setWhy] = useState(""); // the list couldn't be read: an empty one here would be saved over the real one
+  const [again, setAgain] = useState(0);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [draft, setDraft] = useState("");
   const [mic, setMic] = useState<MicState>({ listening: false, interim: "" });
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    let gone = false;
     setLoaded(false);
-    fetch(`/api/vault/goals?workspace=${encodeURIComponent(workspace)}`)
-      .then((r) => (r.ok ? r.json() : { tasks: [] }))
-      .then((d: { tasks: Task[] }) => setTasks(d.tasks ?? []))
-      .catch(() => {})
-      .finally(() => setLoaded(true));
-  }, [workspace]);
+    void askFor<{ tasks: Task[] }>(`/api/vault/goals?workspace=${encodeURIComponent(workspace)}`).then(({ data, why }) => {
+      if (gone) return;
+      setTasks(data?.tasks ?? []);
+      setWhy(why ?? "");
+      setLoaded(Boolean(data));
+    });
+    return () => {
+      gone = true;
+    };
+  }, [workspace, again]);
 
   const persist = useCallback(
     (next: Task[]) => {
+      if (!loaded) return;
       setTasks(next);
       setSaveState("saving");
       if (saveTimer) clearTimeout(saveTimer);
       saveTimer = setTimeout(async () => {
-        try {
-          const res = await fetch("/api/vault/goals", {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ tasks: next, workspace }),
-          });
-          setSaveState(res.ok ? "saved" : "error");
-          if (!res.ok) addEvent("VAULT", "Goals save failed", "rose");
-        } catch {
-          setSaveState("error");
-          addEvent("VAULT", "Goals save failed", "rose");
-        }
+        const { why } = await askFor("/api/vault/goals", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tasks: next, workspace }),
+        });
+        setSaveState(why ? "error" : "saved");
+        if (why) addEvent("VAULT", `Goals not saved: ${why}`, "rose");
       }, 500);
     },
-    [addEvent, workspace],
+    [addEvent, workspace, loaded],
   );
 
   const addTask = useCallback(
     (text: string) => {
       const t = text.trim();
-      if (!t) return;
+      if (!t || !loaded) return;
       setDraft("");
       persist([...tasks, { text: t, done: false }]);
       addEvent("GOALS", `New goal: ${t.slice(0, 60)}`, "cyan");
       inputRef.current?.focus();
     },
-    [tasks, persist, addEvent],
+    [tasks, persist, addEvent, loaded],
   );
 
   const toggle = (i: number) => {
@@ -110,6 +114,7 @@ export default function GoalsSection() {
           </div>
         }
       >
+        {why && <NotRead what="Your goals" why={why} again={() => setAgain((n) => n + 1)} />}
         {/* add goal */}
         <div className="border-b border-line px-4 py-3">
           <div
@@ -131,7 +136,7 @@ export default function GoalsSection() {
             <motion.button
               whileTap={{ scale: 0.9 }}
               onClick={() => addTask(draft)}
-              disabled={!draft.trim()}
+              disabled={!draft.trim() || !loaded}
               aria-label="Add goal"
               className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-gradient-to-br from-cyan-600 to-neon-cyan text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-30"
             >

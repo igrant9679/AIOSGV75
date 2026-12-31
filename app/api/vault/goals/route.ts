@@ -9,11 +9,11 @@ function wsParam(value: string | null | undefined): string | undefined {
   return WORKSPACE_RE.test(value) ? value : undefined;
 }
 
-export async function GET(request: Request) {
+export const GET = tellWhy(async (request: Request) => {
   if (!(await vaultAvailable())) return Response.json({ error: "vault not reachable" }, { status: 503 });
   const ws = wsParam(new URL(request.url).searchParams.get("workspace"));
   return Response.json({ tasks: await readGoals(ws) });
-}
+});
 
 export const PUT = tellWhy(async (request: Request) => {
   const body = (await request.json()) as { tasks?: GoalTask[]; workspace?: string };

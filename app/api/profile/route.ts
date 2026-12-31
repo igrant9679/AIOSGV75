@@ -1,12 +1,14 @@
 import { readUserProfile } from "@/lib/vault";
 import { refreshUserProfile, readProfileState, PROFILE_MAX_CHARS } from "@/lib/userProfile";
 
+import { tellWhy } from "@/lib/tellWhy";
+
 export const dynamic = "force-dynamic";
 // A refresh runs a real writer pass over chats + goals + tasks + journal,
 // plus a compression pass if it overruns the cap.
 export const maxDuration = 180;
 
-export async function GET() {
+export const GET = tellWhy(async () => {
   const [note, state] = await Promise.all([readUserProfile(), readProfileState()]);
   return Response.json({
     exists: Boolean(note.trim()),
@@ -16,11 +18,11 @@ export async function GET() {
     lastStatus: state.lastStatus ?? null,
     writer: state.writer ?? "claude",
   });
-}
+});
 
-export async function POST(request: Request) {
+export const POST = tellWhy(async (request: Request) => {
   const body = (await request.json().catch(() => ({}))) as { writer?: string };
   const result = await refreshUserProfile((body.writer || "claude").trim());
   if (!result.ok) return Response.json({ error: result.error, sources: result.sources }, { status: 500 });
   return Response.json(result);
-}
+});

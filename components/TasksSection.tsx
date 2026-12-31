@@ -6,6 +6,7 @@ import { ACCENTS, type Accent } from "@/lib/accents";
 import type { BoardTask, BoardStatus } from "@/lib/tasks";
 import Panel from "./ui/Panel";
 import NumberTicker from "./ui/NumberTicker";
+import { askFor } from "./ui/NotRead";
 import EmptyState from "./ui/EmptyState";
 import { celebrate } from "./ui/Celebration";
 import OrchestratorPanel from "./OrchestratorPanel";
@@ -45,17 +46,22 @@ export default function TasksSection() {
   const [tasks, setTasks] = useState<BoardTask[]>([]);
   const [schedules, setSchedules] = useState<ScheduleLite[]>([]);
   const [title, setTitle] = useState("");
+  const [why, setWhy] = useState(""); // what the board said when a change, or the look at it, didn't work
   const [now, setNow] = useState(() => Date.now());
   const [dragOver, setDragOver] = useState<BoardStatus | null>(null);
 
   const load = useCallback(async () => {
-    try {
-      const res = await fetch("/api/tasks");
-      if (res.ok) setTasks(((await res.json()) as { tasks: BoardTask[] }).tasks ?? []);
-    } catch {
-      /* ignore */
-    }
+    const { data } = await askFor<{ tasks: BoardTask[] }>("/api/tasks");
+    if (data) setTasks(data.tasks ?? []);
   }, []);
+  const change = useCallback(
+    async (url: string, method: string, body?: object) => {
+      const { why } = await askFor(url, { method, ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}) });
+      setWhy(why ?? "");
+      return !why;
+    },
+    [],
+  );
 
   useEffect(() => {
     load();
@@ -75,24 +81,16 @@ export default function TasksSection() {
   const add = async () => {
     const t = title.trim();
     if (!t) return;
+    if (!(await change("/api/tasks", "POST", { title: t }))) return; // the words stay in the box
     setTitle("");
-    await fetch("/api/tasks", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: t }),
-    });
     addEvent("TASKS", `Task added: ${t.slice(0, 60)}`, "amber");
     load();
   };
 
   const move = async (task: BoardTask, status: BoardStatus) => {
     setTasks((prev) => prev.map((x) => (x.id === task.id ? { ...x, status, updatedAt: Date.now() } : x)));
-    await fetch("/api/tasks", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: task.id, status }),
-    });
-    if (status === "done") {
+    const ok = await change("/api/tasks", "PATCH", { id: task.id, status });
+    if (ok && status === "done") {
       addEvent("TASKS", `Task done: ${task.title.slice(0, 60)}`, "lime");
       celebrate("lime");
     }
@@ -109,7 +107,7 @@ export default function TasksSection() {
 
   const remove = async (task: BoardTask) => {
     setTasks((prev) => prev.filter((x) => x.id !== task.id));
-    await fetch(`/api/tasks?id=${encodeURIComponent(task.id)}`, { method: "DELETE" });
+    await change(`/api/tasks?id=${encodeURIComponent(task.id)}`, "DELETE");
     load();
   };
 
@@ -197,6 +195,11 @@ export default function TasksSection() {
           <IconPlus width={15} height={15} /> Add Task
         </motion.button>
       </div>
+      {why && (
+        <p role="alert" className="text-[12.5px] text-neon-rose">
+          {why}
+        </p>
+      )}
 
       <div className="grid gap-4 xl:grid-cols-3">
         {LANES.map((lane, i) => {

@@ -5,7 +5,7 @@ import os from "os";
 import path from "path";
 import { CATEGORIES, MAX_REL, MC_DATA_SKIP, backupDue, shortRel, claudeJsonForBackup, cleanConfig, localDay, machineFolder, needsCopy, redactJson, redactToml, skipName, type BackupConfig, type CategoryId } from "./machineBackupRules";
 import { vaultAvailable, vaultInfo } from "./vault";
-import { readStoredSync, readToChange, replaceFile } from "./safeWrite";
+import { readStored, readStoredSync, replaceFile, replaceWhole } from "./safeWrite";
 
 /**
  * Machine backup (rule 65): each machine copies its own sessions, Claude data and skills into
@@ -307,6 +307,9 @@ async function keepOnlineOnly(root: string, force = false): Promise<void> {
 // ─── running ───
 
 let running = false;
+/** when the night's backup didn't get through: again after half an hour, not at every look */
+let failedAt = 0;
+const AGAIN_MS = 30 * 60_000;
 
 /** One backup of THIS machine (the scheduler's instance only). */
 export async function runBackup(requestedBy = "schedule"): Promise<BackupState> {
@@ -326,10 +329,18 @@ export async function runBackup(requestedBy = "schedule"): Promise<BackupState> 
   const note = (arr: string[], s: string) => arr.length < 60 && arr.push(s);
   try {
     await fsp.mkdir(dest, { recursive: true });
-    // without the names it gave long paths before, a Restore couldn't give those files their place back: busy = this run ends, and is tried again
-    const longMap: Record<string, string> = (await readToChange(path.join(dest, LONG_MAP))) ?? {};
+    // the names it gave long paths before: without them a Restore couldn't give those files their place back. None yet, or damaged = made
+    // again from the files there are; one that can't be read tonight (open elsewhere, OneDrive off) stays as it is, and the copy goes on
+    let mapKept = true;
+    const longMap: Record<string, string> = await readStored(path.join(dest, LONG_MAP)).catch((e: NodeJS.ErrnoException) => {
+      if (e.code !== "ENOENT" && !(e instanceof SyntaxError)) {
+        mapKept = false;
+        note(st.errors, `${LONG_MAP} couldn't be read (${e.code ?? e.message}): left as it was`);
+      }
+      return {};
+    });
     const mapBefore = JSON.stringify(longMap);
-    await shortenExisting(dest, longMap, st.errors);
+    if (mapKept) await shortenExisting(dest, longMap, st.errors);
     for (const s of sources()) {
       if (!cfg.include[s.cat]) continue;
       const cat = (st.perCategory[s.cat] ??= { files: 0, copied: 0, bytes: 0 });
@@ -425,14 +436,15 @@ export async function runBackup(requestedBy = "schedule"): Promise<BackupState> 
         }
       }
     }
-    if (JSON.stringify(longMap) !== mapBefore) {
+    if (mapKept && JSON.stringify(longMap) !== mapBefore) {
       const sorted = Object.fromEntries(Object.entries(longMap).sort(([a], [b]) => a.localeCompare(b)));
-      await writeIfChanged(path.join(dest, LONG_MAP), JSON.stringify(sorted, null, 1));
+      await replaceWhole(path.join(dest, LONG_MAP), JSON.stringify(sorted, null, 1));
     }
     st.lastDay = localDay(new Date());
     await writeIfChanged(path.join(dest, "README.md"), readme(label, cfg, st));
   } catch (e) {
     st.error = (e as Error).message.slice(0, 300);
+    failedAt = Date.now();
   } finally {
     running = false;
     st.running = false;
@@ -502,6 +514,7 @@ export async function backupTick(): Promise<void> {
   if (!cfg) return;
   const here = backupFolderHere(cfg);
   if (here && fs.existsSync(here)) await keepOnlineOnly(here).catch(() => {});
+  if (Date.now() - failedAt < AGAIN_MS) return;
   if (backupDue({ enabled: cfg.enabled, off: backupOffHere(), hour: cfg.hour, now: new Date(), lastDay: readState().lastDay, running })) await runBackup("schedule");
 }
 

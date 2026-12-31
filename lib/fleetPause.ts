@@ -2,7 +2,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
-import { readSwitchSync, replaceFile } from "./safeWrite";
+import { readSwitchSync, replaceWhole } from "./safeWrite";
 
 /**
  * One switch that holds the autonomous work of EVERY machine: before a reboot, an update, or
@@ -44,7 +44,7 @@ export function readPause(): FleetPause {
     if (p.until && p.until <= Date.now()) return { paused: false };
     return p;
   } catch {
-    return { paused: false };
+    return { paused: true, by: "Daedalus", reason: "Whether the work is paused can't be read just now, so nothing new starts by itself." }; // there, but never read yet
   }
 }
 
@@ -59,6 +59,6 @@ export async function setPause(paused: boolean, opts: { by: string; hours?: numb
     : { paused: false, by: opts.by.slice(0, 60), host: os.hostname(), at: Date.now() };
   const f = file();
   await fsp.mkdir(path.dirname(f), { recursive: true });
-  await replaceFile(f, JSON.stringify(next, null, 2));
+  await replaceWhole(f, JSON.stringify(next, null, 2)); // it doesn't come from what was read: Pause must work when it matters
   return next;
 }
