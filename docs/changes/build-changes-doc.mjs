@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "An Ollama update no longer stops Daedalus (31 Dec)",
-    intro: "Health on one PC said that somebody had closed Daedalus's window, or pressed Ctrl+C in it. It has no window. The logs of another PC showed what it really was (rule 315). Built and tested by Autopilot on 31 December, not released yet.",
+    intro: "Health on one PC said that somebody had closed Daedalus's window, or pressed Ctrl+C in it. It has no window. The logs of another PC showed what it really was (rule 315). Built and tested on 31 December, not released yet.",
     items: [
       { name: "What happened", date: "31 Dec", what: "When Ollama updates itself, it first stops the Ollama that runs, by sending Ctrl+C to the hidden console that one sits in. Had Daedalus started that Ollama, it was Daedalus's own console, and Daedalus stopped too, for up to five minutes. On one PC the two logs agree to the second. In the last two weeks five stops on four PCs carry the same mark; for the other four the cause can't be proved any more." },
       { name: "Kept apart", date: "31 Dec", what: "Ollama, llama.cpp and Hermes's gateway now each get a hidden console of their own. Tried with a real Ollama: it starts, loads and unloads a model three times, and no window appears." },
