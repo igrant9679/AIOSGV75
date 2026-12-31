@@ -983,6 +983,17 @@ body {
 .find-kind { flex-shrink: 0; font-size: 11px; color: var(--color-ink-faint); }
 .find-answer { margin: 0 0.75rem 0.6rem 2rem; padding: 0.6rem 0.9rem 0.75rem; border-left: 2px solid var(--ac-lime); font-size: 13px; line-height: 1.55; color: var(--color-ink-dim); }
 .find-go { margin-top: 0.6rem; padding: 0.4rem 0.9rem; border-radius: 9px; background: var(--ac-violet); color: var(--on-accent); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+/* an address that isn't a page (rule 300) */
+.lost { max-width: 44rem; margin: 0 auto; padding: 1.4rem 1.25rem 1.25rem; }
+.lost-title { font-size: 18px; font-weight: 700; color: var(--color-ink); overflow-wrap: anywhere; }
+.lost-say { margin-top: 0.35rem; font-size: 13.5px; line-height: 1.55; color: var(--color-ink-dim); }
+.lost .find-head { margin-top: 0.9rem; padding-left: 0; }
+.lost-row { padding-left: 0.4rem; }
+.lost-row:hover, .lost-row:focus-visible { background: color-mix(in srgb, var(--ac-violet) 10%, transparent); }
+.lost-do { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.1rem; }
+.lost-main, .lost-other { padding: 0.5rem 1rem; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.lost-main { background: var(--ac-violet); color: var(--on-accent); }
+.lost-other { border: 1px solid var(--tone-line); color: var(--color-ink); }
 @media (max-width: 700px), (orientation: landscape) and (max-height: 500px) {
   .find-back { padding: calc(env(safe-area-inset-top, 0px) + 0.6rem) 0.6rem 0.6rem; }
   .find-list { max-height: calc(100dvh - 6rem); }

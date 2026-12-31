@@ -128,6 +128,8 @@ export const ROUTE_META: Record<string, { title: string; tagline: string }> = {
 export function metaForPath(pathname: string): { title: string; tagline: string } {
   const known = ROUTE_META[pathname];
   if (known) return known;
+  // every page has its line above (scripts/test-lost-page.mjs); a chat with an added agent is /agent/<id>
+  if (!pathname.startsWith("/agent/")) return { title: "Page not found", tagline: "" };
   const seg = pathname.split("/").filter(Boolean).pop() ?? "deck";
   return { title: seg.charAt(0).toUpperCase() + seg.slice(1), tagline: "Agent channel" };
 }

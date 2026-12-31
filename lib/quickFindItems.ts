@@ -61,6 +61,7 @@ export const FIND_PAGES: PageItem[] = [
   p("/spend", "Subscriptions & spend", "rose", "receipts · renewals · monthly totals"),
   p("/pulse", "Client pulse", "magenta", "weekly client status updates"),
   p("/teams-updates", "Teams & site updates", "magenta", "what's new and question posts to Teams chats and MeYouSocial, held for your Yes"),
+  p("/tester", "Tester", "lime", "checks what each Autopilot run said to test, in a browser of its own · test accounts"),
   p("/selftest", "Daily self-test", "lime", "orchestration · shared memory · context · reporting, proved each day"),
   p("/flow", "Flow", "violet", "every request · its place in line · which machine · result"),
   p("/sessions", "Sessions", "violet", "every conversation on every machine · running · last 1-24 h"),
@@ -72,6 +73,32 @@ export const FIND_PAGES: PageItem[] = [
   p("/appearance", "Appearance", "magenta", "theme · dark or light · colors · fonts · layout"),
   p("/guide", "Guide", "magenta", "searchable manual"),
 ];
+
+/** What a found thing is, in the list. */
+export const FIND_KIND: Record<FindItem["kind"], { say: string; accent: Accent }> = {
+  page: { say: "Page", accent: "violet" },
+  setting: { say: "Setting", accent: "cyan" },
+  how: { say: "Answer", accent: "lime" },
+  project: { say: "Project", accent: "magenta" },
+  session: { say: "Conversation", accent: "amber" },
+  agent: { say: "Chat", accent: "violet" },
+};
+
+interface Named {
+  id: string;
+  name: string;
+}
+/** The agents and models one can chat with on this machine, each once. */
+export function chatItems(agents: (Named & { tagline: string })[], registry: { llms: (Named & { model: string })[]; commandAgents: (Named & { tagline: string })[] }): FindItem[] {
+  const all: FindItem[] = [
+    { id: "chat:claude", kind: "agent", label: "Claude", hint: "chat · operator", href: "/claude" },
+    { id: "chat:auto", kind: "agent", label: "Auto", hint: "chat · smart router", href: "/auto" },
+    ...agents.map((a) => ({ id: `chat:${a.id}`, kind: "agent" as const, label: a.name, hint: `chat · ${a.tagline.slice(0, 30)}`, href: `/${a.id}` })),
+    ...registry.llms.map((l) => ({ id: `chat:${l.id}`, kind: "agent" as const, label: l.name, hint: `chat · ${l.model}`, href: `/agent/${l.id}` })),
+    ...registry.commandAgents.map((c) => ({ id: `chat:${c.id}`, kind: "agent" as const, label: c.name, hint: `chat · ${c.tagline.slice(0, 30)}`, href: `/agent/${c.id}` })),
+  ];
+  return all.filter((c, i) => all.findIndex((x) => x.href === c.href) === i);
+}
 
 const plain = (md: string) => md.replace(/\*\*|`|\*/g, "");
 const pageName = (href: string) => FIND_PAGES.find((x) => x.href === href.split(/[?#]/)[0])?.label ?? "";
