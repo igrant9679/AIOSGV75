@@ -179,6 +179,9 @@ export function grantStands(g: { grantUntil?: number; revivedAt?: number }, turn
   return Math.abs(turn.createdAt - g.revivedAt) < 10 * 60_000 && now - turn.startedAt < GRANT_MS;
 }
 
+/** Not used yet, and its message may still be on its way: up to a day in line, and an hour from there. */
+export const grantOpen = (g: { grantUntil?: number; revivedAt?: number }, now: number): boolean => Boolean(g.grantUntil) && now - (g.revivedAt ?? 0) < 25 * GRANT_MS;
+
 /**
  * The file a step is about, for whoever has to say yes: from the session's own folder on, and the whole path when it lies
  * outside of it, because that is why it asks. A long one loses its start.
