@@ -1,10 +1,10 @@
 "use client";
 
-import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
 import type { PermissionRequest } from "@/lib/permissions";
-import { foldedSaid, inTurn, leftSaid, PROMPTS_WIDE, SETTLE_MS, standing } from "@/lib/promptCardRules";
+import { foldedSaid, inTurn, leftSaid, PROMPTS_WIDE, standing } from "@/lib/promptCardRules";
+import { usePromptsOnPage, useSettled } from "./promptsOnPage";
 
 const ASIDE = "mc-prompts-aside";
 const readAside = (): string[] => {
@@ -24,7 +24,7 @@ const keepAside = (ids: string[]) => {
 /**
  * Permission prompts waiting on any machine (lib/permissions.ts), shown on every page:
  * Allow / Always allow / Deny. Mounted once in the app shell. Rule 312: one at a time on a phone, and "Not now" folds them
- * into a line that stays. Not on the Inbox: it lists them itself.
+ * into a line that stays. One that has a card on the page (the Inbox lists them) doesn't float too.
  */
 export default function PermissionPrompts() {
   const [items, setItems] = useState<PermissionRequest[]>([]);
@@ -33,9 +33,8 @@ export default function PermissionPrompts() {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [aside, setAside] = useState<string[]>([]);
   const [opened, setOpened] = useState(false);
-  const [settled, setSettled] = useState(true);
   const [, tick] = useState(0);
-  const listed = usePathname() === "/inbox";
+  const onPage = usePromptsOnPage();
   const notified = useRef(new Set<string>());
 
   const load = useCallback(async () => {
@@ -89,16 +88,10 @@ export default function PermissionPrompts() {
   };
 
   const now = Date.now();
-  const waiting = inTurn(items, now);
+  const waiting = inTurn(items.filter((p) => !onPage.includes(`perm:${p.host}:${p.id}`)), now);
   const { cards, folded } = standing(waiting, aside, opened);
   // the cards move up when one is answered or another arrives: a tap meant for the one before must not reach the next
-  const order = cards.map((p) => p.id).join(" ");
-  useEffect(() => {
-    if (!order) return;
-    setSettled(false);
-    const t = setTimeout(() => setSettled(true), SETTLE_MS);
-    return () => clearTimeout(t);
-  }, [order]);
+  const settled = useSettled(cards.map((p) => p.id).join(" "));
 
   const notNow = () => {
     const ids = [...new Set([...aside, ...cards.map((p) => p.id)])];
@@ -107,7 +100,7 @@ export default function PermissionPrompts() {
     setOpened(false);
   };
 
-  if (!waiting.length || listed) return null;
+  if (!waiting.length) return null;
   return (
     <div className="prompt-cards above-phone-tabs fixed inset-x-3 bottom-3 z-[60] flex flex-col gap-2 sm:inset-x-auto sm:right-4 sm:w-[26rem]" role="region" aria-label="Permission prompts">
       {folded.length > 0 && (
@@ -142,7 +135,7 @@ export default function PermissionPrompts() {
             <button type="button" onClick={() => setOpen((o) => ({ ...o, [p.id]: !o[p.id] }))} className="mt-1 cursor-pointer font-mono text-[10px] text-ink-faint underline">
               {open[p.id] ? "hide details" : `details (${p.toolName})`}
             </button>
-            {open[p.id] && <pre className="mt-1 max-h-40 overflow-auto rounded-lg bg-black/[0.06] p-2 font-mono text-[10px] text-ink-dim">{p.input}</pre>}
+            {open[p.id] && <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-black/[0.06] p-2 font-mono text-[10px] text-ink-dim [overflow-wrap:anywhere]">{p.full ?? p.input}</pre>}
             {err[p.id] && <p className="mt-1 text-[11px]" style={{ color: ACCENTS.rose.base }}>{err[p.id]}</p>}
             <div className="mt-2 flex flex-wrap gap-1.5">
               <button

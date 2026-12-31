@@ -1,4 +1,4 @@
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
@@ -8,7 +8,7 @@ import { PeerUnavailable, peerFetch } from "./peer";
 import { sendTelegram } from "./telegram";
 import { productName } from "./netSettings";
 import { mustRead, readStored, renameOver } from "./safeWrite";
-import { pathSaid, reviveWords } from "./missedRules";
+import { askText, askTold, askWhole, pathSaid, reviveWords, trimmed } from "./missedRules";
 
 /**
  * Permission prompts answered from the app.
@@ -35,6 +35,10 @@ export interface PermissionRequest {
   summary: string;
   /** the tool's input, as JSON (clipped) */
   input: string;
+  /** what was asked as a fingerprint of ALL of it: the same ask is what an approval allows (rule 310) */
+  ask?: string;
+  /** the step in full, when `summary` leaves something out: for whoever says yes */
+  full?: string;
   /** Claude Code's "always allow" rule suggestions (passed back as updatedPermissions) */
   suggestions?: unknown[];
   /** set when one of the app's own runs asked (the job id) */
@@ -55,6 +59,8 @@ export interface PermissionRequest {
   revivedBy?: string;
   /** a missed request the owner doesn't want to see again */
   forgotAt?: number;
+  /** it only looks at something: the "reads" level of Bypass permissions would have answered it (rule 311) */
+  looks?: boolean;
 }
 
 const FILE = path.join(process.cwd(), "data", "permissions.json");
@@ -84,7 +90,7 @@ function mutate<T>(fn: (all: PermissionRequest[]) => T): Promise<T> {
     const out = fn(all);
     await fsp.mkdir(path.dirname(FILE), { recursive: true });
     const tmp = `${FILE}.${process.pid}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify(all.slice(-KEEP), null, 1), "utf8");
+    await fsp.writeFile(tmp, JSON.stringify(trimmed(all, KEEP, (r, i) => stillWanted(all, r, i, now)), null, 1), "utf8");
     await renameOver(tmp, FILE);
     return out;
   });
@@ -131,6 +137,8 @@ export async function askPermission(a: HookAsk): Promise<{ id: string; waitMs: n
     toolName: p.tool_name,
     summary: describe(p.tool_name, input, p.cwd),
     input: JSON.stringify(input, null, 1).slice(0, 4000),
+    ask: askPrint(p.tool_name, input),
+    full: askWhole(p.tool_name, input, describe(p.tool_name, input, p.cwd)),
     suggestions: Array.isArray(p.permission_suggestions) && p.permission_suggestions.length ? p.permission_suggestions.slice(0, 5) : undefined,
     jobId: a.jobId,
     headless,
@@ -142,14 +150,16 @@ export async function askPermission(a: HookAsk): Promise<{ id: string; waitMs: n
   // before the request is written down (rule 211): one recorded as pending first was seen in between by every open
   // page, as a card that came and went.
   const { readBypass } = await import("./permissionBypass");
-  const { bypassAnswer } = await import("./permissionBypassRules");
+  const { bypassAnswer, neverBypass } = await import("./permissionBypassRules");
   const { level } = await readBypass();
+  // whose question it is: looked up on the machine that has the session, and never a reason to keep it waiting. The hook gives up
+  // after three seconds, so this goes on beside the look at the disk, not after it.
+  const named = level === "off" || level === "reads" || !headless || neverBypass(req.toolName, input) ? titleOf(req.key) : undefined;
   // rule 311: on "reads" only what looks at something and changes nothing is answered; judged by its words and by what stands there
   const looks = level === "reads" && headless && (await (await import("./onlyReads")).looksOnly(req.toolName, input, req.cwd || process.cwd()).catch(() => false));
   const bypass = bypassAnswer(level, headless, req.toolName, input, looks);
   if (bypass?.held) req.summary = `${req.summary} (asked even with Bypass permissions on: it ${bypass.held})`.slice(0, 600);
-  // whose question it is: looked up on the machine that has the session, and never a reason to keep it waiting
-  if (!bypass?.allow) req.session = await titleOf(req.key);
+  if (!bypass?.allow) req.session = await named;
   // approved after it timed out (rule 86): the session was told to carry on, and this is it asking again
   const settled = await mutate((all) => {
     const g = headless ? all.find((x) => x.grantUntil && x.grantUntil > Date.now() && sameAsk(x, req)) : undefined;
@@ -167,6 +177,16 @@ export async function askPermission(a: HookAsk): Promise<{ id: string; waitMs: n
     return req.status !== "pending";
   });
   if (settled) return { id: req.id, waitMs };
+  // rule 311: would the mildest level have answered it? Said on the card when nobody answers; the hook doesn't wait for this
+  if (level === "off" && headless) {
+    void (async () => {
+      if (await (await import("./onlyReads")).looksOnly(req.toolName, input, req.cwd || process.cwd()))
+        await mutate((all) => {
+          const x = all.find((y) => y.id === req.id);
+          if (x) x.looks = true;
+        });
+    })().catch(() => {});
+  }
   if (settings.telegram.permissions) {
     const where = path.basename(req.cwd) || req.cwd;
     // rule 197: the prompt is on the Board, so the Inbox's own notification tells the phone (pushed)
@@ -183,16 +203,14 @@ async function titleOf(key: string): Promise<string | undefined> {
   return title?.replace(/\s+/g, " ").trim().slice(0, 120) || undefined;
 }
 
-const squash = (s: string) => s.replace(/\s+/g, " ").trim();
-/** What was asked for, without the words around it: a command's own text; any other tool's input minus its free-text description. */
+const askPrint = (tool: string, input: Record<string, unknown>) => createHash("sha256").update(askText(tool, input)).digest("hex").slice(0, 32);
+/** What was asked for, as a fingerprint of all of it. One recorded by an older version, whose stored input was clipped, is like no other. */
 function askOf(r: PermissionRequest): string {
+  if (r.ask) return r.ask;
   try {
-    const j = JSON.parse(r.input) as Record<string, unknown>;
-    if ((r.toolName === "Bash" || r.toolName === "PowerShell") && typeof j.command === "string") return squash(j.command);
-    const { description: _d, ...rest } = j;
-    return JSON.stringify(rest);
+    return askPrint(r.toolName, JSON.parse(r.input) as Record<string, unknown>);
   } catch {
-    return squash(r.input); // the stored input was clipped: compare what there is
+    return `unknown:${r.id}`;
   }
 }
 /** The same tool asked for the same thing, by the same session or in the same folder. */
@@ -202,6 +220,11 @@ function sameAsk(a: PermissionRequest, b: PermissionRequest): boolean {
 
 const MISSED_KEEP_MS = 48 * 3600e3;
 const GRANT_MS = 60 * 60_000;
+/** Waits for the owner still, or was approved and not used yet: not to be pushed out of the list by steps that were answered by a setting. */
+function stillWanted(all: PermissionRequest[], r: PermissionRequest, i: number, now: number): boolean {
+  if (r.status === "pending" || (r.grantUntil ?? 0) > now) return true;
+  return r.status === "expired" && Boolean(r.headless) && !r.revivedAt && !r.forgotAt && now - r.createdAt <= MISSED_KEEP_MS && !all.slice(i + 1).some((x) => sameAsk(x, r));
+}
 /**
  * Requests one of the app's own runs made that nobody answered in time (rule 86). The run was refused that
  * step and went on or stopped; the owner can still say yes, and the session is told to carry on.
@@ -216,7 +239,7 @@ export async function missedLocal(): Promise<PermissionRequest[]> {
     const expired = r.status === "expired" || (r.status === "pending" && r.expiresAt <= now);
     if (!expired || !r.headless || r.revivedAt || r.forgotAt || now - r.createdAt > MISSED_KEEP_MS) continue;
     if (all.slice(i + 1).some((x) => sameAsk(x, r))) continue; // asked again since: that one counts
-    out.push({ ...r, status: "expired" });
+    out.push({ ...r, status: "expired", full: r.full ?? fullOf(r) });
   }
   return out.reverse();
 }
@@ -255,14 +278,22 @@ export function revivePrompt(...list: PermissionRequest[]): string {
   return reviveWords(list.map((r) => ({ tool: r.toolName, ask: fullAsk(r), at: r.createdAt })), Date.now());
 }
 
+/** The step in full for a card, of a request an older version recorded. */
+function fullOf(r: PermissionRequest): string | undefined {
+  try {
+    return askWhole(r.toolName, JSON.parse(r.input) as Record<string, unknown>, r.summary);
+  } catch {
+    return `${r.input}\n… (the end of it wasn't kept)`;
+  }
+}
+
 /** The step in full: only the very same ask is allowed, and the summary leaves off the end of a long command. */
 function fullAsk(r: PermissionRequest): string {
   try {
-    const j = JSON.parse(r.input) as Record<string, unknown>;
-    const said = j.command ?? j.file_path ?? j.notebook_path;
-    if (typeof said === "string" && said.trim() && said.length <= 1500) return said.trim();
-  } catch {}
-  return r.summary;
+    return askTold(r.toolName, JSON.parse(r.input) as Record<string, unknown>) || r.summary;
+  } catch {
+    return `${r.summary} (exactly as you asked it then)`;
+  }
 }
 
 /** Claude Code's PermissionRequest hook output for a decided request. */

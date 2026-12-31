@@ -106,7 +106,7 @@ export interface BoardItem {
   /** it can't be answered after this moment: no snooze lasts longer */
   stands?: number;
   /** rule 310: one card for several steps a session was refused, each with the id its buttons send */
-  steps?: { id: string; what: string; at?: number }[];
+  steps?: { id: string; what: string; full?: string; at?: number }[];
   /** …and the ids they would have as cards of their own: told before, the card is no news */
   same?: string[];
   /** what it warns of happens then: a snooze is over before it */
@@ -338,11 +338,11 @@ export async function buildBoard(): Promise<Board> {
   for (const a of snap.approvals ?? [])
     items.push({ id: `approval:${a.id}`, kind: "approval", kindLabel: "Mission approval", title: a.what || "A mission wants to start", detail: `Asked by ${a.source}, ${a.ageMinutes} min ago`, state: "waiting", href: "/overview", actions: [{ label: "Approve", style: "primary", method: "PATCH", path: "/api/approvals", body: { id: a.id, approve: true } }, { label: "Reject", style: "danger", method: "PATCH", path: "/api/approvals", body: { id: a.id, approve: false } }] });
   for (const p of snap.permissionPrompts ?? [])
-    items.push({ id: `perm:${p.host}:${p.id}`, kind: "permission", kindLabel: "AI asks permission", title: p.what || "Permission request", detail: [p.project ? `In ${p.project}` : "", p.session ? `asked by “${p.session}”` : ""].filter(Boolean).join(", ").replace(/^a/, "A") || undefined, state: "waiting", machine: p.machine, at: p.at, href: p.key ? `/projects?session=${encodeURIComponent(p.key)}` : undefined, engine: engineName(p.tool), actions: [{ label: "Allow", style: "primary", method: "POST", path: "/api/hub/permissions", body: { action: "decide", host: p.host, id: p.id, behavior: "allow" } }, { label: "Deny", style: "danger", method: "POST", path: "/api/hub/permissions", body: { action: "decide", host: p.host, id: p.id, behavior: "deny" } }] });
+    items.push({ id: `perm:${p.host}:${p.id}`, kind: "permission", kindLabel: "AI asks permission", title: p.what || "Permission request", detail: [p.project ? `In ${p.project}` : "", p.session ? `asked by “${p.session}”` : ""].filter(Boolean).join(", ").replace(/^a/, "A") || undefined, ...(p.full ? { words: { label: "All of it", text: p.full, quiet: true } } : {}), state: "waiting", machine: p.machine, at: p.at, ...(p.ends ? { stands: p.ends } : {}), href: p.key ? `/projects?session=${encodeURIComponent(p.key)}` : undefined, engine: engineName(p.tool), actions: [{ label: "Allow", style: "primary", method: "POST", path: "/api/hub/permissions", body: { action: "decide", host: p.host, id: p.id, behavior: "allow" } }, ...(p.always ? [{ label: "Always allow", method: "POST" as const, path: "/api/hub/permissions", body: { action: "decide", host: p.host, id: p.id, behavior: "allow", always: true } }] : []), { label: "Deny", style: "danger", method: "POST", path: "/api/hub/permissions", body: { action: "decide", host: p.host, id: p.id, behavior: "deny" } }] });
   // a step one of the app's own runs asked for and nobody answered in time (it was refused): still approvable (rule 86), all of one
   // session's on one card (rule 310)
   for (const m of missedCards(snap.missedPermissions ?? [], Date.now()))
-    items.push({ id: m.id, kind: "permission", kindLabel: "Missed approval", title: m.title, detail: m.detail, state: "waiting", machine: m.machine, at: m.at, stands: m.stands, about: m.about, steps: m.steps, same: m.same, sessionKey: m.key, href: m.key ? `/projects?session=${encodeURIComponent(m.key)}` : undefined, actions: [{ label: m.approve, style: "primary", method: "POST", path: "/api/hub/permissions", body: { action: "revive", ...m.target } }, { label: m.dismiss, method: "POST", path: "/api/hub/permissions", body: { action: "forget", ...m.target } }] });
+    items.push({ id: m.id, kind: "permission", kindLabel: "Missed approval", title: m.title, detail: m.detail, ...(m.full ? { words: { label: "All of it", text: m.full, quiet: true } } : {}), state: "waiting", machine: m.machine, at: m.at, stands: m.stands, about: m.about, steps: m.steps, same: m.same, sessionKey: m.key, href: m.key ? `/projects?session=${encodeURIComponent(m.key)}` : undefined, actions: [{ label: m.approve, style: "primary", method: "POST", path: "/api/hub/permissions", body: { action: "revive", ...m.target } }, { label: m.dismiss, method: "POST", path: "/api/hub/permissions", body: { action: "forget", ...m.target } }] });
 
   // sessions waiting on the owner: a reply that ended by asking them to sign in / approve / answer / do something
   // (rule 68), or a Claude notification that isn't a permission prompt (those are listed above)
@@ -529,7 +529,7 @@ export function boardFor(b: Board, role: string): Board {
   const items = b.items.filter((i) => i.kind !== "agent" && !/^fleet:(?:signin|codex)-net:/.test(i.id)).map((i) => unsnoozed<BoardState, BoardItem>(i));
   const counts: Record<BoardState, number> = { waiting: 0, snoozed: 0, pending: 0, running: 0, done: 0, failed: 0 };
   for (const i of items) counts[i.state]++;
-  // what was asked in full, and sending it again, are the owner's (rule 249)
-  const mine = (i: BoardItem): BoardItem => (i.kind === "session" ? { ...i, actions: actionsFor(i.actions, role, i.id.startsWith("next:") ? i.detail : undefined) } : i);
-  return { ...b, items: items.map((i) => (i.words ? { ...i, words: undefined, actions: i.actions?.filter((a) => a.body.action !== "again") } : mine(i))), counts };
+  // what was asked in full, and sending it again, are the owner's (rule 249); a step to say yes to is read whole by whoever may (rule 310)
+  const mine = (i: BoardItem): BoardItem => (i.kind === "permission" ? { ...i, actions: i.actions?.filter((a) => a.body.always !== true) } : i.kind === "session" ? { ...i, actions: actionsFor(i.actions, role, i.id.startsWith("next:") ? i.detail : undefined) } : i);
+  return { ...b, items: items.map((i) => (i.words && i.kind !== "permission" ? { ...i, words: undefined, actions: i.actions?.filter((a) => a.body.action !== "again") } : mine(i))), counts };
 }

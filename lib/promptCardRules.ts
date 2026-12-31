@@ -8,7 +8,7 @@ export interface Prompt {
   expiresAt: number;
 }
 
-/** So many stand side by side where there is room; on a phone it is one. */
+/** So many stand one above the other where there is room; on a phone it is one. */
 export const PROMPTS_WIDE = 3;
 /** A card that has just come under the finger takes no tap yet: the second half of a double tap must not say yes to it. */
 export const SETTLE_MS = 700;

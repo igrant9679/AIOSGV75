@@ -27,6 +27,7 @@ import { PilotsOn } from "./hub/Pilot";
 import { SnoozeButton, SnoozedList, type SnoozeMsg } from "./hub/SnoozeButton";
 import { AskedCard, Waiting } from "./hub/WaitingCard";
 import { useMe } from "./hub/PeoplePanel";
+import { useSettled } from "./hub/promptsOnPage";
 import { parseRef } from "@/lib/draftRules";
 import { deviceBypassed, deviceState, isPhoneLabel, type AlertsTo } from "@/lib/alertRouteRules";
 import { deviceLabel, deviceTouch, takeInboxAlertsAway } from "./deviceSelf";
@@ -468,6 +469,12 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
   );
 }
 
+/** Rule 312: the list moves up when a card is answered, and down when one arrives: for a moment it takes no tap. */
+function Steady({ ids, children }: { ids: string; children: React.ReactNode }) {
+  const settled = useSettled(ids);
+  return <div style={{ display: "contents", pointerEvents: settled ? undefined : "none" }}>{children}</div>;
+}
+
 export default function InboxSection() {
   const [view, setView] = useState<View | null>(null);
   const me = useMe();
@@ -674,6 +681,7 @@ export default function InboxSection() {
   const oneAtATime = Boolean(round && canAct && !first && !asked);
   /** one at a time, each question an Autopilot run keeps is a card of its own (rule 301) */
   const singles = askByAsk(waiting, Date.now(), SOON_MS).filter((i) => !gone.includes(i.id));
+  const rows = shown.filter((i) => (!kind || waitGroup(i) === kind) && (!asked || i.draft !== asked) && !(first && (i.id === open?.id || (open?.session && i.sessionKey === open.session && i.id.startsWith("needs:")))));
   const start = () => {
     setOpen(null);
     setFocus(null);
@@ -752,7 +760,8 @@ export default function InboxSection() {
           ))}
         </div>
       )}
-      {shown.filter((i) => (!kind || waitGroup(i) === kind) && (!asked || i.draft !== asked) && !(first && (i.id === open?.id || (open?.session && i.sessionKey === open.session && i.id.startsWith("needs:"))))).map((i) =>
+      <Steady ids={rows.map((i) => i.id).join(" ")}>
+      {rows.map((i) =>
         i.draft && parseRef(i.draft) ? <DraftCard key={i.id} id={i.draft} item={i} canAct={canAct} onOpen={(o) => setReading((l) => [...l.filter((x) => x.id !== i.id), ...(o ? [i] : [])])} onDone={(m) => done(m, i.id)} /> : <Waiting key={i.id} item={i} canAct={canAct} owner={view.me.role === "owner"} onDone={(m) => done(m, i.id)} />,
       )}
       {waiting.length === 0 && !view.checking && <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[13px] text-ink-dim">You&apos;re clear. Approvals, questions and permission requests from every machine show here as they come.</p>}
@@ -799,6 +808,7 @@ export default function InboxSection() {
         </>
       )}
       {!kind && <SnoozedList items={snoozed} canAct={canAct} onDone={done} />}
+      </Steady>
       </div>}
       </div>
 

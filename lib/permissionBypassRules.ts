@@ -7,7 +7,7 @@
  */
 
 /** off: every request waits for an answer (the old behaviour); reads: Daedalus's own unattended runs may look at files outside
- *  their folder (rule 311: lib/onlyReadsRules.ts says what only looks), everything else waits as before; runs: Daedalus's own unattended runs (replies, new
+ *  their folder (rule 311: lib/onlyReads.ts says what only looks; when it isn't sure, it waits), everything else waits as before; runs: Daedalus's own unattended runs (replies, new
  *  sessions, agents, Work) are allowed at once; all: also terminal sessions whose prompts are sent to the app. */
 export type BypassLevel = "off" | "reads" | "runs" | "all";
 

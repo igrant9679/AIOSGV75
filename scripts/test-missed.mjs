@@ -1,6 +1,6 @@
 // Rule 310: a session's missed approvals as one card. Run: node --experimental-strip-types scripts/test-missed.mjs
 import assert from "node:assert/strict";
-import { READS_HINT, forTicked, idsIn, missedCards, missedSaid, pathSaid, reviveWords, MISSED_KEEP_MS } from "../lib/missedRules.ts";
+import { READS_HINT, askText, askTold, askWhole, firstTicks, forTicked, idsIn, missedCards, missedSaid, pathSaid, reviveWords, ticksOf, trimmed, MISSED_KEEP_MS } from "../lib/missedRules.ts";
 import { freshWaiting, settledTags, waitingNote } from "../lib/inboxRules.ts";
 
 const NOW = Date.UTC(2026, 11, 31, 5);
@@ -53,6 +53,61 @@ assert.equal(forTicked("Approve all 7 and carry on", 5, 7), "Approve 5 and carry
 assert.equal(forTicked("Dismiss all", 5, 7), "Dismiss 5");
 assert.deepEqual([forTicked("Approve all 7 and carry on", 0, 7), forTicked("Dismiss all", 0, 7)], ["Approve and carry on", "Dismiss"], "none ticked: both are off");
 
+// the ticks: what stood there at first, unless a hand took one away; what joins or is left over starts without
+{
+  const hand = new Map();
+  const first = new Set(["a", "b", "c"]);
+  assert.deepEqual(ticksOf(["a", "b", "c"], first, hand), ["a", "b", "c"]);
+  assert.deepEqual(ticksOf(["a", "b", "c", "d"], first, hand), ["a", "b", "c"], "one that joined while the card was open");
+  hand.set("b", false).set("d", true);
+  assert.deepEqual(ticksOf(["a", "b", "c", "d"], first, hand), ["a", "c", "d"]);
+  assert.deepEqual(ticksOf(["b", "e"], firstTicks(["b", "e"], hand), hand), [], "the rest comes back on another card, with one that joined meanwhile: nobody has seen that one");
+  assert.deepEqual(ticksOf(["e", "f"], firstTicks(["e", "f"], hand), hand), ["e", "f"], "a card with nothing left over is a new one");
+}
+
+// only the very same ask is allowed: a line break is not a blank, nothing is ignored behind a length, the sandbox counts
+{
+  const sh = (command, x = {}) => askText("Bash", { command, ...x });
+  assert.equal(sh("npm test", { description: "Run it", timeout: 5000 }), sh("npm test\n", { description: "Run the tests" }));
+  assert.equal(sh("a\r\nb"), sh("a\nb"));
+  assert.notEqual(sh("echo a rm -r b"), sh("echo a\nrm -r b"));
+  assert.notEqual(sh("echo  a"), sh("echo a"));
+  assert.notEqual(sh(`echo ${"x".repeat(9000)}`), sh(`echo ${"x".repeat(9000)}; rm b`));
+  assert.notEqual(sh("npm test"), sh("npm test", { dangerouslyDisableSandbox: true }));
+  // the session is told the file, so how much of it is read is no other ask
+  assert.equal(askText("Read", { file_path: "D:\\Notes\\a.md", limit: 100 }), askText("Read", { file_path: "/d/Notes/a.md" }));
+  assert.notEqual(askText("Read", { file_path: "D:/Notes/a.md" }), askText("Read", { file_path: "D:/Notes/b.md" }));
+  assert.equal(askText("Grep", { pattern: "x", path: "D:\\Notes", output_mode: "content", "-n": true }), askText("Grep", { path: "D:/Notes", pattern: "x" }));
+  assert.notEqual(askText("Grep", { pattern: "x", path: "D:/Notes", glob: "*.md" }), askText("Grep", { pattern: "x", path: "D:/Notes" }));
+  assert.equal(askText("Edit", { file_path: "a", old_string: "1", new_string: "2" }), askText("Edit", { new_string: "2", old_string: "1", file_path: "a" }));
+  assert.notEqual(askText("Edit", { file_path: "a", old_string: "1", new_string: "2" }), askText("Edit", { file_path: "a", old_string: "1", new_string: "3" }));
+}
+
+// what the session is told holds everything that counts, or says that something is left out
+assert.equal(askTold("Bash", { command: "git log -3", description: "Look" }), "git log -3");
+assert.equal(askTold("Bash", { command: "git log -3", dangerouslyDisableSandbox: true }), "git log -3 (outside the sandbox, as you asked)");
+assert.equal(askTold("Read", { file_path: "D:/a.md", limit: 5 }), "D:/a.md");
+assert.equal(askTold("Glob", { pattern: "**/*.md", path: "D:/Notes" }), '{"pattern":"**/*.md","path":"D:/Notes"}');
+assert.match(askTold("Bash", { command: "x".repeat(2000) }), /… \(1400 more characters: exactly as you asked it then\)$/);
+assert.equal(askTold("Edit", { file_path: "D:/a.md", old_string: "1", new_string: "2" }), "D:/a.md (exactly the change you asked for then)");
+
+// the whole of it for whoever says yes, only when the line leaves something out
+assert.equal(askWhole("Bash", { command: "npm test" }, "$ npm test"), undefined);
+assert.equal(askWhole("Bash", { command: "npm test", description: "Run the tests" }, "$ npm test"), "What it says this is for: Run the tests\nnpm test");
+assert.equal(askWhole("Bash", { command: "a\nb" }, "$ a b"), "a\nb", "two commands that look like one on the line");
+assert.equal(askWhole("Bash", { command: `echo ${"x".repeat(300)}; rm b` }, `$ echo ${"x".repeat(130)}…`).endsWith("; rm b"), true);
+assert.match(askWhole("Bash", { command: "y".repeat(9000) }, "$ yy…"), /\n… \(3000 more characters aren't shown here; the session has them all\)$/);
+assert.equal(askWhole("Read", { file_path: "D:/a.md" }, "Read D:/a.md"), undefined);
+assert.equal(askWhole("Read", { file_path: `D:/${"x".repeat(200)}/a.md` }, "Read …/a.md"), `file_path: D:/${"x".repeat(200)}/a.md`);
+assert.equal(askWhole("Grep", { pattern: "x", path: "D:\\Notes" }, "Grep x in D:/Notes"), undefined, "the line says it all");
+assert.equal(askWhole("Grep", { pattern: "x", path: "D:\\Notes", glob: "*.md" }, "Grep x in D:/Notes"), "pattern: x\npath: D:\\Notes\nglob: *.md");
+assert.equal(askWhole("Edit", { file_path: "a.ts", old_string: "1", new_string: "2" }, "Edit a.ts"), "file_path: a.ts\nold_string: 1\nnew_string: 2");
+{
+  const [c] = missedCards([step(1, 5, { full: "a\nb" })], NOW);
+  assert.equal(c.full, "a\nb");
+  assert.deepEqual(missedCards([step(1, 5, { full: "a\nb" }), step(2, 6)], NOW)[0].steps.map((s) => s.full), [undefined, "a\nb"]);
+}
+
 // what a request may name
 assert.deepEqual(idsIn({ id: "a-1" }), ["a-1"]);
 assert.deepEqual(idsIn({ ids: ["a", "b", "a", 3, "", "x y"] }), ["a", "b"]);
@@ -99,5 +154,14 @@ assert.match(pathSaid(`C:/${"x".repeat(300)}/end.ts`, ""), /^….*\/end\.ts$/);
   assert.deepEqual(freshWaiting(item([a, b]), { "missed:PC-1:s1": NOW - MIN, "missed:PC-1:s2": NOW - MIN }, NOW), [], "told by the version before this one");
   const note = waitingNote(item([a, b, c]));
   assert.equal(note.title, "Missed approval: 3 steps of “Tidy the price list” (Studio)");
+}
+// the list is kept short: steps a setting answered go before those the owner still has to see, whatever their age
+{
+  const rows = [..."wsswsssw"].map((k, i) => `${k}${i}`);
+  const wanted = (r) => r.startsWith("w");
+  assert.deepEqual(trimmed(rows, 5, wanted), ["w0", "w3", "s5", "s6", "w7"]);
+  assert.deepEqual(trimmed(rows, 3, wanted), ["w0", "w3", "w7"]);
+  assert.deepEqual(trimmed(rows, 2, wanted), ["w3", "w7"], "more of them than there is room for");
+  assert.equal(trimmed(rows, 8, wanted), rows);
 }
 console.log("missed approvals: ok");
