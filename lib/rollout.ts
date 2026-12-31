@@ -16,6 +16,7 @@ import { cleanUpdatesTold, noteUpdateTold, type UpdatesTold } from "./netAlertRu
 import { vaultInfo } from "./vault";
 import { blocksNewRollout, planRollout, rolloutStep, type Rollout, type RolloutMachine } from "./rolloutRules";
 import { renameOver } from "./safeWrite";
+import type { NewsTold } from "./whatsNew";
 
 const FILE = path.join(process.cwd(), "data", "rollout.json");
 
@@ -214,11 +215,11 @@ const NEWS_TOLD = () => path.join(vaultInfo().base, "Cluster", "whats-new-told.j
 async function untoldNews(commit: string, running: string | undefined): Promise<{ line: string; told: () => Promise<void> } | null> {
   try {
     if (running !== commit || (await (await import("./netAlerts")).homeAskedAt()) !== null) return null;
-    const { newLine, newSince, newestRule } = await import("./whatsNew");
-    const last = await fsp.readFile(NEWS_TOLD(), "utf8").then((t) => Number(JSON.parse(t)?.rule) || null, () => null);
+    const { newLine, newSince, nowTold } = await import("./whatsNew");
+    const last = await fsp.readFile(NEWS_TOLD(), "utf8").then((t) => JSON.parse(t) as NewsTold | null).catch(() => null);
     const line = newLine(newSince(last));
     if (!line) return null;
-    return { line, told: async () => (await import("./safeWrite")).replaceFile(NEWS_TOLD(), JSON.stringify({ rule: newestRule(), at: Date.now() })).catch(() => {}) };
+    return { line, told: async () => (await import("./safeWrite")).replaceFile(NEWS_TOLD(), JSON.stringify(nowTold(Date.now()))).catch(() => {}) };
   } catch {
     return null; // the update itself is told either way
   }
