@@ -33,6 +33,10 @@ const f = (code, more = {}) => ({ ...none, events, log: log(code), updateLog, ..
   assert.equal(s.length, 1, "the update's restart is not a stop");
   assert.deepEqual(s[0], { kind: "ended", last: T("2026-12-30T19:43:21"), back: T("2026-12-30T19:50:57"), at: T("2026-12-30T19:46:40"), code: "1", memPct: 91, rssMb: 495 });
   assert.equal(stopText(s[0], now), "stopped at 7:46 PM and was back at 7:50 PM: something outside ended it (another program, Task Manager or stop.cmd). The computer's memory was 91% full shortly before");
+  const later = (h) => stopText(s[0], now + h * 3_600_000).split(":").slice(0, 3).join(":");
+  assert.equal(later(24), "stopped yesterday at 7:46 PM and was back at 7:50 PM", "not “at yesterday 7:46 PM”");
+  assert.equal(later(72), "stopped on 30 Dec at 7:46 PM and was back at 7:50 PM");
+  assert.match(stopText({ ...s[0], back: s[0].back + 86_400_000 }, now + 72 * 3_600_000), /^stopped on 30 Dec at 7:46 PM and was back on 31 Dec at 7:50 PM:/, "another day is said");
   console.log("ok - a server ended from outside: when, how long, by what, and how full the memory was; the update isn't listed");
 }
 {
