@@ -134,7 +134,7 @@ export default function TesterSection() {
           <div className="grid gap-2 sm:grid-cols-2">
             <input className={agentInput} placeholder="Name (Shop staging)" value={app.name} onChange={(e) => setApp({ ...app, name: e.target.value })} aria-label="App name" />
             <input className={agentInput} placeholder="https://staging.example.com" value={app.url} onChange={(e) => setApp({ ...app, url: e.target.value })} aria-label="App address" />
-            <input className={agentInput} placeholder="Matches: igrant9679/usip, usip" value={app.match} onChange={(e) => setApp({ ...app, match: e.target.value })} aria-label="Repositories or folders" />
+            <input className={agentInput} placeholder="Matches: owner/shop, shop" value={app.match} onChange={(e) => setApp({ ...app, match: e.target.value })} aria-label="Repositories or folders" />
             <select className={agentInput} value={app.loginId} onChange={(e) => setApp({ ...app, loginId: e.target.value })} aria-label="Sign-in">
               <option value="">No sign-in</option>
               {v?.logins?.map((l) => (

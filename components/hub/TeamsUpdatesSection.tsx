@@ -205,7 +205,7 @@ function StreamForm({ s, v, busy, run, done }: { s?: Stream; v: View | null; bus
         </div>
       )}
       <label className="flex flex-col gap-1">{target === "teams" ? "Repositories it reports on (owner/name, or owner/name@branch; one a line)" : "Repositories it reports on (optional: leave empty for questions only)"}
-        <textarea className={`${agentInput} min-h-14 w-full`} value={repos} placeholder="igrant9679/velocity" onChange={(e) => setRepos(e.target.value)} />
+        <textarea className={`${agentInput} min-h-14 w-full`} value={repos} placeholder="owner/repository" onChange={(e) => setRepos(e.target.value)} />
       </label>
       {s && s.sources.some((x) => x.kind !== "commits") && <p className="text-ink-faint">Its write-up and help-text sources stay while their repository is listed.</p>}
       <div className="flex flex-wrap items-center gap-2">
