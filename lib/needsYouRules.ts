@@ -660,6 +660,22 @@ export const onlyOwners = (words: string): boolean => GOES_OUT.test(words) || HE
 /** …and those of them that can't be taken back, cost money or reach people: never said for the owner, whatever they allowed (rule 276). */
 export const cantUndo = (words: string): boolean => HEAVY.test(words);
 
+/** what follows a question when a yes alone doesn't do: "If so, add the key", "Connect one in Settings" */
+const THEN_YOU = /(?:^|[.!:;]\s+)(?:if (?:so|yes|you do|not)\b|(?:please\s+)?(?:add|connect|open|paste|press|tap|tick|sign|enter|type|set|choose|pick|tell|send|copy|give|name|make|turn|log|create|say|write|let me know)\b)/i;
+/**
+ * Rule 299: a question an Autopilot run keeps for the owner, standing by itself, which Yes or No answers whole: "May I rename
+ * the shop to Oakfield? That is what its sign says." The limits of rule 242 hold here too: one question, no choice in it, and
+ * nothing that can't be undone, costs money or reaches people.
+ */
+export function yesNoAsk(text: string): boolean {
+  const plain = text.replace(/“[^”]*”|"[^"\n]*"/g, "“…”").replace(/\s+/g, " ").trim();
+  if ((plain.match(/\?(?=\s|$|[)*])/g) ?? []).length !== 1) return false;
+  const end = plain.indexOf("?") + 1;
+  const question = plain.slice(0, end).split(/(?<=[.!])\s+/).pop()!;
+  if (!(MAY_I.test(question) || /^should (?!i\b|we\b|you\b)\S/i.test(question)) || MORE_THAN_YES.test(question) || /\b(?:any|who|how)\b/i.test(question)) return false;
+  return !HEAVY.test(text) && !THEN_YOU.test(plain.slice(end).trim());
+}
+
 /**
  * A card's buttons for whoever looks at it. A session can't tell who pressed "push the release now", so nobody but the owner
  * gets that button; an assistant still has the box, and the job carries their name. `about`: an offer's own sentence, which

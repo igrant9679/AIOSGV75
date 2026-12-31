@@ -18,6 +18,10 @@ export interface InboxItem {
   at?: number;
   /** its own agent already told the owner (rule 147): no second notification */
   told?: boolean;
+  /** what it is about, when its id changes while it stays the same thing */
+  about?: string;
+  /** rule 299: it has to be answered by a certain time, and that is near: the phone is told once for each `at`, in these words */
+  remind?: { at: number; lead: string; text: string };
   /** a session's card: the session, and when the owner last wrote to it (rule 251) */
   sessionKey?: string;
   wroteAt?: number;
@@ -270,10 +274,11 @@ export function waitingLine(i: InboxItem, max = 160): string {
  */
 export function waitingNote(fresh: InboxItem[], all = fresh.length): PushNote | null {
   if (!fresh.length) return null;
-  const soon = fresh.filter(cantWait);
+  const first = (i: InboxItem) => cantWait(i) || Boolean(i.remind);
+  const soon = fresh.filter(first);
   if (soon.length && fresh.length > 1) {
-    // rule 264: what runs out in minutes is what the phone has to say; the rest came along with it
-    const rest = fresh.filter((i) => !cantWait(i));
+    // rule 264: what runs out in minutes (or has a time that is near, rule 299) is what the phone has to say; the rest came along with it
+    const rest = fresh.filter((i) => !first(i));
     if (soon.length === 1) {
       const one = waitingNote(soon)!;
       return { ...one, body: `${clipAsk(one.body, 220)} · and ${rest.length} more ${rest.length === 1 ? "thing waits" : "things wait"}`, url: roundHref([...soon, ...rest].map((i) => i.id)) };
@@ -282,14 +287,14 @@ export function waitingNote(fresh: InboxItem[], all = fresh.length): PushNote | 
   }
   if (fresh.length === 1) {
     const i = fresh[0];
-    const lead = LEAD[i.kindLabel] ?? i.kindLabel;
+    const lead = i.remind?.lead ?? LEAD[i.kindLabel] ?? i.kindLabel;
     const name = i.title.replace(/\s+/g, " ").trim();
     const where = whereOf(i);
     const short = cutTo(name, Math.max(20, ALERT_TITLE_MAX - [...`${lead}: ${where}`].length));
     // under it: the whole name when it was shortened, then what it asks (rule 219), else what the Board calls it
     // …and of a card that sends a message, the message itself: that is what a yes is for (rule 249)
     const says = i.kind === "card" && i.words && !i.words.quiet ? `“${i.words.text.replace(/\s+/g, " ").trim()}”` : "";
-    const asks = (says || (i.detail ?? "")).replace(/\s+/g, " ").trim();
+    const asks = (i.remind?.text ?? (says || (i.detail ?? ""))).replace(/\s+/g, " ").trim();
     const whole = short !== name ? clip(name, (asks ? 100 : 180) - where.length) + where : "";
     const body = [i.back ? "Snoozed until now" : "", whole, asks ? clipAsk(asks, whole ? 170 : 280) : ""].filter(Boolean).join(" · ") || (lead !== i.kindLabel ? i.kindLabel : "Waiting on you");
     // rule 258: the Inbox with this one on top. A session's own page brought the whole list of sessions first (1.5 MB)
@@ -344,6 +349,9 @@ export interface Hold {
   spared: number;
 }
 
+/** under which the phone was told that this one's time is near */
+const dueKeyOf = (i: InboxItem): string => (i.remind ? `due:${i.sessionKey ?? i.about ?? i.id}|${i.remind.at}` : "");
+
 /**
  * Which waiting items are new since the ids already told about. `seen` gains them. Items that left are forgotten after two weeks.
  *
@@ -355,6 +363,9 @@ export interface Hold {
  *
  * Rule 275: what came back from a snooze is new again, once: the owner chose that time, so nothing here holds it back.
  *
+ * Rule 299: a question that has to be answered by a certain time is told once more when that time is near, also one that
+ * didn't ring when it was asked (what an Autopilot run keeps while it goes on).
+ *
  * Rule 259: with `hold`, a question put to somebody sitting at its session isn't new until its minutes are over. The
  * minutes are counted from the first card since the owner wrote, so a session that asks again by itself can't push them on.
  */
@@ -365,10 +376,12 @@ export function freshWaiting(items: InboxItem[], seen: Record<string, number>, n
     if (i.state !== "waiting") continue;
     const session = i.sessionKey ? `told:${i.sessionKey}|${i.kindLabel}` : "";
     const back = i.back !== undefined && (seen[i.id] ?? 0) < i.back;
-    if (back || (!seen[i.id] && !i.told)) {
+    const dueKey = dueKeyOf(i);
+    const near = Boolean(dueKey && !seen[dueKey]);
+    if (back || near || (!seen[i.id] && !i.told)) {
       const last = session ? seen[session] : undefined;
-      if (!back && last && i.wroteAt !== undefined && i.wroteAt < last && now - last < AGAIN_MS) continue; // not marked as told: it is still due
-      if (!back && hold && hold.ms > 0 && i.sessionKey && atItsWindow(i)) {
+      if (!back && !near && last && i.wroteAt !== undefined && i.wroteAt < last && now - last < AGAIN_MS) continue; // not marked as told: it is still due
+      if (!back && !near && hold && hold.ms > 0 && i.sessionKey && atItsWindow(i)) {
         const was = hold.held[i.sessionKey];
         const same = was && i.hereAt! <= was.here + 1000; // nothing written since: the same wait, whatever its card's id
         if (was && !same) hold.spared++; // answered, and it asks the next thing already
@@ -383,6 +396,7 @@ export function freshWaiting(items: InboxItem[], seen: Record<string, number>, n
       }
       out.push(i);
       if (session) seen[session] = now;
+      if (dueKey) seen[dueKey] = now;
     }
     seen[i.id] = now;
   }
@@ -456,6 +470,8 @@ export function freshToRing(items: InboxItem[], seen: Record<string, number>, no
     const told = `told:${i.sessionKey}|${i.kindLabel}`;
     if (told in seen) next[told] = seen[told];
     else delete next[told];
+    const dueKey = dueKeyOf(i);
+    if (dueKey && !(dueKey in seen)) delete next[dueKey];
     // its own minutes (rule 259) are over and stay over
     if (i.sessionKey && hold.held[i.sessionKey]) h.held[i.sessionKey] = hold.held[i.sessionKey];
   }
@@ -491,7 +507,7 @@ const GONE_MS = 90e3;
  */
 export function settledTags(items: InboxItem[], seen: Record<string, number>, now: number, max = 20): string[] {
   const waits = new Set(items.filter((i) => i.state === "waiting").map((i) => waitTag(i.id)));
-  const gone = Object.entries(seen).filter(([id, t]) => !id.startsWith("told:") && now - t >= GONE_MS && now - t < 48 * 3600e3 && !waits.has(waitTag(id)));
+  const gone = Object.entries(seen).filter(([id, t]) => !/^(?:told|due):/.test(id) && now - t >= GONE_MS && now - t < 48 * 3600e3 && !waits.has(waitTag(id)));
   return [...new Set(gone.sort((a, b) => b[1] - a[1]).map(([id]) => waitTag(id)))].slice(0, max);
 }
 

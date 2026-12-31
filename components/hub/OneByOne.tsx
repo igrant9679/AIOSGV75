@@ -27,7 +27,7 @@ const readPutOff = (): Record<string, number> => {
 
 export function OneByOne({ round, setRound, waiting, offers, checking, canAct, owner, onDone, onList }: { round: Round; setRound: (r: Round) => void; waiting: BoardItem[]; offers: BoardItem[]; checking: boolean; canAct: boolean; owner: boolean; onDone: (m: Msg, id: string) => void; onList: () => void }) {
   const items = round.kind === OFFERS ? offers : waiting.filter((i) => !round.kind || waitGroup(i) === round.kind);
-  const rows = items.map((i) => ({ id: i.id, at: i.at, group: waitGroup(i) }));
+  const rows = items.map((i) => ({ id: i.id, at: i.at, group: waitGroup(i), ...(i.soon ? { due: i.due } : {}) }));
   // what was put off in an earlier round comes last in this one; what is put off now is the round's own `later`
   const [before] = useState(readPutOff);
   const up = nextUp(rows, round, before);

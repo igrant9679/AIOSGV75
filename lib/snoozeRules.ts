@@ -106,8 +106,15 @@ export const heldBySnooze = (id: string, all: Snoozes, now: number): boolean => 
 /** Snoozes that still say something. */
 export const liveSnoozes = (all: Snoozes, now: number): Snoozes => Object.fromEntries(Object.entries(all).filter(([, s]) => now < s.until + STAYS_MS));
 
-/** Newest first, and one that is back counts from the moment it came back. */
-export const byNewest = (a: { at?: number; back?: number }, b: { at?: number; back?: number }): number => (b.back ?? b.at ?? 0) - (a.back ?? a.at ?? 0);
+interface Placed {
+  at?: number;
+  back?: number;
+  /** rule 299: it has to be answered within a day, and by when */
+  soon?: boolean;
+  due?: number;
+}
+/** Newest first, and one that is back counts from the moment it came back. What has to be answered soon stands before all of it, the nearest time first (rule 299). */
+export const byNewest = (a: Placed, b: Placed): number => (b.soon ? 1 : 0) - (a.soon ? 1 : 0) || (a.soon && b.soon ? (a.due ?? 0) - (b.due ?? 0) : 0) || (b.back ?? b.at ?? 0) - (a.back ?? a.at ?? 0);
 
 // ─── until when ───
 

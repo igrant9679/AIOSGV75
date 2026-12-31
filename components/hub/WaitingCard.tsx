@@ -14,6 +14,7 @@ import MicButton from "../MicButton";
 import { Btn, Card, FullWords, post } from "../InboxParts";
 import CardLink from "./CardLink";
 import { ago } from "./common";
+import { DueBy } from "./DueBy";
 import { canPilot, KEEP_FIRST, KeepGoing } from "./KeepGoing";
 import { PilotCard } from "./Pilot";
 import { SnoozeButton, type SnoozeMsg } from "./SnoozeButton";
@@ -163,6 +164,7 @@ function Asked({ item, canAct, owner, onDone, view, onClose, slim }: { item: Boa
       </div>
       {item.back !== undefined && <p className="mt-2 text-[11px] text-ink-faint">Back from your snooze</p>}
       <p className={`${item.back !== undefined ? "mt-1" : "mt-2"} break-words text-[15px] font-medium leading-snug text-ink`}>{item.title}</p>
+      <DueBy due={item.due} className="mt-1" />
       {view && view !== "asking" && view.newer && <p className="mt-1 text-[12px] text-ink-dim">The question in the alert is settled. It has asked this since.</p>}
       {more && <Said said={said!} label="What it said" />}
       {offer && item.detail && (

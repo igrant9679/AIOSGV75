@@ -1,6 +1,8 @@
 import { promises as fsp } from "fs";
 import os from "os";
 import path from "path";
+import { deadlineOf, dueFirst } from "./deadlineRules";
+import { YES_NO, yesNoAsk } from "./needsYouRules";
 import { addSent, cleanKept, cleanPilots, cleanSent, dropSent, freshSent, isOn, isQuiet, keepPilots, settleKept, withSent, type KeptPilots, type PilotView, type SentRow } from "./autopilotViewRules";
 import { mustRead, readStored, replaceFile } from "./safeWrite";
 
@@ -49,6 +51,24 @@ function changeSent(fn: (rows: SentRow[]) => SentRow[]): Promise<void> {
   return run;
 }
 
+/**
+ * Rule 299: what a run keeps for the owner, as its own words say it: the time it must be answered by (those first), and Yes
+ * and No for a plain question. Read here and not where it was asked, so runs on machines with an older version have it too.
+ */
+export const dressAsks = (p: PilotView, now: number): PilotView =>
+  p.forMe.length
+    ? {
+        ...p,
+        forMe: dueFirst(
+          p.forMe.map((q) => {
+            const due = deadlineOf(q.text, q.at);
+            return { ...q, ...(due ? { due } : {}), ...(!q.say?.length && yesNoAsk(q.text) ? { say: YES_NO } : {}) };
+          }),
+          now,
+        ),
+      }
+    : p;
+
 /** Every machine asked now: the runs, and who answered. */
 async function look(waitMs = 900): Promise<{ list: PilotView[]; heard: Set<string> }> {
   const at = Date.now();
@@ -64,7 +84,9 @@ async function look(waitMs = 900): Promise<{ list: PilotView[]; heard: Set<strin
   const { kept, list: theirs } = keepPilots(before.kept, asked, Object.keys(retired).filter((h) => !others.some((n) => n.host === h)), Date.now());
   await saveKept(kept);
   const rows = [...sent.map((r) => ({ ...r, here: true })), ...answers.flatMap((a) => (a.value ? cleanSent(a.value.sent) : []))];
-  const list = withSent([...mine, ...theirs], rows).sort((a, b) => b.startedAt - a.startedAt);
+  const list = withSent([...mine, ...theirs], rows)
+    .map((p) => dressAsks(p, Date.now()))
+    .sort((a, b) => b.startedAt - a.startedAt);
   if (!F.__mcPilots || F.__mcPilots.at <= at) F.__mcPilots = { at, list };
   return { list, heard: new Set(answers.filter((a) => a.value && !a.old).map((a) => a.host)) };
 }

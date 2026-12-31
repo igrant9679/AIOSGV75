@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { Board, BoardItem } from "@/lib/board";
 import { askHref } from "@/lib/inboxRules";
+import { dueSay } from "@/lib/deadlineRules";
 import { byNewest } from "@/lib/snoozeRules";
 import CardLink from "./CardLink";
 import { ago } from "./common";
@@ -19,6 +20,7 @@ function Line({ item, href, waits }: { item: BoardItem; href: string; waits?: bo
       <span aria-hidden className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: waits ? "var(--ac-amber)" : "var(--ac-lime)" }} />
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 break-words text-[13px] leading-5 text-ink">{item.title}</span>
+        {waits && item.soon && item.due && <span className="block text-[12px]" style={{ color: "var(--ac-amber)" }}>{dueSay(item.due, Date.now())}</span>}
         <span className="block truncate text-[12px] text-ink-faint">{[item.kindLabel, item.machine, item.at ? ago(item.at) : ""].filter(Boolean).join(" · ")}</span>
       </span>
     </CardLink>

@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "5.94",
+  version: "5.96",
 };
 
 const SUMMARY = [
@@ -47,6 +47,18 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Questions with a time come first, and ring (30 Dec)",
+    intro: "Found by Autopilot in the live Inbox: two of the 14 questions its sessions kept for you had to be answered the next morning, and nothing showed that or rang for it (rule 299). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "It says by when", date: "30 Dec", what: "A question that names a time shows it on a line of its own, in your time and in plain words: **Needed before 9:00 AM tomorrow**. When the time has passed it says that instead." },
+      { name: "It stands first", date: "30 Dec", what: "With less than a day to go its card is at the top of the Inbox, the Hub's list and *One at a time*, and in a card with several questions the nearest time comes first." },
+      { name: "It rings in time", date: "30 Dec", what: "Your phone rings once for each time, two hours before; at 7 in the evening when it is due the next morning. Until now the questions an Autopilot session keeps for you never rang, because it goes on without you. All others still don't." },
+      { name: "Putting it off is safe", date: "30 Dec", what: "Snooze offers no moment after that time, and a longer snooze ends before it." },
+      { name: "Yes and No", date: "30 Dec", what: "A plain question that Autopilot keeps for you has the two buttons. Questions about mail, invitations, money or deleting don't: that answer you type yourself, as everywhere else." },
+      { name: "Checked", date: "30 Dec", what: "On 3,915 real session endings of the last months: 427 of them ask you something, three name a time, and all three were read right. The first try with your 14 real questions found both times, and no time in the other twelve. Clicked through on a computer, a phone and a phone held sideways. Not yet seen: the ring itself on a real phone." },
+    ],
+  },
   {
     title: "Questions stay when a computer goes quiet (30 Dec)",
     intro: "Found by Autopilot while looking at the live Inbox: one computer didn't answer for five minutes, and 14 questions its sessions kept for you were gone from the list in that time (rule 297). Built, tested and put live by Autopilot on 30 December (a4537d8).",
@@ -1699,6 +1711,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "5.96: a question that has to be answered by a certain time says so, stands first and rings before it; Yes and No on Autopilot's plain questions (rule 299). Not released yet." },
   { date: "30 Dec 2026", change: "5.94: what Autopilot keeps for you stays in the Inbox when its computer goes quiet, and your answer waits for it (rule 297). Released a4537d8." },
   { date: "30 Dec 2026", change: "5.93: the search box finds settings, answers, conversations and projects from your own words (rule 296). Released a4537d8." },
   { date: "30 Dec 2026", change: "5.92: Work, Agents, Connections and GitHub no longer make a computer's Daedalus stand still at every look (rule 295). Released 61ec454." },

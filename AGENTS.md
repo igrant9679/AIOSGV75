@@ -109,6 +109,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `briefPointRules.ts` + `briefCheck.ts` + `components/BriefPoints.tsx` (the brief's points, ticked off during the day; rule 270),
   `autopilotRules.ts` + `autopilot.ts` + `autopilotViewRules.ts` + `autopilotFleet.ts` + `components/hub/Pilot.tsx` (Autopilot, also until the owner stops it; rules 155, 276, 278, 279;
   a machine that doesn't answer keeps its cards, and the owner's answers wait for it: rule 297),
+  `deadlineRules.ts` + `components/hub/DueBy.tsx` (a question that has to be answered by a certain time: read from its words, first in the
+  list, and one ring before; rule 299),
   `turnSoFarRules.ts` (what a turn that is still running has committed and written; rule 292),
   `midTurnRules.ts` (words for a session at work, and what the owner typed while it worked; rules 293, 294),
   `planUseRules.ts` + `planUse.ts` (how much of the Claude plan is used, in percent; rule 277),
@@ -5130,6 +5132,26 @@ pm: it works in Claude Code's
     - "FOR ME: Nothing new." made a question "Nothing new." of itself: a list that is empty in words is empty (`EMPTY_LIST`,
       lib/autopilotRules.ts).
     Tests: scripts/test-autopilot-quiet.mjs.
+
+299. **A question that has to be answered by a certain time says so, stands first and rings before that time.** (2026-12-30. Two
+    Autopilot runs kept 14 questions for the owner. Two of them named a time the next morning: "I need your answer before 9 AM ET on
+    31 December". They stood somewhere in a card of ten, and such a card never rings, because the run goes on meanwhile.)
+    - WHEN: `deadlineOf(text, said)` (lib/deadlineRules.ts, pure) reads it from the question's own words: "before / by / no later
+      than / due / expires / works until" + a clock time, a day, or both, in its own time zone, counted from when it was asked. Only a
+      real time counts ("before the campaign starts" is none), nothing in quotes, nothing that happens every day, nothing over 92
+      days away; a zone it doesn't know = no time rather than a wrong one. On 427 real questions it found three times, all right.
+    - It is read on the machine that SHOWS it (`dressAsks`, lib/autopilotFleet.ts; `withDue`, lib/board.ts), so runs on machines
+      with an older version have it too. Sessions' own closing questions as well.
+    - ORDER: within a day of it (`soon`) the card stands before everything else (`byNewest`, `roundOrder`), and in a card the nearest
+      time comes first. A snooze ends before it (`ends`, rule 275). When it has passed the line says so; the question stays.
+    - RING: once for each time, two hours before (`remindAt`), or at seven the evening before when that would be before 9 AM or after
+      9 PM; at once when it is asked later than that. `remind.at` is the last time among those that are near, so answering the
+      first of two doesn't ring for the second. Kept under `due:…` in the push state, so what a run keeps (`told`) still rings for this
+      and for nothing else. Quiet hours hold it like any other. The alert says "Before 9:00 AM tomorrow: …" and the question itself.
+    - Runs are told to name the time in the question (`untilFooter`).
+    - YES / NO under what a run keeps (`yesNoAsk`, lib/needsYouRules.ts): only a single plain question, under rule 242's limits. Words
+      about mail, invitations, money or deleting still have to be typed.
+    Tests: scripts/test-deadlines.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

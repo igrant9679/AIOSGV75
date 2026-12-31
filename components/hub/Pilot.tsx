@@ -10,6 +10,7 @@ import MicButton from "../MicButton";
 import { Btn, Card, post } from "../InboxParts";
 import CardLink from "./CardLink";
 import { ago } from "./common";
+import { DueBy } from "./DueBy";
 import { HowFar, HowMuch, KEEP_FIRST, StaysYours } from "./KeepGoing";
 import { SnoozeButton, type SnoozeMsg } from "./SnoozeButton";
 
@@ -98,6 +99,7 @@ function Kept({ p, onSettled, onDone }: { p: PilotView; onSettled?: (said: strin
         const open = openBox === q.id || (p.forMe.length === 1 && !q.say?.length);
         return (
           <div key={q.id} className="rounded-xl border border-line px-3 py-2">
+            {did[q.id] === undefined && !(q.sent && !q.sent.why) && <DueBy due={q.due} className="pb-0.5" />}
             <p className="whitespace-pre-wrap break-words text-[14px] leading-relaxed text-ink">{q.text}</p>
             {did[q.id] !== undefined ? (
               <p className="pt-1 text-[12px] text-ink-dim">
