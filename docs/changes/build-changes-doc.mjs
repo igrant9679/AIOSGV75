@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Fewer questions from Autopilot, and taps that hold during an update (31 Dec)",
-    intro: "Taken from what your two Autopilot sessions really asked: five of one session's twelve questions were of the same kind, and the lists of things to try had grown to 68 and 200 lines that nobody had tried (rules 325 and 326). The third part is the error you met while a machine updated (rule 327). Built and tested on 31 December, not released yet.",
+    intro: "Taken from what your two Autopilot sessions really asked: five of one session's twelve questions were of the same kind, and the lists of things to try had grown to 68 and 200 lines that nobody had tried (rules 325 and 326). The third part is the error you met while a machine updated (rule 327). Built, tested and put live on your word on 31 December (c238537).",
     items: [
       { name: "One answer for every question like it", date: "31 Dec", what: "Under a yes or no question stands a tick: \"And for every question like it, from now on\". The session then does the same without asking, for the same kind of step only, no bigger and no dearer; in doubt it asks. **Your standing answers** on its card shows what it did by each one, with **Ask me again** to end it. All of them end when Autopilot stops." },
       { name: "No question gets lost", date: "31 Dec", what: "A session's list held 12 questions, and the oldest ones over that were dropped without a word. Now it holds 40, the card shows the first six with a button for the rest, and anything that still doesn't fit is noted." },
