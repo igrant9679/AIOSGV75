@@ -71,6 +71,7 @@ export interface CodeBody extends CodeQuery {
   /** rule 276: until the owner stops it; its first words, what they answer, and what is done to one of its questions */
   until?: unknown;
   live?: unknown;
+  asked?: unknown;
   say?: unknown;
   answers?: unknown;
   run?: unknown;
@@ -119,7 +120,7 @@ export async function codeWrite(op: WriteOp, b: CodeBody): Promise<unknown> {
     case "autopilot-stop":
       return (await import("./autopilot")).autopilotStop(b.folder, { now: b.now === true, id: b.run });
     case "autopilot-tell":
-      return (await import("./autopilot")).autopilotTell({ id: b.run, what: b.what, item: b.item, text: b.text, live: b.live });
+      return (await import("./autopilot")).autopilotTell({ id: b.run, what: b.what, item: b.item, text: b.text, asked: b.asked, live: b.live });
     case "autopilot-test":
       return (await import("./autopilot")).autopilotTest(b.folder, { run: b.run, id: b.id, status: b.status, note: b.note, text: b.text, by: by?.name ?? "owner" });
   }

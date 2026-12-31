@@ -13,6 +13,8 @@ for (const [line, text, advice] of [
   ["Which colour? [blue | red] I would choose red.", "Which colour? [blue | red]", "Red."],
   ["Should it go out today? (I'd say no: two tests are still running.)", "Should it go out today?", "No: two tests are still running."],
   ["Should it go out today – I'd say no.", "Should it go out today", "No."],
+  ["Which colour? I'd say red. [blue | red] Answer by 5 p.m. on Friday.", "Which colour? [blue | red] Answer by 5 p.m. on Friday.", "Red."],
+  ["Which colour? [blue | red]. Answer by Friday. I'd say red.", "Which colour? [blue | red]. Answer by Friday.", "Red."],
   ["Before 5 PM, open the newer message. I'd say do it today: the link works for a day only.", "Before 5 PM, open the newer message.", "Do it today: the link works for a day only."],
 ]) assert.deepEqual(adviceIn(line), { text, advice }, line);
 // …and what isn't one stays as it was
@@ -24,6 +26,8 @@ for (const line of [
   `Is it right? I'd say ${"a long story ".repeat(30)}`,
   "Is it what I'd choose for them?",
   "The text says: I'd recommendations?",
+  "May I quote Dana? She wrote: “It is great. I'd recommend it to everyone.”", // somebody else's word
+  'May I quote Dana? She wrote: "It is great. I would recommend it to everyone."',
 ]) assert.deepEqual(adviceIn(line), { text: line }, line);
 
 // ── which button it means: only a sure one
@@ -33,6 +37,7 @@ for (const [advice, say, pick] of [
   ["Not yet: wait a week.", YN, undefined], ["No rush here.", YN, undefined], ["Nothing speaks against it.", YN, undefined], ["Yesterday's text was better.", YN, undefined], ["Do it today.", ["It’s done"], undefined],
   ["The red one, because it is easier to read.", ["the blue one", "the red one"], "the red one"], ["Red one: it reads better.", ["the blue one", "the red one"], "the red one"], ["Red.", ["red", "red and blue"], "red"], ["Red and blue: both.", ["red", "red and blue"], "red and blue"],
   ["Green.", ["red", "blue"], undefined], [undefined, YN, undefined], ["Yes.", [], undefined],
+  ["Yes and no: it depends.", YN, undefined], ["Yes, but only after Monday.", YN, undefined], ["Yes if the test passes.", YN, undefined], ["No, unless they ask.", YN, undefined], ["Yes: but look first.", YN, "Yes"],
 ]) assert.equal(adviceButton(advice, say), pick, `${advice} / ${say}`);
 
 // ── added later, by its number

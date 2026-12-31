@@ -154,7 +154,11 @@ console.log("ok - the link of an alert about several");
 
   // it stands still: every question says why; the id stays the same when it goes on again
   const still = askByAsk([card(run([q("a", 4), q("b", 4)], { state: "held", rest: { kind: "you", why: "It can't go on before you choose.", at: now } }), `pilot-ask:PC2:ap-1:${now}`)], now, 24 * H);
-  assert.deepEqual(still.map((x) => [x.id, x.part.why, x.part.of]), [["pilot-ask:PC2:ap-1#a", "It can't go on before you choose.", `pilot-ask:PC2:ap-1:${now}`], ["pilot-ask:PC2:ap-1#b", "It can't go on before you choose.", `pilot-ask:PC2:ap-1:${now}`]]);
+  assert.deepEqual(still.map((x) => [x.id, x.part.why, x.part.of]), [["pilot-ask:PC2:ap-1#a", "It can't go on before you choose.", "pilot-ask:PC2:ap-1"], ["pilot-ask:PC2:ap-1#b", "It can't go on before you choose.", "pilot-ask:PC2:ap-1"]]);
+  // the alert named the card while it stood still; one answer later it goes on, and its next question still comes first
+  const goes = askByAsk([other, card(run([q("b", 1)]))], now, 24 * H).map((i) => ({ id: i.id, at: i.at, group: "questions", ...(i.part ? { of: i.part.of } : {}) }));
+  assert.deepEqual(roundOrder(goes, [`pilot-ask:PC2:ap-1:${now}`]), ["pilot-ask:PC2:ap-1#b", "needs:PC1:x"]);
+  assert.deepEqual(roundOrder(goes, ["pilot-ask:PC2:ap-10:5"])[0], "needs:PC1:x", "another run's");
   const same = askByAsk([card(run([q("a", 4)], { state: "held", rest: { kind: "you", why: "Question a?", at: now } }))], now, 24 * H);
   assert.equal(same[0].part.why, undefined, "not said twice");
   const none = card(run([], { state: "held", rest: { kind: "you", why: "What next?", at: now } }));

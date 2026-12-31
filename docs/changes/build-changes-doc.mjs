@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.16",
+  version: "6.17",
 };
 
 const SUMMARY = [
@@ -94,8 +94,20 @@ const SECTIONS = [
     ],
   },
   {
+    title: "Repaired: answers with one tap (31 Dec)",
+    intro: "Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "A No that would have deleted something", date: "31 Dec", what: "“May I keep the old photos? If not, I delete them for good.” took your **No** at the first tap. Where a no may cost as much as a yes, both ask a second time now: **Yes, go ahead** or **No, I’m sure**. **Not yet** goes back." },
+      { name: "An answer reaches only the question you read", date: "31 Dec", what: "While a question stood on your screen, the session could ask it in other words, and your **Yes** then went to the new words. Now nothing is sent; the page says so and shows the question as it is. The same when the session has settled it meanwhile." },
+      { name: "No tap by accident", date: "31 Dec", what: "The second button stands where the first one was, so a double tap could press both. For a moment after the buttons change, a tap does nothing." },
+      { name: "What you typed stays", date: "31 Dec", what: "Half an answer was lost when the session went on meanwhile, or when you chose **Later**. It stays with its question now, as long as the page is open." },
+      { name: "Which buttons there are", date: "31 Dec", what: "A list of answers with a time behind it now gives its buttons too. “Would you mind if …?” has none any more, because there a no means go ahead. An advice such as “Yes, but only …” no longer makes the plain **Yes** stand out. Orders and payments, letters, and changes to a password ask twice in more wordings." },
+      { name: "Two questions that sound alike", date: "31 Dec", what: "“Shall I invite Ann?” and “Shall I invite Ben?” could be taken for one question, and the second was lost. Names, numbers and a “not” now keep them apart." },
+    ],
+  },
+  {
     title: "Repaired: messages in line, and times to answer by (31 Dec)",
-    intro: "A second reader looked for faults in what was built since 29 December. These were live (rules 299, 304 and 314). Built and tested on 31 December, not released yet.",
+    intro: "A second reader looked for faults in what was built since 29 December. These were live (rules 299, 304 and 314). Built, tested and put live by Autopilot on 31 December (8929855).",
     items: [
       { name: "A message could start too early", date: "31 Dec", what: "A message sent **when it's free** could start while the session was still at work, if you sent it in the very second Daedalus was looking at the line. It now waits for the next look, which follows at once." },
       { name: "The right day", date: "31 Dec", what: "“By 5 PM your time on Friday” and “by 5 PM on Fri” were taken for today, so the phone rang days too early. They are Friday now. A day that Daedalus doesn't understand for sure, like “next Friday”, counts as no time at all." },
@@ -1911,7 +1923,8 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "31 Dec 2026", change: "6.16: repaired: a message could start while its session was at work, and a time to answer by could be the wrong day (rules 299, 304, 314). Not released yet." },
+  { date: "31 Dec 2026", change: "6.17: repaired: answers with one tap (rules 301, 302, 306 and 307). Not released yet." },
+  { date: "31 Dec 2026", change: "6.16: repaired: a message could start while its session was at work, and a time to answer by could be the wrong day (rules 299, 304, 314). Released 8929855." },
   { date: "31 Dec 2026", change: "6.14: an Ollama update no longer stops Daedalus: what it starts in the background has a console of its own (rule 315). Released 054d234." },
   { date: "31 Dec 2026", change: "6.13: a message can never run as a command, and Hermes goals start again (rule 314). Released 56fe103." },
   { date: "31 Dec 2026", change: "6.12: one card asks which project an app is, for all of its failures (rule 313). Not released yet." },

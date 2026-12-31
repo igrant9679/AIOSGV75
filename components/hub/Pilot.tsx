@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
-import { answerSay, isBlocked, isOn, isSparing, isStuck, openAsks, pilotDone, pilotHow, pilotNow, pilotSaid, pilotStory, quietSay, sentSay, SHUT, type PilotView, type Sent } from "@/lib/autopilotViewRules";
+import { answerSay, isBlocked, isGone, isOn, isSparing, isStuck, openAsks, pilotDone, pilotHow, pilotNow, pilotSaid, pilotStory, quietSay, sentSay, SHUT, type PilotView, type Sent } from "@/lib/autopilotViewRules";
 import type { BoardItem } from "@/lib/board";
-import { YES_SURE } from "@/lib/needsYouRules";
+import { sureWords, twoTaps } from "@/lib/needsYouRules";
 import type { Going } from "@/lib/keepGoingRules";
 import { appendSpoken } from "@/lib/voiceRules";
 import MicButton from "../MicButton";
@@ -24,17 +24,39 @@ const tell = (p: PilotView, body: Record<string, unknown>) => post("/api/autopil
 const violet = { borderColor: ACCENTS.violet.border, background: ACCENTS.violet.soft, color: ACCENTS.violet.base };
 /** rule 306: what the session would choose stands out */
 const advised = { borderColor: ACCENTS.violet.base, background: ACCENTS.violet.base, color: "var(--on-accent)" };
-const NOT_YET = "Not yet";
+const GO_BACK = "Not yet";
+/** a refused answer: what the page shows is old, so it looks again at once */
+export const LOOK_AGAIN = "mc-pilots-look";
 const link = "min-h-[36px] cursor-pointer text-[12px] text-ink underline disabled:cursor-default disabled:opacity-40";
 
-function Box({ hint, busy, onSend, children }: { hint: string; busy: boolean; onSend: (text: string) => void; children?: React.ReactNode }) {
-  const [text, setText] = useState("");
+/** what is typed and not sent yet, by question: a card that is drawn anew (the run goes on, "Later", the list) still has it */
+const typed = new Map<string, string>();
+/** other buttons stand where the finger just was: the second half of a double tap must not hit them */
+const GUARD_MS = 700;
+
+function Box({ hint, busy, onSend, children, about, keep }: { hint: string; busy: boolean; onSend: (text: string, about?: string) => void; children?: React.ReactNode; /** the question it answers, as it stood when the typing began */ about?: string; keep?: string }) {
+  const [text, put] = useState(() => (keep && typed.get(keep)) || "");
+  const [began, setBegan] = useState<string | undefined>(undefined);
+  const setText = (v: string | ((was: string) => string)) =>
+    put((was) => {
+      const now = typeof v === "string" ? v : v(was);
+      if (keep) {
+        if (now) typed.set(keep, now);
+        else typed.delete(keep);
+      }
+      return now;
+    });
+  const start = () => setBegan((b) => (text ? b : about));
+  const send = () => {
+    onSend(text.trim(), began ?? about);
+    setBegan(undefined); // refused, because it asks something else by now: the next Send answers what stands there then
+  };
   return (
     <div className="mt-2 flex flex-col gap-2">
-      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder={hint} aria-label={hint} className="w-full resize-y rounded-xl border border-line bg-transparent px-3 py-2 text-[16px] text-ink outline-none focus:border-[var(--page-accent)]" />
+      <textarea value={text} onChange={(e) => { start(); setText(e.target.value); }} rows={2} placeholder={hint} aria-label={hint} className="w-full resize-y rounded-xl border border-line bg-transparent px-3 py-2 text-[16px] text-ink outline-none focus:border-[var(--page-accent)]" />
       <div className="flex items-center gap-3">
-        <MicButton size={9} onFinal={(t) => setText((x) => appendSpoken(x, t))} />
-        <Btn small kind="primary" disabled={busy || !text.trim()} onClick={() => onSend(text.trim())}>
+        <MicButton size={9} onFinal={(t) => { start(); setText((x) => appendSpoken(x, t)); }} />
+        <Btn small kind="primary" disabled={busy || !text.trim()} onClick={send}>
           {busy ? "Sending…" : "Send"}
         </Btn>
         {children}
@@ -87,15 +109,46 @@ function Kept({ p, alone, given, onSettled, onDone }: { p: PilotView; /** the on
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<{ id: string; text: string } | null>(null);
   const [openBox, setOpenBox] = useState<string | null>(null);
-  /** rule 302: a yes that costs money, reaches people or can't be undone, tapped once */
-  const [asks, setAsks] = useState<string | null>(null);
+  /** rule 302: an answer that costs money, reaches people or can't be undone, tapped once. Only for the question as it was read */
+  const [asks, setAsks] = useState<{ id: string; text: string; w: string } | null>(null);
+  const [still, setStill] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const guard = useCallback(() => {
+    setStill(true);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setStill(false), GUARD_MS);
+  }, []);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const warning = useRef<HTMLParagraphElement>(null);
+  const ask = (x: typeof asks) => {
+    setAsks(x);
+    guard();
+  };
+  useEffect(() => {
+    if (asks) warning.current?.focus({ preventScroll: true });
+  }, [asks]);
+  // a question that changed its words, came or went moves the buttons under a finger too
+  const sig = p.forMe.map((q) => `${q.id} ${q.text}`).join("\n");
+  const seen = useRef(sig);
+  useEffect(() => {
+    if (seen.current === sig) return;
+    seen.current = sig;
+    guard();
+  }, [sig, guard]);
   if (!p.forMe.length) return null;
   const send = async (id: string, body: Record<string, unknown>, mine: string) => {
     setBusy(id);
     setErr(null);
     const r = await tell(p, { ...body, item: id });
     setBusy(null);
-    if (r.error) return setErr({ id, text: r.error });
+    if (r.error) {
+      setAsks(null);
+      const about = p.forMe.find((x) => x.id === id)?.text.replace(/\s+/g, " ") ?? "";
+      if (onDone && isGone(r.error)) return onDone({ text: `“${about.length > 70 ? `${about.slice(0, 69).trimEnd()}…` : about}” ${r.error}`, bad: true });
+      window.dispatchEvent(new Event(LOOK_AGAIN));
+      return setErr({ id, text: r.error });
+    }
+    typed.delete(boxKey(id));
     const next = { ...did, [id]: r.kept ? `${/[.!?…]["”)]?$/.test(mine) ? mine : `${mine}.`} ${r.said}` : mine };
     setDid(next);
     if (openAsks(p).every((x) => next[x.id] !== undefined)) onSettled?.(r.said ?? "Sent.", can && !r.kept && body.action === "answer" ? { host: p.host, id: p.id, item: id } : undefined);
@@ -108,13 +161,21 @@ function Kept({ p, alone, given, onSettled, onDone }: { p: PilotView; /** the on
     if (r.error) return setErr({ id, text: r.error });
     setDid((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== id)));
   };
+  const boxKey = (id: string) => `${p.host}:${p.id}:${id}`;
   /** its machine lets an answer be changed (an older version doesn't say what was answered) */
   const can = p.answered !== undefined;
   const anew = given !== undefined;
   return (
     <div className="mt-3 flex flex-col gap-2">
       {p.forMe.map((q) => {
-        const say = (q.say ?? []).filter((w) => w !== given);
+        const say = (q.say ?? []).filter((w) => w !== given && sureWords(w) !== given);
+        const sure = asks?.id === q.id && asks.text === q.text ? asks.w : null;
+        const answer = (w: string) => void send(q.id, { action: "answer", text: w, asked: q.text }, `You said “${w}”.`);
+        const button = (w: string, onClick: () => void, style: React.CSSProperties | undefined, more = "") => (
+          <button key={w} type="button" disabled={busy !== null || still} onClick={onClick} className={`min-h-[44px] cursor-pointer rounded-xl border px-3 py-2 text-left text-[14px] font-medium leading-snug disabled:cursor-default disabled:opacity-40 ${w.length > 18 ? "w-full" : "min-w-[45%] flex-1"} ${more}`} style={style}>
+            {w}
+          </button>
+        );
         const open = openBox === q.id || (p.forMe.length === 1 && !say.length);
         return (
           <div key={q.id} className={alone || anew ? "" : "rounded-xl border border-line px-3 py-2"}>
@@ -134,43 +195,41 @@ function Kept({ p, alone, given, onSettled, onDone }: { p: PilotView; /** the on
             ) : (
               <>
                 <OnItsWay p={p} sent={q.sent} />
-                {q.advice && asks !== q.id && (
+                {q.advice && sure === null && (
                   <p className="break-words pt-1.5 text-[13px] leading-relaxed text-ink-dim">
                     <span className="text-ink-faint">Its advice ·</span> {q.advice}
                   </p>
                 )}
                 {!!say.length && (
                   <div className="mt-2 flex flex-wrap gap-2">
-                    {asks === q.id && <p className="w-full text-[13px] leading-relaxed text-ink">This may cost money, reach other people or be hard to undo. Are you sure?</p>}
-                    {(asks === q.id ? [YES_SURE, NOT_YET] : say).map((w) => (
-                      <button
-                        key={w}
-                        type="button"
-                        disabled={busy !== null}
-                        onClick={() => (w === NOT_YET ? setAsks(null) : q.sure && asks !== q.id && w !== "No" ? setAsks(q.id) : void send(q.id, { action: "answer", text: w }, `You said “${w}”.`))}
-                        className={`min-h-[44px] cursor-pointer rounded-xl border px-3 py-2 text-left text-[14px] font-medium leading-snug disabled:cursor-default disabled:opacity-40 ${w.length > 18 ? "w-full" : "min-w-[45%] flex-1"} ${w === NOT_YET ? "border-line text-ink" : ""}`}
-                        style={w === NOT_YET ? undefined : w === q.pick && asks !== q.id ? advised : violet}
-                      >
-                        {w}
-                      </button>
-                    ))}
+                    {sure !== null ? (
+                      <>
+                        <p ref={warning} tabIndex={-1} role="alert" className="w-full text-[13px] leading-relaxed text-ink outline-none">
+                          {/^(?:yes|no)$/i.test(sure) ? "" : `You chose “${sure}”. `}This may cost money, reach other people or be hard to undo. Are you sure?
+                        </p>
+                        {button(sureWords(sure), () => answer(sureWords(sure)), violet)}
+                        {button(GO_BACK, () => ask(null), undefined, "border-line text-ink")}
+                      </>
+                    ) : (
+                      say.map((w) => button(w, () => (twoTaps(q.sure, w) ? ask({ id: q.id, text: q.text, w }) : answer(w)), w === q.pick ? advised : violet))
+                    )}
                   </div>
                 )}
                 {open ? (
-                  <Box hint="Your answer…" busy={busy === q.id} onSend={(t) => void send(q.id, { action: "answer", text: t }, `You answered: ${t.length > 160 ? `${t.slice(0, 159)}…` : t}`)}>
+                  <Box hint="Your answer…" keep={boxKey(q.id)} about={q.text} busy={busy === q.id} onSend={(t, asked) => void send(q.id, { action: "answer", text: t, asked }, `You answered: ${t.length > 160 ? `${t.slice(0, 159)}…` : t}`)}>
                     {!anew && (
-                      <button type="button" disabled={busy !== null} onClick={() => void send(q.id, { action: "leave" }, "Left. It isn't told anything.")} className={link}>
+                      <button type="button" disabled={busy !== null || still} onClick={() => void send(q.id, { action: "leave" }, "Left. It isn't told anything.")} className={link}>
                         Leave it
                       </button>
                     )}
                   </Box>
                 ) : (
                   <div className="flex gap-5">
-                    <button type="button" disabled={busy !== null} onClick={() => setOpenBox(q.id)} className={link}>
+                    <button type="button" disabled={busy !== null || still} onClick={() => setOpenBox(q.id)} className={link}>
                       {say.length ? "Answer in your own words" : "Answer it"}
                     </button>
                     {!anew && (
-                      <button type="button" disabled={busy !== null} onClick={() => void send(q.id, { action: "leave" }, "Left. It isn't told anything.")} className={link}>
+                      <button type="button" disabled={busy !== null || still} onClick={() => void send(q.id, { action: "leave" }, "Left. It isn't told anything.")} className={link}>
                         Leave it
                       </button>
                     )}
@@ -438,7 +497,12 @@ export function PilotBar({ sessionKey, onChanged }: { sessionKey: string; onChan
     setMsg(null);
     void load();
     const t = setInterval(() => document.visibilityState === "visible" && void load(), 15_000);
-    return () => clearInterval(t);
+    const again = () => void load();
+    window.addEventListener(LOOK_AGAIN, again);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener(LOOK_AGAIN, again);
+    };
   }, [load]);
   const heard = (m: SnoozeMsg) => {
     setMsg(m);

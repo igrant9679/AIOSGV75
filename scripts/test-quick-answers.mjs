@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 registerHooks({ resolve: (s, c, next) => next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c) });
-const { quickAnswers, DONE_IT, YES_NO, YES_SURE } = await import("../lib/needsYouRules.ts");
+const { quickAnswers, twoTaps, sureWords, isCostly, DONE_IT, YES_NO, YES_SURE, NO_SURE } = await import("../lib/needsYouRules.ts");
 const { untilFooter, harvestForMe } = await import("../lib/autopilotRules.ts");
 
 let n = 0;
@@ -15,7 +15,7 @@ const is = (say, sure, list) => {
   for (const q of list) {
     const a = quickAnswers(q);
     assert.deepEqual(a.say, say, q);
-    assert.equal(a.sure === true, sure, q);
+    assert.equal(a.sure ?? false, sure, q);
     assert.equal(a.text, q);
   }
 };
@@ -83,6 +83,41 @@ test("answers a session writes out are its buttons, and leave the question's tex
   }
   const line = "Which colour should the sign have? [blue | red]";
   assert.deepEqual(harvestForMe(`Done.\n\nFOR ME:\n- ${line}\nTESTS: none`), [line]);
+});
+test("a list of answers with the time behind it, or a word of ours in it, is still that list", () => {
+  assert.deepEqual(quickAnswers("Should the sign change? [to blue | to red | leave it] Answer before Friday."), { text: "Should the sign change? Answer before Friday.", say: ["to blue", "to red", "leave it"] });
+  assert.deepEqual(quickAnswers("What is the shop on Monday? [open | closed]."), { text: "What is the shop on Monday?", say: ["open", "closed"] });
+  // …and one that can't be buttons isn't answered by yes or no
+  for (const q of ["Should the sign [front | back] be painted?", `Should it change? [to blue | ${"x".repeat(61)}]`, "Should it change? [to blue | to red] The painter comes on Monday."]) assert.deepEqual(quickAnswers(q), { text: q, say: [] }, q);
+});
+test("“Would you like …?” asks yes or no; only a task is “done”", () => {
+  is(YES_NO, true, ["Would you like me to delete the old orders for good?"]);
+  is(YES_NO, false, ["Would you like the sign in blue?", "Would you prefer the small box?", "Can you see the new page?", "Would you like me to rename the shop?", "Should the list be cleaned? Open orders stay as they are."]);
+  is([DONE_IT, "No"], false, ["Could you please restart the router?", "So, can you plug the printer in again?"]);
+  is([DONE_IT], false, ["Connect Gmail so mail can come in.", "Approve the change that is waiting.", "Order 200 boxes."]);
+  is([], false, ["Order 1042 is still unpaid: the customer says they paid.", "Could you check whether the light is on?", "Could you describe the sign?", "Would you like me to clean the list? Check it first."]);
+});
+test("no button where a no would let it happen", () =>
+  is([], false, ["Would you mind if I move it?", "Do you mind if I delete the old photos?", "Is there any reason not to delete the old backups?", "Do you have any objection to me sending the newsletter?", "Does anything speak against deleting them?"]));
+test("where a no may cost as much as a yes, both take a second tap", () => {
+  is(YES_NO, "all", ["May I keep the old photos? If not, I delete them for good.", "May I keep the old photos? Otherwise they are deleted on Monday.", "Is the old list still needed? If it isn't, I delete it.", "Should the old photos stay? I would delete them."]);
+  is(["No"], "all", ["Is there anything I should keep before I delete them?"]);
+  is(YES_NO, true, ["I merge it and push it to the main branch. Sound right?", "I send the letter to all members. Does that look good to you?"]);
+  assert.deepEqual(["Yes", "No"].map((w) => [twoTaps("all", w), twoTaps(true, w), twoTaps(undefined, w)]), [[true, true, false], [true, false, false]]);
+  assert.deepEqual(["Yes", "yes", "No", "the red one"].map(sureWords), [YES_SURE, YES_SURE, NO_SURE, "the red one"]);
+});
+test("written-out answers take the second tap too", () => {
+  const taps = (q) => { const a = quickAnswers(q); return a.say.filter((w) => twoTaps(a.sure, w)); };
+  assert.deepEqual(taps("Should I delete the old orders for good? [yes | no]"), ["Yes"]);
+  assert.deepEqual(taps("What about the old list? [keep it | delete it]"), ["delete it"]);
+  assert.deepEqual(taps("Which sign should I order? [the blue one | the red one | none]"), ["the blue one", "the red one"]);
+  assert.deepEqual(taps("Which colour? [blue | red | as it is]"), []);
+  assert.deepEqual(taps("What about the photos? [No, delete them all | leave them]"), ["No, delete them all"]);
+});
+test("money, other people and no way back, in other words", () => {
+  is(YES_NO, true, ["May I post it on the shop's page?", "May I reply to the customer?", "May I write to Dana?", "May I remove the old customer records?", "May I order 200 boxes?", "May I put the page live?", "May I roll it out to everyone?", "Should the 40 photos be removed? They can’t be brought back.", "May I cancel the booking?", "May I share the folder with the painter?", "May I push the change?"]);
+  is(YES_NO, false, ["May I remove the extra space?", "May I order the list by date?", "Should the post on the About page be blue?", "Should the live chart show the week?", "May I call the page “News”?", "Should the order of the names change?"]);
+  assert.equal(isCostly("May I tell the customers page to load faster?"), false);
 });
 test("a long question is kept whole", () => {
   const long = `May I press “Look again” on the four pages? ${"It shows which of them still need a person. ".repeat(8)}Nothing is sent.`;
