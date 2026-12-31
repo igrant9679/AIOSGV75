@@ -1,12 +1,12 @@
 /**
  * Rule 230: what is new, in the owner's words, with where to find it. Releases install by themselves now (rule 218), so
  * "5 machines now run 16c15fb" was all the owner heard about work they had asked for. A release that changes something
- * they can see gets a line here (newest first, one per numbered rule); each traces to its rule in AGENTS.md. Shown in
+ * they can see gets a line here (by the day it went live, newest first, then by rule; one per numbered rule); each traces to its rule in AGENTS.md. Shown in
  * Fleet → Versions; the "Update finished" message names the ones not told yet. Pure and client-safe; no names of
  * customers, people or machines: the repository is public. scripts/test-whats-new.mjs.
  */
 export interface NewThing {
-  /** its rule in AGENTS.md: also what "told already" counts by */
+  /** its rule in AGENTS.md: also what "told already" goes by */
   rule: number;
   /** the day it was released, YYYY-MM-DD */
   day: string;
@@ -18,9 +18,9 @@ export interface NewThing {
 
 export const WHATS_NEW: NewThing[] = [
   { rule: 306, day: "2026-12-31", title: "Autopilot says what it would choose", say: "Under a question an Autopilot session keeps for you now stands its advice, with the reason in a few words, and the button it means stands out. You still decide: nothing is pressed for you, and a yes that costs something still asks twice.", href: "/inbox" },
+  { rule: 303, day: "2026-12-31", title: "Point at anything to have it explained", say: "Not sure what a button, a word or a message on a page means? Press Help, then “Point at something on this page”, and tap it. Nothing is pressed, and a few seconds later you read what it means right there and what you can do.", href: "/guide" },
   { rule: 305, day: "2026-12-30", title: "Autopilot says when it can't go on", say: "A session on Autopilot that waits for its own open window stood still without a word. After ten minutes it now has a card in your Inbox that says why, with “Close that window”: the conversation is kept, and Autopilot goes on.", href: "/inbox" },
   { rule: 304, day: "2026-12-30", title: "A new branch no longer blocks its session", say: "A reply sent “as a new branch” could wait for hours until you closed the session's window, and held up everything you sent to that session after it, Autopilot included. A branch is a copy, so now it goes at once, and nothing waits for it.", href: "/projects" },
-  { rule: 303, day: "2026-12-30", title: "Point at anything to have it explained", say: "Not sure what a button, a word or a message on a page means? Press Help, then “Point at something on this page”, and tap it. Nothing is pressed, and a few seconds later you read what it means right there and what you can do.", href: "/guide" },
   { rule: 302, day: "2026-12-30", title: "Answer Autopilot with one tap", say: "Almost everything an Autopilot session keeps for you now has the fitting answers as buttons: Yes and No, It’s done for something you were to do, or the choices it names. A yes that may cost money, reach other people or be hard to undo asks once more before it is sent.", href: "/inbox" },
   { rule: 301, day: "2026-12-30", title: "Autopilot's questions, one at a time", say: "“One at a time” showed all the questions an Autopilot session keeps for you on one long card. Now each is a card of its own: answer it, leave it, or put just that one off, and the next one comes.", href: "/inbox" },
   { rule: 300, day: "2026-12-30", title: "A wrong address leads on", say: "Type a page's name as its address, like /email or /networks, and that page opens. Any other address that doesn't exist now shows the nearest pages, settings and answers instead of a bare “404”.", href: "/guide" },
@@ -111,20 +111,34 @@ export const WHATS_NEW: NewThing[] = [
   { rule: 204, day: "2026-12-24", title: "Models and settings without a command line", say: "Hermes, Claude and Codex on every machine, and a search over every other setting.", href: "/settings#models-settings" },
 ];
 
-/** What the owner hasn't been told: everything above `told`; with nothing told yet, the newest day's. */
-export function newSince(told: number | null | undefined, list: NewThing[] = WHATS_NEW): NewThing[] {
-  if (typeof told === "number" && Number.isFinite(told)) return list.filter((x) => x.rule > told);
+/** What was told: which rules, and when. Notes written before 31 Dec 2026 hold the highest rule only. */
+export interface NewsTold {
+  rule?: number;
+  rules?: number[];
+  at?: number;
+}
+
+const dayOf = (t: number) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/** What the owner hasn't been told; with nothing told yet, the newest day's. A change can go live after one with a higher
+ *  number, so the highest number told says nothing about the ones below it: rule 303 went live after 305. */
+export function newSince(told: NewsTold | null | undefined, list: NewThing[] = WHATS_NEW): NewThing[] {
+  const { rule, rules, at } = told ?? {};
+  if (Array.isArray(rules) && rules.length) return list.filter((x) => !rules.includes(x.rule));
+  if (typeof rule === "number" && Number.isFinite(rule)) return list.filter((x) => x.rule > rule || (typeof at === "number" && x.day > dayOf(at)));
   return list.filter((x) => x.day === list[0]?.day);
 }
+
+/** What to write down once it was told. */
+export const nowTold = (now: number, list: NewThing[] = WHATS_NEW): NewsTold => ({ rule: newestRule(list), rules: list.map((x) => x.rule), at: now });
 
 /** Released from the day of `since` up to yesterday, the newest first: a day is all that is known of one, so a day is
  *  told when it is over, and only once. */
 export function newBetween(since: number, now: number, list: NewThing[] = WHATS_NEW): NewThing[] {
-  const day = (t: number) => {
-    const d = new Date(t);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  };
-  return list.filter((x) => x.day >= day(since) && x.day < day(now));
+  return list.filter((x) => x.day >= dayOf(since) && x.day < dayOf(now));
 }
 
 /** " New: a, b, c and 4 more (Fleet → Versions)." or "" */

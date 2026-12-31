@@ -79,6 +79,7 @@ const SECTIONS = [
     items: [
       { name: "How it works", date: "30 Dec", what: "Press **Help**, then **Point at something on this page**, and tap a button, a choice, a word, a field or an error message. The question is written for you and answered at once; change it to ask something else about the same thing." },
       { name: "Nothing is pressed", date: "30 Dec", what: "While you point, a tap presses nothing on the page. **Cancel** or Escape ends it. What you typed into a field is never read or sent." },
+      { name: "You hear of it", date: "30 Dec", what: "The message that an update has finished named new things by the highest number it had told you, so something that went live after a later piece of work, as this does, would never have been named. It now remembers which ones it told you." },
       { name: "What it answers", date: "30 Dec", what: "What it means right there, what you can do about it and what happens if you leave it. A message from another program that the manual doesn't cover is explained from general knowledge, and the answer says so." },
       { name: "Checked", date: "30 Dec", what: "Clicked through on a phone's width, sideways and on a computer. Twelve real answers were read, among them the four things you had asked about yourself: “Let it act on its own”, “Live too”, the address field for Gmail and “self-signed certificate in certificate chain”. They took 3 to 9 seconds." },
     ],
