@@ -30,7 +30,24 @@ assert.ok(!/= 3000\b/.test(text) && !text.includes("'Mission Control Watchdog'")
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "mc-server-task-"));
 const dir = path.join(root, "LSI & Co (test)");
 fs.mkdirSync(path.join(dir, "data"), { recursive: true });
-fs.writeFileSync(path.join(dir, "watchdog.ps1"), text);
+fs.mkdirSync(path.join(dir, "scripts"));
+// a stand-in for "its round is at work and has just looked": while data/round is there, a run takes 9 seconds and starts nothing
+const withRound = text.replace("if     ($Install)", `if (Test-Path (Join-Path $DataDir 'round')) { Remove-Item (Join-Path $DataDir 'round'); Add-Content (Join-Path $DataDir 'rounds.txt') 'x'; Start-Sleep 9; exit 0 }
+if     ($Install)`);
+assert.notEqual(withRound, text);
+fs.writeFileSync(path.join(dir, "watchdog.ps1"), "\ufeff" + withRound.replace(/^\ufeff/, ""));
+// the part of an update that starts the server again: the real lines, with this test's port and tasks
+const update = fs.readFileSync(path.join(here, "self-update.ps1"), "utf8").replaceAll("\r\n", "\n");
+const again = /^function Test-Listening [^\n]*\n[\s\S]*?^function Start-Again \{\n[\s\S]*?^\}\n/m.exec(update)?.[0];
+assert.ok(again && /^  Start-Again$/m.test(update), "the update starts the server through Start-Again");
+fs.writeFileSync(
+  path.join(dir, "scripts/again.ps1"),
+  `\ufeff$Port = ${PORT}; $TaskName = '${WATCH}'; $ServerTask = '${SERVE}'; $Repo = Split-Path -Parent $PSScriptRoot
+function Log([string]$t) { Add-Content -Path (Join-Path $Repo 'data\\update.log') -Value $t -Encoding UTF8 }
+${again}
+Start-Again
+`,
+);
 fs.writeFileSync(
   path.join(dir, "server.js"),
   `const fs = require("fs");
@@ -47,6 +64,8 @@ const ps = (command, ms = 120_000) => {
 };
 const q = (s) => s.replaceAll("'", "''");
 const watchdog = (arg = "") => ps(`& '${q(path.join(dir, "watchdog.ps1"))}' ${arg}`);
+const startAgain = () => ps(`& '${q(path.join(dir, "scripts/again.ps1"))}'`, 240_000);
+const updateLog = () => fs.readFileSync(path.join(dir, "data/update.log"), "utf8").replace(/^\ufeff/, "").trim().split(/\r?\n/);
 const starts = () => (fs.existsSync(path.join(dir, "data/starts.txt")) ? fs.readFileSync(path.join(dir, "data/starts.txt"), "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []);
 const log = () => (fs.existsSync(path.join(dir, "data/watchdog.log")) ? fs.readFileSync(path.join(dir, "data/watchdog.log"), "utf8") : "");
 /** The programs above one, each with whether it is still there: "node < cmd < conhost < svchost". */
@@ -83,7 +102,7 @@ try {
     assert.deepEqual(chain, ["node.exe", "cmd.exe", "conhost.exe", "svchost.exe"], "every program above the server is there for as long as it is");
     const prio = ps(`(Get-Process -Id ${starts()[0].pid}).PriorityClass; $t = Get-ScheduledTask -TaskName '${SERVE}'; "$($t.Settings.ExecutionTimeLimit) $(@($t.Triggers | Where-Object { $_ }).Count) $($t.Principal.RunLevel)"`).split(/\r?\n/);
     assert.deepEqual(prio, ["Normal", "PT0S 0 Limited"], "ordinary priority, no time limit, no schedule, no administrator");
-    console.log("ok - the server runs in a task of its own; nothing above it can go away");
+    console.log("ok - the server runs in a task of its own; what started it stays as long as it does");
 
     watchdog();
     assert.equal(starts().length, 1, "it is up: nothing is started");
@@ -114,10 +133,44 @@ try {
     console.log("ok - a task that can't be used: the server is started directly, as before");
     ps(`Enable-ScheduledTask -TaskName '${SERVE}' | Out-Null`);
 
+    // after an update: the watchdog's round is just at work, so the first request is lost; asked again it starts the task
+    ps(`$a = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument '--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\\watchdog.ps1' -WorkingDirectory '${q(dir)}'
+$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -Hidden
+Register-ScheduledTask -TaskName '${WATCH}' -Action $a -Settings $s -Force | Out-Null`);
+    endServer();
+    fs.writeFileSync(path.join(dir, "data/round"), "");
+    ps(`Start-ScheduledTask -TaskName '${WATCH}'`);
+    startAgain();
+    assert.equal(starts().length, 5, log());
+    assert.ok(fs.existsSync(path.join(dir, "data/rounds.txt")), "the round was at work");
+    assert.ok(updateLog().every((l) => l.startsWith("asked ")), updateLog().join("\n"));
+    assert.deepEqual(above(starts()[4].pid), ["node.exe", "cmd.exe", "conhost.exe", "svchost.exe"]);
+    console.log("ok - an update that asks while the watchdog is busy asks again; the server is in its task");
+
+    // the watchdog can't: the server's own task, without it
+    endServer();
+    fs.rmSync(path.join(dir, "data/update.log"));
+    ps(`Disable-ScheduledTask -TaskName '${WATCH}' | Out-Null`);
+    startAgain();
+    assert.equal(starts().length, 6, log());
+    assert.deepEqual(updateLog(), [`started '${SERVE}' itself`]);
+    assert.deepEqual(above(starts()[5].pid), ["node.exe", "cmd.exe", "conhost.exe", "svchost.exe"]);
+    // neither: server.cmd by itself, as before
+    endServer();
+    fs.rmSync(path.join(dir, "data/update.log"));
+    ps(`Disable-ScheduledTask -TaskName '${SERVE}' | Out-Null`);
+    startAgain();
+    for (let i = 0; i < 20 && !listening(); i++) await new Promise((r) => setTimeout(r, 500));
+    assert.equal(starts().length, 7, log());
+    assert.deepEqual(updateLog(), ["started server.cmd directly"]);
+    assert.equal(starts()[6].threads, "16");
+    ps(`Enable-ScheduledTask -TaskName '${SERVE}' | Out-Null`);
+    console.log("ok - without the watchdog the update starts the server's task itself, and server.cmd only when there is none");
+
     // removing it doesn't stop the server that runs in it
     endServer();
     watchdog();
-    assert.equal(starts().length, 5);
+    assert.equal(starts().length, 8);
     assert.match(watchdog("-Status"), new RegExp(`runs in the task '${SERVE}'`));
     watchdog("-Uninstall");
     assert.equal(ps(`[bool](Get-ScheduledTask -TaskName '${SERVE}' -EA SilentlyContinue)`), "False");

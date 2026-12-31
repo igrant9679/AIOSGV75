@@ -138,7 +138,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `lostPageRules.ts` + `components/LostPage.tsx` + `app/not-found.tsx` (an address that isn't a page; rule 300),
   `needsYouRules.ts` (does a reply wait on the owner, what it offers, the words it names as buttons; rules 68, 263),
   `stopRules.ts` + `serverStops.ts` (when and why Daedalus's own server stopped by itself; rule 298; ended by a coding session's Git
-  Bash, and the server's own scheduled task in watchdog.ps1 that keeps it out of reach: rule 309),
+  Bash, and the server's own scheduled task in watchdog.ps1 that makes that far less likely: rule 309),
   `restarts.ts` + `restartRules.ts` (rule 131: why a machine was gone: restarts, crashes, sleep from its System log),
   `lightMode.ts` (rule 130: a small machine's optional background work off),
   `buildRepair.ts` (rule 127: a build left incomplete by an update that died is noticed, said, and repaired by the machine itself),
@@ -5325,7 +5325,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       (GET /api/autopilot?tests=<run>, READ op "autopilot-tests"). A run on an older version sends no counts: nothing is shown.
     Tests: scripts/test-tester.mjs, scripts/test-tester-look-only.mjs (a real browser against a made-up shop; skipped without one).
 
-309. **The server runs in a scheduled task of its own, so that nothing above it ever goes away.** (2026-12-30. WINAI5's server, "ended by
+309. **The server runs in a scheduled task of its own, so that a number above it is hardly ever given out again.** (2026-12-30. WINAI5's server, "ended by
     itself (code 143)" in rule 298's words, had been ended by a coding session on that PC, to the second when its `timeout 115 node …` ran
     out.)
     - WHY: Git Bash (msys2 / Cygwin, `exit_process_tree` in exit_process.h) ends a Windows program by its number AND every program whose
@@ -5336,6 +5336,14 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - HOW: `Start-Server` (watchdog.ps1) starts the task "Mission Control Server" (no trigger, no time limit, priority 5 = normal,
       Interactive / Limited, MultipleInstances PARALLEL: after an update the old server.cmd is still in its minute's wait when the new
       one has to start; the port keeps two servers apart). The chain is svchost -> conhost -> cmd -> node, all alive as long as the server.
+    - NOT IMPOSSIBLE, so never promise it: above svchost come services and wininit, whose starter (an smss.exe) ended at boot. Measured on
+      Raider18 (2026-12-31): its number (1492) came back 0 times in 3,000 program starts, a just-freed one after 103 at the soonest and 374
+      typically; numbers under 3000 went out 27 times in those 3,000. The stop is rare and the watchdog's
+      round has the server back within 5 minutes (server.cmd, which would ask at once: rule 298, is in the same tree and may be ended
+      too), so no keeper program holds that number.
+    - AFTER AN UPDATE: `Start-Again` (scripts/self-update.ps1) asks the watchdog up to three times (its task takes no second request while
+      a round is at work: IgnoreNew), then starts the server's own task itself (the watchdog starts nothing while a `next build` runs in
+      any folder), and only then server.cmd directly. Health's watchdog line says when the server runs without its task (`serverTaskSay`).
       `Set-ServerTask` makes it when it is missing or differs, without an administrator. No quotes in its command line: conhost
       --headless drops them, so the folder is the task's working directory. When the task can't be made or started, or is
       switched off, the old Start-Process is used and data/watchdog.log says so.

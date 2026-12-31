@@ -48,11 +48,12 @@ const SUMMARY = [
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
   {
-    title: "A coding session can't stop Daedalus by mistake any more (31 Dec)",
+    title: "A coding session is far less likely to stop Daedalus by mistake (31 Dec)",
     intro: "On 30 December Daedalus stopped on one PC for four minutes. The first answer was that it had ended by itself. That was wrong: a command in a coding session on the same PC ran out of time in that very second, and took Daedalus along (rule 309). Built and tested on 31 December, not released yet.",
     items: [
       { name: "What happened", date: "31 Dec", what: "The Git Bash window that coding sessions work in ends programs by their number, together with every program that says it was started by that number. Windows gives numbers out again within seconds, and the program that had started Daedalus was long gone, so its number could belong to anything. Reproduced with a stand-in: a time limit on an unrelated program ended it." },
-      { name: "Out of reach", date: "31 Dec", what: "Daedalus now runs in a Windows task of its own, **Mission Control Server**. Everything it was started by stays there as long as it does, so no number is given out again. The watchdog makes the task by itself, without asking for an administrator; where that isn't possible it starts Daedalus the old way and writes that down." },
+      { name: "A task of its own", date: "31 Dec", what: "Daedalus now runs in a Windows task of its own, **Mission Control Server**. The programs that started it stay there as long as it does. Only at the very top, in Windows itself, is there one that ended when the computer started. Measured on one PC: in 3,000 program starts its number was never given out, while a number that had just come free was usually back after about 370. So it can still happen, but hardly ever, and then Daedalus is back within five minutes. The watchdog makes the task by itself, without asking for an administrator; where that isn't possible it starts Daedalus the old way and writes that down." },
+      { name: "Also after an update", date: "31 Dec", what: "An update asks the watchdog to start Daedalus again. Asked at the wrong moment, that got lost, and Daedalus was started the old way without a word. It now asks again, then starts the task itself, and **Health** says when Daedalus runs without its task." },
       { name: "The reason in plain words", date: "31 Dec", what: "**Health** and **Fleet → Wake & power cuts** now say that a time limit in a coding session took it along, also for the stop of 30 December, instead of “it ended by itself (code 143)”." },
       { name: "Checked", date: "31 Dec", what: "The real start script with a stand-in for Daedalus: first start, a restart while the old one is still finishing, a task someone changed or switched off, and removing it. The checks before a release now run five at a time." },
     ],
@@ -1834,7 +1835,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "31 Dec 2026", change: "6.08: Daedalus runs in a Windows task of its own, where a coding session's time limit can't end it by mistake (rule 309). Not released yet." },
+  { date: "31 Dec 2026", change: "6.08: Daedalus runs in a Windows task of its own, where a coding session's time limit is far less likely to end it by mistake (rule 309). Not released yet." },
   { date: "30 Dec 2026", change: "6.07: the tester tries what an Autopilot session built while the session goes on, only looking where people use the app for real (rule 308). Not released yet." },
   { date: "30 Dec 2026", change: "6.06: an answer given to Autopilot can be taken back or changed, and says what came of it (rule 307). Not released yet." },
   { date: "30 Dec 2026", change: "6.05: under what Autopilot keeps for you stands what the session would choose, and that button stands out (rule 306). Released 45720a5." },
