@@ -308,7 +308,14 @@ const STOP_FIX: Record<StopKind, string> = {
   unknown: "Nothing to do when it happens once. If it keeps happening, look at the antivirus's history on this machine: ending a program together with the one that started it leaves no reason behind.",
 };
 const BASH_FIX =
-  "Nothing to do when it happens once. Git Bash ends programs by their number, and Windows gives a number out again, so a time limit in a coding session can hit Daedalus by mistake. Daedalus now runs where that can't reach it. If it happens again: run install-watchdog.cmd in its folder on this machine, then restart Daedalus (Settings → This network → Restart now).";
+  "Nothing to do when it happens once. Git Bash ends programs by their number, and Windows gives a number out again, so a time limit in a coding session can hit Daedalus by mistake. Daedalus now runs in a Windows task of its own, which makes that far less likely, not impossible. If it keeps happening: run install-watchdog.cmd in its folder on this machine, then restart Daedalus (Settings → This network → Restart now).";
+/** Health's watchdog line: does the server run in its own task (rule 309)? `state` is Windows' word for that task, "" when there is none. */
+export function serverTaskSay(state: string | undefined, name: string): string {
+  if (state === "Running") return ` ${name} runs in a task of its own.`;
+  if (state === "Disabled") return ` ${name}'s own task, “Mission Control Server”, is switched off in Task Scheduler, so it runs without it.`;
+  if (state === "Ready") return ` ${name} was started without its own task this time; the next start puts that right.`;
+  return ` ${name} gets a task of its own at its next start.`;
+}
 /** Three stops within a day are worth a message; one is only shown. */
 export const STOPS_TELL = 3;
 

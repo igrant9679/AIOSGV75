@@ -26,6 +26,7 @@ import { REPORT_FRESH_MS, snapshotPlan } from "./healthRules";
 import { hasCard, healthAlerts } from "./healthAlertRules";
 import { TOOL_TRIES } from "./hermesGatewayRules";
 import { renameOver } from "./safeWrite";
+import { serverTaskSay } from "./restartRules";
 
 /**
  * Health checks — the things that, when broken, make Mission Control quietly
@@ -661,7 +662,7 @@ async function checkWatchdog(): Promise<HealthCheck> {
     "$t = Get-ScheduledTask -TaskName 'Mission Control Watchdog' -ErrorAction SilentlyContinue; " +
     "if (-not $t) { '{\"registered\":false}' } else { $i = $t | Get-ScheduledTaskInfo; " +
     "@{ registered = $true; state = \"$($t.State)\"; lastResult = $i.LastTaskResult; lastRun = $i.LastRunTime.ToString('o'); " +
-    // rule 309: does the server run in the task of its own, where a time limit in a coding session can't reach it?
+    // rule 309: does the server run in the task of its own, where a time limit in a coding session is far less likely to hit it?
     "server = \"$((Get-ScheduledTask -TaskName 'Mission Control Server' -ErrorAction SilentlyContinue).State)\" } | ConvertTo-Json -Compress }";
   const r = await keepGood("watchdog-task", 30 * 60_000, (x) => watchdogGood(x.out), () => run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], 20_000, false));
   try {
@@ -673,7 +674,7 @@ async function checkWatchdog(): Promise<HealthCheck> {
       return { ...base, level: "warn", detail: `Last run returned code ${j.lastResult}.`, fix: "Run `.\\watchdog.ps1 -Status` in PowerShell to see the log." };
     }
     const last = j.lastRun ? Date.parse(j.lastRun) : 0;
-    return { ...base, level: "ok", detail: `Registered${last > 0 ? `, last ran ${fmtAgo(last)}` : ""}.${j.server === "Running" ? ` ${productName()} runs in a task of its own.` : ""}` };
+    return { ...base, level: "ok", detail: `Registered${last > 0 ? `, last ran ${fmtAgo(last)}` : ""}.${serverTaskSay(j.server, productName())}` };
   } catch {
     return { ...base, level: "warn", detail: "Couldn't read the watchdog task.", fix: "Run `.\\watchdog.ps1 -Status` in PowerShell." };
   }

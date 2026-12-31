@@ -43,38 +43,37 @@ function findBrowser() {
 
 // ─── the browser ───
 
-let browser = null; // { proc, profile, ws, nextId, pending, listeners }
+// One connection to the whole browser, and a session in it for each thing that can load or send: a tab, a frame of another
+// site, a worker. `page` is the tab the tester is in, `tabs` all of them, the newest last.
+let browser = null; // { proc, profile, ws, nextId, pending, listeners, tabs, page }
 
 async function start() {
   if (browser) return browser;
   const exe = findBrowser();
   if (!exe) throw new Error("There is no Edge or Chrome on this machine for the tester to use.");
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "mc-tester-"));
-  const args = ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--password-store=basic", "--mute-audio", "--window-size=1366,900", "about:blank"];
+  const args = ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--password-store=basic", "--mute-audio", "--disable-features=Prerender2", "--window-size=1366,900", "about:blank"];
   const proc = spawn(exe, args, { windowsHide: true, stdio: "ignore" });
   const portFile = path.join(profile, "DevToolsActivePort");
-  let port = 0;
-  for (let i = 0; i < 100 && !port; i++) {
+  let at = null;
+  for (let i = 0; i < 100 && !at; i++) {
     await sleep(150);
     try {
-      port = Number(fs.readFileSync(portFile, "utf8").split(/\r?\n/)[0]);
+      at = /^(\d+)\r?\n(\/devtools\/browser\/[\w-]+)/.exec(fs.readFileSync(portFile, "utf8"));
     } catch {
       /* not yet */
     }
   }
-  if (!port) {
+  if (!at) {
     kill(proc);
     throw new Error("The browser didn't start within 15 seconds.");
   }
-  const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-  const page = list.find((t) => t.type === "page");
-  if (!page) throw new Error("The browser has no page to use.");
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  const ws = new WebSocket(`ws://127.0.0.1:${at[1]}${at[2]}`);
   await new Promise((res, rej) => {
     ws.addEventListener("open", res, { once: true });
     ws.addEventListener("error", () => rej(new Error("Couldn't connect to the browser.")), { once: true });
   });
-  browser = { proc, profile, ws, nextId: 1, pending: new Map(), listeners: new Set() };
+  browser = { proc, profile, ws, nextId: 1, pending: new Map(), listeners: new Set(), tabs: [], page: undefined };
   ws.addEventListener("message", (ev) => {
     let m;
     try {
@@ -88,25 +87,107 @@ async function start() {
       m.error ? p.rej(new Error(m.error.message || "browser error")) : p.res(m.result);
     } else if (m.method) for (const l of browser.listeners) l(m);
   });
-  if (LOOK_ONLY) {
-    browser.listeners.add((m) => m.method === "Fetch.requestPaused" && gate(m.params));
-    await cdp("Fetch.enable", { patterns: [{ urlPattern: "*", requestStage: "Request" }] });
-    // two ways around it: a service worker's own requests, and what goes over a socket
-    await cdp("Network.enable");
-    await cdp("Network.setBypassServiceWorker", { bypass: true });
-    await cdp("Page.addScriptToEvaluateOnNewDocument", { source: "WebSocket.prototype.send = function () {};" });
+  browser.listeners.add((m) => {
+    if (m.method === "Fetch.requestPaused") gate(m.params, m.sessionId);
+    else if (m.method === "Target.attachedToTarget") void arrived(m.params);
+    else if (m.method === "Target.detachedFromTarget") left(m.params.sessionId);
+    else if (m.method === "Page.javascriptDialogOpening") box(m.params, m.sessionId);
+  });
+  await cdp("Target.setAutoAttach", { ...FOLLOW, filter: ["page", "iframe", "worker", "shared_worker", "service_worker"].map((type) => ({ type })) }, null);
+  for (let i = 0; i < 100 && !browser.page; i++) await sleep(100);
+  if (!browser.page) {
+    stop();
+    throw new Error("The browser has no page to use.");
   }
-  await cdp("Page.enable");
-  await cdp("Runtime.enable");
-  await cdp("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
   return browser;
 }
 
-function cdp(method, params = {}) {
+/** Whatever comes from here is met before it does anything: it stands still until `arrived` lets it go. */
+const FOLLOW = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true };
+/** what goes over a socket isn't a request that could be stopped */
+const NO_SOCKETS = "WebSocket.prototype.send = function () {}; self.WebTransport = undefined;";
+
+/** A tab, a frame of another site or a worker has come. At an address people use, one that can't be held to looking doesn't run. */
+async function arrived({ sessionId, targetInfo }) {
+  const { type, targetId, url } = targetInfo;
+  const to = (method, params) => cdp(method, params, sessionId);
+  const quiet = (p) => p.catch(() => {});
+  const shows = type === "page" || type === "iframe";
+  try {
+    // the browser's own parts are none of the site's
+    if (LOOK_ONLY && !/^(chrome|edge|chrome-extension|extension):/.test(url)) {
+      // a page's own worker has no gate of its own: what it asks for comes by the page's
+      if (type !== "worker") await to("Fetch.enable", { patterns: [{ urlPattern: "*", requestStage: "Request" }] });
+      if (shows) {
+        // a service worker would answer in the page's place, with requests of its own
+        quiet(to("Network.enable"));
+        quiet(to("Network.setBypassServiceWorker", { bypass: true }));
+        quiet(to("Page.addScriptToEvaluateOnNewDocument", { source: NO_SOCKETS }));
+      } else quiet(to("Runtime.evaluate", { expression: NO_SOCKETS }));
+    }
+    quiet(to("Target.setAutoAttach", FOLLOW));
+    if (type === "page") {
+      quiet(to("Page.enable"));
+      quiet(to("Runtime.enable"));
+      quiet(to("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false }));
+    }
+    // known before it goes: a slow page answers nothing until it is there
+    if (type === "page" && browser) {
+      browser.tabs.push({ session: sessionId, id: targetId });
+      browser.page ??= sessionId;
+    }
+    await to("Runtime.runIfWaitingForDebugger");
+  } catch {
+    if (LOOK_ONLY && browser) quiet(cdp("Target.closeTarget", { targetId }, null));
+  }
+}
+
+/** A tab closed (by itself, or by `back`): the one before it is the tester's again. */
+function left(session) {
+  if (!browser?.tabs.some((t) => t.session === session)) return;
+  browser.tabs = browser.tabs.filter((t) => t.session !== session);
+  if (browser.page !== session) return;
+  browser.page = browser.tabs.at(-1)?.session;
+  if (!browser.page) cdp("Target.createTarget", { url: "about:blank" }, null).catch(() => {});
+}
+
+/** What was clicked may open a tab of its own: the tester goes along, as a person would. One that stays empty is closed. */
+async function follow(before) {
+  const tab = browser.tabs.filter((t) => !before.includes(t.session)).at(-1);
+  if (!tab || browser.page === tab.session) return "";
+  const was = browser.page;
+  const held = gated;
+  browser.page = tab.session;
+  // a slow page is still an empty tab for a while; one whose page was stopped stays that way
+  for (let i = 0; i < 30 && gated === held; i++) {
+    const at = await where();
+    if ((at && at !== "about:blank") || (i > 3 && (await evaluate("document.body?.innerText.trim() ?? ''").catch(() => "")))) {
+      await settle();
+      return " It opened in a new tab, and you are in it now: back closes it.";
+    }
+    await sleep(250);
+  }
+  browser.page = was;
+  await cdp("Target.closeTarget", { targetId: tab.id }, null).catch(() => {});
+  return "";
+}
+
+/** The page's own question ("Delete this?") holds everything up until it is answered: with Cancel, unless the click said ok. */
+const boxes = [];
+let okToBox = false;
+function box({ type, message }, session) {
+  const accept = type === "alert" || type === "beforeunload" || okToBox;
+  cdp("Page.handleJavaScriptDialog", { accept }, session).catch(() => {});
+  if (type !== "beforeunload" && boxes.length < 4) boxes.push(`“${clip(message, 200)}”${type === "alert" ? "" : `, answered ${accept ? "OK" : "Cancel"}`}`);
+}
+const boxesSay = () => (boxes.length ? `\n(The page showed a box: ${boxes.splice(0).join("; ")}.)` : "");
+
+/** `session`: the tab the tester is in unless another is named; null: the browser itself. */
+function cdp(method, params = {}, session = browser.page) {
   return new Promise((res, rej) => {
     const id = browser.nextId++;
     browser.pending.set(id, { res, rej });
-    browser.ws.send(JSON.stringify({ id, method, params }));
+    browser.ws.send(JSON.stringify({ id, method, params, ...(session ? { sessionId: session } : {}) }));
     setTimeout(() => {
       if (browser?.pending.has(id)) {
         browser.pending.delete(id);
@@ -119,6 +200,7 @@ function cdp(method, params = {}) {
 /** the saved test account is being signed in: that alone may send something */
 let signingIn = false;
 const stopped = [];
+let gated = 0;
 const DOES = /^(delete|remove|destroy|trash|archive|restore|cancel|approve|reject|accept|decline|confirm|verify|unsubscribe|opt-?out|activate|deactivate|enable|disable|publish|unpublish|send|resend|submit|pay|refund)$/i;
 /** On some sites opening an address is enough to do something: /orders/5/delete, /unsubscribe?token=… A verb by itself is
  *  a page like any other (/publish/); with the one thing it is meant for, it is the doing. */
@@ -134,12 +216,13 @@ function actsWhenOpened(url) {
     return false;
   }
 }
-function gate(p) {
+function gate(p, session) {
   const read = /^(GET|HEAD|OPTIONS)$/i.test(p.request.method) && !actsWhenOpened(p.request.url);
-  if (read || signingIn) return void cdp("Fetch.continueRequest", { requestId: p.requestId }).catch(() => {});
+  if (read || signingIn) return void cdp("Fetch.continueRequest", { requestId: p.requestId }, session).catch(() => {});
+  gated++;
   // "nothing to show" leaves the page where it is; a refusal would put the browser's own error page in its place
-  if (p.resourceType === "Document") cdp("Fetch.fulfillRequest", { requestId: p.requestId, responseCode: 204 }).catch(() => {});
-  else cdp("Fetch.failRequest", { requestId: p.requestId, errorReason: "BlockedByClient" }).catch(() => {});
+  if (p.resourceType === "Document") cdp("Fetch.fulfillRequest", { requestId: p.requestId, responseCode: 204 }, session).catch(() => {});
+  else cdp("Fetch.failRequest", { requestId: p.requestId, errorReason: "BlockedByClient" }, session).catch(() => {});
   if (p.resourceType === "Ping") return;
   try {
     const u = new URL(p.request.url);
@@ -151,6 +234,8 @@ function gate(p) {
 }
 /** what was stopped since the last answer, said once */
 const stoppedSay = () => (stopped.length ? `\n(Look only: your browser stopped ${stopped.splice(0).join(", ")}. That is this browser's doing, not a fault of the app.)` : "");
+
+const noted = () => boxesSay() + stoppedSay();
 
 function kill(proc) {
   if (!proc?.pid) return;
@@ -164,12 +249,13 @@ function kill(proc) {
 
 function stop() {
   if (!browser) return;
+  // ended first: with the line closed, whatever stands still there would go on for a moment, and nothing would stop it
+  kill(browser.proc);
   try {
     browser.ws.close();
   } catch {
     /* closed */
   }
-  kill(browser.proc);
   const dir = browser.profile;
   browser = null;
   for (let i = 0; i < 5; i++) {
@@ -350,11 +436,11 @@ async function login(args) {
 const TOOLS = [
   { name: "open", description: "Open an address (http or https) in the tester's browser and wait for it to load.", inputSchema: { type: "object", properties: { url: { type: "string" } }, required: ["url"] } },
   { name: "read", description: "Read the page: its address, title, visible text, and a numbered list of the things you can click or type into. Use the numbers with click and type; read again after the page changes.", inputSchema: { type: "object", properties: {} } },
-  { name: "click", description: "Click an item by its number from read, or by words it shows.", inputSchema: { type: "object", properties: { n: { type: "number" }, text: { type: "string" } } } },
+  { name: "click", description: "Click an item by its number from read, or by words it shows. If the page asks something in a box of the browser's own (“Are you sure?”), it is answered Cancel, or OK with ok: true.", inputSchema: { type: "object", properties: { n: { type: "number" }, text: { type: "string" }, ok: { type: "boolean" } } } },
   { name: "type", description: "Type into a box by its number from read (what was in it is replaced). enter: true presses Enter afterwards.", inputSchema: { type: "object", properties: { n: { type: "number" }, text: { type: "string" }, enter: { type: "boolean" } }, required: ["n", "text"] } },
   { name: "press", description: `Press a key: ${Object.keys(KEYS).join(", ")}.`, inputSchema: { type: "object", properties: { key: { type: "string" } }, required: ["key"] } },
   { name: "scroll", description: "Scroll the page down or up by most of a screen.", inputSchema: { type: "object", properties: { direction: { type: "string", enum: ["down", "up"] } } } },
-  { name: "back", description: "Go back to the previous page.", inputSchema: { type: "object", properties: {} } },
+  { name: "back", description: "Go back to the previous page. In a tab that was opened by a click, before anything else was opened in it: close it.", inputSchema: { type: "object", properties: {} } },
   { name: "wait", description: "Wait a few seconds (at most 10) for something on the page to finish.", inputSchema: { type: "object", properties: { seconds: { type: "number" } } } },
   { name: "screenshot", description: "See the page as a picture (saved as evidence for the owner). Give it a short name saying what it shows.", inputSchema: { type: "object", properties: { name: { type: "string" } } } },
   { name: "login", description: "On the app's sign-in page: fill in the saved test account and press Enter. You never see the password. Works only on that app's own site.", inputSchema: { type: "object", properties: {} } },
@@ -376,7 +462,7 @@ async function run(name, a) {
     if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error("Only http and https addresses can be opened.");
     const loaded = new Promise((res) => {
       const l = (m) => {
-        if (m.method === "Page.loadEventFired") {
+        if (m.method === "Page.loadEventFired" && m.sessionId === browser?.page) {
           browser?.listeners.delete(l);
           res(true);
         }
@@ -408,9 +494,12 @@ async function run(name, a) {
     }
     if (n === null) throw new Error("Say which item: its number from read, or its words.");
     const c = await center(n);
-    await mouseClick(c.x, c.y);
-    await settle();
-    return `Clicked [${n}]${c.label ? ` "${c.label}"` : ""}. Now at ${await where()}.`;
+    const before = browser.tabs.map((t) => t.session);
+    okToBox = a?.ok === true;
+    await mouseClick(c.x, c.y).finally(() => settle());
+    okToBox = false;
+    const tab = await follow(before);
+    return `Clicked [${n}]${c.label ? ` "${c.label}"` : ""}. Now at ${await where()}.${tab}`;
   }
   if (name === "type") {
     const n = Number(a?.n);
@@ -418,16 +507,20 @@ async function run(name, a) {
     if (secretBox) throw new Error("That box holds the saved password. Leave it to the login tool.");
     await focusAndClear(target(n));
     await cdp("Input.insertText", { text: String(a?.text ?? "").slice(0, 4000) });
+    const before = browser.tabs.map((t) => t.session);
     if (a?.enter) {
       await key("Enter");
       await settle();
     }
-    return `Typed into [${n}]${a?.enter ? " and pressed Enter" : ""}. Now at ${await where()}.`;
+    const tab = await follow(before);
+    return `Typed into [${n}]${a?.enter ? " and pressed Enter" : ""}. Now at ${await where()}.${tab}`;
   }
   if (name === "press") {
+    const before = browser.tabs.map((t) => t.session);
     await key(String(a?.key ?? ""));
     await settle(4000);
-    return `Pressed ${a.key}. Now at ${await where()}.`;
+    const tab = await follow(before);
+    return `Pressed ${a.key}. Now at ${await where()}.${tab}`;
   }
   if (name === "scroll") {
     await evaluate(`window.scrollBy(0, ${a?.direction === "up" ? -1 : 1} * Math.round(innerHeight * 0.8))`);
@@ -435,6 +528,12 @@ async function run(name, a) {
     return `Scrolled ${a?.direction === "up" ? "up" : "down"}.`;
   }
   if (name === "back") {
+    const tab = browser.tabs.find((t) => t.session === browser.page);
+    if (browser.tabs.length > 1 && (await cdp("Page.getNavigationHistory")).currentIndex === 0) {
+      await cdp("Target.closeTarget", { targetId: tab.id }, null);
+      for (let i = 0; i < 20 && browser.page === tab.session; i++) await sleep(100);
+      return `Closed that tab. Now at ${await where()}.`;
+    }
     await evaluate("history.back()");
     await settle();
     return `Went back. Now at ${await where()}.`;
@@ -487,10 +586,10 @@ rl.on("line", async (raw) => {
     if (m.method === "tools/call") {
       try {
         const out = await run(m.params?.name, m.params?.arguments ?? {});
-        const content = typeof out === "string" ? [{ type: "text", text: out + stoppedSay() }] : [{ type: "image", data: out.image, mimeType: "image/png" }, { type: "text", text: out.text + stoppedSay() }];
+        const content = typeof out === "string" ? [{ type: "text", text: out + noted() }] : [{ type: "image", data: out.image, mimeType: "image/png" }, { type: "text", text: out.text + noted() }];
         return send({ jsonrpc: "2.0", id: m.id, result: { content } });
       } catch (e) {
-        return send({ jsonrpc: "2.0", id: m.id, result: { isError: true, content: [{ type: "text", text: clip(e?.message ?? e, 400) + stoppedSay() }] } });
+        return send({ jsonrpc: "2.0", id: m.id, result: { isError: true, content: [{ type: "text", text: clip(e?.message ?? e, 400) + noted() }] } });
       }
     }
     send({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "method not found" } });
