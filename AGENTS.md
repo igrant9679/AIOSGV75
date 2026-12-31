@@ -5177,6 +5177,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       the card brings all of them first (`of`, lib/oneByOneRules.ts).
     - Why the run stands still is said on each. Its own choice when it spares the plan ("Go on, use the rest" / "Let it rest") is one
       more card. Stop, Go on and Snooze belong to the whole run and stay on its card in the list.
+    - Under "3 waiting on you" the Inbox says how many answers that is ("14 to answer in all").
     Tests: scripts/test-one-by-one.mjs.
 
 302. **What an Autopilot run keeps for the owner is answered in one tap, by the answers that fit its words.** (2026-12-30. Two runs kept

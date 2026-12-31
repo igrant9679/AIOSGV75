@@ -690,7 +690,7 @@ export default function InboxSection() {
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <h2 className="text-[17px] font-semibold tracking-tight text-ink">{waiting.length ? `${waiting.length} waiting on you` : view.checking ? "Looking at what waits on you…" : "Nothing waits on you"}</h2>
-            <p className="text-[11px] text-ink-faint">{view.checking ? `from ${ago(view.at)} ago, looking again…` : `${view.running} running${piloted.length ? ` · ${piloted.length} on Autopilot` : ""}${snoozed.length ? ` · ${snoozed.length} snoozed` : ""}`}</p>
+            <p className="text-[11px] text-ink-faint">{view.checking ? `from ${ago(view.at)} ago, looking again…` : `${singles.length > waiting.length ? `${singles.length} to answer in all · ` : ""}${view.running} running${piloted.length ? ` · ${piloted.length} on Autopilot` : ""}${snoozed.length ? ` · ${snoozed.length} snoozed` : ""}`}</p>
           </div>
           {canAct && !first && !asked && singles.length > 1 && (
             <button type="button" onClick={start} className="min-h-[44px] shrink-0 cursor-pointer rounded-xl border px-4 text-[14px] font-medium" style={{ borderColor: ACCENTS.violet.border, background: ACCENTS.violet.soft, color: ACCENTS.violet.base }}>
