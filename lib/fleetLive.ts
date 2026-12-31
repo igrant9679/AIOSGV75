@@ -8,7 +8,7 @@ import { sessionsSnapshot } from "./sessions";
 import { mergeRemoteSessions, readRemoteSessions } from "./sessionShare";
 import { liveSnapshot, type LiveSession } from "./sessionLive";
 import { eventsView, type EventsView, type SessionEvent } from "./sessionEvents";
-import { renameOver } from "./safeWrite";
+import { replaceFile } from "./safeWrite";
 
 /**
  * The whole machine group's live state in one place: what every open session
@@ -80,7 +80,5 @@ export async function publishLive(): Promise<void> {
   lastWrite = Date.now();
   await fsp.mkdir(liveDir(), { recursive: true });
   const file = path.join(liveDir(), `${os.hostname().replace(/[^A-Za-z0-9_-]+/g, "_")}.json`);
-  const tmp = `${file}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify({ host: os.hostname(), at: Date.now(), live }), "utf8");
-  await renameOver(tmp, file);
+  await replaceFile(file, JSON.stringify({ host: os.hostname(), at: Date.now(), live }));
 }

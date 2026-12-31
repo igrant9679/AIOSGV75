@@ -5,6 +5,7 @@ import os from "os";
 import path from "path";
 import { cleanEnv } from "./runners";
 import { docsOnly, holdForUpdate } from "./versionRules";
+import { replaceFileSync } from "./safeWrite";
 
 /**
  * Updating Mission Control on any machine from Fleet → Versions.
@@ -66,12 +67,7 @@ const readJson = <T>(file: string): T | null => {
   }
 };
 
-function writeJson(file: string, data: unknown): void {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), "utf8");
-  fs.renameSync(tmp, file);
-}
+const writeJson = (file: string, data: unknown): void => replaceFileSync(file, JSON.stringify(data, null, 2));
 
 /** Called once at server start (lib/scheduler.ts): remember which build this process serves. */
 export function recordRunningBuild(): void {

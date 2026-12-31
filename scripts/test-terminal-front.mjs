@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+registerHooks({ resolve: (s, c, next) => next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c) }); // as Next finds "./safeWrite"
 
 // lib/terminalFront.ts frontTerminalDenied + lib/webFrontRules.ts (rule 136).
 // Run: node --experimental-strip-types scripts/test-terminal-front.mjs

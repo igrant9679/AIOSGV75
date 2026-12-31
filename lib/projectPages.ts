@@ -4,7 +4,7 @@ import fsp from "fs/promises";
 import path from "path";
 import { vaultInfo } from "./vault";
 import { cleanPage, newNotes, pageFile, pageMarkdown, pagePrompt, pageProjects, readPageMeta, type PRow } from "./projectPagesRules";
-import { renameOver } from "./safeWrite";
+import { replaceFile, replaceFileSync } from "./safeWrite";
 
 /**
  * Living project pages (rule 67; pure parts lib/projectPagesRules.ts): Agentic OS/Project Pages/<project>.md, written by
@@ -36,7 +36,7 @@ const readState = (): State => {
 const writeState = (s: State) => {
   try {
     fs.mkdirSync(path.dirname(STATE), { recursive: true });
-    fs.writeFileSync(STATE, JSON.stringify(s), "utf8");
+    replaceFileSync(STATE, JSON.stringify(s));
   } catch {
     /* best effort */
   }
@@ -106,12 +106,7 @@ async function updatePage(project: string, rows: PRow[], prev: string | null, me
   const md = pageMarkdown(project, body, { project, through, sessions: rows.length, updated: Date.now() }, product);
   await fsp.mkdir(dir(), { recursive: true });
   const file = path.join(dir(), pageFile(project));
-  const tmp = `${file}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, md, "utf8");
-  await fsp.rename(tmp, file).catch(async () => {
-    await new Promise((r) => setTimeout(r, 500));
-    await renameOver(tmp, file);
-  });
+  await replaceFile(file, md);
   writeState({ ...st, day: today(), count: count + 1, lastAt: Date.now(), last: project, lastError: undefined });
 }
 

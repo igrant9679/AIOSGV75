@@ -154,10 +154,46 @@ export async function renameOver(tmp: string, file: string, tries = 8): Promise<
   }
 }
 
-/** Replace a file whole: a temporary copy, renamed over it (`renameOver`). */
+/** A name of its own for every copy: two parts of one server (rule 1) share the process number, and took each other's copy away. */
+const tempFor = (file: string) => `${file}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 7)}.tmp`;
+
+/** Replace a file whole: a temporary copy, renamed over it (`renameOver`). Every save goes through this (or the one below). */
 export async function replaceFile(file: string, content: string, tries = 8): Promise<void> {
   refuseUnread(file);
-  const tmp = `${file}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 7)}.tmp`;
+  const tmp = tempFor(file);
   await fsp.writeFile(tmp, content, "utf8");
   await renameOver(tmp, file, tries);
+}
+
+/** The same for code that can't wait: half a second at most, then written in place. Its folder is made when it isn't there. */
+export function replaceFileSync(file: string, content: string, tries = 4): void {
+  refuseUnread(file);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = tempFor(file);
+  try {
+    fs.writeFileSync(tmp, content, "utf8");
+    for (let i = 0; i < tries; i++) {
+      try {
+        return fs.renameSync(tmp, file);
+      } catch (e) {
+        if (!RETRY.has(codeOf(e))) throw e;
+        pause(50 * (i + 1));
+      }
+    }
+    fs.writeFileSync(file, content, "utf8");
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+}
+
+/** Copies that a server stopped in the middle of a save left behind: ours by their name (process, time), a day old. How many went. */
+export async function sweepTemps(dir = path.join(process.cwd(), "data"), now = Date.now()): Promise<number> {
+  let gone = 0;
+  for (const n of await fsp.readdir(dir).catch(() => [] as string[])) {
+    if (!/\.\d+\.\d{13}(\.[a-z0-9]{1,5})?\.tmp$/.test(n)) continue;
+    const file = path.join(dir, n);
+    const s = await fsp.lstat(file).catch(() => null);
+    if (s?.isFile() && now - s.mtimeMs > 24 * 3_600_000) await fsp.unlink(file).then(() => gone++, () => {});
+  }
+  return gone;
 }

@@ -4,7 +4,7 @@ import os from "os";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { cleanLimits, MB, outputFolder, pickFiles, safeRel, type OutLimits } from "./outputsRules";
-import { readStoredSync, renameOver, replaceFile } from "./safeWrite";
+import { readStoredSync, replaceFile } from "./safeWrite";
 
 /**
  * Project outputs (rule 60): one folder where everything the fleet produces for the owner lands, whichever
@@ -84,9 +84,7 @@ export async function saveOutputs(folder: string | null, enabled = true): Promis
   const c = await checkLocalFolder(abs);
   if (!c.ok) throw new Error(c.detail);
   const next: OutputsConfig = { enabled, rel: path.relative(vaultInfo().root, abs), updatedAt: Date.now(), limits: readOutputs()?.limits ?? asShown(cleanLimits(null)) };
-  const tmp = `${f}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(next, null, 1), "utf8");
-  await renameOver(tmp, f);
+  await replaceFile(f, JSON.stringify(next, null, 1));
   return next;
 }
 /** Change how many files, and how large, one job may copy. */

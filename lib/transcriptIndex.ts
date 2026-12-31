@@ -2,7 +2,7 @@ import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
 import { claudeTranscript } from "./sessionTools";
-import { renameOver } from "./safeWrite";
+import { replaceFile } from "./safeWrite";
 import { readOn } from "./growingFile";
 import { QUEUED_MARK } from "./midTurnRules";
 
@@ -71,9 +71,7 @@ function load(): Index | null {
 
 async function save(idx: Index): Promise<void> {
   await fsp.mkdir(path.dirname(FILE), { recursive: true });
-  const tmp = `${FILE}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(idx), "utf8");
-  await renameOver(tmp, FILE);
+  await replaceFile(FILE, JSON.stringify(idx));
   G.__mcTx = { idx, mtime: fs.statSync(FILE).mtimeMs };
   G.__mcTxWrite = Date.now();
   G.__mcTxDirty = false;

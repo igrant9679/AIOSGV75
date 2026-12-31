@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import os from "os";
 import { howToStart } from "./plainStart";
+import { replaceFileSync } from "./safeWrite";
 
 /**
  * Telegram failover (rule 47, step 5). Only ONE machine may poll the Telegram bot (two take each other's
@@ -49,7 +50,7 @@ export function readFailoverState(): FailoverState {
 }
 function writeState(s: FailoverState) {
   fs.mkdirSync(path.dirname(STATE), { recursive: true });
-  fs.writeFileSync(STATE, JSON.stringify(s, null, 2), "utf8");
+  replaceFileSync(STATE, JSON.stringify(s, null, 2));
 }
 
 function openclaw(args: string[]): Promise<{ ok: boolean; out: string }> {

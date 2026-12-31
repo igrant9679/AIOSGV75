@@ -2,7 +2,7 @@ import { modelFor } from "./aiModels";
 import { isAuthExpired } from "./signInRules";
 import fsp from "fs/promises";
 import path from "path";
-import { mustRead, readStored, renameOver } from "./safeWrite";
+import { mustRead, readStored, replaceFile } from "./safeWrite";
 import {
   BUILD_STATUSES,
   CLOSED,
@@ -83,9 +83,7 @@ function change<T>(fn: (s: State) => T | Promise<T>): Promise<T> {
     mustRead(FILE);
     const out = await fn(s);
     await fsp.mkdir(path.dirname(FILE), { recursive: true });
-    const tmp = `${FILE}.${process.pid}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify(s));
-    await renameOver(tmp, FILE);
+    await replaceFile(FILE, JSON.stringify(s));
     return out;
   });
   chain = run.catch(() => {});

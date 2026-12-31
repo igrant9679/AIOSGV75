@@ -5,7 +5,7 @@ import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
-import { renameOver, replaceFile } from "./safeWrite";
+import { replaceFile } from "./safeWrite";
 import { brokenForGood } from "./jobListRules";
 import { cleanEnv } from "./runners";
 import { liveClaudeProcesses, sessionsSnapshot, type SessionSummary, type SessionTool } from "./sessions";
@@ -451,9 +451,7 @@ async function groupOn(): Promise<boolean> {
 
 async function writeJson(file: string, data: unknown): Promise<void> {
   await fsp.mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(data), "utf8");
-  await renameOver(tmp, file);
+  await replaceFile(file, JSON.stringify(data));
 }
 
 /** For lib/onedrivePing.ts: the same atomic write the request channel uses. */
@@ -987,7 +985,7 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
   // 2) the vault
   if (attachmentFiles?.length) throw new Error(`${job.hostLabel} can't be reached on your home network right now, so the attached files can't go with the message. Send it without them, or try again later.`);
   if (!(await groupOn())) throw new Error(`${job.hostLabel} can't be reached over the LAN, and the machine group is off here, so the vault can't carry it either.`);
-  if (content) await fsp.mkdir(path.dirname(handoffFile(job.id)), { recursive: true }).then(() => fsp.writeFile(handoffFile(job.id), JSON.stringify(content), "utf8"));
+  if (content) await fsp.mkdir(path.dirname(handoffFile(job.id)), { recursive: true }).then(() => replaceFile(handoffFile(job.id), JSON.stringify(content)));
   job.via = "vault";
   job.status = "sent";
   await writeJson(path.join(requestsDir(job.host), `${job.id}.json`), { v: 1, job: { ...request, via: "vault" }, sentAt: Date.now() });
@@ -1354,7 +1352,7 @@ async function acceptRequestInner(r: SessionJob, via: "lan" | "vault", content?:
     return finishInline(job, async () => {
       const pkg = await exportSession(job.key!);
       await fsp.mkdir(path.dirname(handoffFile(job.id)), { recursive: true });
-      await fsp.writeFile(handoffFile(job.id), JSON.stringify(pkg), "utf8");
+      await replaceFile(handoffFile(job.id), JSON.stringify(pkg));
       return { status: "done", reply: `Sent through the vault.` };
     });
   }

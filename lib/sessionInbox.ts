@@ -3,6 +3,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { enteredIds, takesMidTurn } from "./midTurnRules";
+import { replaceFile } from "./safeWrite";
 
 /**
  * Messages for a session that is OPEN in the Claude app or a terminal (rule 59).
@@ -134,8 +135,8 @@ export async function enqueue(sessionId: string, text: string, jobId?: string, a
   const dir = path.join(DIR, sessionId);
   await fsp.mkdir(dir, { recursive: true });
   const file = path.join(dir, `${Date.now()}-${id}.json`);
-  await fsp.writeFile(`${file}.tmp`, JSON.stringify({ id, text: String(text).slice(0, 60_000), at: Date.now(), jobId, ...(answers ? { answers } : {}), ...(now ? { now: true } : {}) }), "utf8");
-  await fsp.rename(`${file}.tmp`, file); // appears whole or not at all
+  // appears whole or not at all; a virus scan of the new file must not cost the owner their answer
+  await replaceFile(file, JSON.stringify({ id, text: String(text).slice(0, 60_000), at: Date.now(), jobId, ...(answers ? { answers } : {}), ...(now ? { now: true } : {}) }));
   return id;
 }
 

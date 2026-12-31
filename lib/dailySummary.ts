@@ -10,6 +10,7 @@ import { eventsBetween, readAlertSettings } from "./sessionEvents";
 import { listJobs } from "./sessionActions";
 import { sendTelegram } from "./telegram";
 import { SESSION_TOOL_IDS, toolLabel } from "./sessionTools";
+import { replaceFile } from "./safeWrite";
 
 /**
  * Once a day (after 6 AM, run by the master) a note on what every machine did
@@ -107,7 +108,7 @@ export async function maybeDailySummary(): Promise<void> {
     .then((t) => JSON.parse(t) as { lastDate?: string })
     .catch(() => ({}) as { lastDate?: string });
   if (state.lastDate === key || !(await vaultAvailable())) return;
-  await fsp.writeFile(STATE, JSON.stringify({ lastDate: key, at: Date.now() }), "utf8"); // claim first: never twice
+  await replaceFile(STATE, JSON.stringify({ lastDate: key, at: Date.now() })); // claim first: never twice
   const { markdown, short } = await buildDailySummary(y);
   const dir = path.join(vaultInfo().base, "Daily Summaries");
   await fsp.mkdir(dir, { recursive: true });

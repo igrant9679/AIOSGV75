@@ -4,6 +4,7 @@ import os from "os";
 import path from "path";
 import { cleanEnv } from "./runners";
 import { parsePiSession, piModelsJson, type PiParsed } from "./piRules";
+import { replaceFileSync } from "./safeWrite";
 
 /**
  * Pi (rule 180): a lean coding agent (read, bash, edit, write) by the earendil-works team, run as session tool "pi"
@@ -102,9 +103,7 @@ export async function writePiModels(): Promise<{ modelId: string } | null> {
   const text = piModelsJson({ baseUrl: LLAMA_BASE_URL, modelId: lm.model, contextWindow: contextFor(undefined) });
   const file = path.join(PI_AGENT_DIR, "models.json");
   if (fs.existsSync(file) && fs.readFileSync(file, "utf8") === text) return { modelId: lm.model };
-  fs.mkdirSync(PI_AGENT_DIR, { recursive: true });
-  fs.writeFileSync(file + ".tmp", text);
-  fs.renameSync(file + ".tmp", file);
+  replaceFileSync(file, text);
   return { modelId: lm.model };
 }
 

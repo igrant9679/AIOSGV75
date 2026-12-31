@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+registerHooks({ resolve: (s, c, next) => next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c) }); // as Next finds "./safeWrite"
 
 // Tests lib/ollamaAdmin.ts's pure parts: which model names a request may carry, Ollama's "needs a newer version",
 // and the progress line (rule 93). Run: node --experimental-strip-types scripts/test-ollama-admin.mjs

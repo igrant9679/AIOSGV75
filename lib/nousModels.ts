@@ -1,7 +1,7 @@
 import fsp from "fs/promises";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
-import { readStored, renameOver, replaceFile } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * Which Nous Portal model a Hermes run should use — cheapest first.
@@ -125,9 +125,7 @@ export async function nousCatalog(): Promise<NousModel[]> {
         if (models.length < 10) throw new Error("catalogue looked empty");
         await fsp.mkdir(path.dirname(CACHE), { recursive: true });
         const file: CacheFile = { fetchedAt: Date.now(), models };
-        const tmp = `${CACHE}.${process.pid}.tmp`;
-        await fsp.writeFile(tmp, JSON.stringify(file), "utf8");
-        await renameOver(tmp, CACHE);
+        await replaceFile(CACHE, JSON.stringify(file));
         return models;
       } catch {
         return cached?.models ?? [];
@@ -178,9 +176,7 @@ export async function saveRunPicker(bot: string | null, by?: string): Promise<st
   if (await vaultAvailable()) {
     const f = pickerFile();
     await fsp.mkdir(path.dirname(f), { recursive: true });
-    const tmp = `${f}.${process.pid}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify({ bot, by, at: Date.now() }, null, 2));
-    await renameOver(tmp, f);
+    await replaceFile(f, JSON.stringify({ bot, by, at: Date.now() }, null, 2));
     return bot ?? undefined;
   }
   let cur: Record<string, unknown> = {};

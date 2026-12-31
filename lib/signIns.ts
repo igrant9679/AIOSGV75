@@ -7,6 +7,7 @@ import { CLAUDE_SIGNIN_CONTROLS, CODEX_SIGNIN_CONTROLS } from "./controlRules";
 import { signedInSince } from "./claudeSignInRules";
 import { CODEX_SIGNED_IN_RE, cleanCodexMachines, codexLoginOf, codexProblems, type CodexLogin, type CodexMachine } from "./codexSignInRules";
 import { SETTLED, cleanSignIns, loginOf, signInsFrom, type ClaudeLogin, type SignInMachine } from "./signInRules";
+import { replaceFile } from "./safeWrite";
 
 /**
  * Rule 200: machines whose Claude Code sign-in can't be used, on this network (from every machine's published Health
@@ -134,8 +135,7 @@ export async function signInsTick(isMaster: boolean): Promise<void> {
         const at = Date.now();
         const list = JSON.stringify({ at, machines: cleanSignIns(r.json, at), codex: cleanCodexMachines((r.json as { codex?: unknown } | null)?.codex, at) });
         const file = path.join(elsewhereDir(), `${e.id}.json`);
-        await fsp.writeFile(`${file}.tmp`, list);
-        await fsp.rename(`${file}.tmp`, file).catch(async () => fsp.writeFile(file, list));
+        await replaceFile(file, list);
       } catch {
         /* not connected right now: the last list ages out by itself */
       }

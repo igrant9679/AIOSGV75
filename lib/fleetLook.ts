@@ -5,6 +5,7 @@ import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { sanitizeAppearance, type Appearance } from "./appearance";
 import { cleanLook, type CustomLook } from "./lookCustom";
+import { replaceFile } from "./safeWrite";
 
 /**
  * The fleet look: one appearance the owner pushes to every machine (Appearance → Push to the whole
@@ -55,21 +56,7 @@ export function readFleetLook(): FleetLook | null {
 
 async function replace(f: string, text: string) {
   await fsp.mkdir(path.dirname(f), { recursive: true });
-  const tmp = `${f}.${process.pid}.${Date.now()}.tmp`;
-  await fsp.writeFile(tmp, text, "utf8");
-  // the vault is a OneDrive folder: a rename can be refused for a moment (rule 24)
-  for (let i = 0; ; i++) {
-    try {
-      await fsp.rename(tmp, f);
-      return;
-    } catch (e) {
-      if (i >= 8) {
-        await fsp.rm(tmp, { force: true }).catch(() => {});
-        throw e;
-      }
-      await new Promise((r) => setTimeout(r, 250 * (i + 1)));
-    }
-  }
+  await replaceFile(f, text);
 }
 
 export async function pushFleetLook(input: { appearance: unknown; theme?: unknown; custom: unknown; name?: unknown; by: string }): Promise<FleetLook> {

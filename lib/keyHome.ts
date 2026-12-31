@@ -4,6 +4,7 @@ import os from "os";
 import path from "path";
 import { ACCENT_IDS, isLocalEndpoint, readRegistry, uniqueId, writeRegistry, type LlmConfig } from "./registry";
 import { readWorkHome } from "./workHome";
+import { replaceFile } from "./safeWrite";
 
 /**
  * The primary machine for shared keys (rule 75): the Work home (rule 48, Legion7 on the owner's own network: always
@@ -257,9 +258,7 @@ async function readShareState(): Promise<Record<string, ShareRecord>> {
 }
 async function writeShareState(models: Record<string, ShareRecord>): Promise<void> {
   await fsp.mkdir(path.dirname(STATE), { recursive: true });
-  const tmp = `${STATE}.${process.pid}.${Date.now()}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify({ models }, null, 1), "utf8");
-  await fsp.rename(tmp, STATE).catch(() => fsp.unlink(tmp).catch(() => {}));
+  await replaceFile(STATE, JSON.stringify({ models }, null, 1)).catch(() => {});
 }
 
 /**

@@ -1,6 +1,7 @@
 import { spawn } from "child_process";
 import fs from "fs/promises";
 import path from "path";
+import { replaceFile } from "./safeWrite";
 
 /**
  * Small, careful edits to this machine's .env.local (one KEY=value line each),
@@ -14,8 +15,9 @@ export async function setEnvVar(key: string, value: string): Promise<void> {
   let text = "";
   try {
     text = await fs.readFile(ENV_FILE(), "utf8");
-  } catch {
-    /* new file */
+  } catch (e) {
+    // only a file that isn't there is a new one: one that is busy for a moment held this machine's whole setup, and one line of it would be left
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw Object.assign(new Error(".env.local couldn't be read just now, so nothing was changed. Try again in a moment."), { status: 503 });
   }
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text ? text.split(/\r?\n/) : [];
@@ -26,7 +28,7 @@ export async function setEnvVar(key: string, value: string): Promise<void> {
     while (lines.length && lines[lines.length - 1].trim() === "") lines.pop();
     lines.push(line, "");
   }
-  await fs.writeFile(ENV_FILE(), lines.join(eol), "utf8");
+  await replaceFile(ENV_FILE(), lines.join(eol));
 }
 
 /**

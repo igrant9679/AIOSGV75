@@ -5,6 +5,7 @@ import { listMissions } from "./missions";
 import { listSchedules } from "./schedules";
 import { sendTelegram } from "./telegram";
 import { scheduleFailures, type RunState } from "./scheduleRules";
+import { replaceFile } from "./safeWrite";
 
 /**
  * "Needs Attention" aggregator: everything currently blocked on the owner or
@@ -103,6 +104,6 @@ export async function nudgeStaleApprovals(): Promise<void> {
     const pendingIds = new Set(approvals.filter((a) => a.status === "pending").map((a) => a.id));
     for (const id of Object.keys(nudged)) if (!pendingIds.has(id)) delete nudged[id];
     await fs.mkdir(path.dirname(NUDGE_FILE), { recursive: true });
-    await fs.writeFile(NUDGE_FILE, JSON.stringify(nudged), "utf8");
+    await replaceFile(NUDGE_FILE, JSON.stringify(nudged));
   }
 }

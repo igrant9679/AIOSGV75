@@ -2,6 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { spawn } from "child_process";
+import { replaceFileSync } from "./safeWrite";
 
 /**
  * Setup steps that used to be manual on every machine (the owner, 2026-11-30: "make the Daedalus Claude desktop
@@ -38,7 +39,7 @@ function read(): UpkeepState {
 function write(s: UpkeepState): void {
   try {
     fs.mkdirSync(DATA, { recursive: true });
-    fs.writeFileSync(FILE, JSON.stringify(s, null, 2), "utf8");
+    replaceFileSync(FILE, JSON.stringify(s, null, 2));
   } catch {
     /* not writable: it runs again next start */
   }
@@ -173,7 +174,7 @@ export async function oneDriveTick(): Promise<void> {
     .sort((a, b) => b.folder.length - a.folder.length)[0];
   const prev = oneDriveState() ?? {};
   if (!acct) {
-    fs.writeFileSync(OD_FILE, JSON.stringify({ checkedAt: Date.now(), error: "the vault isn't in a OneDrive folder on this machine" }));
+    replaceFileSync(OD_FILE, JSON.stringify({ checkedAt: Date.now(), error: "the vault isn't in a OneDrive folder on this machine" }));
     return;
   }
   const cmds = ([] as string[]).concat(j.cmds ?? []).map((c) => String(c).toLowerCase());
@@ -200,7 +201,7 @@ export async function oneDriveTick(): Promise<void> {
       console.log(`[mission-control] OneDrive for ${st.name} (the vault's library) wasn't running: started it`);
     } else st.error = "OneDrive.exe not found";
   }
-  fs.writeFileSync(OD_FILE, JSON.stringify(st));
+  replaceFileSync(OD_FILE, JSON.stringify(st));
 }
 
 /**
@@ -246,7 +247,7 @@ export async function restartOneDrive(): Promise<{ ok: boolean; detail: string }
     console.warn("[mission-control] self-healing: OneDrive didn't close when asked, so it wasn't restarted");
     return { ok: false, detail: "OneDrive didn't close within a minute when asked, so it wasn't restarted. Restart the PC, or end OneDrive in Task Manager and start it again." };
   }
-  fs.writeFileSync(OD_FILE, JSON.stringify({ ...prev, healedAt: Date.now(), heals: (prev.heals ?? 0) + 1 }));
+  replaceFileSync(OD_FILE, JSON.stringify({ ...prev, healedAt: Date.now(), heals: (prev.heals ?? 0) + 1 }));
   console.log("[mission-control] self-healing: restarted OneDrive on this machine");
   return { ok: true, detail: "OneDrive was closed and started again." };
 }

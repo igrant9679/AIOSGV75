@@ -8,6 +8,7 @@ import { askAgain, cleanNote, howTo, noteText, pushListed, pushOrder, sendResult
 import { nameHermesChat } from "./hermesChatName";
 import { alertChat, hermesHome, hermesProfiles } from "./hermesSessions";
 import { cleanEnv } from "./runners";
+import { replaceFileSync } from "./safeWrite";
 
 /**
  * Rule 206: an alert to the Hermes phone app, sent by the Hermes the phone is paired with, through Hermes's own
@@ -54,7 +55,7 @@ export function readHermesPush(): HermesPushRecord | null {
 }
 function write(r: HermesPushRecord): HermesPushRecord {
   fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  fs.writeFileSync(FILE, JSON.stringify(r, null, 2), "utf8");
+  replaceFileSync(FILE, JSON.stringify(r, null, 2));
   return r;
 }
 

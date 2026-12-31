@@ -1,7 +1,7 @@
 import fsp from "fs/promises";
 import path from "path";
 import { findSubscriptions, flagsFor, monthlyTotals, subscriptionTotals, type Flag } from "./spendRules";
-import { readStored, renameOver } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * Rule 145: subscriptions & spend, built on the email agent's ledger (lib/mailAgent.ts `payments`, every receipt the
@@ -30,9 +30,7 @@ async function read(): Promise<SpendStore> {
 async function write(s: SpendStore): Promise<void> {
   await fsp.mkdir(path.dirname(FILE), { recursive: true });
   const told = Object.fromEntries(Object.entries(s.told).filter(([, t]) => t > Date.now() - 400 * 86_400_000));
-  const tmp = `${FILE}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify({ ...s, told }, null, 1));
-  await renameOver(tmp, FILE);
+  await replaceFile(FILE, JSON.stringify({ ...s, told }, null, 1));
 }
 
 async function compute() {

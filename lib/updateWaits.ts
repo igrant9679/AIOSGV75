@@ -4,6 +4,7 @@ import path from "path";
 import { clusterStatus, readConfig } from "./cluster";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { cleanWait, looksAfter, nextStep, selfPullStep, WAIT_MAX_AGE_MS, type UpdateWait } from "./versionRules";
+import { replaceFile } from "./safeWrite";
 
 /**
  * "Update when it's back on" (Fleet → Versions, rule 88 in AGENTS.md).
@@ -34,21 +35,7 @@ async function waitsDir(): Promise<string> {
 async function write(dir: string, w: UpdateWait): Promise<void> {
   await fsp.mkdir(dir, { recursive: true });
   const file = fileOf(dir, w.host);
-  const tmp = `${file}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(w, null, 2), "utf8");
-  // the vault is a OneDrive folder: a rename can be refused for a moment (rule 24)
-  for (let i = 0; ; i++) {
-    try {
-      await fsp.rename(tmp, file);
-      return;
-    } catch (e) {
-      if (i >= 5) {
-        await fsp.rm(tmp, { force: true }).catch(() => {});
-        throw e;
-      }
-      await new Promise((r) => setTimeout(r, 150 * (i + 1)));
-    }
-  }
+  await replaceFile(file, JSON.stringify(w, null, 2));
 }
 
 export async function listUpdateWaits(): Promise<UpdateWait[]> {

@@ -15,7 +15,7 @@ import { signInTarget } from "./hermesSignInRules";
 import { claudeTarget } from "./claudeSignInRules";
 import { codexTarget } from "./codexSignInRules";
 import { blockedBy, busyText, cliTarget, provedBadText, TOOL_NAME, updatedText, type LevelTool } from "./toolLevelRules";
-import { renameOver } from "./safeWrite";
+import { replaceFile, replaceFileSync } from "./safeWrite";
 
 /**
  * Fleet → Setup: what each machine's AI tools are set up with, side by side.
@@ -214,7 +214,7 @@ async function cliVersions(force = false): Promise<MachineSetup["clis"]> {
   const gone = cached?.key === key && clis.some((c) => !c.version && (cached.missed || cached.clis.some((o) => o.name === c.name && o.version)));
   const missed = gone && (cached?.missed ?? 0) < 6 ? (cached?.missed ?? 0) + 1 : 0;
   try {
-    fs.writeFileSync(CLI_CACHE, JSON.stringify({ at: Date.now(), key, ...(missed ? { missed } : {}), clis }), "utf8");
+    replaceFileSync(CLI_CACHE, JSON.stringify({ at: Date.now(), key, ...(missed ? { missed } : {}), clis }));
   } catch {
     /* next time */
   }
@@ -227,7 +227,7 @@ interface Parked {
 const readParked = (): Parked => readJson<Parked>(PARKED_FILE) ?? {};
 const writeParked = (p: Parked) => {
   fs.mkdirSync(path.dirname(PARKED_FILE), { recursive: true });
-  fs.writeFileSync(PARKED_FILE, JSON.stringify(p, null, 2), "utf8");
+  replaceFileSync(PARKED_FILE, JSON.stringify(p, null, 2));
 };
 
 /** This machine's setup, read now. */
@@ -355,12 +355,7 @@ export async function publishSetup(force = false): Promise<MachineSetup | null> 
   lastPublish = Date.now();
   const s = await collectSetup();
   await fsp.mkdir(dir(), { recursive: true });
-  const tmp = `${fileFor(s.host)}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(s), "utf8");
-  await fsp.rename(tmp, fileFor(s.host)).catch(async () => {
-    await new Promise((r) => setTimeout(r, 500));
-    await renameOver(tmp, fileFor(s.host));
-  });
+  await replaceFile(fileFor(s.host), JSON.stringify(s));
   return s;
 }
 

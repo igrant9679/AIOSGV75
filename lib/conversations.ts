@@ -2,6 +2,7 @@ import fs from "fs/promises";
 import path from "path";
 import { vaultInfo, vaultAvailable } from "./vault";
 import { runAgentText } from "./runners";
+import { replaceFile } from "./safeWrite";
 
 /**
  * Conversation search — parses the vault's daily chat logs
@@ -375,7 +376,7 @@ async function readSummaries(): Promise<Record<string, string>> {
 }
 async function writeSummaries(m: Record<string, string>): Promise<void> {
   await fs.mkdir(path.dirname(SUMMARY_FILE), { recursive: true });
-  await fs.writeFile(SUMMARY_FILE, JSON.stringify(m, null, 2), "utf8");
+  await replaceFile(SUMMARY_FILE, JSON.stringify(m, null, 2));
 }
 
 function summaryPrompt(it: SearchItem): string {

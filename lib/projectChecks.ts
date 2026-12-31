@@ -1,6 +1,6 @@
 import fsp from "fs/promises";
 import path from "path";
-import { readStored, renameOver } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * The commands a project trusts as evidence — `npm test`, `npm run build`,
@@ -75,9 +75,7 @@ export async function dropChecks(folder: string): Promise<number> {
     const had = store[key]?.length ?? 0;
     if (!(key in store)) return 0;
     delete store[key];
-    const tmp = `${FILE}.${process.pid}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify(store, null, 2), "utf8");
-    await renameOver(tmp, FILE);
+    await replaceFile(FILE, JSON.stringify(store, null, 2));
     return had;
   } catch {
     return 0;
@@ -105,8 +103,6 @@ export async function saveChecks(folder: string, input: unknown): Promise<Projec
   if (out.length === 0) delete store[key];
   else store[key] = out;
   await fsp.mkdir(path.dirname(FILE), { recursive: true });
-  const tmp = `${FILE}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(store, null, 2), "utf8");
-  await renameOver(tmp, FILE);
+  await replaceFile(FILE, JSON.stringify(store, null, 2));
   return out;
 }

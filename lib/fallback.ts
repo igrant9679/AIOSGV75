@@ -9,7 +9,7 @@ import { acpInstalled, findAcpAgent, readAcpAgents } from "./acpAgents";
 import { localChoice, localModelFits, servedLocalModel, servedQwen } from "./localModel";
 import { DEFAULT_ORDER, STEP_RE, type FallbackStep } from "./fallbackPlan";
 import type { SubscriptionMeter } from "./sessions";
-import { readStored, renameOver } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * This machine's "when a plan hits its limit" setting (data/fallback.json) and what each step needs
@@ -58,9 +58,7 @@ export async function saveFallback(v: Partial<FallbackSettings>): Promise<Fallba
     order: Array.isArray(v.order) ? [...new Set(v.order.filter((s): s is string => typeof s === "string" && STEP_RE.test(s)))].slice(0, 12) : cur.order,
   };
   await fsp.mkdir(path.dirname(FILE), { recursive: true });
-  const tmp = `${FILE}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify({ ...next, glmSeen: true, qwenSeen: true }, null, 2), "utf8");
-  await renameOver(tmp, FILE);
+  await replaceFile(FILE, JSON.stringify({ ...next, glmSeen: true, qwenSeen: true }, null, 2));
   return next;
 }
 

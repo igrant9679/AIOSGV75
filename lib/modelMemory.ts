@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { idleModels, isWarm, llamaActive, llamaUnloadDue, parsePs, pickUnload, pickUnloadBeside, releasePlan, slotsBusy, WARM_BACKOFF_MS, warmPlan } from "./modelMemoryRules";
+import { replaceFileSync } from "./safeWrite";
 
 /**
  * Rule 96: the memory guard for local models, and the model a machine keeps loaded. `modelMemoryTick` runs every
@@ -40,7 +41,7 @@ function read(): State {
 }
 function write(s: State): void {
   fs.mkdirSync(path.dirname(STATE()), { recursive: true });
-  fs.writeFileSync(STATE(), JSON.stringify({ ...s, unloads: s.unloads.slice(-20) }, null, 2));
+  replaceFileSync(STATE(), JSON.stringify({ ...s, unloads: s.unloads.slice(-20) }, null, 2));
 }
 
 /** Ask Ollama to load a model (keepAlive -1: until told otherwise) or unload it (0). No prompt: nothing is generated. */

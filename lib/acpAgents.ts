@@ -6,7 +6,7 @@ import { findOnPath } from "./onPath";
 import { cliAvailable } from "./cliAvailable";
 import { ACP_AGENT_RE } from "./sessionTools";
 import { ACP_PRESETS, presetFor, type AcpAgentInfo } from "./acpPresets";
-import { readStored, renameOver } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * This machine's agents that speak the Agent Client Protocol (data/acp-agents.json).
@@ -59,9 +59,7 @@ export async function saveAcpAgents(list: unknown): Promise<AcpAgent[]> {
     out.push(a);
   }
   await fsp.mkdir(path.dirname(FILE), { recursive: true });
-  const tmp = `${FILE}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify({ agents: out }, null, 2), "utf8");
-  await renameOver(tmp, FILE);
+  await replaceFile(FILE, JSON.stringify({ agents: out }, null, 2));
   return out;
 }
 

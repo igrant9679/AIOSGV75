@@ -2,6 +2,7 @@ import fs from "fs";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
+import { replaceFile } from "./safeWrite";
 
 /**
  * The terminal from the web front (rule 136; rule 85 otherwise keeps the terminal at the machine). Off unless the
@@ -23,7 +24,7 @@ export function terminalFrontOn(): boolean {
 
 export async function setTerminalFront(on: boolean): Promise<void> {
   await fsp.mkdir(path.dirname(FILE), { recursive: true });
-  await fsp.writeFile(FILE, JSON.stringify({ on, changedAt: Date.now() }, null, 1));
+  await replaceFile(FILE, JSON.stringify({ on, changedAt: Date.now() }, null, 1));
 }
 
 /** Why a request through the web front may not use the terminal; null when it may. */

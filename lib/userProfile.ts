@@ -5,6 +5,7 @@ import { listExchanges } from "./conversations";
 import { readTasks } from "./tasks";
 import { runAgentText } from "./runners";
 import { ownerName } from "./netSettings";
+import { replaceFile } from "./safeWrite";
 
 /**
  * The fleet-wide user profile: a maintained "who you are working with" note,
@@ -59,7 +60,7 @@ export async function readProfileState(): Promise<ProfileState> {
 
 async function writeProfileState(s: ProfileState): Promise<void> {
   await fs.mkdir(path.dirname(STATE_FILE), { recursive: true });
-  await fs.writeFile(STATE_FILE, JSON.stringify(s, null, 2), "utf8");
+  await replaceFile(STATE_FILE, JSON.stringify(s, null, 2));
 }
 
 /** Guards against a slow refresh overlapping the next 30s tick in THIS process.

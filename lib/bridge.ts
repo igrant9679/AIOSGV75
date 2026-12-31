@@ -9,7 +9,7 @@ import { createApproval, listApprovals } from "./approvals";
 import { listMissions, startMission } from "./missions";
 import { hubSnapshot } from "./activity";
 import { listSchedules } from "./schedules";
-import { readStored, renameOver, replaceFile } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 import { toolLabel } from "./sessionTools";
 import { healthLines, scheduleStatusText, type HealthLine, type HealthReport } from "./bridgeRules";
 
@@ -102,9 +102,7 @@ function note(meta: Record<string, string | undefined>, body: string): string {
 
 async function writeAtomic(file: string, text: string): Promise<void> {
   await fsp.mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, text, "utf8");
-  await renameOver(tmp, file);
+  await replaceFile(file, text);
 }
 
 // ─── README for the agents ───

@@ -80,7 +80,7 @@ export function localPersonId(): string {
 export async function setLocalPerson(id: string): Promise<string> {
   if (id !== "owner" && !readPeople().some((p) => p.id === id && !p.off)) throw new Error("No such person.");
   await fsp.mkdir(path.dirname(LOCAL_FILE), { recursive: true });
-  await fsp.writeFile(LOCAL_FILE, JSON.stringify({ id }));
+  await replaceFile(LOCAL_FILE, JSON.stringify({ id }));
   return id;
 }
 

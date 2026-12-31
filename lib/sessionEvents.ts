@@ -13,7 +13,7 @@ import { answeredByResult, askFromTool, asksOwner, ASK_LABEL, autoModeStopped, c
 import { cleanGoing, goingOf, type GoingPick, type GoingTold } from "./keepGoingRules";
 import { drainSpoolFile } from "./hookSpool";
 import { linesFrom } from "./growingFile";
-import { mustRead, readStored, renameOver, replaceFile } from "./safeWrite";
+import { mustRead, readStored, replaceFile } from "./safeWrite";
 
 /**
  * Session events from Claude Code hooks and Codex's notify program
@@ -165,9 +165,7 @@ function mutate<T>(fn: (s: Store) => T): Promise<T> {
     const cutoff = Date.now() - 3 * NEEDS_WINDOW_MS;
     for (const [id, at] of Object.entries(s.dismissed)) if (at < cutoff) delete s.dismissed[id];
     await fsp.mkdir(path.dirname(STORE), { recursive: true });
-    const tmp = `${STORE}.${process.pid}.${Date.now()}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify(s), "utf8");
-    await renameOver(tmp, STORE);
+    await replaceFile(STORE, JSON.stringify(s));
     return out;
   });
   chain = run.catch(() => {});
@@ -532,9 +530,7 @@ async function publishEvents(): Promise<void> {
   const own = (await readStore()).own.slice(0, 100);
   await fsp.mkdir(eventsDir(), { recursive: true });
   const file = path.join(eventsDir(), `${me().replace(/[^A-Za-z0-9_-]+/g, "_")}.json`);
-  const tmp = `${file}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify({ host: me(), at: Date.now(), events: own }), "utf8");
-  await renameOver(tmp, file);
+  await replaceFile(file, JSON.stringify({ host: me(), at: Date.now(), events: own }));
 }
 
 async function vaultEvents(): Promise<SessionEvent[]> {
@@ -655,7 +651,7 @@ export async function alertsTick(sessions: SessionSummary[]): Promise<void> {
   }
   // first run: don't flood you with everything that's already open
   if (!sent) {
-    await fsp.writeFile(SENT, JSON.stringify(view.needs.map((n) => n.id)), "utf8");
+    await replaceFile(SENT, JSON.stringify(view.needs.map((n) => n.id)));
     return;
   }
   let fresh = view.needs.filter((n) => !sent!.includes(n.id) && ((n.reason === "waiting" && t.waiting) || (n.reason === "long" && t.longFinished)));
@@ -676,5 +672,5 @@ export async function alertsTick(sessions: SessionSummary[]): Promise<void> {
     await sendTelegram(text, { pushed: n.reason === "waiting" }).catch(() => false);
     sent.push(n.id);
   }
-  if (fresh.length) await fsp.writeFile(SENT, JSON.stringify(sent.slice(-500)), "utf8");
+  if (fresh.length) await replaceFile(SENT, JSON.stringify(sent.slice(-500)));
 }

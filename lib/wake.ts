@@ -4,6 +4,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { broadcastOf, cleanWake, magicPacket, wakeMacs, type WakeInfo } from "./wakeRules";
+import { replaceFileSync } from "./safeWrite";
 
 /**
  * Wake a machine that is off (rule 94). Each machine records its own network cards and the settings that decide
@@ -86,7 +87,7 @@ export async function refreshWakeInfo(): Promise<WakeInfo | null> {
   if (!info) return null;
   try {
     fs.mkdirSync(DATA(), { recursive: true });
-    fs.writeFileSync(INFO_FILE(), JSON.stringify(info, null, 2));
+    replaceFileSync(INFO_FILE(), JSON.stringify(info, null, 2));
   } catch {
     /* the heartbeat just carries nothing new */
   }
@@ -117,7 +118,7 @@ export async function rememberWake(): Promise<void> {
     known[n.host] = { label: n.label || n.host, lanAddrs, wake: w, seenAt: n.ts ?? Date.now() };
     changed = true;
   }
-  if (changed) fs.writeFileSync(KNOWN_FILE(), JSON.stringify(known, null, 2));
+  if (changed) replaceFileSync(KNOWN_FILE(), JSON.stringify(known, null, 2));
 }
 
 let lastRefresh = 0;

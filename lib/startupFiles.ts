@@ -15,7 +15,7 @@ import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { CHECK_EVERY_MS, missingFrom, newsAfter, restorePlan, STARTUP_FILES, trimRestores, type Restore, type StartupState } from "./startupFilesRules";
-import { renameOver } from "./safeWrite";
+import { replaceFile } from "./safeWrite";
 
 const DIR = () => process.cwd();
 const FILE = () => path.join(DIR(), "data", "startup-files.json");
@@ -31,9 +31,7 @@ export function startupFilesState(): StartupState | null {
 
 async function writeState(s: StartupState): Promise<void> {
   await fsp.mkdir(path.dirname(FILE()), { recursive: true });
-  const tmp = `${FILE()}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(s, null, 2), "utf8");
-  await renameOver(tmp, FILE());
+  await replaceFile(FILE(), JSON.stringify(s, null, 2));
 }
 
 function git(args: string[]): Promise<{ code: number; out: string; err: string }> {

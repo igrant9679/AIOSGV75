@@ -11,6 +11,7 @@ import os from "os";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { cleanShared, cleanWhole, clip, mergeNotify, type NotifyEntry, type NotifyView, type SharedNotifyLog } from "./notifyLogRules";
+import { replaceFile } from "./safeWrite";
 
 export type { NotifyEntry, NotifyView } from "./notifyLogRules";
 
@@ -60,8 +61,7 @@ export async function readNotifyLog(limit = KEEP): Promise<NotifyEntry[]> {
     }
   }
   if (lines.length > KEEP * 2) {
-    const tmp = `${LOG}.${process.pid}.tmp`;
-    await fsp.writeFile(tmp, lines.slice(-KEEP).join("\n") + "\n", "utf8").then(() => fsp.rename(tmp, LOG)).catch(() => {});
+    await replaceFile(LOG, lines.slice(-KEEP).join("\n") + "\n").catch(() => {});
   }
   return out.reverse().slice(0, limit);
 }
@@ -81,17 +81,7 @@ export async function maybePublishNotify(label: string, force = false): Promise<
   g[KEY] = Date.now();
   const data: SharedNotifyLog = { v: 1, host: os.hostname(), label, publishedAt: Date.now(), entries: await readNotifyLog(SHARE) };
   await fsp.mkdir(shareDir(), { recursive: true });
-  const tmp = `${fileFor(data.host)}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(data), "utf8");
-  for (let i = 0; i < 5; i++) {
-    try {
-      await fsp.rename(tmp, fileFor(data.host));
-      return;
-    } catch {
-      await new Promise((r) => setTimeout(r, 400 * (i + 1)));
-    }
-  }
-  await fsp.rm(tmp, { force: true }).catch(() => {});
+  await replaceFile(fileFor(data.host), JSON.stringify(data)).catch(() => {}); // shared again when the next one is sent
 }
 
 async function sharedLogs(): Promise<SharedNotifyLog[]> {

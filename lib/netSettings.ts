@@ -4,6 +4,7 @@ import path from "path";
 import { cleanAlertsTo, type AlertsTo } from "./alertRouteRules";
 import { cleanAlertsDrafts, cleanAlertsGather, cleanAlertsWait } from "./inboxRules";
 import { vaultInfo } from "./vault";
+import { replaceFile } from "./safeWrite";
 
 /**
  * Network-wide settings: one file in the shared vault,
@@ -201,9 +202,7 @@ export async function writeNetSettings(patch: NetSettingsPatch, by: string): Pro
     updatedBy: by,
   };
   await fs.mkdir(path.dirname(f), { recursive: true });
-  const tmp = `${f}.${process.pid}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(next, null, 2), "utf8");
-  await fs.rename(tmp, f);
+  await replaceFile(f, JSON.stringify(next, null, 2));
   cache = { at: Date.now(), value: next };
   return next;
 }

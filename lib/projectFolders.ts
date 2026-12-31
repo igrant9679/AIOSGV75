@@ -5,7 +5,7 @@ import os from "os";
 import path from "path";
 import { dropChecks } from "./projectChecks";
 import { cleanEnv } from "./runners";
-import { readStoredSync, renameOver } from "./safeWrite";
+import { readStoredSync, replaceFile } from "./safeWrite";
 
 /**
  * Projects made from Daedalus (rule 79). Before this, a session could only start in a folder that an earlier
@@ -62,9 +62,7 @@ function read(): Store {
 }
 async function write(s: Store): Promise<void> {
   await fsp.mkdir(path.dirname(FILE), { recursive: true });
-  const tmp = `${FILE}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(s, null, 1));
-  await renameOver(tmp, FILE);
+  await replaceFile(FILE, JSON.stringify(s, null, 1));
 }
 
 /** Paths compared the way the file system does: separators and, on Windows and macOS, case. */

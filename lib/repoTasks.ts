@@ -18,7 +18,7 @@ import { cliAvailable } from "./cliAvailable";
 import type { SessionTool } from "./sessionTools";
 import { freshenFolder } from "./gitFresh";
 import { repoOfFolder } from "./folderRepo";
-import { mustRead, readStored, renameOver } from "./safeWrite";
+import { mustRead, readStored, replaceFile, replaceFileSync } from "./safeWrite";
 
 /**
  * Work (/work): the tasks the owner's repositories mention, tracked in one place and handed to the fleet.
@@ -169,9 +169,7 @@ function mutate<T>(fn: (tasks: RepoTask[]) => T | Promise<T>): Promise<T> {
     mustRead(FILE);
     const out = await fn(tasks);
     await fsp.mkdir(DATA, { recursive: true });
-    const tmp = `${FILE}.${process.pid}.${Date.now()}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify(tasks), "utf8");
-    await renameOver(tmp, FILE);
+    await replaceFile(FILE, JSON.stringify(tasks));
     return out;
   });
   chain = run.catch(() => {});
@@ -199,9 +197,7 @@ async function readDeleted(): Promise<Record<string, number>> {
 }
 async function writeWhole(file: string, v: unknown) {
   await fsp.mkdir(DATA, { recursive: true });
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(v), "utf8");
-  await renameOver(tmp, file);
+  await replaceFile(file, JSON.stringify(v));
 }
 const closedStatus = (t: RepoTask) => t.status === "dismissed" || t.status === "done";
 
@@ -294,7 +290,7 @@ export async function saveWorkSettings(v: Partial<WorkSettings>): Promise<WorkSe
   const cur = await readWorkSettings();
   const next: WorkSettings = { autoAssign: typeof v.autoAssign === "boolean" ? v.autoAssign : cur.autoAssign, autoStart: typeof v.autoStart === "boolean" ? v.autoStart : cur.autoStart, accounts: v.accounts !== undefined ? cleanAccounts(v.accounts) : cur.accounts, coder: v.coder !== undefined ? cleanCoder(v.coder) : cur.coder, routes: v.routes !== undefined ? cleanRoutes(v.routes) : cur.routes, picker: v.picker !== undefined ? cleanPicker(v.picker) : cur.picker };
   await fsp.mkdir(DATA, { recursive: true });
-  await fsp.writeFile(SETTINGS, JSON.stringify(next, null, 2), "utf8");
+  await replaceFile(SETTINGS, JSON.stringify(next, null, 2));
   return next;
 }
 
@@ -656,10 +652,10 @@ export async function startSmartAssign(): Promise<{ started: boolean; picker?: s
   if (smartRunning) return { started: false, picker: who, error: "Smart assign is already running: its result shows here when it's done." };
   const at = Date.now();
   fs.mkdirSync(DATA, { recursive: true });
-  fs.writeFileSync(SMART_LAST, JSON.stringify({ at, picker: who }));
+  replaceFileSync(SMART_LAST, JSON.stringify({ at, picker: who }));
   smartRunning = smartAssign()
-    .then((r) => fs.writeFileSync(SMART_LAST, JSON.stringify({ at, done: Date.now(), ...r })))
-    .catch((e: Error) => fs.writeFileSync(SMART_LAST, JSON.stringify({ at, done: Date.now(), picker: who, error: e.message.slice(0, 300) })))
+    .then((r) => replaceFileSync(SMART_LAST, JSON.stringify({ at, done: Date.now(), ...r })))
+    .catch((e: Error) => replaceFileSync(SMART_LAST, JSON.stringify({ at, done: Date.now(), picker: who, error: e.message.slice(0, 300) })))
     .finally(() => (smartRunning = null));
   return { started: true, picker: who };
 }

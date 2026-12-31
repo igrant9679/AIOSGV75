@@ -3,7 +3,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
-import { readStoredSync, renameOver, replaceFile } from "./safeWrite";
+import { readStoredSync, replaceFile } from "./safeWrite";
 
 /**
  * Connections (/connections, rule 51): every sign-in, key and service the fleet uses, in one list, with
@@ -81,9 +81,7 @@ export async function nameAccount(key: string, name: string): Promise<Record<str
   else delete names[key];
   const f = namesFile();
   await fsp.mkdir(path.dirname(f), { recursive: true });
-  const tmp = `${f}.${process.pid}.${Date.now()}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify({ v: 1, names }, null, 1), "utf8");
-  await renameOver(tmp, f);
+  await replaceFile(f, JSON.stringify({ v: 1, names }, null, 1));
   return names;
 }
 export interface FleetAccount { key: string; tool: string; account: string; name: string; plan?: string; machines: string[]; limited: string[]; usedPercent?: number; resetsAt?: string }

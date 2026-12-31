@@ -36,6 +36,7 @@ import { ownerWords } from "./frontDoorRules";
 import { tidyRow } from "./folderRules";
 import { repoOfFolder } from "./folderRepo";
 import { eachLine } from "./growingFile";
+import { replaceFile, replaceFileSync } from "./safeWrite";
 
 /**
  * The fleet's session record and session notes (rule 66; pure parts in lib/sessionIndexRules.ts).
@@ -68,23 +69,10 @@ function locked<T>(fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
-/** Write through a temp file and a rename, retried: OneDrive briefly refuses a rename onto a file it is syncing (rule 24). */
-async function replaceFile(file: string, text: string): Promise<void> {
+/** The folders of a machine's record and notes are made with their first file. */
+async function saveIn(file: string, text: string): Promise<void> {
   await fsp.mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  await fsp.writeFile(tmp, text, "utf8");
-  for (let i = 0; ; i++) {
-    try {
-      await fsp.rename(tmp, file);
-      return;
-    } catch (e) {
-      if (i >= 6 || !/EPERM|EBUSY|EACCES/.test((e as Error).message)) {
-        await fsp.unlink(tmp).catch(() => {});
-        throw e;
-      }
-      await new Promise((r) => setTimeout(r, 250 * (i + 1)));
-    }
-  }
+  await replaceFile(file, text);
 }
 
 /** A month file, or null when missing; "bad" when it exists but won't parse (mid-sync): never overwrite that. */
@@ -170,14 +158,14 @@ async function writeMonth(host: string, label: string, month: string, sessions: 
   const same = prev && JSON.stringify(prev.sessions) === JSON.stringify(sessions) && prev.label === label;
   if (same && !force) return false;
   const doc: IndexMonth = { v: 1, host, label, month, updatedAt: Date.now(), sessions };
-  await replaceFile(path.join(hostDir(host), `${month}.json`), JSON.stringify(doc));
+  await saveIn(path.join(hostDir(host), `${month}.json`), JSON.stringify(doc));
   await writeParts(notesDir(label), month, renderMonth(label, month, Object.values(sessions), await productLabel())).catch(() => {});
   return true;
 }
 
 /** Write a note's parts ("<name>.md", "<name> part 2.md", …) and remove parts left from a longer earlier version. */
 async function writeParts(dir: string, name: string, parts: string[]): Promise<void> {
-  for (let i = 0; i < parts.length; i++) await replaceFile(path.join(dir, partName(name, i)), parts[i]);
+  for (let i = 0; i < parts.length; i++) await saveIn(path.join(dir, partName(name, i)), parts[i]);
   const extra = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} part (\\d+)\\.md$`);
   for (const f of await fsp.readdir(dir).catch(() => [] as string[])) {
     const m = extra.exec(f);
@@ -269,7 +257,7 @@ export function readNotesSettings(): NotesSettings {
 
 export async function saveNotesSettings(patch: Partial<NotesSettings>): Promise<NotesSettings> {
   const next = cleanNotesSettings({ ...readNotesSettings(), ...patch });
-  await replaceFile(SETTINGS(), JSON.stringify(next, null, 2));
+  await saveIn(SETTINGS(), JSON.stringify(next, null, 2));
   return next;
 }
 
@@ -296,7 +284,7 @@ function readState(): NotesState {
 function writeState(s: NotesState): void {
   try {
     fs.mkdirSync(path.dirname(STATE), { recursive: true });
-    fs.writeFileSync(STATE, JSON.stringify(s), "utf8");
+    replaceFileSync(STATE, JSON.stringify(s));
   } catch {
     /* best effort */
   }
@@ -501,7 +489,7 @@ async function backupPass(settings: NotesSettings, label: string, today: string,
         const fileB = path.join(hostDir(n.host), "from-backup.json");
         const prev = (await readBackupNotes(n.host))?.notes ?? {};
         const notes = { ...prev, [row.key]: r.note! };
-        await replaceFile(fileB, JSON.stringify({ v: 1, host: n.host, label: idx.label, by: label, updatedAt: Date.now(), notes }));
+        await saveIn(fileB, JSON.stringify({ v: 1, host: n.host, label: idx.label, by: label, updatedAt: Date.now(), notes }));
         const rows = Object.values(overlayBackupNotes(idx.rows, notes)).filter((x) => notes[x.key]);
         await writeParts(notesDir(idx.label), "From backup", renderMonth(idx.label, "noted from its backup while it was off", rows, await productLabel())).catch(() => {});
       });

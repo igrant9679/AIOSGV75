@@ -5,6 +5,7 @@ import path from "path";
 import { publicNetSettings, writeNetSettings, effectiveNetSettings, looksLikeBotToken, type NetSettingsPatch } from "@/lib/netSettings";
 import { inspectBot, sendTelegram } from "@/lib/telegram";
 import { setEnvVar, restartSelf } from "@/lib/envFile";
+import { replaceFile } from "@/lib/safeWrite";
 
 export const dynamic = "force-dynamic";
 
@@ -80,7 +81,7 @@ export async function POST(req: Request) {
         const settingsFile = path.join(base, "Cluster", "settings.json");
         if (b.create && !existsSync(settingsFile)) {
           const fresh = { v: 1, networkName: "", ownerName: "", appName: "", appTagline: "", productName: "", telegram: { botToken: "", chatId: "" }, updatedAt: Date.now(), updatedBy: os.hostname() };
-          await fs.writeFile(settingsFile, JSON.stringify(fresh, null, 2), "utf8");
+          await replaceFile(settingsFile, JSON.stringify(fresh, null, 2));
         }
         await setEnvVar("VAULT_DIR", p);
         return Response.json({ ok: true, path: p, created: Boolean(b.create), restartNeeded: true });

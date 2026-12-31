@@ -7,7 +7,7 @@ import { clusterStatus, readConfig } from "./cluster";
 import { PeerUnavailable, peerFetch } from "./peer";
 import { sendTelegram } from "./telegram";
 import { productName } from "./netSettings";
-import { mustRead, readStored, renameOver } from "./safeWrite";
+import { mustRead, readStored, replaceFile } from "./safeWrite";
 import { askText, askTold, askWhole, pathSaid, reviveWords, trimmed } from "./missedRules";
 import { onThisClock } from "./promptCardRules";
 
@@ -92,9 +92,7 @@ function mutate<T>(fn: (all: PermissionRequest[]) => T): Promise<T> {
     for (const r of all) if (r.status === "pending" && r.expiresAt <= now) r.status = "expired";
     const out = fn(all);
     await fsp.mkdir(path.dirname(FILE), { recursive: true });
-    const tmp = `${FILE}.${process.pid}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify(trimmed(all, KEEP, (r, i) => stillWanted(all, r, i, now)), null, 1), "utf8");
-    await renameOver(tmp, FILE);
+    await replaceFile(FILE, JSON.stringify(trimmed(all, KEEP, (r, i) => stillWanted(all, r, i, now)), null, 1));
     return out;
   });
   chain = run.catch(() => {});

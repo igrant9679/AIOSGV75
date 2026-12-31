@@ -6,7 +6,7 @@ import path from "path";
 import { randomBytes } from "crypto";
 import { fitAll, fitAnswer, splitAsk, type FitAsk } from "./answerFitRules";
 import { YES_MS, cardCanRetry, cardStands, sameCard, type CardAbout } from "./cardRules";
-import { mustRead, readStored, renameOver } from "./safeWrite";
+import { mustRead, readStored, replaceFile } from "./safeWrite";
 
 /**
  * Talos ↔ Mission Control (rule 47). The owner controls the whole fleet from Telegram through Talos
@@ -116,9 +116,7 @@ function mutateCards<T>(fn: (c: TalosCard[]) => T | Promise<T>): Promise<T> {
     mustRead(CARDS);
     const out = await fn(cards);
     await fsp.mkdir(DATA, { recursive: true });
-    const tmp = `${CARDS}.${process.pid}.${Date.now()}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify(cards), "utf8");
-    await renameOver(tmp, CARDS);
+    await replaceFile(CARDS, JSON.stringify(cards));
     return out;
   });
   chain = run.catch(() => {});
@@ -321,9 +319,7 @@ export async function readLocalDoor(): Promise<{ routine: boolean }> {
 
 export async function saveLocalDoor(routine: boolean): Promise<{ routine: boolean }> {
   await fsp.mkdir(DATA, { recursive: true });
-  const tmp = `${DOOR}.${process.pid}.${Date.now()}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify({ routine: routine !== false, at: Date.now() }), "utf8");
-  await renameOver(tmp, DOOR);
+  await replaceFile(DOOR, JSON.stringify({ routine: routine !== false, at: Date.now() }));
   return { routine: routine !== false };
 }
 

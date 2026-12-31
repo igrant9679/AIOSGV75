@@ -5,7 +5,9 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
+import { registerHooks } from "node:module";
 import path from "node:path";
+registerHooks({ resolve: (s, c, next) => next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c) }); // as Next finds "./safeWrite"
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "mc-hooks-"));
 process.env.USERPROFILE = home;

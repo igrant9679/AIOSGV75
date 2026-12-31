@@ -3,7 +3,7 @@ import fs from "fs";
 import fsp from "fs/promises";
 import http from "http";
 import path from "path";
-import { readStoredSync, renameOver } from "./safeWrite";
+import { readStoredSync, replaceFile } from "./safeWrite";
 
 /**
  * Phone access: the whole app on the LAN listener (port 3101, the one the LAN link already
@@ -47,9 +47,7 @@ function readStore(): Store {
 }
 async function writeStore(s: Store): Promise<void> {
   await fsp.mkdir(path.dirname(FILE), { recursive: true });
-  const tmp = `${FILE}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(s, null, 1), "utf8");
-  await renameOver(tmp, FILE);
+  await replaceFile(FILE, JSON.stringify(s, null, 1));
   cache = { at: Date.now(), s };
 }
 

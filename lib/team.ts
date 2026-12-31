@@ -6,7 +6,7 @@ import { isSessionTool, splitAcpId, toolLabel, toolOfKey, type SessionTool } fro
 import { isPaused } from "./fleetPause";
 import { readConfig } from "./cluster";
 import { handoffs, mentions } from "./teamParse";
-import { mustRead, readStored, renameOver } from "./safeWrite";
+import { mustRead, readStored, replaceFile } from "./safeWrite";
 
 export { handoffs, mentions };
 
@@ -91,9 +91,7 @@ function mutate<T>(fn: (t: TeamFile) => T | Promise<T>): Promise<T> {
     const out = await fn(t);
     t.messages = t.messages.slice(-MAX_MESSAGES);
     await fsp.mkdir(path.dirname(FILE), { recursive: true });
-    const tmp = `${FILE}.${process.pid}.${Date.now()}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify(t, null, 2), "utf8");
-    await renameOver(tmp, FILE);
+    await replaceFile(FILE, JSON.stringify(t, null, 2));
     return out;
   });
   chain = run.catch(() => {});

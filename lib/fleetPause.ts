@@ -3,6 +3,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
+import { replaceFile } from "./safeWrite";
 
 /**
  * One switch that holds the autonomous work of EVERY machine: before a reboot, an update, or
@@ -59,17 +60,6 @@ export async function setPause(paused: boolean, opts: { by: string; hours?: numb
     : { paused: false, by: opts.by.slice(0, 60), host: os.hostname(), at: Date.now() };
   const f = file();
   await fsp.mkdir(path.dirname(f), { recursive: true });
-  const tmp = `${f}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(next, null, 2), "utf8");
-  // OneDrive can refuse a rename onto a file it is uploading for a moment (rule 24)
-  for (let i = 0; ; i++) {
-    try {
-      await fsp.rename(tmp, f);
-      break;
-    } catch (e) {
-      if (i >= 8) throw e;
-      await new Promise((r) => setTimeout(r, 250 * (i + 1)));
-    }
-  }
+  await replaceFile(f, JSON.stringify(next, null, 2));
   return next;
 }

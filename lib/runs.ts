@@ -27,6 +27,7 @@ import { commitAll, finishBranch, startBranch, workingDiff, type RunGit } from "
 import { orderWithPick, pickApplies, pickLabel, pickOptions, readRunPicks, runPickPrompt, type RunPick } from "./runPickRules";
 import { hermesBots } from "./hermesBots";
 import { signInUsable } from "./hermesSignInRules";
+import { replaceFile } from "./safeWrite";
 
 /**
  * Project runs — hand over a brief; it is planned into tasks, each task is done
@@ -322,29 +323,6 @@ function runMarkdown(run: Run): string {
   ].join("\n");
 }
 
-/**
- * Replace a file that something else may be holding. The vault is a OneDrive
- * folder: while OneDrive uploads run.json (or Obsidian or antivirus reads it),
- * Windows refuses the rename with EPERM/EBUSY for a moment. That threw away a
- * whole step once. Wait and try again; as a last resort write in place.
- */
-async function replaceFile(file: string, content: string): Promise<void> {
-  const tmp = `${file}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, content, "utf8");
-  for (let attempt = 0; attempt < 6; attempt++) {
-    try {
-      await fsp.rename(tmp, file);
-      return;
-    } catch (e) {
-      const code = (e as NodeJS.ErrnoException).code;
-      if (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES") throw e;
-      await new Promise((r) => setTimeout(r, 150 * (attempt + 1)));
-    }
-  }
-  await fsp.writeFile(file, content, "utf8");
-  await fsp.unlink(tmp).catch(() => {});
-}
-
 async function writeRun(run: Run): Promise<void> {
   const dir = dirOf(run.id);
   await fsp.mkdir(dir, { recursive: true });
@@ -519,7 +497,7 @@ export async function commandRun(id: string, action: RunCommand, by: string): Pr
   const dir = path.join(dirOf(id), "commands");
   await fsp.mkdir(dir, { recursive: true });
   const name = `${Date.now()}-${me().replace(/[^\w-]+/g, "_")}-${Math.random().toString(36).slice(2, 6)}.json`;
-  await fsp.writeFile(path.join(dir, name), JSON.stringify({ action, by: by.slice(0, 40), at: Date.now() }), "utf8");
+  await replaceFile(path.join(dir, name), JSON.stringify({ action, by: by.slice(0, 40), at: Date.now() }));
 }
 
 // ─── prompts ───

@@ -440,7 +440,7 @@ export async function inboxPushTick(): Promise<void> {
     }
     if (JSON.stringify(st) !== before) {
       await fsp.mkdir(path.dirname(STATE), { recursive: true });
-      await fsp.writeFile(STATE, JSON.stringify(st), "utf8");
+      await replaceFile(STATE, JSON.stringify(st));
     }
   } finally {
     busy = false;

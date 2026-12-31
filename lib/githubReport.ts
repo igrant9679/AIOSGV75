@@ -8,6 +8,7 @@ import { GitHubError, ghAccounts, ghAccountsKept, ghToken, graphql, rest } from 
 import { docScore, docxText, extractWaiting } from "./githubDocs";
 import { runClaudeText } from "./runners";
 import type { SyncCount } from "./workStepRules";
+import { replaceFileSync } from "./safeWrite";
 
 /**
  * The GitHub dashboard (/github): every repository the owner's GitHub accounts own or belong to,
@@ -167,12 +168,7 @@ function alive(pid: number): boolean {
   }
 }
 
-function writeJson(file: string, data: unknown): void {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data), "utf8");
-  fs.renameSync(tmp, file);
-}
+const writeJson = (file: string, data: unknown): void => replaceFileSync(file, JSON.stringify(data));
 
 let progress: GithubProgress | null = null;
 function setProgress(p: Partial<GithubProgress>): void {

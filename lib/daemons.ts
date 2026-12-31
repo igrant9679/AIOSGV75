@@ -8,6 +8,7 @@ import { endIfStuck, launchLine, looksOldLaunch, quietEnough, type Listener, typ
 import { routerDaemonArgs } from "./llamaCpp";
 import { LLAMA_PORT } from "./llamaCppRules";
 import { webappMode, webappPort } from "./hermesWebapp";
+import { replaceFileSync } from "./safeWrite";
 
 /**
  * Local service supervisor. Some app features depend on companion daemons that
@@ -209,7 +210,7 @@ function writeMark(id: string, mark: Marks[string] | null): void {
     const marks = readMarks();
     if (mark) marks[id] = mark;
     else delete marks[id];
-    fs.writeFileSync(marksFile(), JSON.stringify(marks, null, 2));
+    replaceFileSync(marksFile(), JSON.stringify(marks, null, 2));
   } catch {
     /* the worst case is one more restart when quiet */
   }

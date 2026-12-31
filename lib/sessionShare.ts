@@ -22,7 +22,7 @@ import type { AcpAgentInfo } from "./acpPresets";
 import { ACP_AGENT_RE } from "./sessionTools";
 import { localChoice, localModelFits, servedLocalModel } from "./localModel";
 import { CONTROLS } from "./controlRules";
-import { readStored, renameOver, replaceFile } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * Session sharing across the machine group — the same channel as cluster
@@ -318,9 +318,7 @@ export function shareNow(): Promise<ShareResult> {
     if (prev?.hash !== hash || prev.label !== label || Date.now() - prev.publishedAt > 60 * 60_000) {
       const out: SharedSessionsFile & { hash: string } = { v: 1, host: os.hostname(), label, publishedAt: Date.now(), hash, ...body };
       await fsp.mkdir(shareDir(), { recursive: true });
-      const tmp = `${file}.${process.pid}.tmp`;
-      await fsp.writeFile(tmp, JSON.stringify(out), "utf8");
-      await renameOver(tmp, file);
+      await replaceFile(file, JSON.stringify(out));
       summaries = "written";
     }
 
@@ -329,7 +327,7 @@ export function shareNow(): Promise<ShareResult> {
     await import("./sessionIndex").then((m) => m.publishIndex(local, label, !partial)).catch(() => 0);
     const memoryFiles = settings.toolMemory ? await mirrorToolMemory(label).catch(() => 0) : 0;
     const result: ShareResult = { on: true, summaries, digests, memoryFiles, at: Date.now(), ...(partial ? { partial: { done: snap.indexing.done, total: snap.indexing.total } } : {}) };
-    await fsp.writeFile(STATE_FILE, JSON.stringify(result), "utf8").catch(() => {});
+    await replaceFile(STATE_FILE, JSON.stringify(result)).catch(() => {});
     return result;
   })()
     .catch((): ShareResult => ({ on: true, summaries: "skipped", digests: 0, memoryFiles: 0, at: Date.now() }))

@@ -2,6 +2,7 @@ import { spawn } from "child_process";
 import fs from "fs";
 import http from "http";
 import path from "path";
+import { replaceFileSync } from "./safeWrite";
 
 /**
  * Fleet → Setup → Local AI: add a model to a machine's Ollama, and update Ollama when a model needs a newer one
@@ -45,7 +46,7 @@ export function readPullProgress(): PullProgress | null {
 function writeProgress(p: PullProgress): void {
   try {
     fs.mkdirSync(path.dirname(PROGRESS), { recursive: true });
-    fs.writeFileSync(PROGRESS, JSON.stringify(p));
+    replaceFileSync(PROGRESS, JSON.stringify(p));
   } catch {
     /* progress is a courtesy */
   }

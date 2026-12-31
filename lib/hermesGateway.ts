@@ -31,6 +31,7 @@ import {
   type ProviderChoice,
   type ToolsState,
 } from "./hermesGatewayRules";
+import { replaceFileSync } from "./safeWrite";
 
 /**
  * Rule 203: an open line to Hermes's running gateway on this machine, so a message to the front door doesn't start
@@ -89,7 +90,7 @@ export function readGatewayState(): GatewayState | null {
 function saveState(p: Partial<GatewayState>): GatewayState {
   const next = { ...(readGatewayState() ?? { at: 0 }), ...p, at: Date.now() };
   try {
-    fs.writeFileSync(STATE, JSON.stringify(next, null, 2), "utf8");
+    replaceFileSync(STATE, JSON.stringify(next, null, 2));
   } catch {
     /* judged again next time */
   }

@@ -4,7 +4,7 @@ import path from "path";
 import { readConfig } from "./cluster";
 import { vaultAvailable } from "./vault";
 import { requestsDir, writeVaultJson } from "./sessionActions";
-import { renameOver } from "./safeWrite";
+import { replaceFile } from "./safeWrite";
 
 /**
  * "Is it really talking to me through OneDrive?" — a round trip you can ask for.
@@ -45,9 +45,7 @@ async function readPings(): Promise<Record<string, PingState>> {
 
 async function writePings(p: Record<string, PingState>): Promise<void> {
   await fsp.mkdir(path.dirname(FILE), { recursive: true });
-  const tmp = `${FILE}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(p, null, 1), "utf8");
-  await renameOver(tmp, FILE);
+  await replaceFile(FILE, JSON.stringify(p, null, 1));
 }
 
 /** Leave a ping for `host` in the vault. */

@@ -3,7 +3,7 @@ import fsp from "fs/promises";
 import path from "path";
 import tls from "tls";
 import { AGAIN_MS, cleanSite, diffIssues, headline, isDue, issuesFrom, mayPass, normLink, pluginVersions, readPage, sameSite, wpVersion, type CheckResult, type Issue, type LinkResult, type PageResult, type Site } from "./siteHealthRules";
-import { mustRead, readStored, renameOver } from "./safeWrite";
+import { mustRead, readStored, renameOver, replaceFile } from "./safeWrite";
 
 /**
  * Rule 143: the site health agent. On the agents' home (lib/agentHome.ts) the scheduler's instance checks each site the
@@ -18,7 +18,7 @@ const DATA = path.join(process.cwd(), "data");
 const FILE = path.join(DATA, "site-health.json");
 /** what a check is doing right now: its own file, so progress writes never race the results */
 const PROGRESS = path.join(DATA, "site-health-progress.json");
-const setProgress = (p: { id: string; at: number; step?: string } | null) => fsp.writeFile(PROGRESS, JSON.stringify(p ?? {})).catch(() => {});
+const setProgress = (p: { id: string; at: number; step?: string } | null) => replaceFile(PROGRESS, JSON.stringify(p ?? {})).catch(() => {});
 async function readProgress(): Promise<{ id: string; at: number; step?: string } | null> {
   try {
     const j = JSON.parse(await fsp.readFile(PROGRESS, "utf8"));

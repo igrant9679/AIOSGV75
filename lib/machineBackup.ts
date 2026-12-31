@@ -5,6 +5,7 @@ import os from "os";
 import path from "path";
 import { CATEGORIES, MAX_REL, MC_DATA_SKIP, backupDue, shortRel, claudeJsonForBackup, cleanConfig, localDay, machineFolder, needsCopy, redactJson, redactToml, skipName, type BackupConfig, type CategoryId } from "./machineBackupRules";
 import { vaultAvailable, vaultInfo } from "./vault";
+import { replaceFile } from "./safeWrite";
 
 /**
  * Machine backup (rule 65): each machine copies its own sessions, Claude data and skills into
@@ -54,17 +55,7 @@ function readJson<T>(f: string, fallback: T): T {
 }
 async function writeJson(f: string, v: unknown): Promise<void> {
   await fsp.mkdir(path.dirname(f), { recursive: true });
-  const tmp = `${f}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(v, null, 1), "utf8");
-  for (let i = 0; i < 5; i++) {
-    try {
-      await fsp.rename(tmp, f);
-      return;
-    } catch {
-      await new Promise((r) => setTimeout(r, 300 * (i + 1))); // OneDrive may hold the file a moment (rule 24)
-    }
-  }
-  await fsp.rm(tmp, { force: true }).catch(() => {});
+  await replaceFile(f, JSON.stringify(v, null, 1)).catch((e) => console.warn(`[mission-control] backup: ${(e as Error).message}`));
 }
 
 export function readBackupConfig(): BackupConfig | null {

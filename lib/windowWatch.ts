@@ -4,6 +4,7 @@ import os from "os";
 import path from "path";
 import { cleanEnv } from "./runners";
 import { cleanLook, cleanReport, cleanSeconds, lookSay, storedWatch, verdict, watchPhase, type Verdict, type WatchLook, type WatchState } from "./windowWatchRules";
+import { replaceFileSync } from "./safeWrite";
 
 /**
  * Fleet -> "Windows popping up?" (rule 89). Runs scripts/window-watch.ps1 on THIS machine for a few minutes and
@@ -33,7 +34,7 @@ export function readWatch(): WatchState {
 function writeWatch(s: WatchState): void {
   try {
     fs.mkdirSync(dataDir(), { recursive: true });
-    fs.writeFileSync(STATE(), JSON.stringify(s, null, 2));
+    replaceFileSync(STATE(), JSON.stringify(s, null, 2));
   } catch {
     /* the next read says "idle": nothing is lost but this result */
   }

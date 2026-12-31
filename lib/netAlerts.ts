@@ -3,6 +3,7 @@ import fsp from "fs/promises";
 import path from "path";
 import { cleanAlerts, cleanBox, cleanIds, cleanState, downNote, downStep, emptyState, foldUpdates, freshAlerts, mayGather, netNote, noteSeen, sealedOk, settledNotes, takesAlerts, unheard, upNote, wholeIds, wholeNote, type DownLook, type NetAlertState, type OwnerAlert } from "./netAlertRules";
 import { vaultInfo } from "./vault";
+import { replaceFile } from "./safeWrite";
 
 /**
  * Rule 216, the part that reads and sends (what may be said, and when: lib/netAlertRules.ts).
@@ -33,19 +34,7 @@ const mem = (g.__mcNetAlerts ??= { noted: 0, taken: null, asked: {}, notBefore: 
 
 async function writeJson(file: string, v: unknown): Promise<void> {
   await fsp.mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(v), "utf8");
-  for (let i = 0; ; i++) {
-    try {
-      return await fsp.rename(tmp, file); // OneDrive may hold the file for a moment (rule 24)
-    } catch (e) {
-      if (i >= 5) {
-        await fsp.rm(tmp, { force: true }).catch(() => {});
-        throw e;
-      }
-      await new Promise((r) => setTimeout(r, 250 * (i + 1)));
-    }
-  }
+  await replaceFile(file, JSON.stringify(v));
 }
 
 // ─── the managed network ───

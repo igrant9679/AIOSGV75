@@ -1,6 +1,7 @@
 import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
+import { replaceFile } from "./safeWrite";
 
 /**
  * How much unattended work THIS machine takes at once and for how long (rule 81). Before, a reply or new
@@ -44,6 +45,6 @@ export function readLimits(): SessionLimits {
 export async function saveLimits(patch: Partial<SessionLimits>): Promise<SessionLimits> {
   const next = cleanLimits({ ...readLimits(), ...patch });
   await fsp.mkdir(path.dirname(FILE), { recursive: true });
-  await fsp.writeFile(FILE, JSON.stringify(next, null, 1));
+  await replaceFile(FILE, JSON.stringify(next, null, 1));
   return next;
 }

@@ -5,6 +5,7 @@ import { spawn } from "child_process";
 import { cleanEnv } from "./runners";
 import { forgetBots, hermesBots, readSignIns } from "./hermesBots";
 import { SIGNIN_MINUTES, ULTRA_PROVIDER, googleAnswer, pageFrom, parseUltraStatus, signInOutcome, signInTarget, signInText, usesUltra, type BotSignIn, type GooglePage } from "./hermesSignInRules";
+import { replaceFileSync } from "./safeWrite";
 
 /**
  * How long each Google AI Ultra Bot's sign-in has left on THIS machine (rule 72). Google's plan sign-in lasts 7 days
@@ -77,7 +78,7 @@ export async function checkSignIns(only?: string): Promise<Record<string, BotSig
     next[b.name] = { state: p.state, at: now, since, ...(typeof p.hoursLeft === "number" ? { hoursLeft: p.hoursLeft } : {}) };
   }
   fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  fs.writeFileSync(FILE, JSON.stringify({ at: now, bots: next }, null, 2));
+  replaceFileSync(FILE, JSON.stringify({ at: now, bots: next }, null, 2));
   forgetBots();
   return next;
 }

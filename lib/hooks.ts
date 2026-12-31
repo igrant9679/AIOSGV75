@@ -1,6 +1,7 @@
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
+import { replaceFile } from "./safeWrite";
 
 /**
  * Installs / removes Mission Control's session-alert hook (scripts/mc-hook.mjs):
@@ -68,9 +69,7 @@ async function backupOnce(file: string): Promise<void> {
 async function writeAtomic(file: string, text: string): Promise<void> {
   await fsp.mkdir(path.dirname(file), { recursive: true });
   if (await fsp.stat(file).catch(() => null)) await backupOnce(file);
-  const tmp = `${file}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, text, "utf8");
-  await fsp.rename(tmp, file);
+  await replaceFile(file, text);
 }
 
 const ours = (h: HookEntry) => typeof h.command === "string" && h.command.includes(MARK);

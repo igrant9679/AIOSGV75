@@ -4,6 +4,7 @@ import os from "os";
 import path from "path";
 import { vaultInfo } from "./vault";
 import { DOOR_RESUME_RE, changeDoorSetting, cleanDoorSetting, doorCard, doorPrompt, pickFrontDoor, type DoorMachine, type DoorSetting, type FrontDoor } from "./frontDoorRules";
+import { replaceFile, replaceFileSync } from "./safeWrite";
 
 /**
  * The front door (rule 165): the ONE Hermes Bot that answers the Hub, for the whole network. The choice is a vault
@@ -27,7 +28,7 @@ export async function writeDoorSetting(v: unknown, by: string): Promise<DoorSett
   if (!s) throw Object.assign(new Error("That isn't a thinking effort or a model for the Hub."), { status: 400 });
   const f = file();
   await fsp.mkdir(path.dirname(f), { recursive: true });
-  await fsp.writeFile(f, JSON.stringify({ ...s, at: Date.now(), by: by.replace(/[^\w .-]/g, "").slice(0, 60) }, null, 2));
+  await replaceFile(f, JSON.stringify({ ...s, at: Date.now(), by: by.replace(/[^\w .-]/g, "").slice(0, 60) }, null, 2));
   return s;
 }
 
@@ -73,7 +74,7 @@ const readTalk = (): Talk => {
 const writeTalk = (t: Talk) => {
   try {
     fs.mkdirSync(path.dirname(TALK), { recursive: true });
-    fs.writeFileSync(TALK, JSON.stringify(t, null, 2));
+    replaceFileSync(TALK, JSON.stringify(t, null, 2));
   } catch {
     /* the next message starts a new Hermes session */
   }

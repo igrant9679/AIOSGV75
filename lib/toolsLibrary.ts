@@ -4,7 +4,7 @@ import os from "os";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { BUILTIN_TOOLS, cleanTool, fillTool, type LibraryTool } from "./toolRules";
-import { readStoredSync, renameOver, replaceFile } from "./safeWrite";
+import { readStoredSync, replaceFile } from "./safeWrite";
 
 /**
  * The Tools library (/tools, rule 52): short forms that produce a finished piece of writing.
@@ -82,9 +82,7 @@ function mutateResults<T>(fn: (r: ToolResult[]) => T): Promise<T> {
     const list = await readResults();
     const out = fn(list);
     await fsp.mkdir(DATA, { recursive: true });
-    const tmp = `${RESULTS}.${process.pid}.${Date.now()}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify(list.slice(0, 60)), "utf8");
-    await renameOver(tmp, RESULTS);
+    await replaceFile(RESULTS, JSON.stringify(list.slice(0, 60)));
     return out;
   });
   chain = run.catch(() => {});

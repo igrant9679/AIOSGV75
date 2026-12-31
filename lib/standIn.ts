@@ -4,6 +4,7 @@ import path from "path";
 import { isClaudeModel, STAND_IN_CONTROLS, type ClaudeModel } from "./controlRules";
 import { isAuthExpired, shortError } from "./signInRules";
 import { cleanAnswer, LOOK_MS, nextOwn, outHere, signedOutWords, tryHere, WRITE_LOG_ID, writeLogId, WRITE_MAX, WRITE_MS, writersFrom, WRITES_AT_ONCE, type OwnCall, type WriteAnswer } from "./standInRules";
+import { replaceFileSync } from "./safeWrite";
 
 /**
  * Rule 261: Daedalus's own writing goes on while this machine's Claude is signed out. `writeText` is what
@@ -55,7 +56,7 @@ export function noteOwnCall(r: { text: string; error?: string }): void {
     const p = readJson<{ problem?: unknown }>(HEALTH_SAYS)?.problem;
     const next = nextOwn(ownCall(), { authError: auth, ok: !r.error && !!r.text.trim() }, Date.now(), p === "out" || p === "failing");
     if (!next) return;
-    fs.writeFileSync(OWN, JSON.stringify(next));
+    replaceFileSync(OWN, JSON.stringify(next));
     g.__mcClaudeOut = undefined;
   } catch {
     /* no data folder: nothing to keep it in */

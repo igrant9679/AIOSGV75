@@ -11,7 +11,7 @@ import { launchSurface } from "./launchSurface";
 import { vaultInfo } from "./vault";
 import { HUB_DIGEST } from "./passageRules";
 import { aroundWords, pickMessages } from "./answerFitRules";
-import { renameOver } from "./safeWrite";
+import { replaceFile } from "./safeWrite";
 import { readOn } from "./growingFile";
 import { asMessage, QUEUED_MARK, type QueuedLine } from "./midTurnRules";
 
@@ -298,9 +298,7 @@ export async function publishDigests(sessions: SessionSummary[], machine: string
       if (!turns.some((t) => t.role === "user")) continue;
       const md = digestMarkdown(s, turns, machine);
       const target = existing ?? path.join(dir, `${new Date(s.startedAt).toISOString().slice(0, 10)} ${safeName(s.title)} ${id8(s)}.md`);
-      const tmp = `${target}.${process.pid}.tmp`;
-      await fsp.writeFile(tmp, md, "utf8");
-      await renameOver(tmp, target);
+      await replaceFile(target, md);
       written++;
     } catch {
       /* unreadable now — next pass */

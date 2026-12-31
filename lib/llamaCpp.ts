@@ -2,6 +2,7 @@ import { spawn } from "child_process";
 import fs from "fs";
 import path from "path";
 import { KEEP_CHECK_MS, KEEP_HOLD_MS, LLAMA_BASE_URL, LLAMA_PORT, cleanKeep, contextFor, cpuMoeFor, keepPlan, modelRef, parseVersion, presetIni, quantInfo, quantOf, readSseLine, routerArgs, servedId, sumFiles, testSummary, trimKeep, type KeepState } from "./llamaCppRules";
+import { replaceFileSync } from "./safeWrite";
 
 /**
  * Rule 179: llama.cpp on this machine. Installed by Windows' package manager (winget, ggml.llamacpp: the official
@@ -45,12 +46,7 @@ const readJson = <T>(file: string): T | null => {
   }
 };
 
-function writeJson(file: string, v: unknown): void {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(v, null, 2), "utf8");
-  fs.renameSync(tmp, file);
-}
+const writeJson = (file: string, v: unknown): void => replaceFileSync(file, JSON.stringify(v, null, 2));
 
 export function readLlamaSettings(): LlamaSettings {
   const s = readJson<LlamaSettings>(SETTINGS());

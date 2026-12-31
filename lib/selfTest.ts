@@ -39,6 +39,7 @@ import {
   type SelfTestRun,
   type SelfTestSettings,
 } from "./selfTestRules";
+import { replaceFile } from "./safeWrite";
 
 /**
  * The daily self-test (rule 167): once a day the master proves the four things Daedalus is for, on every machine that
@@ -66,20 +67,7 @@ export function readSelfTest(): SelfTestFile {
 async function save(f: SelfTestFile): Promise<void> {
   const target = file();
   await fsp.mkdir(path.dirname(target), { recursive: true });
-  const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(f, null, 2), "utf8");
-  for (let i = 0; ; i++) {
-    try {
-      await fsp.rename(tmp, target);
-      return;
-    } catch (e) {
-      if (i >= 6 || !/EPERM|EBUSY|EACCES/.test((e as Error).message)) {
-        await fsp.unlink(tmp).catch(() => {});
-        throw e;
-      }
-      await new Promise((r) => setTimeout(r, 250 * (i + 1)));
-    }
-  }
+  await replaceFile(target, JSON.stringify(f, null, 2));
 }
 
 /** The owner's Run it now, from any machine: the master's next tick takes it. */

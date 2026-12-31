@@ -22,6 +22,7 @@ import { vaultAvailable, vaultInfo } from "./vault";
 export type { RemoteKind, RemoteAction, SharedLog, CheckedAction } from "./remoteCheck";
 export { crossCheck } from "./remoteCheck";
 import type { RemoteAction, SharedLog } from "./remoteCheck";
+import { replaceFile } from "./safeWrite";
 
 const LOG = path.join(process.cwd(), "data", "remote-actions.jsonl");
 const KEEP = 1_000;
@@ -63,8 +64,7 @@ export async function readRemoteLog(limit = KEEP): Promise<RemoteAction[]> {
   }
   if (lines.length > KEEP * 2) {
     const keep = lines.slice(-KEEP).join("\n") + "\n";
-    const tmp = `${LOG}.${process.pid}.tmp`;
-    await fsp.writeFile(tmp, keep, "utf8").then(() => fsp.rename(tmp, LOG)).catch(() => {});
+    await replaceFile(LOG, keep).catch(() => {});
   }
   return out.reverse().slice(0, limit);
 }
@@ -122,17 +122,7 @@ export async function maybePublishLog(label: string, force = false): Promise<voi
   lastPublish = Date.now();
   const data = await localLog(label);
   await fsp.mkdir(shareDir(), { recursive: true });
-  const tmp = `${fileFor(data.host)}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(data), "utf8");
-  for (let i = 0; i < 5; i++) {
-    try {
-      await fsp.rename(tmp, fileFor(data.host));
-      return;
-    } catch {
-      await new Promise((r) => setTimeout(r, 400 * (i + 1)));
-    }
-  }
-  await fsp.rm(tmp, { force: true }).catch(() => {});
+  await replaceFile(fileFor(data.host), JSON.stringify(data)).catch(() => {}); // shared again after the next one
 }
 
 /** Every other machine's shared log (never this machine's own: that is read live). */

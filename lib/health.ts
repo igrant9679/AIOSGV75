@@ -25,7 +25,7 @@ import { readPause } from "./fleetPause";
 import { REPORT_FRESH_MS, snapshotPlan } from "./healthRules";
 import { hasCard, healthAlerts } from "./healthAlertRules";
 import { TOOL_TRIES } from "./hermesGatewayRules";
-import { renameOver } from "./safeWrite";
+import { replaceFile } from "./safeWrite";
 import { serverTaskSay } from "./restartRules";
 
 /**
@@ -120,9 +120,7 @@ async function writeHealthFile(mutate: (f: HealthFile) => void): Promise<HealthF
   const f = await readHealthFile();
   mutate(f);
   await fsp.mkdir(path.dirname(FILE), { recursive: true });
-  const tmp = `${FILE}.${process.pid}.${Date.now()}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(f, null, 2), "utf8");
-  await renameOver(tmp, FILE);
+  await replaceFile(FILE, JSON.stringify(f, null, 2));
   return f;
 }
 
@@ -193,7 +191,7 @@ async function signInMark(c: HealthCheck, problem: "out" | "failing" | null): Pr
   const mem = nextMemory(prev, problem, Date.now());
   // rule 256: written again at every check while it lasts. Whoever sends work here compares this file's time with Claude
   // Code's own sign-in file, which also changes for other reasons (a connector's sign-in is kept in it)
-  if (problem || JSON.stringify(mem) !== JSON.stringify(prev)) await fsp.writeFile(SIGNIN_FILE, JSON.stringify(mem)).catch(() => {});
+  if (problem || JSON.stringify(mem) !== JSON.stringify(prev)) await replaceFile(SIGNIN_FILE, JSON.stringify(mem)).catch(() => {});
   // "ends soon" is not a problem yet: nothing fails, so data/claude-signin.json (which keeps Claude work away) stays empty
   if (!problem && c.signIn !== "soon") return c;
   let account: string | undefined;
@@ -354,7 +352,7 @@ export async function proveHeadless(version: string): Promise<{ proof: "yes" | "
 /** Rule 261: a new Claude sign-in was made here: what was proved before is about the last one. */
 export async function newSignIn(): Promise<void> {
   const proof = readHeadless();
-  if (proof && !proof.lost) await fsp.writeFile(HEADLESS_FILE, JSON.stringify({ ...proof, lost: true } satisfies HeadlessProof));
+  if (proof && !proof.lost) await replaceFile(HEADLESS_FILE, JSON.stringify({ ...proof, lost: true } satisfies HeadlessProof));
 }
 
 async function probeHeadless(version: string): Promise<{ proof: "yes" | "no" | "unknown"; why?: string }> {
@@ -362,7 +360,7 @@ async function probeHeadless(version: string): Promise<{ proof: "yes" | "no" | "
   const [{ claudeHere }, { isLimitError }, { nextProof }] = await Promise.all([import("./githubReport"), import("./fallbackPlan"), import("./signInRules")]);
   const r = await claudeHere("Reply with the single word: ok", "haiku");
   if (!r.error && r.text.trim()) {
-    await fsp.writeFile(HEADLESS_FILE, JSON.stringify(nextProof(readHeadless(), { version, at: Date.now(), ok: true })));
+    await replaceFile(HEADLESS_FILE, JSON.stringify(nextProof(readHeadless(), { version, at: Date.now(), ok: true })));
     return { proof: "yes" };
   }
   const error = (r.error || "no reply came back").slice(0, 300);
@@ -370,7 +368,7 @@ async function probeHeadless(version: string): Promise<{ proof: "yes" | "no" | "
   // a failure only counts while the CLI itself says it is signed in: otherwise the login check already says why
   const st = await run("claude", ["auth", "status", "--json"]);
   if (!/"loggedIn"\s*:\s*true/.test(st.out)) return { proof: "unknown", why: "Claude Code is signed out there" };
-  await fsp.writeFile(HEADLESS_FILE, JSON.stringify(nextProof(readHeadless(), { version, at: Date.now(), ok: false, error })));
+  await replaceFile(HEADLESS_FILE, JSON.stringify(nextProof(readHeadless(), { version, at: Date.now(), ok: false, error })));
   return { proof: "no", why: error };
 }
 
@@ -386,7 +384,7 @@ async function checkClaudeHeadless(login: HealthCheck | null): Promise<HealthChe
   // rule 200: an unattended call proved once per version says nothing while the sign-in itself can't be used
   // (WIN-AI2 showed "runs unattended… proved 17d ago" while signed out, 2026-12-22), nor about the next sign-in
   if (login?.signIn && login.signIn !== "soon") {
-    if (proof && !proof.lost) await fsp.writeFile(HEADLESS_FILE, JSON.stringify({ ...proof, lost: true } satisfies HeadlessProof)).catch(() => {});
+    if (proof && !proof.lost) await replaceFile(HEADLESS_FILE, JSON.stringify({ ...proof, lost: true } satisfies HeadlessProof)).catch(() => {});
     return { ...base, level: "skip", detail: "Waits for the Claude Code sign-in above." };
   }
   const { proofStands } = await import("./signInRules");
@@ -1433,9 +1431,7 @@ async function publishToVault(report: HealthReport): Promise<void> {
   if (!c?.config.enabled || !(await vaultAvailable())) return;
   await fsp.mkdir(healthDir(), { recursive: true });
   const file = path.join(healthDir(), `${report.host.replace(/[^A-Za-z0-9_-]+/g, "_")}.json`);
-  const tmp = `${file}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(report), "utf8");
-  await renameOver(tmp, file);
+  await replaceFile(file, JSON.stringify(report));
 }
 
 export interface MachineHealth {

@@ -3,6 +3,7 @@ import fsp from "fs/promises";
 import path from "path";
 import { autoStep, cleanAutoSettings, cleanAutoState, LOOK_MS, releaseReady, type AutoMachine, type AutoSettings, type AutoState } from "./autoUpdateRules";
 import { vaultInfo } from "./vault";
+import { replaceFile } from "./safeWrite";
 
 /**
  * Rule 218, the part that reads and starts (when it may: lib/autoUpdateRules.ts). The switch is the network's own
@@ -26,19 +27,7 @@ const readJson = (f: string): unknown => {
 
 async function writeJson(file: string, v: unknown): Promise<void> {
   await fsp.mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(v, null, 2), "utf8");
-  for (let i = 0; ; i++) {
-    try {
-      return await fsp.rename(tmp, file); // OneDrive may hold the file for a moment (rule 24)
-    } catch (e) {
-      if (i >= 6) {
-        await fsp.rm(tmp, { force: true }).catch(() => {});
-        throw e;
-      }
-      await new Promise((r) => setTimeout(r, 250 * (i + 1)));
-    }
-  }
+  await replaceFile(file, JSON.stringify(v, null, 2));
 }
 
 export const readAutoSettings = (): AutoSettings => cleanAutoSettings(readJson(SETTINGS_FILE()));

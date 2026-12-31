@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 // only the pure rules: the job store (sessionActions) isn't loaded here, and claim() goes on without it
-registerHooks({ resolve: (s, c, next) => next(s === "./liveReplyRules" || s === "./midTurnRules" ? `${s}.ts` : s, c) });
+registerHooks({ resolve: (s, c, next) => next(s === "./liveReplyRules" || s === "./midTurnRules" || s === "./safeWrite" || s === "./jobListRules" ? `${s}.ts` : s, c) });
 
 // Tests lib/sessionInbox.ts `drivenUnattended`: an unattended run asking about its own session is not an open
 // window (rule 59). Run: node --experimental-strip-types scripts/test-session-inbox.mjs

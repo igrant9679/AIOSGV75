@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { bgReply, cleanBg, heavyAllowed, slowNow, type BgLevel, type BgSettings } from "./backgroundRules";
+import { replaceFileSync } from "./safeWrite";
 
 const FILE = () => path.join(process.cwd(), "data", "light-mode.json");
 
@@ -57,10 +58,7 @@ export function backgroundSlow(): boolean {
 
 export function setBackground(level: BgLevel, opts: Partial<BgSettings> = {}, by?: string): BgSettings {
   const s = cleanBg({ ...readLightMode(), ...opts, level });
-  fs.mkdirSync(path.dirname(FILE()), { recursive: true });
-  const tmp = FILE() + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify({ on: s.level === "light", ...s, at: Date.now(), ...(by ? { by } : {}) }, null, 2));
-  fs.renameSync(tmp, FILE());
+  replaceFileSync(FILE(), JSON.stringify({ on: s.level === "light", ...s, at: Date.now(), ...(by ? { by } : {}) }, null, 2));
   return s;
 }
 

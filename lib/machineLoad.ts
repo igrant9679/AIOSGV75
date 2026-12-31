@@ -6,6 +6,7 @@ import { outagesFrom, parseNetsh, type NetLink } from "./netLinkRules";
 import { idleOf, isClaudeDesktop, type IdleClaude } from "./claudeLoadRules";
 import { busySince, cpuShares, type CpuShare, type ProcCpu } from "./cpuRules";
 import { plainName, toolName, type CpuLook, type Prog } from "./cpuLookRules";
+import { replaceFileSync } from "./safeWrite";
 
 /**
  * How loaded this machine is: CPU, memory, the Windows commit charge, GPU, and the processes
@@ -383,7 +384,7 @@ export async function sampleLoad(): Promise<MachineLoad> {
   }
   try {
     fs.mkdirSync(path.dirname(FILE), { recursive: true });
-    fs.writeFileSync(FILE, JSON.stringify(load), "utf8");
+    replaceFileSync(FILE, JSON.stringify(load));
   } catch {
     /* shown next time */
   }

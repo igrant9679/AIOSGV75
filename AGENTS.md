@@ -98,7 +98,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `draftRewrite.ts` + `draftRewriteRules.ts` (a draft changed by saying what should change, and what the owner asked for "from now on"; rule 255),
   `autoUpdate.ts` + `autoUpdateRules.ts` (rule 218: a network installs releases by itself, when switched on),
   `updateAllRules.ts` (rule 217: what Update all says, one line per network, the message when it ends; one for all networks, rule 237),
-  `safeWrite.ts` + `tellWhy.ts` + `hookSpool.ts` (how a list is read and saved without losing it, and how a refused change is told; rule 285),
+  `safeWrite.ts` + `tellWhy.ts` + `hookSpool.ts` (how a list is read and saved without losing it, and how a refused change is told; rule 285; every save goes through it, rule 316),
   `answerPartsRules.ts` + `answerParts.ts` (a page that looks again gets only the parts that changed; the page's side is components/hub/useParts.ts; rule 286),
   `growingFile.ts` (a session's transcript is read on from where the last reading stopped; every reader of one goes through it; rule 287),
   `runQuiet.ts` + `onPath.ts` + `computerName.ts` (another program is run, or looked for, without the server waiting for it; rule 295),
@@ -5482,6 +5482,23 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       standby ran OPENCLAW_CMD, the whole line for an agent message, with "gateway start" behind it (now the program alone).
     - Don't try Hermes with a throwaway HERMES_HOME: its starter then begins to build a whole installation there.
     Tests: scripts/test-plain-start.mjs.
+
+316. **Every save goes through the one careful helper.** (2026-12-31, after rule 285: 47 places still made their own temporary copy,
+    17 more had a retry loop of their own, twelve renamed without one, and 65 wrote JSON straight over the file.)
+    - `replaceFile(file, text)`, or `replaceFileSync` for the few that can't wait: it makes the folder, writes a copy with a name of
+      its own, puts it in place, waits for whatever has the file open, and leaves no copy behind. Never `fs.rename` a copy yourself,
+      never `writeFile(file, JSON.stringify(…))`: scripts/test-safe-write.mjs goes through lib/ and fails on a new one, with the few
+      exceptions named there and why (a claim that must be written with "wx", a lease, a log, a folder that moves).
+    - The copy's name holds a random part: the server has two module instances with ONE process id (rule 1), and two saves in the
+      same millisecond wrote into the same copy.
+    - `.env.local` is every setting of a machine. A change to it adds one line to what was READ: only "there is no such file" may
+      start an empty one; a busy file refuses the change (`setEnvVar`, lib/envFile.ts).
+    - `sweepTemps()` (four minutes after start) removes copies a stop in the middle of a save left in data/, when a day old.
+    - A lib file that imports "./safeWrite" can't be loaded by a test on its own: `registerHooks` before the import, as in
+      scripts/test-hooks.mjs.
+    Found in the same look: an hour is written by `hourText(h)` (lib/hourWords.ts: "6 AM", not "06 AM"; scripts/test-hour-words.mjs),
+    and a site check that ran for nobody says so instead of "nothing serious" (lib/agentWaitingRules.ts).
+    Tests: scripts/test-safe-write.mjs, scripts/test-hour-words.mjs, scripts/test-agent-waiting.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

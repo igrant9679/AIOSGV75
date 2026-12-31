@@ -7,6 +7,7 @@ import { cleanLimits, clientInText, docFiles } from "./outputsRules";
 import { areaOfRepo } from "./levelupRules";
 import { vaultInfo } from "./vault";
 import { claudeTranscript } from "./sessionTools";
+import { replaceFile } from "./safeWrite";
 
 /**
  * Project outputs, the first run (rule 60): copy the DOCUMENTS this machine's Claude sessions wrote lately
@@ -30,7 +31,7 @@ async function readJson<T>(f: string, d: T): Promise<T> {
 }
 const writeJson = async (f: string, v: unknown) => {
   await fsp.mkdir(path.dirname(f), { recursive: true });
-  await fsp.writeFile(f, JSON.stringify(v), "utf8");
+  await replaceFile(f, JSON.stringify(v));
 };
 export const backfillStatus = () => readJson<BackfillStatus | null>(STATUS, null);
 

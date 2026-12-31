@@ -13,7 +13,7 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), "mc-safe-write-"));
 const dir = path.join(home, "data"); // this app's own folder
 fs.mkdirSync(dir);
 process.chdir(home);
-const { readStored, readStoredSync, readToChange, renameOver, replaceFile } = await import(lib);
+const { readStored, readStoredSync, readToChange, renameOver, replaceFile, replaceFileSync, sweepTemps } = await import(lib);
 const { tellWhy } = await import(new URL("../lib/tellWhy.ts", import.meta.url).href);
 const f = (n) => path.join(dir, n);
 const temps = () => fs.readdirSync(dir).filter((x) => x.endsWith(".tmp"));
@@ -96,6 +96,72 @@ if (process.platform === "win32") {
     assert.deepEqual(got(file), ["a", "b"]);
   });
 }
+await t("two parts of one server save the same file at once: both go through, and it is whole", async () => {
+  const file = put("both.json", []);
+  const big = (x) => JSON.stringify(Array.from({ length: 20_000 }, () => x));
+  await Promise.all(["a", "b", "c", "d"].map((x) => replaceFile(file, big(x))));
+  assert.equal(new Set(got(file)).size, 1);
+  assert.equal(got(file).length, 20_000);
+});
+await t("the one that can't wait: its folder is made, a held file is saved a moment later or refused, no copy stays", async () => {
+  const file = f("deep/er/sync.json");
+  replaceFileSync(file, "[1]");
+  replaceFileSync(file, "[1,2]");
+  assert.deepEqual(got(file), [1, 2]);
+  if (process.platform === "win32") {
+    const { closed } = await held(file, 200, "Read");
+    replaceFileSync(file, "[3]", 6);
+    await closed;
+    assert.deepEqual(got(file), [3]);
+    const long = await held(file, 1500, "Read");
+    assert.throws(() => replaceFileSync(file, "[4]", 2));
+    await long.closed;
+    assert.deepEqual(got(file), [3]);
+  }
+  assert.deepEqual(fs.readdirSync(path.dirname(file)), ["sync.json"]);
+});
+await t("copies left by a stop in the middle of a save go after a day; nothing else does", async () => {
+  const d = path.join(home, "sweep");
+  fs.mkdirSync(d);
+  const old = Date.now() / 1000 - 2 * 86_400;
+  const make = (n, when = old) => (fs.writeFileSync(path.join(d, n), "x"), fs.utimesSync(path.join(d, n), when, when));
+  for (const n of ["jobs.json.30672.1798555560863.tmp", "jobs.json.30672.1798555560863.a1b2c.tmp", "jobs.json", "notes.tmp", "jobs.json.30672.tmp", "report.2026.1798555560863.txt"]) make(n);
+  make("jobs.json.4.1798555560864.tmp", Date.now() / 1000);
+  fs.mkdirSync(path.join(d, "x.1.1798555560863.tmp"));
+  assert.equal(await sweepTemps(d), 2);
+  assert.deepEqual(fs.readdirSync(d).sort(), ["jobs.json", "jobs.json.30672.tmp", "jobs.json.4.1798555560864.tmp", "notes.tmp", "report.2026.1798555560863.txt", "x.1.1798555560863.tmp"]);
+  assert.equal(await sweepTemps(path.join(home, "not there")), 0);
+});
+await t("a machine's setup file that is busy is never written back with one line", async () => {
+  const { setEnvVar } = await import(new URL("../lib/envFile.ts", import.meta.url).href);
+  assert.equal(typeof setEnvVar, "function");
+  await setEnvVar("A", "1");
+  await setEnvVar("B", "2");
+  await setEnvVar("A", "3");
+  const env = path.join(home, ".env.local");
+  assert.equal(fs.readFileSync(env, "utf8"), "A=3\nB=2\n");
+  if (process.platform === "win32") {
+    const { closed } = await held(env, 500);
+    await assert.rejects(setEnvVar("C", "4"), { status: 503 });
+    await closed;
+    assert.equal(fs.readFileSync(env, "utf8"), "A=3\nB=2\n");
+  }
+});
+await t("every save goes through replaceFile", () => {
+  // these rename for another reason: a claim (who renames first has it), putting aside, moving a folder, a log, a big file made by a program
+  const KNOWN = new Set(["bridge.ts", "buildShare.ts", "hookSpool.ts", "machineBackup.ts", "outputsBackfill.ts", "projectFolders.ts", "rollup.ts", "safeWrite.ts", "serverLog.ts", "sessionActions.ts", "sessionInbox.ts", "skillCopy.ts"]);
+  // shared files of the group in which a claim or a lease is written in place on purpose
+  const STRAIGHT = new Set(["cluster.ts", "masterWatch.ts", "morningOnce.ts", "quietWatch.ts", "wake.ts", "wifiWatch.ts"]);
+  const root = new URL("../lib/", import.meta.url);
+  const bad = [];
+  for (const n of fs.readdirSync(root).filter((x) => x.endsWith(".ts")))
+    fs.readFileSync(new URL(n, root), "utf8").split("\n").forEach((l, i) => {
+      if (/^\s*(\/\/|\*)/.test(l)) return;
+      if (/\.rename(Sync)?\(/.test(l) && !KNOWN.has(n)) bad.push(`lib/${n}:${i + 1} renames by itself`);
+      if (/\.writeFile(Sync)?\((?!tmp)[^\n]*JSON\.stringify\(/.test(l) && !STRAIGHT.has(n)) bad.push(`lib/${n}:${i + 1} writes straight over the file`);
+    });
+  assert.deepEqual(bad, [], "use replaceFile / replaceFileSync (lib/safeWrite.ts), or say here why not");
+});
 await t("half-written: not a list, and not wiped; read whole a moment later", async () => {
   const file = put("half.json", '["a","b"');
   setTimeout(() => put("half.json", ["a", "b"]), 300);

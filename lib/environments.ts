@@ -5,7 +5,7 @@ import os from "os";
 import path from "path";
 import { vaultInfo } from "./vault";
 import { ENV_ID_RE, HOME, envIdFrom, envRow, envConcerns, rowsMarkdown, type EnvRow } from "./environmentsRules";
-import { readStoredSync, renameOver } from "./safeWrite";
+import { readStoredSync, replaceFile } from "./safeWrite";
 
 /**
  * Environments (rule 62): other fleets the owner manages from here. Each is a separate Mission Control fleet
@@ -51,7 +51,7 @@ export async function askPeek(env: string, apiPath: string, timeoutMs = 80_000):
   const req = path.join(PEEK, `${id}.req.json`);
   const res = path.join(PEEK, `${id}.res.json`);
   await fsp.mkdir(PEEK, { recursive: true });
-  await fsp.writeFile(req, JSON.stringify({ env, path: apiPath, at: Date.now() }), "utf8");
+  await replaceFile(req, JSON.stringify({ env, path: apiPath, at: Date.now() }));
   try {
     for (const until = Date.now() + timeoutMs; Date.now() < until; await new Promise((r) => setTimeout(r, 500))) {
       let text: string;
@@ -97,8 +97,7 @@ export async function peekTick(): Promise<void> {
     } catch (e) {
       body = { error: (e as Error).message };
     }
-    await fsp.writeFile(out + ".tmp", JSON.stringify(body), "utf8");
-    await fsp.rename(out + ".tmp", out).catch(() => {});
+    await replaceFile(out, JSON.stringify(body)).catch(() => {});
   }
 }
 const sha = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
@@ -114,9 +113,7 @@ export function readEnvConfig(): EnvConfig {
 }
 async function writeJson(file: string, v: unknown) {
   await fsp.mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(v, null, 1), "utf8");
-  await renameOver(tmp, file);
+  await replaceFile(file, JSON.stringify(v, null, 1));
 }
 const writeConfig = (c: EnvConfig) => writeJson(cfgFile(), c);
 

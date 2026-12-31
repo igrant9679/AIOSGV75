@@ -1,6 +1,7 @@
 import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
+import { replaceFile } from "./safeWrite";
 
 /**
  * Optional semantic layer for vault retrieval. Activates only when an
@@ -48,7 +49,7 @@ async function saveCache(): Promise<void> {
     for (const k of keys.slice(0, keys.length - CACHE_MAX)) delete cache[k];
   }
   await fs.mkdir(path.dirname(CACHE_FILE), { recursive: true });
-  await fs.writeFile(CACHE_FILE, JSON.stringify(cache), "utf8");
+  await replaceFile(CACHE_FILE, JSON.stringify(cache));
 }
 
 export async function embedTexts(texts: string[]): Promise<(number[] | null)[]> {

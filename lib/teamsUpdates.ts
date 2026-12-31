@@ -663,9 +663,7 @@ async function readTopicReplies(now: number): Promise<void> {
   }
   for (const k of Object.keys(all)) if (!runs.some((r) => r.id === k) && now - all[k].at > REPLIES_FOR_MS) delete all[k];
   await fsp.mkdir(DATA, { recursive: true });
-  const tmp = `${RFILE}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(all), "utf8");
-  await fsp.rename(tmp, RFILE).catch(() => {});
+  await replaceFile(RFILE, JSON.stringify(all)).catch(() => {});
 }
 
 /** The owner asked for a question's answers to be summed up: Claude, tools off, the replies fenced as data. */

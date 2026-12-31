@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
 import { cleanMode, KEEP_BATTERY_FLOOR, parseHelperLine, wantKeepAwake, type KeepAwakeMode, type KeepAwakeState } from "./keepAwakeRules";
+import { replaceFileSync } from "./safeWrite";
 
 const FILE = () => path.join(process.cwd(), "data", "keep-awake.json");
 
@@ -47,7 +48,7 @@ export function readMode(): KeepAwakeMode {
 
 export function saveMode(mode: KeepAwakeMode): void {
   fs.mkdirSync(path.dirname(FILE()), { recursive: true });
-  fs.writeFileSync(FILE(), JSON.stringify({ mode: cleanMode(mode), at: Date.now() }, null, 2));
+  replaceFileSync(FILE(), JSON.stringify({ mode: cleanMode(mode), at: Date.now() }, null, 2));
 }
 
 /** What this machine says about itself (heartbeat, /api/wake, Health). Last known; the tick keeps it current. */

@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.13",
+  version: "6.15",
 };
 
 const SUMMARY = [
@@ -47,6 +47,18 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Your settings and lists are saved more safely (31 Dec)",
+    intro: "A virus scan, a backup or OneDrive can have a file open just when Daedalus wants to save it. There was one careful way to save, but many places still did it their own way (rule 316). Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "One way to save", date: "31 Dec", what: "About 140 places now save the same way: the new version is written beside the old one and put in its place in one step, after waiting for whatever has the file open. A stop in the middle no longer leaves half a list." },
+      { name: "A computer's setup file", date: "31 Dec", what: "Each computer keeps its own setup in one file. If that file was busy at the moment one setting changed, Daedalus took it for empty and could have written it back with that one line. Now the change is refused in plain words and everything stays as it was." },
+      { name: "Two saves at once", date: "31 Dec", what: "Two parts of Daedalus that saved the same list in the same instant could write into each other's copy. Each copy has a name of its own now, and copies left behind by a stop are cleared after a day." },
+      { name: "A check for every place", date: "31 Dec", what: "A test goes through all the places that save something. A new one that does it its own way doesn't pass." },
+      { name: "Hours written one way", date: "31 Dec", what: "Some pages said “06 AM”, others “6 AM”. All of them say **6 AM** now." },
+      { name: "A site nobody checked", date: "31 Dec", what: "When your sites hadn't been checked for two days, the **Agents** page still said that nothing serious was found. It now says that they weren't checked." },
+    ],
+  },
   {
     title: "One question per app when several things fail (31 Dec)",
     intro: "Two failures of the same app stood in the Inbox, each asking which project the app is. Answering one left the other asking (rule 313). Built and tested on 31 December, not released yet.",
@@ -1891,6 +1903,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.15: every setting and list is saved the careful way, and hours are written one way (rule 316). Not released yet." },
   { date: "31 Dec 2026", change: "6.13: a message can never run as a command, and Hermes goals start again (rule 314). Released 56fe103." },
   { date: "31 Dec 2026", change: "6.12: one card asks which project an app is, for all of its failures (rule 313). Not released yet." },
   { date: "31 Dec 2026", change: "6.11: one permission question at a time on a phone, with its session's name, and “not now” (rule 312). Not released yet." },

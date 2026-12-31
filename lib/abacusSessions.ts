@@ -2,6 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import crypto from "crypto";
+import { replaceFileSync } from "./safeWrite";
 
 /**
  * Abacus AI's command-line agent (session tool "abacus", rule 54). It ships inside Abacus AI Desktop
@@ -92,7 +93,7 @@ export function abacusAccount(): string | undefined {
   acct = { owner: key, fp, at: Date.now() };
   if (fp) {
     try {
-      fs.writeFileSync(file, JSON.stringify({ owner: key, fp }), "utf8");
+      replaceFileSync(file, JSON.stringify({ owner: key, fp }));
     } catch {
       /* the next start asks again */
     }

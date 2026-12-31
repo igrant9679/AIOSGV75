@@ -9,7 +9,7 @@ import { connectorAllows, describeRequest, frontAllows, SETUP_ALPHABET, type Fro
 import { PERSON_ID_RE, roleAllows, type Actor } from "./peopleRules";
 import { readPeople } from "./people";
 import { envIdOfKey } from "./environmentsRules";
-import { readStored, renameOver } from "./safeWrite";
+import { readStored, replaceFile } from "./safeWrite";
 
 /**
  * The hosted web front (rule 55): Mission Control's pages served from a web host, for the owner, from any
@@ -51,9 +51,7 @@ export async function readFront(): Promise<FrontConfig> {
 }
 async function writeFront(c: FrontConfig): Promise<void> {
   await fsp.mkdir(DATA, { recursive: true });
-  const tmp = `${FILE}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(c, null, 1), "utf8");
-  await renameOver(tmp, FILE);
+  await replaceFile(FILE, JSON.stringify(c, null, 1));
 }
 export async function readFrontState(): Promise<FrontState> {
   try {
@@ -65,7 +63,7 @@ export async function readFrontState(): Promise<FrontState> {
 async function writeState(s: FrontState): Promise<void> {
   try {
     await fsp.mkdir(DATA, { recursive: true });
-    await fsp.writeFile(STATE, JSON.stringify(s), "utf8");
+    await replaceFile(STATE, JSON.stringify(s));
   } catch {
     /* for the page only */
   }

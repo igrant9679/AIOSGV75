@@ -18,6 +18,7 @@ import {
   tail,
   type WebappState,
 } from "./hermesWebappRules";
+import { replaceFileSync } from "./safeWrite";
 
 /**
  * Rule 182: move this machine from Hermes's retired web dashboard to the gateway's Webapp, with Hermes's own
@@ -73,7 +74,7 @@ export function readWebappState(): WebappState | null {
 
 function writeState(s: WebappState): void {
   try {
-    fs.writeFileSync(FILE, JSON.stringify(s, null, 2), "utf8");
+    replaceFileSync(FILE, JSON.stringify(s, null, 2));
   } catch {
     /* the next pass decides again */
   }

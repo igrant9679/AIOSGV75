@@ -35,7 +35,7 @@ import {
 } from "./communityPostRules";
 import { canSend } from "./communityPostRules";
 import { CLOSED, addBusinessDays, firstReplyDue, htmlText, threadText, type CommunityItem, type ForumPost, type QueueThread, type Triage } from "./communityRules";
-import { mustRead, readStored, renameOver } from "./safeWrite";
+import { mustRead, readStored, renameOver, replaceFile } from "./safeWrite";
 
 /**
  * Rule 169: Daedalus posts on MeYouSocial as the site's AI team account, from the agents' home (Legion7). The account
@@ -102,9 +102,7 @@ function change<T>(fn: (s: State) => T | Promise<T>): Promise<T> {
     const out = await fn(s);
     s.posts = s.posts.slice(-KEEP_POSTS);
     await fsp.mkdir(DATA, { recursive: true });
-    const tmp = `${FILE}.${process.pid}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify(s));
-    await renameOver(tmp, FILE);
+    await replaceFile(FILE, JSON.stringify(s));
     return out;
   });
   chain = run.catch(() => {});

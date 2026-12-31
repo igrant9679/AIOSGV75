@@ -3,7 +3,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { vaultInfo } from "./vault";
-import { renameOver } from "./safeWrite";
+import { replaceFile } from "./safeWrite";
 
 /**
  * The Work home (rule 48): the ONE machine that keeps Work (/work) and does its background duties: the
@@ -39,17 +39,7 @@ export function isWorkHome(): boolean {
 export async function writeWorkHome(h: WorkHome): Promise<void> {
   const f = file();
   await fsp.mkdir(path.dirname(f), { recursive: true });
-  const tmp = `${f}.${process.pid}.${Date.now()}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(h, null, 2), "utf8");
-  for (let i = 0; ; i++) {
-    try {
-      await fsp.rename(tmp, f);
-      return;
-    } catch (e) {
-      if (i >= 8) throw e;
-      await new Promise((r) => setTimeout(r, 250 * (i + 1)));
-    }
-  }
+  await replaceFile(f, JSON.stringify(h, null, 2));
 }
 
 /** The files that ARE Work on a machine (what moves when the home moves). */
@@ -100,9 +90,7 @@ export async function unpackWork(files: Record<string, unknown>): Promise<{ writ
       backedUp = true;
     }
     await fsp.mkdir(DATA, { recursive: true });
-    const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
-    await fsp.writeFile(tmp, text, "utf8");
-    await renameOver(tmp, target);
+    await replaceFile(target, text);
     written.push(f);
   }
   return { written, backup: backedUp ? backupDir : undefined };

@@ -3,6 +3,7 @@ import fsp from "fs/promises";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { cleanAiSettings, isClaudeModel, ownUse, type AiSettings, type ClaudeModel } from "./controlRules";
+import { replaceFile } from "./safeWrite";
 
 /**
  * Which Claude model each of Daedalus's own jobs uses, and what Claude and Codex sessions run on when a request names
@@ -28,21 +29,7 @@ export async function saveAiSettings(change: (s: AiSettings) => AiSettings, by: 
   const next = cleanAiSettings(change(readAiSettings()));
   const f = (await vaultAvailable()) ? vaultFile() : LOCAL;
   await fsp.mkdir(path.dirname(f), { recursive: true });
-  const tmp = `${f}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify({ ...next, at: Date.now(), by: by.replace(/[^\w .-]/g, "").slice(0, 60) }, null, 2), "utf8");
-  // the vault is a OneDrive folder: a rename can be refused for a moment (rule 24)
-  for (let i = 0; ; i++) {
-    try {
-      await fsp.rename(tmp, f);
-      break;
-    } catch (e) {
-      if (i >= 5) {
-        await fsp.rm(tmp, { force: true }).catch(() => {});
-        throw e;
-      }
-      await new Promise((r) => setTimeout(r, 300 * (i + 1)));
-    }
-  }
+  await replaceFile(f, JSON.stringify({ ...next, at: Date.now(), by: by.replace(/[^\w .-]/g, "").slice(0, 60) }, null, 2));
   return next;
 }
 

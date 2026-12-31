@@ -4,6 +4,7 @@ import os from "os";
 import path from "path";
 import { backText, baseHashes, gapText, handBack, handBackText, isAnnouncer, masterGap, mirrorPlan, NO_MASTER_ALERT_MS, slotFile, type MasterGap } from "./masterWatchRules";
 import { BACK_TRIES, claim, mayTell, mayTry, settle, wasTold, type Claim } from "./steadyRules";
+import { replaceFile, replaceFileSync } from "./safeWrite";
 
 /**
  * Rule 95: say when nothing is master, and let a backup take the master's schedules with it.
@@ -39,7 +40,7 @@ async function readGapState(dir: string): Promise<GapState | null> {
     return null;
   }
 }
-const writeGapState = (dir: string, s: GapState) => fsp.writeFile(path.join(dir, "no-master.json"), JSON.stringify(s, null, 2));
+const writeGapState = (dir: string, s: GapState) => replaceFile(path.join(dir, "no-master.json"), JSON.stringify(s, null, 2));
 
 /** The fleet's master picture as rule 95 sees it (also for Health and the Board). */
 export async function currentGap(now = Date.now()): Promise<MasterGap | null> {
@@ -153,7 +154,7 @@ export async function scheduleMirrorTick(isMaster: boolean): Promise<void> {
     const { cleanRemoteSchedules } = await import("./scheduleRules");
     const list = cleanRemoteSchedules(raw, { full: true });
     if (!list) return; // can't read it now: keep the last copy
-    fs.writeFileSync(MIRROR(), JSON.stringify({ from: s.master, at: Date.now(), schedules: list } satisfies Mirror, null, 2));
+    replaceFileSync(MIRROR(), JSON.stringify({ from: s.master, at: Date.now(), schedules: list } satisfies Mirror, null, 2));
     return;
   }
   if (plan === "adopt" && m) {
@@ -168,8 +169,8 @@ export async function scheduleMirrorTick(isMaster: boolean): Promise<void> {
     }
     const now = Date.now();
     const list: Record<string, unknown>[] = m.schedules.map((s) => ({ createdAt: now, ...s }));
-    fs.writeFileSync(SCHEDULES(), JSON.stringify(list, null, 2));
-    fs.writeFileSync(MIRROR(), JSON.stringify({ ...m, adoptedAt: now, base: baseHashes(list) }, null, 2));
+    replaceFileSync(SCHEDULES(), JSON.stringify(list, null, 2));
+    replaceFileSync(MIRROR(), JSON.stringify({ ...m, adoptedAt: now, base: baseHashes(list) }, null, 2));
     console.log(`[mission-control] took over as master: running ${list.filter((s) => s.enabled === true).length} schedule(s) copied from ${m.from}`);
   }
 }
@@ -262,10 +263,10 @@ async function takeBackTick(): Promise<void> {
     const r = handBack(Array.isArray(mine) ? mine : [], theirs, base);
     const now = Date.now();
     for (const x of r.list) if (r.retime.includes(String(x.id))) x.nextRun = computeNextRun(x as never, now);
-    fs.writeFileSync(SCHEDULES(), JSON.stringify(r.list, null, 2)); // also carries the backup's later runs
+    replaceFileSync(SCHEDULES(), JSON.stringify(r.list, null, 2)); // also carries the backup's later runs
     const label = b.label || b.host;
     const text = handBackText(r, label);
-    fs.writeFileSync(HANDBACK(), JSON.stringify({ seen: { ...state.seen, [b.host]: adoptedAt }, last: { from: label, at: now, text } } satisfies HandBackState, null, 2));
+    replaceFileSync(HANDBACK(), JSON.stringify({ seen: { ...state.seen, [b.host]: adoptedAt }, last: { from: label, at: now, text } } satisfies HandBackState, null, 2));
     console.log(`[mission-control] ${text}`);
   }
 }

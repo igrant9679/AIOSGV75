@@ -9,7 +9,7 @@ import { pickPlace, preferCoder, applyRoutes, MODEL_NAME_RE } from "./repoTaskRu
 import { isPaused } from "./fleetPause";
 import { startJob, listJobs } from "./sessionActions";
 import { planFor, luPrompt, sentBackNotes, nextStep, outboxFrom, areaOfRepo, progressNote, overviewFrom, workCounts, DEFAULT_CLIENTS, type LuItem, type PlanPlace } from "./levelupRules";
-import { readStoredSync, renameOver } from "./safeWrite";
+import { readStoredSync, replaceFile } from "./safeWrite";
 
 /**
  * LevelUp ↔ Fleet (rule 46). LevelUp is the owner's planning app (a cloud service); from it they hand
@@ -59,9 +59,7 @@ export function readLevelupStatus(): LevelupStatus | null {
 }
 async function writeJson(file: string, v: unknown) {
   await fsp.mkdir(DATA, { recursive: true });
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(v, null, 2), "utf8");
-  await renameOver(tmp, file);
+  await replaceFile(file, JSON.stringify(v, null, 2));
 }
 export function readAreas(): AreasFile {
   try {

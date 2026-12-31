@@ -28,6 +28,7 @@ import {
   type OwnSync,
   type VersionRow,
 } from "./selfHealRules";
+import { replaceFile } from "./safeWrite";
 
 /**
  * Self-healing (rule 173). The MASTER's scheduler instance (rule 1) looks every two minutes for the problems it knows how
@@ -52,20 +53,7 @@ const readJson = (f: string): unknown => {
 /** OneDrive briefly refuses a rename onto a file it is syncing (rule 24). */
 async function writeJson(target: string, v: unknown): Promise<void> {
   await fsp.mkdir(path.dirname(target), { recursive: true });
-  const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
-  await fsp.writeFile(tmp, JSON.stringify(v, null, 2), "utf8");
-  for (let i = 0; ; i++) {
-    try {
-      await fsp.rename(tmp, target);
-      return;
-    } catch (e) {
-      if (i >= 6 || !/EPERM|EBUSY|EACCES/.test((e as Error).message)) {
-        await fsp.unlink(tmp).catch(() => {});
-        throw e;
-      }
-      await new Promise((r) => setTimeout(r, 250 * (i + 1)));
-    }
-  }
+  await replaceFile(target, JSON.stringify(v, null, 2));
 }
 
 export const readHealSettings = (): HealSettings => cleanHealSettings(readJson(SETTINGS_FILE()));

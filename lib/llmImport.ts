@@ -7,6 +7,7 @@ import { execFile } from "child_process";
 import { promisify } from "util";
 import { runAgentText } from "./runners";
 import { vaultInfo, vaultAvailable, todayStamp } from "./vault";
+import { replaceFile } from "./safeWrite";
 
 /**
  * LLM History Import — ingest ChatGPT / Claude.ai data exports and distill them
@@ -110,7 +111,7 @@ export async function readState(): Promise<ImportState> {
 
 async function writeState(state: ImportState): Promise<void> {
   await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, JSON.stringify(state), "utf8");
+  await replaceFile(FILE, JSON.stringify(state));
 }
 
 // ─── parsing ───
@@ -879,5 +880,5 @@ export async function autoImportTick(): Promise<void> {
     st0.lastDistill = Date.now();
     await startDistill("claude", 40).catch(() => {});
   }
-  await fs.writeFile(AUTO_FILE, JSON.stringify(st0), "utf8").catch(() => {});
+  await replaceFile(AUTO_FILE, JSON.stringify(st0)).catch(() => {});
 }

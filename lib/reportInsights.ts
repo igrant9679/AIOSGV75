@@ -2,6 +2,7 @@ import { claudeName, modelFor } from "./aiModels";
 import fs from "fs";
 import path from "path";
 import type { ReportData, ReportInsights } from "./reports";
+import { replaceFileSync } from "./safeWrite";
 
 /**
  * Written insights for any report: what the numbers mean, what to watch and what to do next, by Claude Sonnet with
@@ -61,6 +62,6 @@ export async function generateInsights(r: ReportData): Promise<ReportInsights> {
   const all = readAll();
   all[keyOf(r.id, r.days)] = out;
   fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  fs.writeFileSync(FILE, JSON.stringify(all), "utf8");
+  replaceFileSync(FILE, JSON.stringify(all));
   return out;
 }

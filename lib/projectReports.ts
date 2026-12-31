@@ -8,7 +8,7 @@ import os from "os";
 import path from "path";
 import { vaultInfo } from "./vault";
 import { buildDocx, type Block } from "./docxWriter";
-import { readStoredSync, renameOver, replaceFile } from "./safeWrite";
+import { readStoredSync, replaceFile } from "./safeWrite";
 import {
   asidesDue,
   cleanSettings,
@@ -126,9 +126,7 @@ function updateLog(fn: (l: ReportEntry[]) => ReportEntry[]): Promise<void> {
   const run = logChain.then(async () => {
     const next = fn(readLog()).slice(-300);
     await fsp.mkdir(path.dirname(LOG), { recursive: true });
-    const tmp = `${LOG}.${process.pid}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify(next, null, 1), "utf8");
-    await renameOver(tmp, LOG);
+    await replaceFile(LOG, JSON.stringify(next, null, 1));
   });
   logChain = run.catch(() => {});
   return run;
@@ -508,7 +506,7 @@ const readDigest = (): DigestState => {
     return {};
   }
 };
-const writeDigest = (d: DigestState) => fsp.writeFile(DIGEST_FILE, JSON.stringify(d, null, 1), "utf8").catch(() => {});
+const writeDigest = (d: DigestState) => replaceFile(DIGEST_FILE, JSON.stringify(d, null, 1)).catch(() => {});
 
 /** The day's one email: every finished report not emailed yet (last 3 days), a summary of each, the Word files attached. */
 export async function sendDigest(now = Date.now()): Promise<{ ok: boolean; count: number; error?: string }> {
