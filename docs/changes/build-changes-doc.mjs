@@ -88,7 +88,7 @@ const SECTIONS = [
   },
   {
     title: "Allow or Deny no longer covers your phone (31 Dec)",
-    intro: "When three sessions asked for permission at the same time, three cards filled the phone's screen over whatever page was open. The only way to get rid of them was to answer, and none said which session was asking (rule 312). Built and tested on 31 December, not released yet.",
+    intro: "When three sessions asked for permission at the same time, three cards filled the phone's screen over whatever page was open. The only way to get rid of them was to answer, and none said which session was asking (rule 312). Built, tested and put live by Autopilot on 31 December (d756cf5).",
     items: [
       { name: "One at a time", date: "31 Dec", what: "On a phone you see one question, the one whose time runs out first, with “+ 4 more after this” below it. On a computer up to three stand one above the other, as before." },
       { name: "Not now", date: "31 Dec", what: "Every card has **not now**. It folds what stands there into a small line, “4 questions: allow or deny? 7 min left”, that opens it again. Nothing is answered by it, and a new question still comes up. On the Inbox a question stops floating once it stands in the list, because the list there has them all." },
@@ -102,7 +102,7 @@ const SECTIONS = [
   },
   {
     title: "Let a run read without asking (31 Dec)",
-    intro: "All eight approvals missed on one PC were for looking at something: a file one folder up, a search, a line of the project's history. A session at work by itself may read in its own folder; each look outside it asks, and waits ten minutes when nobody answers. The setting that would have helped allowed everything (rule 311, an addition to rule 111). Built and tested on 31 December, not released yet.",
+    intro: "All eight approvals missed on one PC were for looking at something: a file one folder up, a search, a line of the project's history. A session at work by itself may read in its own folder; each look outside it asks, and waits ten minutes when nobody answers. The setting that would have helped allowed everything (rule 311, an addition to rule 111). Built, tested and put live by Autopilot on 31 December (d756cf5).",
     items: [
       { name: "A milder choice", date: "31 Dec", what: "**Fleet → Session alerts → Bypass permissions** has a new choice for each computer: **Reading is allowed, the rest waits for you**. The runs Daedalus starts there may then read, list and search files outside their folder without asking. It is off until you choose it, and it can't be changed from the web front." },
       { name: "What still asks", date: "31 Dec", what: "Everything that writes, changes or starts something, and every command with git in it: a project's own settings can make git start a program. So do files that may hold keys or sign-ins (settings, data and logs too), a search for one, a whole drive or home folder, folders on another computer, and all PowerShell commands. A command counts as reading only when Daedalus understands every part of it, down to each option; anything else waits for you as before." },
@@ -112,7 +112,7 @@ const SECTIONS = [
   },
   {
     title: "Missed approvals of one session on one card (31 Dec)",
-    intro: "Eight missed approvals stood in the Inbox for one PC, and seven of them belonged to one session. Each had its own card and its own alert, and each answer would have sent that session another message (rule 310). Built and tested on 31 December, not released yet.",
+    intro: "Eight missed approvals stood in the Inbox for one PC, and seven of them belonged to one session. Each had its own card and its own alert, and each answer would have sent that session another message (rule 310). Built, tested and put live by Autopilot on 31 December (d756cf5).",
     items: [
       { name: "One card", date: "31 Dec", what: "All the steps a session was refused stand on one card with the session's name, the oldest first. Each has a tick: untick what you don't want, and **Approve 5 and carry on** or **Dismiss 5** is about the ticked ones. The others stay, still without their tick. A step that joins while you are looking says **new** and has no tick either: a tap never approves what you haven't seen." },
       { name: "Read all of it first", date: "31 Dec", what: "A long command used to end after 140 characters with nothing to press. **Show all of it** now opens the whole step: every line of a command, or exactly what an edit would change." },
@@ -1962,9 +1962,9 @@ const HISTORY = [
   { date: "31 Dec 2026", change: "6.14: an Ollama update no longer stops Daedalus: what it starts in the background has a console of its own (rule 315). Released 054d234." },
   { date: "31 Dec 2026", change: "6.13: a message can never run as a command, and Hermes goals start again (rule 314). Released 56fe103." },
   { date: "31 Dec 2026", change: "6.12: one card asks which project an app is, for all of its failures (rule 313). Not released yet." },
-  { date: "31 Dec 2026", change: "6.11: one permission question at a time on a phone, with its session's name, and “not now” (rule 312). Not released yet." },
-  { date: "31 Dec 2026", change: "6.10: a computer can let Daedalus's own runs read outside their folder without asking (rule 311). Not released yet." },
-  { date: "31 Dec 2026", change: "6.09: what one session was refused while nobody answered is one card, answered once; each step can be read whole first (rule 310). Not released yet." },
+  { date: "31 Dec 2026", change: "6.11: one permission question at a time on a phone, with its session's name, and “not now” (rule 312). Released d756cf5." },
+  { date: "31 Dec 2026", change: "6.10: a computer can let Daedalus's own runs read outside their folder without asking (rule 311). Released d756cf5." },
+  { date: "31 Dec 2026", change: "6.09: what one session was refused while nobody answered is one card, answered once; each step can be read whole first (rule 310). Released d756cf5." },
   { date: "31 Dec 2026", change: "6.08: Daedalus runs in a Windows task of its own, where a coding session's time limit is far less likely to end it by mistake (rule 309). Released 56fe103." },
   { date: "30 Dec 2026", change: "6.07: the tester tries what an Autopilot session built while the session goes on, only looking where people use the app for real (rule 308). Released ccf41b3." },
   { date: "30 Dec 2026", change: "6.06: an answer given to Autopilot can be taken back or changed, and says what came of it (rule 307). Released 4e28c8d." },
