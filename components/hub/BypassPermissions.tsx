@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-type Level = "off" | "runs" | "all";
+type Level = "off" | "reads" | "runs" | "all";
 interface MachineBypass {
   host: string;
   label: string;
@@ -13,6 +13,7 @@ interface MachineBypass {
 
 const LABEL: Record<Level, string> = {
   off: "Off - every prompt waits for you",
+  reads: "Reading is allowed, the rest waits for you",
   runs: "Daedalus's own runs answer themselves",
   all: "Every session answers itself",
 };
@@ -42,7 +43,8 @@ export function BypassPermissions() {
   }, [load]);
 
   const change = async (m: MachineBypass, level: Level) => {
-    if (level !== "off" && !window.confirm(`Turn on Bypass permissions on ${m.label}?\n\n${LABEL[level]}: Claude's requests to run commands and change files there are allowed without asking you. A few destructive commands still ask (deleting a drive or home folder, formatting, force-pushing, hard resets, shutting down).`)) return;
+    if (level === "reads" && !window.confirm(`Let Daedalus's own runs on ${m.label} read without asking?\n\nThey may read, list and search files outside their own folder. Nothing is written or started by it. Files that hold keys or sign-ins, and searches for them, still ask, and so does everything else.`)) return;
+    if (level !== "off" && level !== "reads" && !window.confirm(`Turn on Bypass permissions on ${m.label}?\n\n${LABEL[level]}: Claude's requests to run commands and change files there are allowed without asking you. A few destructive commands still ask (deleting a drive or home folder, formatting, force-pushing, hard resets, shutting down).`)) return;
     setBusy(m.host);
     setMsg(null);
     try {
@@ -61,8 +63,9 @@ export function BypassPermissions() {
     <div className="flex flex-col gap-1.5 rounded-xl border border-line px-3 py-2 text-[11px] text-ink-dim">
       <p className="font-semibold text-ink">Bypass permissions</p>
       <p className="leading-4 text-ink-faint">
-        Per machine, off by default. When on, that machine allows Claude&apos;s permission requests by itself instead of waiting for Allow. What a run may do is
-        still what you started it with (answer only stays answer only). Deleting a drive or home folder, formatting, force-pushing, hard resets and shutting
+        Per machine, off by default. <b className="font-semibold text-ink-dim">Reading is allowed</b>{" "}lets Daedalus&apos;s own runs look at files outside their folder without asking (never
+        ones that hold keys or sign-ins); whatever changes something still waits for you. The other two allow every request. What a
+        run may do is still what you started it with (answer only stays answer only). Deleting a drive or home folder, formatting, force-pushing, hard resets and shutting
         down always ask.
         <span className="front-only"> Change it at one of your machines.</span>
       </p>
@@ -92,8 +95,8 @@ export function BypassPermissions() {
                   </option>
                 ))}
               </select>
-              <span className={`front-only ${m.level === "off" ? "text-ink-faint" : "text-neon-amber"}`}>{LABEL[m.level]}</span>
-              {m.level !== "off" && <span className="machine-only text-neon-amber">on</span>}
+              <span className={`front-only ${m.level === "off" || m.level === "reads" ? "text-ink-faint" : "text-neon-amber"}`}>{LABEL[m.level]}</span>
+              {(m.level === "runs" || m.level === "all") && <span className="machine-only text-neon-amber">on</span>}
               {!m.self && !m.changeable && <span className="machine-only text-ink-faint">change it there</span>}
             </>
           )}

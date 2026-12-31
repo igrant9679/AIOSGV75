@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
  *   POST {action:"forget", host, id}   take a missed request off the list
  *                                      both also take ids: [several missed requests of one session]: the session is told once
  *   GET ?bypass=1                      every machine's Bypass permissions level (rule 111): { machines }
- *   POST {action:"bypass", host?, level:"off"|"runs"|"all"}   change it here or on another machine (owner only; never
+ *   POST {action:"bypass", host?, level:"off"|"reads"|"runs"|"all"}   change it here or on another machine (owner only; never
  *                                      through the web front; another machine must allow changes from the fleet)
  */
 export async function GET(req: Request) {

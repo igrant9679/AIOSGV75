@@ -95,7 +95,7 @@ export interface SharedSessionsFile {
    *  `remove` = it can remove and put back a project; `removed` = the names it keeps in its holding folder */
   projects?: { root: string; folders: string[]; remove?: 1; removed?: string[]; copies?: string[] };
   /** its Bypass permissions level (rule 111); missing = an older version without the setting */
-  permBypass?: "off" | "runs" | "all";
+  permBypass?: "off" | "reads" | "runs" | "all";
   /** rule 204: it takes the setup changes of Settings → Models & settings */
   controls?: number;
   /** rule 206: its Hermes has a phone paired, so it can send an alert to the Hermes app for the others */

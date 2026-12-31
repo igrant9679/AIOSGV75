@@ -79,6 +79,8 @@ export async function setBypass(host: string, level: unknown, byName?: string): 
   const entry = { id: `bypass-${Date.now().toString(36)}`, dir: "out" as const, host, hostLabel: target?.label, from: os.hostname(), fromLabel: by, kind: "permission" as const, via: "lan" as const, what: `Bypass permissions: ${lv}` };
   try {
     const r = await peerFetch<{ setting: BypassSetting }>(host, "/peer/permission-bypass", { body: { level: lv, by }, timeoutMs: 8_000 });
+    // a version that doesn't know the level leaves it off (rule 25)
+    if (r.setting.level !== lv) throw Object.assign(new Error(`${target?.label ?? host} runs an older version of Daedalus that doesn't know this choice, so it asks for everything now: update it (Fleet → Versions) and choose again.`), { status: 409 });
     await logRemote({ ...entry, outcome: "accepted" });
     return r.setting;
   } catch (e) {

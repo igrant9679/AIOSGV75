@@ -1,6 +1,6 @@
 // Rule 310: a session's missed approvals as one card. Run: node --experimental-strip-types scripts/test-missed.mjs
 import assert from "node:assert/strict";
-import { forTicked, idsIn, missedCards, missedSaid, pathSaid, reviveWords, MISSED_KEEP_MS } from "../lib/missedRules.ts";
+import { READS_HINT, forTicked, idsIn, missedCards, missedSaid, pathSaid, reviveWords, MISSED_KEEP_MS } from "../lib/missedRules.ts";
 import { freshWaiting, settledTags, waitingNote } from "../lib/inboxRules.ts";
 
 const NOW = Date.UTC(2026, 11, 31, 5);
@@ -32,6 +32,11 @@ const step = (n, min, x = {}) => ({ id: `s${n}`, host: "PC-1", machine: "Studio"
   assert.equal(c.at, NOW - 230 * MIN, "as new as its newest step");
   assert.equal(c.about, "missed:PC-1:claude:a", "a snooze goes along when the steps change");
 }
+
+// steps that only look at something: the card says what would answer them (rule 311), never when one of them does more
+assert.ok(missedCards([step(1, 5, { looks: true }), step(2, 6, { looks: true })], NOW)[0].detail.endsWith(`to carry on. ${READS_HINT}`));
+assert.ok(missedCards([step(1, 5, { looks: true })], NOW)[0].detail.endsWith(READS_HINT));
+assert.ok(!missedCards([step(1, 5, { looks: true }), step(2, 6)], NOW)[0].detail.includes(READS_HINT));
 
 // the same session name on two machines is two sessions; a step without a session is a card by itself
 {

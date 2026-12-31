@@ -16,6 +16,8 @@ export interface MissedStep {
   key?: string;
   session?: string;
   at?: number;
+  /** it only looks at something, and its machine asks for that too: a setting would have answered it (rule 311) */
+  looks?: boolean;
 }
 
 export interface MissedCard {
@@ -46,6 +48,7 @@ export const MISSED_AT_ONCE = 40;
 
 const minutes = (at: number | undefined, now: number) => Math.max(1, Math.round((now - (at ?? now)) / 60_000));
 const span = (mins: number): string => (mins < 90 ? `${mins} min` : `${Math.round(mins / 60)} h`);
+export const READS_HINT = "Reading alone can be allowed there without asking: Fleet → Session alerts → Bypass permissions.";
 const NO_WORDS = "A step that needed your yes";
 
 /** The cards: one for each session, the newest first; a session that missed one step has the card it always had. */
@@ -64,14 +67,15 @@ export function missedCards(rows: MissedStep[], now: number): MissedCard[] {
     const young = span(minutes(last.at, now));
     const when = old === young ? `${old} ago` : `between ${old} and ${young} ago`;
     const many = list.length > 1;
+    const hint = list.every((r) => r.looks) ? ` ${READS_HINT}` : "";
     const name = last.session?.replace(/\s+/g, " ").trim();
     const where = `${last.folder ? ` in ${last.folder}` : ""}${!many && name ? `, by “${name}”` : ""}`;
     out.push({
       id: `missed:${first.host}:${first.id}`,
       title: many ? `${list.length} steps of ${name ? `“${name}”` : last.folder ? `a session in ${last.folder}` : "one session"}` : first.what || NO_WORDS,
       detail: many
-        ? `Asked ${when}${where}. Nobody answered in time, so they were refused. Approve them and the session is told once to carry on.`
-        : `Asked ${when}${where}. Nobody answered in time, so it was refused. Approve it and the session is told to carry on.`,
+        ? `Asked ${when}${where}. Nobody answered in time, so they were refused. Approve them and the session is told once to carry on.${hint}`
+        : `Asked ${when}${where}. Nobody answered in time, so it was refused. Approve it and the session is told to carry on.${hint}`,
       machine: last.machine,
       at: last.at,
       ...(last.at ? { stands: last.at + MISSED_KEEP_MS } : {}),

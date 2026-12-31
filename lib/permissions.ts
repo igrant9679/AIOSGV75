@@ -141,7 +141,10 @@ export async function askPermission(a: HookAsk): Promise<{ id: string; waitMs: n
   // page, as a card that came and went.
   const { readBypass } = await import("./permissionBypass");
   const { bypassAnswer } = await import("./permissionBypassRules");
-  const bypass = bypassAnswer((await readBypass()).level, headless, req.toolName, input);
+  const { level } = await readBypass();
+  // rule 311: on "reads" only what looks at something and changes nothing is answered; judged by its words and by what stands there
+  const looks = level === "reads" && headless && (await (await import("./onlyReads")).looksOnly(req.toolName, input, req.cwd || process.cwd()).catch(() => false));
+  const bypass = bypassAnswer(level, headless, req.toolName, input, looks);
   if (bypass?.held) req.summary = `${req.summary} (asked even with Bypass permissions on: it ${bypass.held})`.slice(0, 600);
   // approved after it timed out (rule 86): the session was told to carry on, and this is it asking again
   const settled = await mutate((all) => {
@@ -154,7 +157,7 @@ export async function askPermission(a: HookAsk): Promise<{ id: string; waitMs: n
     } else if (bypass?.allow) {
       req.status = "allowed";
       req.decidedAt = Date.now();
-      req.decidedBy = "Bypass permissions (this machine's setting)";
+      req.decidedBy = looks ? "it only reads (this machine's setting)" : "Bypass permissions (this machine's setting)";
     }
     all.push(req);
     return req.status !== "pending";

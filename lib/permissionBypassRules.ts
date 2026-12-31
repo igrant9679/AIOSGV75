@@ -6,17 +6,18 @@
  * nine minutes waiting for someone to press Allow on `railway link …`. The setting is per machine and off by default.
  */
 
-/** off: every request waits for an answer (the old behaviour); runs: Daedalus's own unattended runs (replies, new
+/** off: every request waits for an answer (the old behaviour); reads: Daedalus's own unattended runs may look at files outside
+ *  their folder (rule 311: lib/onlyReadsRules.ts says what only looks), everything else waits as before; runs: Daedalus's own unattended runs (replies, new
  *  sessions, agents, Work) are allowed at once; all: also terminal sessions whose prompts are sent to the app. */
-export type BypassLevel = "off" | "runs" | "all";
+export type BypassLevel = "off" | "reads" | "runs" | "all";
 
 export function cleanLevel(x: unknown): BypassLevel {
-  return x === "runs" || x === "all" ? x : "off";
+  return x === "reads" || x === "runs" || x === "all" ? x : "off";
 }
 
 /** Does this machine's level answer a request by itself? Headless = one of Daedalus's own runs. */
 export function bypassApplies(level: BypassLevel, headless: boolean): boolean {
-  return level === "all" || (level === "runs" && headless);
+  return level === "all" || ((level === "runs" || level === "reads") && headless);
 }
 
 const ROOTISH = String.raw`(?:\/|(?:~|\$HOME|\$env:USERPROFILE|%USERPROFILE%)[\\\/]?|[A-Za-z]:[\\\/]?|[A-Za-z]:[\\\/]Users(?:[\\\/][^\s\\\/'"]+)?[\\\/]?)`;
@@ -38,9 +39,10 @@ const NEVER: [RegExp, string][] = [
 ];
 
 /** What the setting says to one request: allow it now, `held` (the setting would, but this command always asks), or
- *  null when the setting doesn't answer for it. Known before the request is recorded (rule 211). */
-export function bypassAnswer(level: BypassLevel, headless: boolean, tool: string, input: Record<string, unknown>): { allow: boolean; held?: string } | null {
+ *  null when the setting doesn't answer for it. Known before the request is recorded (rule 211). `looks`: it only reads. */
+export function bypassAnswer(level: BypassLevel, headless: boolean, tool: string, input: Record<string, unknown>, looks = false): { allow: boolean; held?: string } | null {
   if (!bypassApplies(level, headless)) return null;
+  if (level === "reads") return looks ? { allow: true } : null;
   const held = neverBypass(tool, input);
   return held ? { allow: false, held } : { allow: true };
 }

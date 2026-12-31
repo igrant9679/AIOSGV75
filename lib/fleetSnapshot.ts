@@ -223,7 +223,18 @@ export async function buildSnapshot(opts: { peers?: boolean; quick?: boolean } =
   snap.permissionPrompts = (perms?.items ?? []).map((p: Any) => ({ id: p.id, machine: p.hostLabel ?? p.host, host: p.host, tool: p.tool, what: String(p.summary ?? p.toolName ?? "").slice(0, 160), project: p.project }));
   // asked by one of the app's own runs, nobody answered in time: can still be approved (rule 86)
   const named = new Map(summaries.flatMap((s) => (s.sessions ?? []).map((x: Any) => [x.key, String(x.title ?? "").slice(0, 120)])));
-  snap.missedPermissions = (perms?.missed ?? []).map((p: Any) => ({ session: named.get(p.key) || undefined, id: p.id, machine: p.hostLabel ?? p.host, host: p.host, what: String(p.summary ?? p.toolName ?? "").slice(0, 160), folder: String(p.cwd ?? "").split(/[\\/]/).pop() || undefined, key: p.key, at: p.createdAt }));
+  // rule 311: a look that a setting of its machine would have answered
+  const { onlyReads } = await import("./onlyReadsRules");
+  const mine = await (await import("./permissionBypass")).readBypass().catch(() => null);
+  const asksAll = (host: string) => (host === os.hostname() ? mine?.level : summaries.find((s) => s.host === host)?.permBypass) === "off";
+  const looks = (p: Any) => {
+    try {
+      return asksAll(p.host) && onlyReads(p.toolName, JSON.parse(p.input));
+    } catch {
+      return false; // its stored words were cut short
+    }
+  };
+  snap.missedPermissions = (perms?.missed ?? []).map((p: Any) => ({ ...(looks(p) ? { looks: true } : {}), session: named.get(p.key) || undefined, id: p.id, machine: p.hostLabel ?? p.host, host: p.host, what: String(p.summary ?? p.toolName ?? "").slice(0, 160), folder: String(p.cwd ?? "").split(/[\\/]/).pop() || undefined, key: p.key, at: p.createdAt }));
   // the list that RUNS: this machine's when it is the master, else the master's, read from it (rule 91)
   const schedules: Any[] =
     (opts.quick ? null : await safe(
