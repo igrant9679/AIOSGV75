@@ -5175,6 +5175,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       9 PM; at once when it is asked later than that. `remind.at` is the last time among those that are near, so answering the
       first of two doesn't ring for the second. Kept under `due:…` in the push state, so what a run keeps (`told`) still rings for this
       and for nothing else. Quiet hours hold it like any other. The alert says "Before 9:00 AM tomorrow: …" and the question itself.
+    - ITS TAP: a run's card holds up to twelve questions, so the alert opens **One at a time** with that one on screen (`noteHref`,
+      lib/inboxRules.ts); a session's opens its own card as before. Several alerts in one keep the ids of both links (`namedIn`).
     - Runs are told to name the time in the question (`untilFooter`).
     - The buttons under what a run keeps: rule 302.
     Tests: scripts/test-deadlines.mjs.

@@ -7,7 +7,7 @@ import { registerHooks } from "node:module";
 registerHooks({ resolve: (s, c, next) => next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c) });
 const R = await import("../lib/oneByOneRules.ts");
 const { waitGroup } = await import("../lib/waitGroups.ts");
-const { roundHref, roundIn, askedIn } = await import("../lib/inboxRules.ts");
+const { roundHref, roundIn, askedIn, namedIn, waitingNote } = await import("../lib/inboxRules.ts");
 const { frontLink, PAGE_RE } = await import("../lib/frontLinkRules.ts");
 const { startRound, keptRound, roundOrder, nextUp, placeIn, settled, passed, putOff, goBack, keepPutOff, endSays, OFFERS, ROUND_MS, PUT_OFF_MS } = R;
 
@@ -111,6 +111,18 @@ console.log("ok - what the end says");
   assert.deepEqual(roundIn("?one=%3Cscript%3E,plan%3A1,plan%3A1"), ["plan:1"]);
   for (const none of ["", "?open=needs%3A1", "?one="]) assert.equal(roundIn(none), null, none);
   assert.equal(askedIn("?one=needs%3A1"), null, "not one question's own link");
+  assert.deepEqual([namedIn("?one=needs%3A1,plan%3A1"), namedIn("?open=needs%3A1&session=claude%3Ax"), namedIn("?one=1"), namedIn("")], [["needs:1", "plan:1"], ["needs:1"], [], []], "whichever link it is");
+
+  // rule 299: a run keeps several questions on one card; the alert about the one with a time opens that one, by itself
+  const kept = { id: `pilot-ask:PC-2:ap-1:${T}`, kind: "session", kindLabel: "Autopilot has 3 things for you", title: "Shop", state: "waiting", machine: "Kitchen", at: T };
+  const due = { ...kept, remind: { at: T + 7200e3, lead: "Before 9:00 AM tomorrow", text: "Shall it go out?" } };
+  const note = waitingNote([due]);
+  assert.deepEqual([note.title, note.body], ["Before 9:00 AM tomorrow: Shop (Kitchen)", "Shall it go out?"]);
+  assert.deepEqual(roundIn(note.url.slice(note.url.indexOf("?"))), [due.id]);
+  assert.ok(PAGE_RE.test(note.url) && decodeURIComponent(frontLink("acme", note.url).split("?to=")[1]) === note.url, "also from another network");
+  assert.equal(askedIn(waitingNote([kept]).url.split("?")[1]).id, kept.id, "without a time the card opens whole");
+  const session = { ...due, id: real(1), sessionKey: "claude:0fb0a1b2-aaaa-4bbb-8ccc-0123456789ab" };
+  assert.equal(askedIn(waitingNote([session]).url.split("?")[1]).id, session.id, "a session asks one thing: its own card, with its whole message");
 }
 console.log("ok - the link of an alert about several");
 

@@ -217,6 +217,14 @@ export function roundIn(search: string): string[] | null {
   return one === "1" ? [] : [...new Set(one.split(",").filter((id) => ASKED_ID.test(id)))].slice(0, 12);
 }
 
+/** The ids a link opens, whichever of the two it is: several alerts in one keep them all. */
+export const namedIn = (search: string): string[] => {
+  const one = askedIn(search);
+  return one ? [one.id] : (roundIn(search) ?? []);
+};
+/** What a run keeps is several questions on one card: a tap on the alert about one with a time opens that one, by itself (rule 299). */
+const noteHref = (i: InboxItem): string => (i.remind && i.id.startsWith("pilot-ask:") ? roundHref([i.id]) : askHref(i));
+
 export interface PushNote {
   title: string;
   body: string;
@@ -298,7 +306,7 @@ export function waitingNote(fresh: InboxItem[], all = fresh.length): PushNote | 
     const whole = short !== name ? clip(name, (asks ? 100 : 180) - where.length) + where : "";
     const body = [i.back ? "Snoozed until now" : "", whole, asks ? clipAsk(asks, whole ? 170 : 280) : ""].filter(Boolean).join(" · ") || (lead !== i.kindLabel ? i.kindLabel : "Waiting on you");
     // rule 258: the Inbox with this one on top. A session's own page brought the whole list of sessions first (1.5 MB)
-    return { title: `${lead}: ${short}${where}`, body, tag: waitTag(i.id), url: askHref(i) };
+    return { title: `${lead}: ${short}${where}`, body, tag: waitTag(i.id), url: noteHref(i) };
   }
   return { title: `${fresh.length} things are waiting on you`, body: fresh.slice(0, 3).map((i) => cutTo(i.title.replace(/\s+/g, " ").trim(), 60) + whereOf(i)).join(" · ") + (fresh.length > 3 ? ` · and ${fresh.length - 3} more` : "") + (all > fresh.length ? ` · ${all} wait in all` : ""), tag: MANY_TAG, url: roundHref(fresh.map((i) => i.id)) };
 }

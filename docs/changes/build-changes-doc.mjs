@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "6.03",
+  version: "6.04",
 };
 
 const SUMMARY = [
@@ -47,6 +47,13 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "A reminder opens the question it is about (30 Dec)",
+    intro: "Your phone rings two hours before a question has to be answered, but for something an Autopilot run keeps for you the tap opened its whole card, with up to twelve questions on it (an addition to rule 299). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "Now", date: "30 Dec", what: "The tap opens **One at a time** with that very question on screen, with its answers as buttons. The others follow it if you want to go on. A session's own question opens as it did, with the whole message above it." },
+    ],
+  },
   {
     title: "One alert when a sign-in runs out (30 Dec)",
     intro: "When a Google sign-in for a Hermes Bot ran out, your phone was told twice within a minute: by its card in the Inbox and by Health (an addition to rule 237). Built and tested on 30 December, not released yet.",
@@ -1783,6 +1790,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "6.04: a reminder about a question with a time opens that question by itself (rule 299). Not released yet." },
   { date: "30 Dec 2026", change: "6.03: a sign-in that ran out is told once, by its card (rule 237). Not released yet." },
   { date: "30 Dec 2026", change: "6.02: a session on Autopilot that waits for its own open window says so in the Inbox, with a button that closes the window (rule 305). Not released yet." },
   { date: "30 Dec 2026", change: "6.01: a reply as a new branch waits for no window and holds nothing up; it had stopped an Autopilot run for hours (rule 304). Not released yet." },
