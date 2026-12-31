@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.20",
+  version: "6.21",
 };
 
 const SUMMARY = [
@@ -47,6 +47,14 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Long conversations open much faster (31 Dec)",
+    intro: "The page of a session loaded its whole conversation again every four seconds while the session worked: over two megabytes for a long one, nearly all of it text inside closed lines (rule 318). Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "A small part to open, then only what is new", date: "31 Dec", what: "A made-up session of 800 steps needs 83 KB to open instead of 2.3 MB, and a few KB for each new step. It helps most on a phone and through the web front." },
+      { name: "What you opened stays open", date: "31 Dec", what: "Press a **TOOL** line to read what went in and what came back. Before, that line closed by itself at the session's next step once the conversation was long. Now it stays open, and the result appears in it when it arrives." },
+    ],
+  },
   {
     title: "Recent questions shows your own (31 Dec)",
     intro: "Coding sessions ask Daedalus things too, through the Claude connector, and each of those questions was kept like yours. The short list under the Hub was full of them (rule 317). Built and tested on 31 December, not released yet.",
@@ -1953,6 +1961,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.21: A session's conversation comes light and only what is new; an opened step stays open (rule 318). Not released yet." },
   { date: "31 Dec 2026", change: "6.20: your own notes (task board, goals, journal, shared memory) and the nightly copy to GitHub are held to the same care as every other save (rule 316). Not released yet." },
   { date: "31 Dec 2026", change: "6.19: Recent questions lists what people asked; what Claude sessions asked is one tap away (rule 317). Not released yet." },
   { date: "31 Dec 2026", change: "6.18: the reading side of every save: a busy file never counts as empty, and a switch that is off stays off (rule 316). Not released yet." },

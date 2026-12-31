@@ -14,6 +14,7 @@ import { updateAtWork } from "./versionRules";
 import { handlePhone } from "./phoneAccess";
 import { BACKOFF_MS, callPlan, THERE_TIMEOUT_MS, thereWait } from "./peerWaitRules";
 import { readStored, readText, replaceFile } from "./safeWrite";
+import { lighten } from "./threadPartsRules";
 
 /**
  * Direct machine-to-machine link over the local network, so the machine group
@@ -616,9 +617,15 @@ async function routes(): Promise<Record<string, Handler>> {
     },
     "GET /peer/thread": async (q) => {
       await gate();
+      const id = q.get("entry"); // one tool call, for the row that was opened (rule 318)
+      if (id) {
+        const entry = await actions.localEntry(q.get("key") ?? "", id);
+        if (!entry) throw Object.assign(new Error("That step isn't in the session any more."), { status: 404 });
+        return { entry };
+      }
       const t = await actions.localThread(q.get("key") ?? "");
       if (!t) throw Object.assign(new Error("That session isn't on this machine."), { status: 404 });
-      return t;
+      return q.get("light") ? { ...t, entries: t.entries.map(lighten) } : t;
     },
     // the Workbench (rule 80): reads of a project folder this machine's sessions use; changes need edit access
     "GET /peer/code": async (q) => {

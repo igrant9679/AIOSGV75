@@ -250,7 +250,7 @@ Settings are stored in this browser (\`localStorage\`: \`mc-appearance\`, theme 
 
 **Watch live**
 - A reply or new session started from Mission Control streams while it runs: the reply bubble shows each step in plain words ("Run the tests", "Changing page.tsx", searches) and the text Claude has written so far, updated about every second - on this machine or another one over the LAN.
-- Open any session (Projects): if it's still running, the thread refreshes every few seconds ("● live"). Sessions on another machine are read straight over the LAN when it's reachable ("live from <machine> over the LAN"); otherwise use *Load full thread* (through OneDrive).
+- Open any session (Projects): if it's still running, the thread refreshes every few seconds ("● live"). Press a TOOL line to read what went in and what came back: it is fetched when you open it, and stays open while the session goes on. Sessions on another machine are read straight over the LAN when it's reachable ("live from <machine> over the LAN"); otherwise use *Load full thread* (through OneDrive).
 
 **Answer permission prompts from the app** (Fleet → Session alerts → *Permission prompts from the app*, shared by every machine)
 - When Claude Code wants permission (run a command, edit a file…), a card pops up on every page of every machine's app, with the session that asks and the time that is left (one at a time on a phone; *not now* folds it into a line until you want it, and the Inbox lists them all): **Allow**, **Always allow** (adds Claude Code's suggested rule so it stops asking for that), or **Deny** - with a countdown and the full details.

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useProductName } from "../useNetSettings";
 import Markdown from "../Markdown";
 import { ThreadImages, LatestImageStrip, imageBase } from "./ThreadImages";
@@ -16,7 +16,10 @@ export interface SendMore {
 }
 import type { SessionSummary } from "@/lib/sessions";
 import type { SessionJob } from "@/lib/sessionActions";
-import type { Thread, ThreadEntry } from "@/lib/sessionThread";
+import type { ThreadEntry } from "@/lib/sessionThread";
+import { threadOf, type LightEntry, type LightThread } from "@/lib/threadPartsRules";
+import { haveOf, mergeParts } from "@/lib/answerPartsRules";
+import { readAnswer } from "@/lib/apiAnswer";
 import type { HubSnapshot } from "@/lib/activity";
 import { ACCENTS } from "@/lib/accents";
 import { ownerWords } from "@/lib/frontDoorRules";
@@ -148,7 +151,26 @@ const when = (ts: number) => (ts ? new Date(ts).toLocaleString(undefined, { mont
 
 // ─── the thread ───
 
-function ToolEntry({ e, onAnswer, imgBase }: { e: Extract<ThreadEntry, { kind: "tool" }>; onAnswer?: (text: string) => void; imgBase?: string | null }) {
+/** `step`: where its input and result are asked for (rule 318). */
+const ToolEntry = memo(function ToolEntry({ e, onAnswer, imgBase, step }: { e: Extract<LightEntry, { kind: "tool" }>; onAnswer?: (text: string) => void; imgBase?: string | null; step?: string | null }) {
+  const [opened, setOpened] = useState(false);
+  const [got, setGot] = useState<{ input: string; output?: string } | null>(null);
+  const [bad, setBad] = useState<string | null>(null);
+  const [again, setAgain] = useState(0);
+  const finished = e.output !== undefined;
+  useEffect(() => {
+    if (!opened || !e.more || !step) return;
+    let left = false;
+    setBad(null);
+    void readAnswer(fetch(`${step}&entry=${encodeURIComponent(e.id)}`), "a session's steps").then((j) => {
+      if (left) return;
+      if (j.entry && typeof j.entry === "object") setGot(j.entry as { input: string; output?: string });
+      else setBad(typeof j.error === "string" ? j.error : "Its input and result didn't come.");
+    });
+    return () => {
+      left = true;
+    };
+  }, [opened, e.more, e.id, step, finished, again]); // `finished`: opened while it ran, its result comes later
   // a question asked through a tool (the Claude app's wrap-up card, AskUserQuestion): show the question, not "TOOL"
   const ask = askFromTool(e.name, e.input);
   const [picks, setPicks] = useState<Record<number, string>>({});
@@ -202,9 +224,10 @@ function ToolEntry({ e, onAnswer, imgBase }: { e: Extract<ThreadEntry, { kind: "
     );
   }
   const tone = e.isError ? ACCENTS.rose : ACCENTS.cyan;
+  const whole = e.more ? got : e;
   return (
     <>
-    <details className="group rounded-lg border border-line bg-black/[0.06]">
+    <details className="group rounded-lg border border-line bg-black/[0.06]" onToggle={(ev) => setOpened(ev.currentTarget.open)}>
       <summary className="flex cursor-pointer list-none items-center gap-2 px-2.5 py-1.5 font-mono text-[10.5px] text-ink-dim hover:text-ink">
         <span className="shrink-0 rounded px-1 py-px text-[9px] font-bold" style={{ background: tone.soft, color: tone.base }}>
           {e.isError ? "ERROR" : "TOOL"}
@@ -213,26 +236,32 @@ function ToolEntry({ e, onAnswer, imgBase }: { e: Extract<ThreadEntry, { kind: "
         {e.output === undefined && <span className="shrink-0 text-ink-faint">no result</span>}
         <span className="shrink-0 text-ink-faint group-open:rotate-90">›</span>
       </summary>
+      {!whole ? (
+        <p className="border-t border-line px-2.5 py-2 text-[11px] text-ink-dim">
+          {bad ? <>{bad} <button type="button" className="cursor-pointer underline" onClick={() => setAgain((n) => n + 1)}>Try again</button></> : "Loading its input and result…"}
+        </p>
+      ) : (
       <div className="flex flex-col gap-2 border-t border-line px-2.5 py-2">
         <div>
           <p className="pb-0.5 font-mono text-[9px] uppercase tracking-wider text-ink-faint">Input</p>
-          <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-md bg-black/[0.12] p-2 font-mono text-[10.5px] leading-4 text-ink-dim">{e.input}</pre>
+          <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-md bg-black/[0.12] p-2 font-mono text-[10.5px] leading-4 text-ink-dim">{whole.input}</pre>
         </div>
-        {e.output !== undefined && (
+        {whole.output !== undefined && (
           <div>
             <p className="pb-0.5 font-mono text-[9px] uppercase tracking-wider text-ink-faint">Result</p>
             <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md bg-black/[0.12] p-2 font-mono text-[10.5px] leading-4 text-ink-dim">
-              {e.output || "(empty)"}
+              {whole.output || "(empty)"}
             </pre>
           </div>
         )}
       </div>
+      )}
     </details>
     {/* the pictures this call returned (a screenshot, an image it read): shown without opening the row (rule 77) */}
     {e.images?.length ? <ThreadImages refs={e.images} base={imgBase} caption={e.summary} /> : null}
     </>
   );
-}
+});
 
 /**
  * The end of a thread whose last reply asks the owner to sign in, approve, answer or do something (rule 68): shown
@@ -298,9 +327,51 @@ function WaitingEntry({ label, text, taps: named, told, onTap, offer }: { /** no
 /** Send a one-tap answer to the question asked at `askedAt` (rule 242); resolves to what went wrong, if anything. `keep`: it goes on until it is stopped, leaving that percent of the plan. */
 type TapAnswer = (answer: string, askedAt: number, going: GoingPick, told?: GoingTold | null, keep?: number) => Promise<string | undefined>;
 
-function ThreadEntries({ thread, tool, showTools, running, onAnswer, onTap, imgBase }: { thread: Thread; tool: string; showTools: boolean; running?: boolean; onAnswer?: (text: string) => void; onTap?: TapAnswer; imgBase?: string | null }) {
+/** One message of the thread. An entry that didn't change is the same object at the next look, so its row isn't worked out again. */
+const SaidEntry = memo(function SaidEntry({ e, name, imgBase }: { e: Exclude<LightEntry, { kind: "tool" }>; name: string; imgBase?: string | null }) {
+  if (e.kind === "user") {
+    return (
+      <div className="ml-6 rounded-xl px-3 py-2" style={{ background: "color-mix(in srgb, var(--page-accent) 12%, transparent)" }}>
+        <p className="pb-1 font-mono text-[10px] font-semibold" style={{ color: "var(--page-accent)" }}>
+          {pilotFoot(e.text) ? "Autopilot, for you" : "You"} <span className="font-normal text-ink-faint">· {when(e.ts)}</span>
+        </p>
+        {e.text && (
+          <div className="text-xs">
+            <Markdown>{shortGoing(e.text)}</Markdown>
+          </div>
+        )}
+        {goingWordsOf(e.text) && (
+          // rule 250: the added words are the same each time: folded, there to read
+          <details className="pt-1 text-[11px] text-ink-dim">
+            <summary className="cursor-pointer">The words it got</summary>
+            <p className="whitespace-pre-wrap break-words pt-1 leading-relaxed">{goingWordsOf(e.text)}</p>
+          </details>
+        )}
+        {e.images?.length ? <ThreadImages refs={e.images} base={imgBase} caption="You attached it" /> : null}
+      </div>
+    );
+  }
+  if (e.kind === "assistant") {
+    return (
+      <div className="mr-6 rounded-xl border border-line px-3 py-2">
+        <p className="pb-1 font-mono text-[10px] font-semibold text-ink">
+          {name} <span className="font-normal text-ink-faint">· {when(e.ts)}</span>
+        </p>
+        <div className="text-xs">
+          <Markdown>{e.text}</Markdown>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <p className="py-1 text-center font-mono text-[10px] italic text-ink-faint">
+      {e.text} · {when(e.ts)}
+    </p>
+  );
+});
+
+function ThreadEntries({ thread, tool, showTools, running, onAnswer, onTap, imgBase, step }: { thread: LightThread; tool: string; showTools: boolean; running?: boolean; onAnswer?: (text: string) => void; onTap?: TapAnswer; imgBase?: string | null; step?: string | null }) {
   const name = toolShort(tool);
-  const shown = showTools ? thread.entries : thread.entries.filter((e) => e.kind !== "tool" || askFromTool(e.name, e.input));
   // rule 250: told to keep going, and not taken back since
   const told = useMemo(() => goingIn(thread.entries.filter((e) => e.kind === "user")), [thread.entries]);
   // the turn ended with Claude's words (nothing after them but notes) and they ask something of the owner
@@ -312,47 +383,11 @@ function ThreadEntries({ thread, tool, showTools, running, onAnswer, onTap, imgB
   const seenTo = useMemo(() => Math.max(0, ...thread.entries.map((e) => e.ts || 0)) + 2_000, [thread.entries]);
   return (
     <div className="flex flex-col gap-2">
-      {shown.map((e, i) => {
-        if (e.kind === "user") {
-          return (
-            <div key={i} className="ml-6 rounded-xl px-3 py-2" style={{ background: "color-mix(in srgb, var(--page-accent) 12%, transparent)" }}>
-              <p className="pb-1 font-mono text-[10px] font-semibold" style={{ color: "var(--page-accent)" }}>
-                {pilotFoot(e.text) ? "Autopilot, for you" : "You"} <span className="font-normal text-ink-faint">· {when(e.ts)}</span>
-              </p>
-              {e.text && (
-                <div className="text-xs">
-                  <Markdown>{shortGoing(e.text)}</Markdown>
-                </div>
-              )}
-              {goingWordsOf(e.text) && (
-                // rule 250: the added words are the same each time: folded, there to read
-                <details className="pt-1 text-[11px] text-ink-dim">
-                  <summary className="cursor-pointer">The words it got</summary>
-                  <p className="whitespace-pre-wrap break-words pt-1 leading-relaxed">{goingWordsOf(e.text)}</p>
-                </details>
-              )}
-              {e.images?.length ? <ThreadImages refs={e.images} base={imgBase} caption="You attached it" /> : null}
-            </div>
-          );
-        }
-        if (e.kind === "assistant") {
-          return (
-            <div key={i} className="mr-6 rounded-xl border border-line px-3 py-2">
-              <p className="pb-1 font-mono text-[10px] font-semibold text-ink">
-                {name} <span className="font-normal text-ink-faint">· {when(e.ts)}</span>
-              </p>
-              <div className="text-xs">
-                <Markdown>{e.text}</Markdown>
-              </div>
-            </div>
-          );
-        }
-        if (e.kind === "tool") return <ToolEntry key={e.id + i} e={e} onAnswer={onAnswer} imgBase={imgBase} />;
-        return (
-          <p key={i} className="py-1 text-center font-mono text-[10px] italic text-ink-faint">
-            {e.text} · {when(e.ts)}
-          </p>
-        );
+      {thread.entries.map((e, i) => {
+        // named by its place in the whole session: an opened row stays open, and the same row, when newer ones come (rule 318)
+        const key = thread.from + i;
+        if (e.kind !== "tool") return <SaidEntry key={key} e={e} name={name} imgBase={imgBase} />;
+        return showTools || askFromTool(e.name, e.input) ? <ToolEntry key={key} e={e} onAnswer={onAnswer} imgBase={imgBase} step={step} /> : null;
       })}
       {ask && <WaitingEntry key={seenTo} label={ASK_LABEL[ask.reason]} text={ask.options?.length ? `${ask.text} (${ask.options.join(" / ")})` : ask.text} taps={tapAnswers(ask)} told={told} onTap={onTap && seenTo > 2_000 ? (a, g, t, u) => onTap(a, seenTo, g, t, u) : undefined} />}
       {says && onTap && seenTo > 2_000 && <WaitingEntry key={`says${seenTo}`} offer label="Suggested next" text={says.text} taps={says.say} told={told} onTap={(a, g, t, u) => onTap(a, seenTo, g, t, u)} />}
@@ -376,7 +411,7 @@ function ThreadView({ s, local, level, machineLabel, refresh, jobs, reloadJobs, 
   jobs: SessionJob[];
   reloadJobs: () => void;
 }) {
-  const [thread, setThread] = useState<Thread | null>(null);
+  const [thread, setThread] = useState<LightThread | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [all, setAll] = useState(false);
@@ -395,32 +430,45 @@ function ThreadView({ s, local, level, machineLabel, refresh, jobs, reloadJobs, 
   const [lan, setLan] = useState<"unknown" | "up" | "down">("unknown");
   useEffect(() => setLan("unknown"), [s.key]);
 
-  /** which thread is on the page: asked with it, an unchanged one isn't sent again (rule 258) */
-  const have = useRef<{ of: string; tag: string } | null>(null);
+  /** which thread is on the page: asked with it, only its blocks that changed are sent (rule 318; a machine on an older version
+   *  sends the whole of it with a `tag`, or "the same": rule 258) */
+  const have = useRef<{ of: string; answer: Record<string, unknown> } | null>(null);
+  const showing = useRef("");
+  showing.current = `${s.key}|${all}`;
   const load = useCallback(async () => {
     setLoading(true);
-    const of = `${s.key}|${all}`;
-    const known = have.current?.of === of ? `&have=${have.current.tag}` : "";
-    const take = (b: Thread & { tag?: string; same?: true }) => {
-      if (b.same) return;
-      setThread(b);
-      have.current = b.tag ? { of, tag: b.tag } : null;
+    const page = `${s.key}|${all}`;
+    const look = (of: string) => {
+      const base = have.current?.of === of ? have.current : null;
+      return {
+        known: `&light=1&have=${encodeURIComponent(typeof base?.answer.tag === "string" ? base.answer.tag : haveOf(base?.answer))}`,
+        take: (b: Record<string, unknown>) => {
+          // the page shows another session by now, or another look came in first and these are changes to what it no longer has
+          if (b.same || showing.current !== page || (base && have.current !== base)) return;
+          const answer = mergeParts<Record<string, unknown>>(base?.answer ?? null, b);
+          if (answer === base?.answer) return;
+          have.current = { of, answer };
+          setThread(threadOf(answer));
+        },
+      };
     };
     try {
       if (!local && lan !== "down") {
+        const { known, take } = look(`${page}|lan`);
         const r = await fetch(`/api/hub/sessions?lanThread=${encodeURIComponent(s.key)}&host=${encodeURIComponent(s.host)}&limit=600${known}`);
         if (r.ok) {
-          take((await r.json()) as Thread);
+          take((await r.json()) as Record<string, unknown>);
           setError(null);
           setLan("up");
           return;
         }
         setLan("down");
       }
+      const { known, take } = look(local ? page : `${page}|${fetched?.id}`);
       const url = local
         ? `/api/hub/sessions?thread=${encodeURIComponent(s.key)}&limit=${all ? 0 : 600}${known}`
         : fetched?.status === "done"
-          ? `/api/hub/sessions?jobThread=${encodeURIComponent(fetched.id)}`
+          ? `/api/hub/sessions?jobThread=${encodeURIComponent(fetched.id)}${known}`
           : null;
       if (!url) {
         setThread(null);
@@ -428,7 +476,7 @@ function ThreadView({ s, local, level, machineLabel, refresh, jobs, reloadJobs, 
         return;
       }
       const r = await fetch(url);
-      const b = (await r.json()) as Thread & { error?: string };
+      const b = (await r.json()) as Record<string, unknown> & { error?: string };
       if (r.ok) {
         take(b);
         setError(null);
@@ -480,6 +528,11 @@ function ThreadView({ s, local, level, machineLabel, refresh, jobs, reloadJobs, 
   const msgs = thread ? thread.entries.length - tools : 0;
   // pictures are read where the session lives: here, or over the LAN; a thread fetched through the vault has none
   const imgBase = local ? imageBase(s.key) : lan === "up" ? imageBase(s.key, s.host) : null;
+  const step = local
+    ? `/api/hub/sessions?thread=${encodeURIComponent(s.key)}`
+    : lan === "up"
+      ? `/api/hub/sessions?lanThread=${encodeURIComponent(s.key)}&host=${encodeURIComponent(s.host)}`
+      : fetched ? `/api/hub/sessions?jobThread=${encodeURIComponent(fetched.id)}` : null;
 
   return (
     <div className="flex flex-col gap-2">
@@ -498,7 +551,7 @@ function ThreadView({ s, local, level, machineLabel, refresh, jobs, reloadJobs, 
             live{!local ? ` from ${machineLabel} over the LAN` : ""}
           </span>
         )}
-        {loading && !live && <span>loading…</span>}
+        {loading && (!live || !thread) && <span>loading…</span>}
         <span className="flex-1" />
         {thread && (
           <label className="flex cursor-pointer items-center gap-1">
@@ -525,7 +578,7 @@ function ThreadView({ s, local, level, machineLabel, refresh, jobs, reloadJobs, 
       {live && s.status !== "idle" && <LatestImageStrip thread={thread} base={imgBase} when={when} />}
       {thread ? (
         <div ref={box} className="max-h-[62vh] overflow-y-auto rounded-xl border border-line bg-black/[0.04] p-3">
-          {thread.entries.length === 0 ? <p className="text-[11px] text-ink-faint">Nothing in this session yet.</p> : <ThreadEntries thread={thread} tool={s.tool} showTools={showTools} running={s.status === "running"} onAnswer={onAnswer} onTap={onTap} imgBase={imgBase} />}
+          {thread.entries.length === 0 ? <p className="text-[11px] text-ink-faint">Nothing in this session yet.</p> : <ThreadEntries thread={thread} tool={s.tool} showTools={showTools} running={s.status === "running"} onAnswer={onAnswer} onTap={onTap} imgBase={imgBase} step={step} />}
           {unread.map((j) => (
             <div key={j.id} className="ml-6 mt-2 rounded-xl border border-dashed px-3 py-2" style={{ borderColor: "color-mix(in srgb, var(--page-accent) 40%, transparent)" }}>
               <p className="pb-1 text-[11px] font-semibold" style={{ color: "var(--page-accent)" }}>

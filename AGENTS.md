@@ -101,6 +101,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `safeWrite.ts` + `tellWhy.ts` + `hookSpool.ts` (how a list is read and saved without losing it, and how a refused change is told; rule 285; every save goes through it, rule 316),
   `answerPartsRules.ts` + `answerParts.ts` (a page that looks again gets only the parts that changed; the page's side is components/hub/useParts.ts; rule 286),
   `growingFile.ts` (a session's transcript is read on from where the last reading stopped; every reader of one goes through it; rule 287),
+  `threadPartsRules.ts` (the session page's conversation: what is folded away is left out, and only its blocks that changed travel; rule 318),
   `runQuiet.ts` + `onPath.ts` + `computerName.ts` (another program is run, or looked for, without the server waiting for it; rule 295),
   `plainStart.ts` (a program that is given someone's words gets them exactly as they are, with no shell in between; rule 314),
   `quickFindRules.ts` + `quickFindItems.ts` + `app/api/find` + `components/CommandPalette.tsx` (the quick search: a page, a setting, an answer, a
@@ -5587,6 +5588,22 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     under **Asked from** ("Without Claude's" first, "Asked anywhere" for everything), and a line under the list says how many are left out,
     with **Show them**. A machine that doesn't know `mine` yet sends them all: `mergeHistories` leaves them out again.
     Test: scripts/test-hub-history.mjs.
+
+318. **A conversation comes without what is folded away, and only what is new.** (2026-12-31. The newest 600 entries of a long session were
+    2.3 MB, nearly all of it the input and result of tool calls in closed rows, and an open page fetched the whole of it every four seconds
+    while the session worked: rule 258's `have` helps only while nothing happens. And a row was named by its place in the window, so each
+    new entry closed the row somebody was reading.) lib/threadPartsRules.ts, pure:
+    - GET /api/hub/sessions?thread= | lanThread= | jobThread= with `light=1`: `blocksOf` puts the entries in blocks of 40 by their place in
+      the WHOLE session (`total` never moves an old entry), rule 286's `partsOf` sends the blocks whose print changed, `threadOf` puts them
+      together on the page. A page may name 60 parts, so a very long session gets bigger blocks (`BLOCKS`).
+    - `lighten`: a long tool call comes with its line and `more`. A question's input stays (its words and choices are read from it), a short
+      call comes whole, and a call without a result still has no `output`, which is how the page knows. Whoever reads `input` or `output`
+      of a thread must not ask with `light`: the Hub, the connector, the digest and lib/asked.ts don't.
+    - `&entry=<id>`: one call whole, when its row is opened, and again when its result comes. Also on GET /peer/thread.
+    - An older machine sends everything (with `tag`): the machine that asked it makes it light, and a page asking an older one still draws it.
+    - A row is named by its place in the session (`from + i`), and SaidEntry / ToolEntry are `memo`: an unchanged entry is the same object.
+    Measured on a made-up session of 800 steps: 83 KB to open it instead of 2.3 MB, half a kilobyte per look while nothing is new, two
+    to four for the next steps. Test: scripts/test-thread-parts.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

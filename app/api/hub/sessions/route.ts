@@ -2,10 +2,12 @@ import { createHash, randomBytes } from "crypto";
 import os from "os";
 import { PeerUnavailable, peerFetch } from "@/lib/peer";
 import { sessionsSnapshot } from "@/lib/sessions";
-import { readThread } from "@/lib/sessionThread";
+import { readThread, type Thread } from "@/lib/sessionThread";
+import { partsAnswer } from "@/lib/answerParts";
+import { blocksOf, entryOf, withBlock } from "@/lib/threadPartsRules";
 import { readShareSettings } from "@/lib/sessionShare";
 import { renameSessions, setHidden } from "@/lib/sessionNaming";
-import { dismissJob, listJobs, openLocal, readJobThread, refreshLanJobs, sendAgain, sessionJobsTick, startJob, type JobAccess, type JobMode, type OpenWhat } from "@/lib/sessionActions";
+import { dismissJob, listJobs, localEntry, openLocal, readJobThread, refreshLanJobs, sendAgain, sessionJobsTick, startJob, type JobAccess, type JobMode, type OpenWhat } from "@/lib/sessionActions";
 import { SESSION_KEY_RE, asSessionTool } from "@/lib/sessionTools";
 import { startFanout } from "@/lib/fanout";
 import { actorOf } from "@/lib/people";
@@ -27,6 +29,10 @@ function threadAnswer(t: object, have: string | null): Response {
   return new Response(`{"tag":"${tag}",${text.slice(1)}`, { headers: { "content-type": "application/json" } });
 }
 
+/** `light=1` (rule 318): its folded parts left out, and only the blocks that changed since what the page has. */
+const threadFor = (url: URL, t: Thread): Response => (url.searchParams.get("light") ? partsAnswer(url.searchParams.get("have"), blocksOf(t)) : threadAnswer(t, url.searchParams.get("have")));
+const NO_STEP = () => Response.json({ error: "That step isn't in the session any more." }, { status: 404 });
+
 /**
  * GET                     → { host, jobs, remoteReplies }: the newest 200 jobs, a third of a megabyte
  * GET ?job=<id>[,<id>…]    → the same with only these jobs (up to 32): for whoever follows one (rule 291)
@@ -35,6 +41,8 @@ function threadAnswer(t: object, have: string | null): Response {
  * GET ?thread=<key>       → full thread of a session on THIS machine (tool calls included)
  *        &limit=<n>          newest n entries (default 600, 0 = all)
  *        &have=<tag>         the `tag` of the thread the page has: { same: true } when nothing changed
+ *        &light=1            for a page (rule 318): long tool calls with their line only (`more`), in blocks, and with `have` only the blocks that changed
+ *        &entry=<id>         one tool call whole: { entry: { input, output? } }
  * GET ?jobThread=<jobId>  → full thread fetched from another machine
  */
 export async function GET(req: Request) {
@@ -46,10 +54,15 @@ export async function GET(req: Request) {
       const snap = await sessionsSnapshot();
       const s = snap.sessions.find((x) => x.key === key);
       if (!s) return Response.json({ error: "not on this machine", remote: true }, { status: 404 });
+      const step = url.searchParams.get("entry");
+      if (step) {
+        const entry = await localEntry(key, step);
+        return entry ? Response.json({ entry }) : NO_STEP();
+      }
       const limit = Math.max(0, Math.min(Number(url.searchParams.get("limit") ?? 600) || 0, 20_000));
-      const t = await readThread(s, limit);
+      const t = await readThread(s, url.searchParams.get("light") ? withBlock(limit) : limit);
       if (!t) return Response.json({ error: "The session file couldn't be found." }, { status: 404 });
-      return threadAnswer(t, url.searchParams.get("have"));
+      return threadFor(url, t);
     }
     // another machine's session, read straight over the LAN (refreshed live by the UI)
     const lanThread = url.searchParams.get("lanThread");
@@ -57,7 +70,15 @@ export async function GET(req: Request) {
       const host = url.searchParams.get("host") ?? "";
       if (!KEY_RE.test(lanThread) || !/^[\w.-]{1,64}$/.test(host)) return Response.json({ error: "bad key or host" }, { status: 400 });
       try {
-        return threadAnswer(await peerFetch<object>(host, `/peer/thread?key=${encodeURIComponent(lanThread)}`, { timeoutMs: 8_000 }), url.searchParams.get("have"));
+        const step = url.searchParams.get("entry");
+        const ask = `/peer/thread?key=${encodeURIComponent(lanThread)}`;
+        if (step) {
+          // an older machine doesn't know "entry" and sends the whole thread: the step is in there
+          const r = await peerFetch<{ entry?: object } & Partial<Thread>>(host, `${ask}&entry=${encodeURIComponent(step)}`, { timeoutMs: 8_000 });
+          const entry = r.entry ?? entryOf(r.entries ?? [], step);
+          return entry ? Response.json({ entry }) : NO_STEP();
+        }
+        return threadFor(url, await peerFetch<Thread>(host, `${ask}${url.searchParams.get("light") ? "&light=1" : ""}`, { timeoutMs: 8_000 }));
       } catch (e) {
         const lan = e instanceof PeerUnavailable;
         return Response.json({ error: (e as Error).message, lan: !lan }, { status: lan ? 503 : 502 });
@@ -66,7 +87,11 @@ export async function GET(req: Request) {
     const jobThread = url.searchParams.get("jobThread");
     if (jobThread) {
       const t = await readJobThread(jobThread);
-      return t ? Response.json(t) : Response.json({ error: "not fetched yet" }, { status: 404 });
+      if (!t) return Response.json({ error: "not fetched yet" }, { status: 404 });
+      const step = url.searchParams.get("entry");
+      if (!step) return url.searchParams.get("light") ? threadFor(url, t) : Response.json(t);
+      const entry = entryOf(t.entries, step);
+      return entry ? Response.json({ entry }) : NO_STEP();
     }
     await refreshLanJobs().catch(() => {}); // in-flight jobs on LAN machines: fresh progress
     const [jobs, settings] = await Promise.all([listJobs(), readShareSettings()]);

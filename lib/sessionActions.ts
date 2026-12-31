@@ -15,6 +15,7 @@ import { mergeRemoteSessions, readShareSettings, type RemoteReplies } from "./se
 import { readConfig } from "./cluster";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { readThread, type Thread } from "./sessionThread";
+import { entryOf } from "./threadPartsRules";
 import { PeerUnavailable, peerFetch } from "./peer";
 import { jobAnswerFinal } from "./reachRules";
 import { describeJob, logRemote } from "./remoteLog";
@@ -502,10 +503,17 @@ export async function jobForPeer(id: string): Promise<ReturnType<typeof resultOf
 }
 
 /** /peer/thread - full thread of a session on this machine. */
-export async function localThread(key: string): Promise<Thread | null> {
+export async function localThread(key: string, limit = 1500): Promise<Thread | null> {
   const snap = await sessionsSnapshot();
   const s = snap.sessions.find((x) => x.key === key);
-  return s ? readThread(s, 1500) : null;
+  return s ? readThread(s, limit) : null;
+}
+
+/** One tool call of a session on this machine, whole (rule 318): among its newest entries, else in the whole file. */
+export async function localEntry(key: string, id: string): Promise<{ input: string; output?: string } | null> {
+  const t = await localThread(key, 2000);
+  if (!t) return null;
+  return entryOf(t.entries, id) ?? (t.truncated ? entryOf((await localThread(key, 0))?.entries ?? [], id) : null);
 }
 
 // ─── starting jobs ───
