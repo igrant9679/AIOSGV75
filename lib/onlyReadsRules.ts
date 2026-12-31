@@ -9,6 +9,9 @@
  * one's and the shell's) are what tricks are made of, so nothing is ever cut out of the text or put into it: no loops, no $…,
  * no backslashes, no file names with * outside quotes, no comments.
  *
+ * No git. Even `git status` starts programs that a project's own settings name, and rewrites a file on the way; a reader who
+ * tried to trick this found a dozen ways in through it (31 Dec 2026). Claude Code lets the plain ones pass by itself.
+ *
  * `plan` answers with what has to be true of the disk for it to stay a look (which folders, files and projects it touches);
  * lib/onlyReads.ts looks there. PowerShell always asks. No imports; tested by scripts/test-only-reads.mjs.
  */
@@ -17,16 +20,12 @@
 export type Need =
   /** it goes there: an ordinary folder that exists */
   | { cd: string }
-  /** its names, sizes or dates are shown; `deep`: of all that lies below it; `searched`: which files say something, and how often */
-  | { names: string; deep: boolean; searched?: boolean }
+  /** its names, sizes or dates are shown; `deep`: of all that lies below it */
+  | { names: string; deep: boolean }
+  /** which files in it say something, and how often: enough such questions tell what stands in a file */
+  | { searched: string }
   /** what is in it is shown: a file; `below`: or a folder with all that lies in it; `code`: there only files of plain kinds */
-  | { shows: string; below: boolean; code: boolean }
-  /** git runs there (after -C, one for each) */
-  | { project: string[] }
-  /** git shows an older state of this file of the project: it is no folder now */
-  | { older: string }
-  /** these are commits: `git show` prints a file's content for the number of a file, whatever else it is told */
-  | { commits: string[] };
+  | { shows: string; below: boolean; code: boolean };
 
 // ---- names --------------------------------------------------------------------------------------------------------
 
@@ -46,10 +45,12 @@ const DOT_FOLDERS = /^(?:\.github|\.husky|\.storybook|\.changeset|\.well-known)$
 const words = (s: string) => s.replace(/([a-z\d])([A-Z])/g, "$1_$2").toLowerCase();
 /** what keys, passwords and sign-ins go by, anywhere in a name */
 const KEYS =
-  /secret|credential|passw|passphrase|pgpass|htpasswd|netrc|npmrc|pypirc|(?:private|api|access|auth|signing|service|deploy|master|encryption)[^a-z\d]?keys?(?![a-z])|service[^a-z\d]?account|(?:^|[^a-z])(?:tokens?|cookies?|jwt|oauth|bearer|wallet|vault|keys?|pwd|creds?|logins?)(?![a-z])|key(?:chain|store|ring|tab)|authorized_keys|known_hosts|tfstate|tfvars|\.vars|wp[_-]config|(?:^|[^a-z])id_(?:rsa|dsa|ecdsa|ed25519)|(?:^|[^a-z])env(?:rc|s)?(?![a-z])|firebase[^a-z]?admin|google[^a-z]?services|connection[^a-z]?strings?|(?:web|app|local|application|database|hosts)[._-](?:config|settings)|appsettings|(?:^|[^a-z])(?:auth|pairing)\.json/;
+  /secret|credential|passw|passphrase|pgpass|htpasswd|netrc|npmrc|pypirc|(?:private|api|access|auth|signing|service|deploy|master|encryption)[^a-z\d]?keys?(?![a-z])|service[^a-z\d]?account|(?:tokens?|keys?|pwd)(?![a-z])|(?:^|[^a-z])(?:cookies?|jwt|oauth|bearer|wallet|vault|creds?|logins?|sign[^a-z\d]?ins?|pass(?!\d)|pw|pins?|otp|[2m]fa|totp|mnemonic|(?:recovery|backup)[^a-z\d]?(?:codes?|phrase)|seed[^a-z\d]?(?:phrase|words)|kennwort)(?![a-z])|key(?:chain|store|ring|tab)|authorized_keys|known_hosts|tfstate|tfvars|\.vars|wp[_-]config|(?:^|[^a-z])id_(?:rsa|dsa|ecdsa|ed25519)|(?:^|[^a-z])env(?:rc|s)?(?![a-z])|firebase[^a-z]?admin|google[^a-z]?services|connection[^a-z]?strings?|(?:web|app|local|application|database|hosts)[._-](?:config|settings)|appsettings|(?:^|[^a-z])(?:auth|pairing)\.json/;
 const KEY_KINDS = /\.(?:pem|pfx|p12|p8|key|keys|kdbx?|ppk|jks|asc|gpg|crt|cer|der|ovpn|rdp|agekey|jwks?|keytab|mobileprovision|sqlite3?|db|dump|bak|log|har)(?![a-z])/;
-/** a code file is called after what it is about ("PasswordForm.tsx"); these hold the thing itself */
-const KEY_CODE = /^(?:\.?env(?:[._-][a-z]+)*|[a-z_-]*(?:secrets?|credentials?|api[_-]?keys?)|keys?|passwords?|(?:access|auth|api|bearer)[_-]?tokens?|wp-config[\w-]*|local[._-]?(?:settings|config)|config[._-](?:local|prod(?:uction)?|private))\.[a-z]+$/;
+/** a code file is called after what it is about ("PasswordForm.tsx"); these hold the thing itself, also with more behind a point ("secrets.prod.ts") */
+const KEY_CODE = /^(?:(?:[a-z]+[_-])?env(?:[_-][a-z]+)*|[a-z_-]*(?:secrets?|credentials?|(?:api|private|account|access)[_-]?keys?|service[_-]?account)|keys?|passwords?|(?:[a-z]+[_-])?tokens?|wp-config[\w-]*|local[_-]?(?:settings|config)|config[_-](?:local|prod(?:uction)?|private))$/;
+/** what a command file is about is mostly in it */
+const SHELL = /^(?:sh|ps1|cmd|bat)$/;
 /** folders that hold sign-ins, other programs' data or the system's own */
 const KEPT_FOLDERS = /^(?:appdata|programdata|system32|cluster|hermes|openclaw|\$recycle\.bin|system volume information|\.?(?:secrets?|credentials?|keys?|passwords?|tokens?|envs?|vault|certs?|wallets?|private|ssh|aws|azure|gnupg|kube|docker))$/;
 const SYSTEM = /^(?:\/(?:proc|dev|sys|etc|root|var|private|run|boot)|(?:[a-z]:|\/[a-z])?\/windows)(?:\/|$)/i;
@@ -77,7 +78,8 @@ export function keyName(path: string): boolean {
   if (keptFolder(path) || KEY_KINDS.test(plain)) return true;
   if (/\.d\.[mc]?ts$/.test(plain)) return false; // only what things are called
   // a code file and its folders are called after what they are about: "app/forgot-password/PasswordForm.tsx"
-  if (CODE.test(kindOf(plain))) return KEY_CODE.test(w) || KEY_CODE.test(plain);
+  const kind = kindOf(plain);
+  if (CODE.test(kind) && !SHELL.test(kind)) return /^(?:local|config)\.(?:settings|config|local|prod(?:uction)?|private)\./.test(plain) || [w, plain].some((x) => x.split(".").slice(0, -1).some((part) => KEY_CODE.test(part)));
   return KEYS.test(w) || all.some((s) => KEYS.test(words(s)));
 }
 /** a name that starts with a dot and isn't known: settings of some program, which may hold a sign-in */
@@ -91,11 +93,13 @@ export function plainFile(path: string): boolean {
   const kind = kindOf(name);
   return !keyName(path) && !hiddenName(path) && (KNOWN.test(name) || CODE.test(kind) || WRITING.test(kind) || PICTURES.test(kind));
 }
-/** May a search through a folder come past this file? `code`: it reads only plain kinds; else it reads whatever is there. */
-export function passable(path: string, code: boolean): boolean {
-  const kind = kindOf(path);
-  if (code) return !(CODE.test(kind) || kind === "md" || kind === "mdx" || kind === "rst") || !keyName(path);
-  return plainFile(path) || (DULL.test(kind) && !keyName(path));
+/** How a search goes through a folder: it shows the lines of whatever is there, or only of plain kinds of files, or only says which files have some. */
+export type Search = "all" | "code" | "which";
+/** May it come past this file? Which kinds a pattern really names is the program's to say ("-t md" reads .markdown too), so a file that
+ *  holds keys by its name is in the way whatever its kind. */
+export function passable(path: string, how: Search): boolean {
+  if (how !== "all") return !keyName(path) && (how === "code" || !hiddenName(path));
+  return plainFile(path) || (DULL.test(kindOf(path)) && !keyName(path));
 }
 
 /** A search for a key is no plain look, whatever it finds. */
@@ -175,10 +179,8 @@ export function partsOf(command: string): Part[] | null {
       if (end < 0) return null;
       let inner = c.slice(i + 1, end);
       if (inner.includes("\n")) return null;
-      if (ch === '"') {
-        inner = inner.replace(/\$\?/g, "0"); // how the last one ended: a number
-        if (/[$`!]|\\(?:["\\]|$)/.test(inner)) return null;
-      }
+      // $? is how the last one ended, a number nobody knows here: only where it is just said
+      if (ch === '"' && /[$`!]|\\(?:["\\]|$)/.test(now.words[0] === "echo" ? inner.replace(/(^|[^\\])\$\?/g, "$10") : inner)) return null;
       // a ~ in quotes is a letter like any other, and here it would read as the home folder
       if (word === null && inner.startsWith("~")) return null;
       word = (word ?? "") + inner;
@@ -198,6 +200,7 @@ export function partsOf(command: string): Part[] | null {
       if (word === null ? !/[/ \t\n;|&]/.test(c[i + 1] ?? " ") : !/[\p{L}\p{N}~^]$/u.test(word)) return null;
       word = (word ?? "") + ch;
     } else if (BARE.test(ch)) word = (word ?? "") + ch;
+    else if (ch === "*" && now.words[0] === "grep" && word === "--include=") word += ch; // whatever a shell makes of it, it is one kind of file to read
     else return null;
   }
   endWord();
@@ -338,7 +341,7 @@ function search(name: string, ws: string[], piped: boolean): Need[] | null {
   const code = wanted.length + types.length > 0 && wanted.every(plainKinds) && types.every((x) => TYPES.test(x)) && !(wanted.length && types.length) && !has(t, "exclude", "T", "type-not");
   const places = where.length ? where : ["."];
   if (listsFiles) return places.map((p) => ({ names: p, deep: true }));
-  return places.map((p) => (namesOnly && deep ? { names: p, deep: true, searched: true } : { shows: p, below: deep, code }));
+  return places.map((p) => (namesOnly && deep ? { searched: p } : { shows: p, below: deep, code }));
 }
 
 /** find: where, then what. Only tests, and the actions that print a name. */
@@ -411,125 +414,7 @@ const PROGRAMS: Record<string, Reader> = {
   egrep: (ws, piped) => search("egrep", ws, piped),
   fgrep: (ws, piped) => search("fgrep", ws, piped),
   rg: (ws, piped) => search("rg", ws, piped),
-  git: (ws) => git(ws),
 };
-
-// ---- git ---------------------------------------------------------------------------------------------------------
-
-/** a commit, a branch, a range, or "commit:file"; braces for "stash@{1}" and "@{u}" */
-const REV = /^[\w.][\w./@^~+-]*(?:@\{[\w./ -]+\})?(?:\.{2,3}[\w./@^~+-]*(?:@\{[\w./ -]+\})?)?$|^@(?:\{[\w./ -]+\})?$|^\.{2,3}[\w./@^~+-]+$/;
-const DATE = String.raw`(?:since|until|after|before)=[\w :.,+-]+`;
-/** %G… and signature fields start a program that checks signatures */
-const FORMAT = String.raw`(?:format|pretty)=(?![\s\S]*(?:%[-+ ]?G|signature))[\s\S]*`;
-const PICK = String.raw`-\d+|-n\d+|--(?:max-count|skip|min-parents|max-parents)=\d+|--(?:all|branches|remotes|tags|no-merges|merges|first-parent|reverse|left-right|cherry-pick|cherry-mark|topo-order|date-order|boundary|not|ancestry-path)|--${DATE}|--(?:author|committer|grep)=[\s\S]*|-i|--regexp-ignore-case|-E|--extended-regexp|-F|--fixed-strings`;
-const SAY = String.raw`--(?:oneline|graph|abbrev-commit|no-abbrev-commit|decorate|no-decorate|decorate=(?:short|full|no|auto)|no-color|color|color=(?:auto|never|always)|date=[\w:%+ .-]+|${FORMAT}|abbrev=\d+)`;
-/** what changed, without the lines themselves */
-const COUNTS = String.raw`--(?:stat|stat=[\d,]+|numstat|shortstat|name-only|name-status|summary|compact-summary|no-patch|raw)|-s`;
-const LINESOF = String.raw`-p|-u|--patch|-U\d+|--unified=\d+|-w|-b|--ignore-all-space|--ignore-space-change|--ignore-blank-lines|--minimal|--histogram|--patience`;
-const FILTER = String.raw`--(?:diff-filter=[A-Za-z]+|find-renames|no-renames|follow|no-ext-diff|no-textconv|merge-base|cached|staged|exit-code|quiet)|-M|-z|-t|-r`;
-const full = (...alts: string[]) => new RegExp(`^(?:${alts.join("|")})$`);
-
-interface Sub {
-  opts: RegExp;
-  /** options whose value is the next word */
-  next?: Record<string, RegExp>;
-  /** most words that are no options */
-  most?: number;
-  /** its words are names of branches or tags, also with a * */
-  names?: boolean;
-  more?: (g: { opts: string[]; revs: string[]; paths: string[] | null }) => Need[] | null;
-}
-/** a file named in a project's history: its name is all there is to go by, and that it is no folder today */
-const older = (p: string): Need[] | null => (p && !/^[a-zA-Z]:|^[/~:]|(?:^|\/)\.\.(?:\/|$)/.test(p) && pathOk(p) && plainFile(p) ? [{ older: p }] : null);
-/** …after "--" git reads it as a pattern */
-const asked = (p: string): Need[] | null => (/[[\]*?\\]/.test(p) ? null : older(p));
-const each = (ps: string[], of: (p: string) => Need[] | null): Need[] | null => {
-  const all = ps.map(of);
-  return all.every((x) => x) ? (all as Need[][]).flat() : null;
-};
-const COUNTED = full(COUNTS);
-const SHOWS_LINES = /^(?:-p|-u|--patch|-U\d+|--unified=\d+)$/;
-/** lines are shown unless only counts or names were asked for: then each file has to be named */
-const named = (g: { opts: string[]; revs: string[]; paths: string[] | null }, always: boolean): Need[] | null => {
-  const lines = g.opts.some((o) => SHOWS_LINES.test(o)) || (always && !g.opts.some((o) => COUNTED.test(o)));
-  if (!lines) return [];
-  if (g.paths?.length) return g.revs.some((r) => r.includes(":")) ? null : each(g.paths, asked);
-  const of = (r: string) => (r.includes(":") ? older(r.slice(r.indexOf(":") + 1)) : null);
-  return always && g.revs.length ? each(g.revs, of) : null;
-};
-const SUBS: Record<string, Sub> = {
-  status: { opts: /^(?:-s|-b|-sb|-u|-uno|-unormal|-uall|--short|--branch|--long|--porcelain|--porcelain=v[12]|--untracked-files=(?:no|normal|all)|--ignored|-z)$/ },
-  log: { opts: full(PICK, SAY, COUNTS, LINESOF, FILTER, String.raw`-[SG](?![\s\S]*\n)[\s\S]+`), next: { "-n": /^\d+$/, "-S": ANY, "-G": ANY }, more: (g) => (g.opts.some((o) => /^-[SG]/.test(o) && seeksKeys(o.slice(2))) ? null : named(g, false)) },
-  show: {
-    opts: full(SAY, COUNTS, LINESOF, FILTER),
-    more: (g) => {
-      const shown = named(g, true);
-      const commits = g.revs.filter((r) => !r.includes(":"));
-      return shown && commits.length ? [{ commits }, ...shown] : shown;
-    },
-  },
-  diff: { opts: full(COUNTS, LINESOF, FILTER, "--no-color"), more: (g) => named(g, true) },
-  "merge-base": { opts: /^(?:--is-ancestor|--all|--fork-point|--octopus)$/, most: 5 },
-  "rev-parse": { opts: /^(?:--short|--short=\d+|--abbrev-ref|--symbolic-full-name|--verify|-q|--quiet|--show-toplevel|--show-prefix|--git-dir|--is-inside-work-tree|--is-bare-repository|--absolute-git-dir)$/ },
-  "rev-list": { opts: full(PICK, "--count", "--abbrev-commit", "--oneline"), next: { "-n": /^\d+$/ } },
-  "ls-files": { opts: /^(?:-[stmodc]|--(?:others|modified|exclude-standard|cached|deleted|stage|error-unmatch|full-name))$/ },
-  "ls-tree": { opts: /^(?:-[rdtlz]|--(?:name-only|name-status|full-name|long))$/ },
-  "cat-file": { opts: /^-(?:t|s|e|p)$/, most: 1, more: (g) => (g.opts.length !== 1 ? null : g.opts[0] === "-p" ? named({ ...g, opts: [] }, true) : []) },
-  blame: { opts: /^(?:-w|-s|-e|-L\d+,[+-]?\d+|--date=[\w:-]+|--porcelain|--line-porcelain|-M|-C)$/, next: { "-L": /^\d+,[+-]?\d+$/ }, most: 2, more: (g) => older(g.paths ? (g.paths.length === 1 ? g.paths[0] : "") : (g.revs[g.revs.length - 1] ?? "")) },
-  describe: { opts: /^--(?:tags|always|all|long|dirty|abbrev=\d+|contains|exact-match)$/ },
-  shortlog: { opts: full(PICK, "-s", "-n", "-e", "-sn", "-sne", "--summary", "--numbered", "--email") },
-  "name-rev": { opts: /^--(?:name-only|tags|always)$/ },
-  "for-each-ref": { names: true, opts: full(String.raw`--(?:sort=[\w:*-]+|count=\d+|${FORMAT}|merged|no-merged|contains|merged=[\w./-]+|no-merged=[\w./-]+|contains=[\w./-]+)`) },
-  "show-ref": { opts: /^(?:--heads|--tags|--verify|-s|--hash|-q)$/ },
-  "count-objects": { opts: /^-(?:v|H|vH)$/, most: 0 },
-  // a name alone would make one
-  branch: { names: true, opts: full(String.raw`-a|-r|-v|-vv|-av|-avv|-rv|--(?:all|remotes|list|show-current|merged|no-merged|contains|no-contains|no-color|sort=[\w:*-]+|${FORMAT}|merged=[\w./-]+|no-merged=[\w./-]+|contains=[\w./-]+)`), most: 1, more: (g) => (!g.revs.length || g.opts.some((o) => /^--(?:list|merged|no-merged|contains|no-contains)$/.test(o)) ? [] : null) },
-  tag: { names: true, opts: full(String.raw`-l|--list|-n\d*|--(?:sort=[\w:*-]+|points-at=[\w./-]+|contains=[\w./-]+|merged=[\w./-]+)`), most: 1, more: (g) => (!g.revs.length || g.opts.some((o) => o === "-l" || o === "--list") ? [] : null) },
-  stash: { opts: full(SAY), most: 1, more: (g) => (g.revs[0] === "list" ? [] : null) },
-  worktree: { opts: /^--porcelain$/, most: 1, more: (g) => (g.revs[0] === "list" ? [] : null) },
-};
-
-function git(ws: string[]): Need[] | null {
-  const at: string[] = [];
-  let i = 0;
-  for (;;) {
-    if (ws[i] === "--no-pager") i++;
-    else if (ws[i] === "-C" && ws[i + 1] && pathOk(ws[i + 1])) (at.push(ws[i + 1]), (i += 2));
-    else break;
-  }
-  const sub = Object.hasOwn(SUBS, ws[i] ?? "") ? SUBS[ws[i]] : undefined;
-  if (!sub || at.length > 1) return null;
-  const opts: string[] = [];
-  const revs: string[] = [];
-  let paths: string[] | null = null;
-  for (i++; i < ws.length; i++) {
-    const w = ws[i];
-    if (w === "--") {
-      paths = ws.slice(i + 1);
-      break;
-    }
-    const rule = sub.next && Object.hasOwn(sub.next, w) ? sub.next[w] : undefined;
-    if (rule) {
-      const v = ws[++i];
-      if (v === undefined || !rule.test(v)) return null;
-      opts.push(w + v);
-    } else if (w.startsWith("-")) {
-      if (!sub.opts.test(w)) return null;
-      opts.push(w);
-    } else revs.push(w);
-  }
-  // outside of the project git compares any two files of the disk
-  const outside = (p: string) => /^\/|^[a-zA-Z]:|(?:^|\/)\.\.(?:\/|$)/.test(p);
-  const revOk = (r: string) => {
-    const [, rev, path] = /^([^:]+)(?::([^:]*))?$/.exec(r) ?? [];
-    if (!rev || outside(rev) || !(REV.test(rev) || (sub.names && /^[\w./*-]+$/.test(rev)))) return false;
-    return path === undefined || (!outside(path) && /^[\p{L}\p{N}_./()[\] @+-]*$/u.test(path) && !keyName(path));
-  };
-  if (revs.length + (paths?.length ?? 0) > 40 || revs.length > (sub.most ?? 40) || !revs.every(revOk)) return null;
-  if (paths && !paths.every((p) => /^[\p{L}\p{N}_./*{},()[\] @+-]+$/u.test(p) && !outside(p) && !seeksKeyFiles(p))) return null;
-  const more = sub.more ? sub.more({ opts, revs, paths }) : [];
-  return more ? [{ project: at }, ...more] : null;
-}
 
 // ---- a step ------------------------------------------------------------------------------------------------------
 
@@ -537,30 +422,37 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 const onlyKeys = (input: Record<string, unknown>, ...known: string[]) => Object.keys(input).every((k) => input[k] === undefined || input[k] === null || known.includes(k));
 
 /** What a name alone rules out; the disk may rule out more (a link, a short name, what lies in a folder). */
-const byName = (n: Need): boolean => ("cd" in n ? !keptFolder(n.cd) : "names" in n ? !keptFolder(n.names) && !(n.searched && hiddenName(n.names)) : "shows" in n ? (n.below ? !keptFolder(n.shows) && !hiddenName(n.shows) : plainFile(n.shows)) : "project" in n ? !n.project.some(keptFolder) : true);
+function byName(n: Need): boolean {
+  if ("cd" in n) return !keptFolder(n.cd);
+  if ("names" in n) return !keptFolder(n.names);
+  if ("searched" in n) return !keptFolder(n.searched) && !hiddenName(n.searched);
+  return n.below ? !keptFolder(n.shows) && !hiddenName(n.shows) : plainFile(n.shows);
+}
 
 /** What has to be true of the disk for this step to be only a look; null when by its words it isn't one. `input` as Claude sent it. */
-export function plan(tool: string, input: Record<string, unknown>): Need[] | null {
-  const needs = needsOf(tool, input);
+export function plan(tool: string, input: unknown): Need[] | null {
+  if (typeof input !== "object" || input === null) return null;
+  const needs = needsOf(tool, input as Record<string, unknown>);
   return needs?.every(byName) ? needs : null;
 }
 
 function needsOf(tool: string, input: Record<string, unknown>): Need[] | null {
   if (tool === "Read" || tool === "NotebookRead") {
     const f = str(input.file_path) || str(input.notebook_path);
+    if (input.file_path && input.notebook_path) return null; // which one does it open?
     return onlyKeys(input, "file_path", "notebook_path", "offset", "limit", "pages", "cell_id") && pathOk(f) && plainFile(f) ? [file(f)] : null;
   }
   if (tool === "LS") return onlyKeys(input, "path", "ignore") && pathOk(str(input.path)) ? [{ names: str(input.path), deep: false }] : null;
   if (tool === "Glob") {
     const [pattern, path] = [str(input.pattern), str(input.path) || "."];
-    if (!onlyKeys(input, "pattern", "path") || !/^[\w./*{},@()[\] -]+$/.test(pattern) || /^\/|^[a-zA-Z]:|(?:^|\/)\.\.(?:\/|$)/.test(pattern) || seeksKeyFiles(pattern) || !pathOk(path)) return null;
+    if (!onlyKeys(input, "pattern", "path") || !/^[\w./*{},@()[\] -]{1,400}$/.test(pattern) || /^\/|[{,(]\/|\/\/|\.\./.test(pattern) || seeksKeyFiles(pattern) || !pathOk(path)) return null;
     return [{ names: path, deep: true }];
   }
   if (tool === "Grep") {
     const [pattern, path, glob, type] = [str(input.pattern), str(input.path) || ".", str(input.glob), str(input.type)];
     if (!onlyKeys(input, "pattern", "path", "glob", "type", "output_mode", "-A", "-B", "-C", "context", "-n", "-i", "-o", "head_limit", "offset", "multiline")) return null;
-    if (!pattern || pattern.length > 2000 || seeksKeys(pattern) || !pathOk(path) || (glob && !glob.startsWith("!") && seeksKeyFiles(glob))) return null;
-    if (input.output_mode !== "content") return [{ names: path, deep: true, searched: true }];
+    if (!pattern || pattern.length > 2000 || glob.length > 400 || type.length > 40 || seeksKeys(pattern) || !pathOk(path) || (glob && !glob.startsWith("!") && seeksKeyFiles(glob))) return null;
+    if (input.output_mode !== "content") return [{ searched: path }];
     return [{ shows: path, below: true, code: Boolean(glob || type) && !(glob && type) && (!glob || plainKinds(glob)) && (!type || TYPES.test(type)) }];
   }
   if (tool !== "Bash" || !onlyKeys(input, "command", "description", "timeout", "run_in_background", "dangerouslyDisableSandbox")) return null;

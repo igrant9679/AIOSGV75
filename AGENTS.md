@@ -5390,21 +5390,24 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - ALL OF IT HAS TO BE UNDERSTOOD (`plan`, lib/onlyReadsRules.ts, pure). The first version knew what is dangerous and cut the rest out
       of the text (comments, redirects, backslashes, loops), and a second reader got `rm` past it in a dozen ways before it was live: `echo \'; rm -rf x;
       echo \'`, `ls # look` with a redirect on the next line, `for PATH in ./tools; do …`, `uniq -- a.txt -out`, `sort --outp=x`. A check
-      that reads a command must never change its text and never guess. So now: only characters whose meaning is known (`CHARS`), words as bash
+      that reads a command must never change its text and never guess. So now: only characters whose meaning is known (`ODD`), words as bash
       reads them or no answer (`partsOf`: no backslash outside quotes, no $…, no *, no comment, no loop), each program with a list of its own
-      options written out whole and a rule for each option's value (`told`), each git command with its own. What isn't on a list asks. A new
+      options written out whole and a rule for each option's value (`told`). What isn't on a list asks. A new
       program or option: read its manual for what it writes, starts or reads by name, add it with the case that must ask.
+    - NO GIT. The second version had each git command with its own list, and a third reader still ran a program through `git status` in a
+      dozen ways: a project's settings name programs (core.fsmonitor, textconv, filters, a hook when the index is rewritten), a folder with a
+      HEAD and a `commondir` is a project to git, `git show` in a partial clone fetches, history shows what a file used to hold. A session
+      writes such files without asking. So a step with git in it asks, whatever it is; don't put it back command by command.
       PowerShell always asks (commas, colons, `Environment::` and short names mean things of their own there).
     - A `cd` counts for what follows only when it is certain to happen: first, after `;`, or after other cds joined by `&&`; never in a pipe.
     - WHAT MAY BE SHOWN is a list too (`plainFile`): code, writing, pictures and files known by their whole name (package.json). Settings, data and logs
       (.json, .yaml, .env, .log) ask: a sign-in can stand in any of them. Never a name that says keys (`keyName`), a hidden file or folder that
       isn't known (`hiddenName`), other programs' folders (`keptFolder`), a search for a key (`seeksKeys`).
-    - AN OLDER STATE of a file (`git show HEAD:a.ts`, `git diff`, `git log -p`) only for files named one by one: history holds what was deleted since.
-      `git show` of a file's own number prints the file, --stat or not: what it is given must be commits (`commits`).
-    - BY WHAT STANDS THERE (`looksOnly`, lib/onlyReads.ts): everything named has to exist and is judged by where it really lies (links, 8.3 names);
-      from a folder reached through a link `..` is a no; git only in an ordinary project (`plainRepo`: HEAD and objects in its .git), not in a
-      folder made to look like git's own store. The lines of every file in a folder: `nothingKept` looks through it first, unless only
-      names and counts are asked for. All of that within one second (`LOOK_MS`), else it asks: the hook waits three.
+    - BY WHAT STANDS THERE (`looksOnly`, lib/onlyReads.ts): everything named has to exist and is judged by where it really lies (links, 8.3 names; a
+      file with a second hard link asks); once a folder was reached through a link, `..` is a no until a whole path is given. A search
+      through a folder: `nothingKept` goes through it first and says no when a file in it holds keys by its name, also when only "which
+      files have it?" is asked (six such questions told four letters of a key). It reads the folder a few names at a time and gives up at
+      20,000. All of that within one second (`LOOK_MS`), else it asks: the hook waits three.
     - A missed approval whose steps all merely looked says that this could have been allowed (`READS_HINT`), only while that machine stands on
       off. The machine itself judges it after the request is written down (`looks` on the request): another one can't see its disk.
       The setting itself is the owner's: never switch it on for them, never from the web front.

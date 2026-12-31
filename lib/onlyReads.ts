@@ -1,17 +1,17 @@
 /**
  * Rule 311, the part that looks at the disk: a step that reads by its words (`plan`, lib/onlyReadsRules.ts) must read by what
  * stands there too. Every file and folder it names has to be there and is judged by where it really lies (a link may lead to
- * keys, a short Windows name hides the long one); git runs programs that a project's own settings name, so its folder has to
- * be a project like any other. What can't be found, or not within a second, is a no: the hook that asks waits three
- * (scripts/mc-hook.mjs).
+ * keys, a short Windows name hides the long one). What can't be found, or not within a second, is a no: the hook that asks
+ * waits three (scripts/mc-hook.mjs).
  */
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
-import { hiddenName, keptFolder, keyName, passable, plainFile, plan, type Need } from "./onlyReadsRules";
-import { runQuiet } from "./runQuiet";
+import { hiddenName, keptFolder, keyName, passable, plainFile, plan, type Need, type Search } from "./onlyReadsRules";
 
 export const LOOK_MS = 1_000;
+/** a folder with more in it than this is too big to be sure of */
+const MOST = 20_000;
 const WIN = process.platform === "win32";
 const there = (p: string) => fsp.stat(p).catch(() => null);
 const same = (a: string, b: string) => (WIN ? a.toLowerCase() === b.toLowerCase() : a === b);
@@ -40,49 +40,29 @@ function whole(p: string): boolean {
   return path.dirname(p) === p || same(p, home) || `${home}${path.sep}`.toLowerCase().startsWith(`${p}${path.sep}`.toLowerCase());
 }
 
-/** Would git, started in `dir`, open a project's own .git? Looked for as git does: from the folder upwards. */
-export async function plainRepo(dir: string): Promise<boolean> {
-  const store = async (p: string) => Boolean((await there(path.join(p, "HEAD")))?.isFile() && (await there(path.join(p, "objects")))?.isDirectory());
-  for (let at = path.resolve(dir); ; at = path.dirname(at)) {
-    const git = path.join(at, ".git");
-    const s = await fsp.lstat(git).catch(() => null);
-    if (s?.isDirectory()) return store(git); // an empty one is none, and git would go on looking
-    if (s?.isFile()) {
-      // a work tree of another project, or a project inside one, names where its store is
-      const to = /^gitdir: ([^\r\n]+?)\s*$/.exec(await fsp.readFile(git, "utf8").catch(() => ""))?.[1] ?? "";
-      const m = /^(.*[\\/]\.git)[\\/](worktrees|modules)[\\/][^\r\n]+$/.exec(to);
-      if (!m || /^[\\/]{2}/.test(to)) return false;
-      return m[2] === "modules" ? store(path.resolve(at, to)) : Boolean(await there(path.resolve(at, to, "HEAD"))) && store(path.resolve(at, m[1]));
-    }
-    if (s) return false;
-    if ((await there(path.join(at, "HEAD"))) && (await there(path.join(at, "objects")))) return false;
-    if (path.dirname(at) === at) return false; // no project: there git compares any two folders of the disk
-  }
-}
-
-/** May a search show the lines of whatever lies in this folder? `code`: it reads only plain kinds of files. Not when a file in
- *  it holds keys by its name, a link leads out of it, or it is too big to be sure in time. */
-export async function nothingKept(folder: string, code: boolean, until = Date.now() + LOOK_MS): Promise<boolean> {
+/** May a search go through whatever lies in this folder? Not when a file in it holds keys by its name, a link leads out of it, or it
+ *  is too big to be sure in time. */
+export async function nothingKept(folder: string, how: Search, until = Date.now() + LOOK_MS): Promise<boolean> {
   const todo = [folder];
+  let seen = 0;
   for (const dir of todo) {
-    if (Date.now() > until) return false;
-    const list = await fsp.readdir(dir, { withFileTypes: true }).catch(() => null);
+    const list = await fsp.opendir(dir, { bufferSize: 256 }).catch(() => null);
     if (!list) return false;
-    for (const e of list) {
+    // a few at a time: one folder with a hundred thousand files made the whole server wait
+    for await (const e of list) {
+      if (++seen > MOST || Date.now() > until) return false;
       const at = path.join(dir, e.name);
       if (e.isDirectory()) {
-        // packages and builds are no secrets by their names, and have no end
-        if (code && /^(?:node_modules|\.git|\.next|dist|build)$/.test(e.name)) continue;
-        if (!code && e.name === ".git") return false; // an address in its settings may hold a sign-in
+        if (keptFolder(at)) return false;
+        // packages are no secrets by their names, and have no end; an address in git's settings may hold a sign-in
+        if (how === "code" && /^(?:node_modules|\.git|\.next)$/.test(e.name)) continue;
+        if (e.name === ".git") return false;
         todo.push(at);
-      } else if (e.isSymbolicLink() ? !code : !passable(at, code)) return false;
+      } else if (e.isSymbolicLink() ? how !== "code" : !passable(at, how)) return false;
     }
   }
   return true;
 }
-
-/** Are these commits (or tags of one)? `plan` lets only names and numbers through, and the folder is an ordinary project. */
-const commits = async (dir: string, revs: string[]): Promise<boolean> => (await runQuiet("git", ["-C", dir, "rev-parse", "--quiet", ...revs.map((r) => `${r}^{commit}`), "--"], { timeoutMs: LOOK_MS })).code === 0;
 
 async function look(needs: Need[], cwd: string, until: number): Promise<boolean> {
   const start = await fsp.realpath(cwd).catch(() => null);
@@ -90,40 +70,37 @@ async function look(needs: Need[], cwd: string, until: number): Promise<boolean>
   let at = start;
   // from a folder that was reached through a link, ".." is one place for the shell and another for the program
   let straight = same(start, path.resolve(cwd));
-  let project = start;
-  const place = async (p: string) => (/^\.\.(?:[\\/]|$)/.test(p) && !straight ? null : real(at, p));
+  const place = async (p: string) => (/(?:^|[\\/])\.\.(?:[\\/]|$)/.test(p) && !straight ? null : real(at, p));
   for (const n of needs) {
     if (Date.now() > until) return false;
     if ("cd" in n) {
       const to = await place(n.cd);
       if (!to || !(await there(to))?.isDirectory() || keptFolder(to)) return false;
-      straight = same(to, path.resolve(at, own(n.cd) ?? "."));
+      const said = own(n.cd) ?? ".";
+      straight = (straight || path.isAbsolute(said)) && same(to, path.resolve(at, said));
       at = to;
     } else if ("names" in n) {
       const to = await place(n.names);
-      if (!to || (n.deep && whole(to)) || (n.searched && hiddenName(to))) return false;
-      if ((await there(to))?.isDirectory() ? keptFolder(to) : keyName(to)) return false;
-    } else if ("shows" in n) {
+      if (!to || (n.deep && whole(to)) || ((await there(to))?.isDirectory() ? keptFolder(to) : keyName(to))) return false;
+    } else if ("searched" in n) {
+      const to = await place(n.searched);
+      const s = to && (await there(to));
+      if (!to || !s || (s.isDirectory() ? whole(to) || keptFolder(to) || hiddenName(to) || !(await nothingKept(to, "which", until)) : !plainFile(to))) return false;
+    } else {
       const to = await place(n.shows);
       const s = to && (await there(to));
       if (!to || !s) return false;
       if (s.isFile()) {
-        if (!plainFile(to) || !plainFile(n.shows)) return false;
-      } else if (!s.isDirectory() || !n.below || whole(to) || keptFolder(to) || hiddenName(to) || !(await nothingKept(to, n.code, until))) return false;
-    } else if ("project" in n) {
-      let dir: string | null = at;
-      for (const p of n.project) dir = dir && (await place(p));
-      if (!dir || keptFolder(dir) || !(await plainRepo(dir))) return false;
-      project = dir;
-    } else if ("older" in n) {
-      if ((await there(path.resolve(project, n.older)))?.isDirectory()) return false;
-    } else if (!(await commits(project, n.commits))) return false;
+        // a second name for the same file: what the first one says isn't known here
+        if (!plainFile(to) || !plainFile(n.shows) || s.nlink > 1) return false;
+      } else if (!s.isDirectory() || !n.below || whole(to) || keptFolder(to) || hiddenName(to) || !(await nothingKept(to, n.code ? "code" : "all", until))) return false;
+    }
   }
-  return true;
+  return Date.now() <= until;
 }
 
 /** Does this step only look at something, here on this machine? */
-export async function looksOnly(tool: string, input: Record<string, unknown>, cwd: string, ms = LOOK_MS): Promise<boolean> {
+export async function looksOnly(tool: string, input: unknown, cwd: string, ms = LOOK_MS): Promise<boolean> {
   const needs = plan(tool, input);
   if (!needs || !cwd) return false;
   let timer: NodeJS.Timeout | undefined;
