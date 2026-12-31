@@ -67,8 +67,8 @@ export interface ServerStop {
   memPct?: number;
   /** its own memory then, in MB */
   rssMb?: number;
-  /** it ran without a window (rule 315): nobody could close one, or press Ctrl+C in it */
-  hidden?: true;
+  /** it ran without a window (rule 315), so nobody closed one or pressed a key in it: another program's Ctrl+C / Ctrl+Break, or Windows closing it */
+  hidden?: "key" | "window";
 }
 export const MAX_STOPS = 10;
 
@@ -194,7 +194,7 @@ function cleanStops(raw: unknown): ServerStop[] | undefined {
     if (typeof d.code === "string" && /^(0x[0-9a-f]{1,8}|-?\d{1,10})$/i.test(d.code)) s.code = d.code;
     if (num(d.memPct) && d.memPct >= 0 && d.memPct <= 100) s.memPct = Math.round(d.memPct);
     if (num(d.rssMb) && d.rssMb >= 0 && d.rssMb < 1_000_000) s.rssMb = Math.round(d.rssMb);
-    if (d.hidden === true) s.hidden = true;
+    if (d.hidden === "key" || d.hidden === "window") s.hidden = d.hidden;
     out.push(s);
   }
   return out;
@@ -294,8 +294,8 @@ export function downText(d: Down, now = Date.now()): string {
 const gb = (mb: number) => `${Math.round(mb / 102.4) / 10} GB`;
 /** Ended with one of Git Bash's own numbers (rule 309): a time limit or a kill command in a coding session, not Task Manager. */
 const byBash = (s: ServerStop) => s.kind === "ended" && /^(129|131|137|143)$/.test(s.code ?? "");
-/** Stopped by a Ctrl+C that nobody can have pressed (rule 315): another program sent it. */
-const passedOn = (s: ServerStop) => s.kind === "closed" && !!s.hidden && /^(130|0xc000013a)$/i.test(s.code ?? "");
+/** Stopped by a Ctrl+C or Ctrl+Break that nobody can have pressed (rule 315): another program sent it. */
+const passedOn = (s: ServerStop) => s.kind === "closed" && s.hidden === "key";
 /** One stop of Daedalus's own server, without a subject: "stopped at 7:46 PM and was back at 7:50 PM: it crashed". */
 export function stopText(s: ServerStop, now = Date.now()): string {
   const secs = Math.round((s.back - (s.at ?? s.last)) / 1000);

@@ -5390,8 +5390,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       of its own, three model loads and unloads, no window.
     - A new long-lived program goes through `launch`. A short one gets pipes or "ignore", never a file handle, unless it is `detached`.
     - "Write to nowhere" is `os.devNull`: `openSync("NUL")` makes a real file of that name, which Explorer can't delete.
-    - WORDS: a stop counts as `hidden` when server.cmd wrote its "starting" line for that run (it does so only without a window). Then
-      130 / 0xc000013a is "another program's Ctrl+C reached it", anything else of kind "closed" is Windows ending the session.
+    - WORDS: a stop counts as `hidden` when server.cmd wrote its "starting" line for that run (it does so only without a window). SIGINT
+      or SIGBREAK (without a signal: 130 / 0xc000013a) is then "another program's Ctrl+C reached it", anything else of kind "closed" is
+      Windows ending the session. Not by the number: the app leaves with 128 on a Break as well as when its console is closed.
     - After a Ctrl+C the old server.cmd stays behind, waiting for ever at "Terminate batch job (Y/N)?" in its hidden console; the quick
       restart (rule 298) doesn't run then and the watchdog's 5-minute round starts the server. Harmless: its task allows a second one.
     Tests: scripts/test-daemons.mjs (on Windows a real daemon sends a Break to its console, and the "server" has to stay up), test-stops.mjs.

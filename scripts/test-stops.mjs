@@ -63,16 +63,23 @@ const f = (code, more = {}) => ({ ...none, events, log: log(code), updateLog, ..
   // rule 315: started without a window, nobody pressed that Ctrl+C
   const passed = stopsFrom(f(130), now)[0];
   assert.equal(passed.kind, "closed");
-  assert.equal(passed.hidden, true);
+  assert.equal(passed.hidden, "key");
   assert.match(stopText(passed, now), /another program's Ctrl\+C reached it/);
   assert.match(serverSummary({ readAt: now, downs: [], stops: [passed] }, now).fix, /Ollama stops its own server this way/);
   assert.match(stopText(stopsFrom(f(-1073741510), now)[0], now), /another program's Ctrl\+C/);
-  assert.match(stopText({ ...passed, code: "128" }, now), /Windows closed the hidden window it runs in/);
-  assert.match(serverSummary({ readAt: now, downs: [], stops: [{ ...passed, code: "128" }] }, now).fix, /signed out of Windows/);
+  const signalled = (sig, code) => stopsFrom({ ...f(code), events: events.replace(/(\n)(2026-12-30 19:50:57 \[pid 300\] started)/, `$12026-12-30 19:46:40 [pid 200] received ${sig} after 13m\n2026-12-30 19:46:40 [pid 200] exit - code ${code} after 13m, rss 495MB\n$2`) }, now)[0];
+  const out = signalled("SIGHUP", 128);
+  assert.deepEqual([out.kind, out.hidden, out.code], ["closed", "window", "128"]);
+  assert.match(stopText(out, now), /Windows closed the hidden window it runs in/);
+  assert.match(serverSummary({ readAt: now, downs: [], stops: [out] }, now).fix, /signed out of Windows/);
+  // a Ctrl+Break ends it with 128 too, and is no sign-out
+  const brk = signalled("SIGBREAK", 128);
+  assert.deepEqual([brk.kind, brk.hidden], ["closed", "key"]);
+  assert.match(stopText(brk, now), /another program's Ctrl\+C reached it/);
   const seen = stopsFrom({ ...f(130), log: log(130).replace(/19:33:20\.69/, "18:02:20.69") }, now)[0];
   assert.equal(seen.hidden, undefined, "no line of server.cmd for that start: somebody had it in a window");
   assert.match(stopText(seen, now), /its window was closed, or Ctrl\+C was pressed in it/);
-  assert.deepEqual(cleanPower({ readAt: now, downs: [], stops: [passed, { ...passed, hidden: "yes" }] }).stops.map((s) => s.hidden), [true, undefined], "it travels, and only as a yes");
+  assert.deepEqual(cleanPower({ readAt: now, downs: [], stops: [passed, out, { ...passed, hidden: "yes" }] }).stops.map((s) => s.hidden), ["key", "window", undefined], "it travels, and only as one of the two");
   assert.equal(stopsFrom(f(128), now)[0].kind, "left");
   assert.equal(kindOf({ code: 128, exit: 128, signal: "SIGHUP" }), "closed", "its window was closed: the app writes that down itself");
   console.log("ok - the exit code, a crash file and a crash report each say what it was");

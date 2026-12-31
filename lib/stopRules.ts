@@ -97,6 +97,8 @@ const isNt = (code: number) => code >>> 0 >= 0xc0000000 && code >>> 0 < 0xd00000
 /** Git Bash ends a Windows program with 128 + the signal: SIGHUP, SIGQUIT, SIGKILL, SIGTERM (its Ctrl+C, 130, is "closed"). */
 const BASH = new Set([129, 131, 137, 143]);
 
+/** Ctrl+C or Ctrl+Break rather than a window that closed: the signal says so, and without one the number. */
+const byKey = (signal: string | undefined, code: number | undefined): boolean => (signal ? /^SIG(?:INT|BREAK)$/.test(signal) : code === 130 || (code !== undefined && code >>> 0 === CTRL_C));
 /** What ended it, from its exit code and what it wrote itself. */
 export function kindOf(o: { code?: number; exit?: number; signal?: string; dump?: boolean; report?: string }): StopKind {
   if (o.report !== undefined && /memory|heap/i.test(o.report)) return "memory";
@@ -175,7 +177,7 @@ export function stopsFrom(f: StopFacts, now: number, days = 14): ServerStop[] {
     if (a.memPct !== undefined) s.memPct = a.memPct;
     if (a.rssMb !== undefined) s.rssMb = a.rssMb;
     // server.cmd writes its lines only when it was started without a window (--log)
-    if (kind === "closed" && marks.some((m) => m.start && Math.abs(placed(m.sec, a!.start) - a!.start) <= 20_000)) s.hidden = true;
+    if (kind === "closed" && marks.some((m) => m.start && Math.abs(placed(m.sec, a!.start) - a!.start) <= 20_000)) s.hidden = byKey(a.signal, shown) ? "key" : "window";
     out.unshift(s);
   }
   return out;
