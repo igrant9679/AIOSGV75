@@ -174,6 +174,8 @@ export function stopsFrom(f: StopFacts, now: number, days = 14): ServerStop[] {
     if (shown !== undefined && shown !== -1) s.code = isNt(shown) ? `0x${(shown >>> 0).toString(16)}` : String(shown);
     if (a.memPct !== undefined) s.memPct = a.memPct;
     if (a.rssMb !== undefined) s.rssMb = a.rssMb;
+    // server.cmd writes its lines only when it was started without a window (--log)
+    if (kind === "closed" && marks.some((m) => m.start && Math.abs(placed(m.sec, a!.start) - a!.start) <= 20_000)) s.hidden = true;
     out.unshift(s);
   }
   return out;

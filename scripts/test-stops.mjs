@@ -56,7 +56,19 @@ const f = (code, more = {}) => ({ ...none, events, log: log(code), updateLog, ..
   assert.equal(stopText(bash, now), "stopped at 7:46 PM and was back at 7:50 PM: a time limit or a “kill” in a coding session's Git Bash took it along (code 143). The computer's memory was 91% full shortly before");
   assert.match(serverSummary({ readAt: now, downs: [], stops: [bash] }, now).fix, /install-watchdog\.cmd/);
   assert.equal(kindOf({ code: 143, exit: 143 }), "left", "it said goodbye itself: nobody ended it");
-  assert.equal(stopsFrom(f(130), now)[0].kind, "closed");
+  // rule 315: started without a window, nobody pressed that Ctrl+C
+  const passed = stopsFrom(f(130), now)[0];
+  assert.equal(passed.kind, "closed");
+  assert.equal(passed.hidden, true);
+  assert.match(stopText(passed, now), /another program's Ctrl\+C reached it/);
+  assert.match(serverSummary({ readAt: now, downs: [], stops: [passed] }, now).fix, /Ollama stops its own server this way/);
+  assert.match(stopText(stopsFrom(f(-1073741510), now)[0], now), /another program's Ctrl\+C/);
+  assert.match(stopText({ ...passed, code: "128" }, now), /Windows closed the hidden window it runs in/);
+  assert.match(serverSummary({ readAt: now, downs: [], stops: [{ ...passed, code: "128" }] }, now).fix, /signed out of Windows/);
+  const seen = stopsFrom({ ...f(130), log: log(130).replace(/19:33:20\.69/, "18:02:20.69") }, now)[0];
+  assert.equal(seen.hidden, undefined, "no line of server.cmd for that start: somebody had it in a window");
+  assert.match(stopText(seen, now), /its window was closed, or Ctrl\+C was pressed in it/);
+  assert.deepEqual(cleanPower({ readAt: now, downs: [], stops: [passed, { ...passed, hidden: "yes" }] }).stops.map((s) => s.hidden), [true, undefined], "it travels, and only as a yes");
   assert.equal(stopsFrom(f(128), now)[0].kind, "left");
   assert.equal(kindOf({ code: 128, exit: 128, signal: "SIGHUP" }), "closed", "its window was closed: the app writes that down itself");
   console.log("ok - the exit code, a crash file and a crash report each say what it was");

@@ -56,7 +56,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   branch per run, one commit per accepted edit task, the diff for reviewers),
   `nousModels.ts` (cheapest Nous model for a Hermes run),
   `updateWaits.ts` + `versionRules.ts` (an update for a machine that is off waits for it; rule 88),
-  `daemons.ts` + `daemonRules.ts` (Ollama and the Hermes dashboard started in a console with no window; rule 89),
+  `daemons.ts` + `daemonRules.ts` (Ollama and the Hermes dashboard started in a console with no window; rule 89; one that isn't the server's: rule 315),
   `windowWatch.ts` + `windowWatchRules.ts` (Fleet -> Windows popping up?: scripts/window-watch.ps1 run on a machine; rule 89;
   which boxes are on its screen now, rule 252),
   `versionWatchRules.ts` (what an open page says while its machine updates, and when it reloads; rule 90),
@@ -1399,6 +1399,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     WITHOUT `detached`: cmd is born with a windowless console, `start /b` puts the daemon in it with our log
     handles, cmd exits, and the daemon outlives the server because libuv's job lets a child's children go (rule
     29's other face). Its helpers share that console: three helper starts, no window (verified on Raider18).
+    (That console was the SERVER'S until rule 315: a starter in between gives the daemon one of its own.)
     `launchLine` (lib/daemonRules.ts, pure, scripts/test-daemons.mjs) refuses to write a line holding anything
     cmd.exe would read as its own, a batch file, or a program that is not a FULL PATH; that launch goes the old
     way. The full path matters: the first version passed the bare name "ollama", and on a machine without
@@ -5359,6 +5360,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - scripts/release.mjs runs its checks five at a time, so a slow test doesn't make a release slower: a test must not share ports,
       task names or folders with another.
     Tests: scripts/test-server-task.mjs (the real watchdog.ps1 with a stand-in server, port and task names), scripts/test-stops.mjs.
+
 314. **Words someone wrote never become part of a command line.** (2026-12-31, found by reading every place that starts a program.) The
     message to Hermes and Talos, and an alert sent through OpenClaw where no bot token is set, were put between quotes (JSON.stringify)
     and given to cmd.exe, which doesn't know \" for a quote sign: after ONE `"` in the text, `& something` in it ran as a command,
@@ -5374,6 +5376,25 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       standby ran OPENCLAW_CMD, the whole line for an agent message, with "gateway start" behind it (now the program alone).
     - Don't try Hermes with a throwaway HERMES_HOME: its starter then begins to build a whole installation there.
     Tests: scripts/test-plain-start.mjs.
+
+315. **What Daedalus starts in the background has a console of its own, or a Ctrl+C meant for it ends Daedalus.** (2026-12-31. Health on one PC
+    said the server's "window was closed, or Ctrl+C was pressed in it", but the watchdog had started it: there was no window. On another PC
+    the logs still had it to the second: Ollama's app began to update itself at 12:11:07, stopped the running Ollama, and the server's log has
+    SIGINT at 12:11:11. Five stops on four PCs in two weeks carry that number, 130.)
+    - Ollama's app stops an Ollama by attaching to ITS CONSOLE and sending Ctrl+C / Break, which reach everyone in that console. `launch`
+      (lib/daemons.ts, rule 89) said that it gave each daemon a windowless console of its own. It didn't: libuv leaves CREATE_NO_WINDOW
+      out as soon as ONE of a child's stdio is a file handle, whatever `windowsHide` says, and `launch` handed over the log. So every
+      daemon sat in the server's console, and "no windows" was true only because the server's own has none.
+    - Now a starter in between (`STARTER`, lib/daemonRules.ts, run with `node -e`) is started with stdio "ignore", so its hidden console is
+      new; it opens the log itself, and the daemon and its helpers share THAT console. Measured with a real second Ollama: a console
+      of its own, three model loads and unloads, no window.
+    - A new long-lived program goes through `launch`. A short one gets pipes or "ignore", never a file handle, unless it is `detached`.
+    - "Write to nowhere" is `os.devNull`: `openSync("NUL")` makes a real file of that name, which Explorer can't delete.
+    - WORDS: a stop counts as `hidden` when server.cmd wrote its "starting" line for that run (it does so only without a window). Then
+      130 / 0xc000013a is "another program's Ctrl+C reached it", anything else of kind "closed" is Windows ending the session.
+    - After a Ctrl+C the old server.cmd stays behind, waiting for ever at "Terminate batch job (Y/N)?" in its hidden console; the quick
+      restart (rule 298) doesn't run then and the watchdog's 5-minute round starts the server. Harmless: its task allows a second one.
+    Tests: scripts/test-daemons.mjs (on Windows a real daemon sends a Break to its console, and the "server" has to stay up), test-stops.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

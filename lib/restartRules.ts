@@ -67,6 +67,8 @@ export interface ServerStop {
   memPct?: number;
   /** its own memory then, in MB */
   rssMb?: number;
+  /** it ran without a window (rule 315): nobody could close one, or press Ctrl+C in it */
+  hidden?: true;
 }
 export const MAX_STOPS = 10;
 
@@ -192,6 +194,7 @@ function cleanStops(raw: unknown): ServerStop[] | undefined {
     if (typeof d.code === "string" && /^(0x[0-9a-f]{1,8}|-?\d{1,10})$/i.test(d.code)) s.code = d.code;
     if (num(d.memPct) && d.memPct >= 0 && d.memPct <= 100) s.memPct = Math.round(d.memPct);
     if (num(d.rssMb) && d.rssMb >= 0 && d.rssMb < 1_000_000) s.rssMb = Math.round(d.rssMb);
+    if (d.hidden === true) s.hidden = true;
     out.push(s);
   }
   return out;
@@ -281,6 +284,8 @@ export function downText(d: Down, now = Date.now()): string {
 const gb = (mb: number) => `${Math.round(mb / 102.4) / 10} GB`;
 /** Ended with one of Git Bash's own numbers (rule 309): a time limit or a kill command in a coding session, not Task Manager. */
 const byBash = (s: ServerStop) => s.kind === "ended" && /^(129|131|137|143)$/.test(s.code ?? "");
+/** Stopped by a Ctrl+C that nobody can have pressed (rule 315): another program sent it. */
+const passedOn = (s: ServerStop) => s.kind === "closed" && !!s.hidden && /^(130|0xc000013a)$/i.test(s.code ?? "");
 /** One stop of Daedalus's own server, without a subject: "stopped at 7:46 PM and was back at 7:50 PM: it crashed". */
 export function stopText(s: ServerStop, now = Date.now()): string {
   const secs = Math.round((s.back - (s.at ?? s.last)) / 1000);
@@ -291,7 +296,11 @@ export function stopText(s: ServerStop, now = Date.now()): string {
     ended: byBash(s)
       ? `a time limit or a “kill” in a coding session's Git Bash took it along (code ${s.code})`
       : "something outside ended it (another program, Task Manager or stop.cmd)",
-    closed: "its window was closed, or Ctrl+C was pressed in it",
+    closed: passedOn(s)
+      ? "another program's Ctrl+C reached it (it has no window where somebody could have pressed it)"
+      : s.hidden
+        ? "Windows closed the hidden window it runs in, as it does when somebody signs out"
+        : "its window was closed, or Ctrl+C was pressed in it",
     left: `it ended by itself${s.code ? ` (code ${s.code})` : ""}`,
     unknown: "why wasn't recorded",
   };
@@ -309,6 +318,9 @@ const STOP_FIX: Record<StopKind, string> = {
 };
 const BASH_FIX =
   "Nothing to do when it happens once. Git Bash ends programs by their number, and Windows gives a number out again, so a time limit in a coding session can hit Daedalus by mistake. Daedalus now runs in a Windows task of its own, which makes that far less likely, not impossible. If it keeps happening: run install-watchdog.cmd in its folder on this machine, then restart Daedalus (Settings → This network → Restart now).";
+const PASSED_FIX =
+  "Nothing to do. Ollama stops its own server this way when it updates itself, and Daedalus went down with it when it had started that Ollama. From this version on it keeps itself apart from the programs it starts.";
+const SIGNED_OUT_FIX = "Nothing to do if somebody signed out of Windows there: Daedalus starts again when they sign in.";
 /** Health's watchdog line: does the server run in its own task (rule 309)? `state` is Windows' word for that task, "" when there is none. */
 export function serverTaskSay(state: string | undefined, name: string): string {
   if (state === "Running") return ` ${name} runs in a task of its own.`;
@@ -328,7 +340,7 @@ export function serverSummary(info: PowerInfo | undefined, now = Date.now()): { 
   const more = day > 1 ? ` That makes ${day} times in the last 24 hours.` : info.stops.length > 1 ? ` ${info.stops.length} times in the last two weeks.` : "";
   const text = `It ${stopText(last, now)}.${more}`;
   if (!day) return { level: "ok", text };
-  return { level: day >= STOPS_TELL ? "fail" : "warn", text, fix: byBash(last) ? BASH_FIX : STOP_FIX[last.kind] };
+  return { level: day >= STOPS_TELL ? "fail" : "warn", text, fix: byBash(last) ? BASH_FIX : passedOn(last) ? PASSED_FIX : last.kind === "closed" && last.hidden ? SIGNED_OUT_FIX : STOP_FIX[last.kind] };
 }
 
 /** Was this read after the silence began, so it can speak for the whole of it? */

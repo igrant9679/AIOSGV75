@@ -1,10 +1,11 @@
 import { spawn } from "child_process";
 import net from "net";
 import fs from "fs";
+import os from "os";
 import { exeExists } from "./exeExists";
 import { findOnPath } from "./onPath";
 import path from "path";
-import { endIfStuck, launchLine, looksOldLaunch, quietEnough, type Listener, type LoadedModel } from "./daemonRules";
+import { endIfStuck, launchLine, looksOldLaunch, quietEnough, STARTER, type Listener, type LoadedModel } from "./daemonRules";
 import { routerDaemonArgs } from "./llamaCpp";
 import { LLAMA_PORT } from "./llamaCppRules";
 import { webappMode, webappPort } from "./hermesWebapp";
@@ -160,33 +161,40 @@ function isInstalled(d: Daemon): boolean {
  * the log is the only evidence of why (these failures are otherwise silent).
  */
 function launch(d: Daemon, args = d.args): void {
-  let stdio: "ignore" | ["ignore", number, number] = "ignore";
+  const log = path.join(process.cwd(), "data", `${d.id}.log`);
+  let fd: number | undefined;
   try {
-    const dir = path.join(process.cwd(), "data");
-    fs.mkdirSync(dir, { recursive: true });
-    const fd = fs.openSync(path.join(dir, `${d.id}.log`), "a");
-    stdio = ["ignore", fd, fd];
+    fs.mkdirSync(path.dirname(log), { recursive: true });
+    fd = fs.openSync(log, "a");
   } catch {
-    /* logging is a nicety — fall back to ignore */
+    /* logging is a nicety — go on without */
   }
+  try {
+    launchWith(d, args, fd, log);
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd); // whoever was started has its own
+  }
+}
+
+function launchWith(d: Daemon, args: string[], fd: number | undefined, log: string): void {
   // Windows: the daemon gets a console of its own that has NO WINDOW, and everything it starts shares it.
   // `detached` gave it no console at all, and Windows then opens a new, visible one for every console program
   // such a process runs: Ollama's llama-server helpers put Windows Terminal windows on screen about once a
-  // minute on every machine (2026-12-06, rule 89). cmd.exe is born with the windowless console (windowsHide),
-  // `start /b` runs the daemon inside it with our log handles, and cmd exits. The daemon still outlives this
-  // server: libuv's kill-on-close job lets a child's own children go (the same thing rule 29 guards against).
+  // minute on every machine (2026-12-06, rule 89). The starter is born with the windowless console (windowsHide, and NO
+  // file in its stdio: rule 315), cmd's `start /b` runs the daemon inside it with the log, and both exit. The daemon still
+  // outlives this server: libuv's kill-on-close job lets a child's own children go (the same thing rule 29 guards against).
   const bin = resolveBin(d.bin);
   if (!bin) return; // not installed here: nothing to start, and nothing for Windows to complain about
   const line = process.platform === "win32" ? launchLine(bin, args) : null;
   if (line) {
-    const child = spawn("cmd.exe", ["/d", "/s", "/c", line], { stdio, windowsHide: true, windowsVerbatimArguments: true });
+    const child = spawn(process.execPath, ["-e", STARTER, fd === undefined ? os.devNull : log, line], { stdio: "ignore", windowsHide: true });
     child.on("error", () => {});
     child.unref();
     endIfStuck(child);
     void markConsole(d);
     return;
   }
-  const child = spawn(bin, args, { detached: true, stdio, windowsHide: true });
+  const child = spawn(bin, args, { detached: true, stdio: fd === undefined ? "ignore" : ["ignore", fd, fd], windowsHide: true });
   child.on("error", () => {}); // swallow ENOENT etc. — best-effort
   child.unref();
 }

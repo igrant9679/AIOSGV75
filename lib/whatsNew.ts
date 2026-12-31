@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 315, day: "2026-12-31", title: "An Ollama update no longer stops Daedalus", say: "On a Windows PC, Ollama updating itself could stop Daedalus along with it, for up to five minutes, and Health said that somebody had closed its window. The two are kept apart now, and Health names the real reason.", href: "/fleet#wake-power-cuts" },
   { rule: 314, day: "2026-12-31", title: "A message can never run as a command", say: "What you write to Hermes or Talos now reaches them exactly as it is. Before, certain signs in a text could make Windows run a part of it. Hermes goals of more than one word start again too.", href: "/hermes" },
   { rule: 309, day: "2026-12-31", title: "Coding sessions hardly ever stop Daedalus by mistake", say: "On a Windows PC, a command that ran out of time in a coding session could end Daedalus along with it, though the two have nothing to do with each other. It happened on one of your computers. Daedalus now runs in a Windows task of its own, where that is far less likely. If it does happen, it is back within five minutes and says why.", href: "/fleet" },
   { rule: 308, day: "2026-12-31", title: "The tester tries what Autopilot builds", say: "A session on Autopilot that goes on until you stop it lists things to try, and nobody did. “What to try” on its card now shows them: tell the tester once where the app is, and it tries them while the session works. Where people use the app for real it only looks and changes nothing.", href: "/inbox" },
