@@ -677,6 +677,10 @@ const ORDER = new RegExp(`^(?:[^:.?!]{1,60}:\\s+)?(?:(?:please|first|then|now|al
 /** …and one that only their own words answer */
 const OWN_WORDS = /\b(?:tell|give|send|show|write)\s+me\b(?!\s+(?:if|when|once)\b)|\blet me know\b(?!\s+(?:if|when|once)\b)|(?:^|[.!?:;]\s+|,\s+)(?:please\s+)?(?:choose|pick|decide|name|say|describe|confirm|answer)\b/i;
 const COSTS = /\b(?:costs?|credits?|fees?)\b/i;
+/** …reaches people without the word "send" */
+const REACHES = /\b(?:newsletters?|mailings?|publish\w*|announc\w+|sign(?:ing)? (?:a|the|this) contract)\b|\bgo(?:es)?(?: out| live)?(?: again)? to\b[^?.!]*\b(?:customers?|clients?|members?|users?|subscribers?|suppliers?|everyone|everybody)\b/i;
+/** "Answer before Monday 4 January, 8 AM.": by when, not what (rule 299 asks sessions to say it) */
+const BY_WHEN = /^(?:please\s+)?(?:answer|decide|reply|respond|confirm|say(?: so)?|let me know)\s+(?:(?:it|this|me|please)\s+)?(?:by|before|until|no later than)\b(?![^]*\b(?:which|what|who|whom|whose|how|why|where|and|with|or)\b)[^:;?]*$/i;
 /** "… [the blue one | the red one]": the answers it offers, written out by the session */
 const CHOICES = /\s*\[([^\[\]\n]*\|[^\[\]\n]*)\]\s*$/;
 
@@ -704,11 +708,11 @@ export function quickAnswers(text: string): QuickAnswers {
     if (say.length > 1 && say.length === own[1].split("|").length) return { text: text.slice(0, own.index).trim(), say };
   }
   const plain = text.replace(/“[^”]*”|"[^"\n]*"/g, "“…”").replace(/[*_`]+/g, "").replace(/\s+/g, " ").trim();
-  const parts = plain.split(/(?<=[.!?])\s+/);
+  const parts = plain.split(/(?<=[.!?])\s+/).filter((x) => !BY_WHEN.test(x));
   const asks = parts.filter((x) => /\?[)”"]*$/.test(x));
   const none = { text, say: [] };
   if (asks.length > 1 || (plain.match(/\?(?=\s|$|[)*])/g) ?? []).length > 1) return none;
-  if (!asks.length) return parts.some((x) => ORDER.test(x)) && !OWN_WORDS.test(plain) ? { text, say: [DONE_IT] } : none;
+  if (!asks.length) return parts.some((x) => ORDER.test(x)) && !OWN_WORDS.test(parts.join(" ")) ? { text, say: [DONE_IT] } : none;
   const q = asks[0];
   const after = parts.slice(parts.indexOf(q) + 1);
   if (!(CLOSED.test(q) || MAY_I.test(q)) || MORE_THAN_YES.test(q) || OPEN.test(q) || /^\w+(?:n['’]t| not)\b/i.test(q) || OWN_WORDS.test(q)) return none;
@@ -720,7 +724,7 @@ export function quickAnswers(text: string): QuickAnswers {
   return { text, say: YES_NO, ...(isCostly(text) ? { sure: true as const } : {}) };
 }
 /** Its words speak of money, of other people or of what can't be undone. */
-export const isCostly = (text: string): boolean => HEAVY.test(text) || COSTS.test(text);
+export const isCostly = (text: string): boolean => HEAVY.test(text) || COSTS.test(text) || REACHES.test(text);
 
 /**
  * A card's buttons for whoever looks at it. A session can't tell who pressed "push the release now", so nobody but the owner

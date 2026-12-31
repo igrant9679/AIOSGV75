@@ -54,7 +54,8 @@ const SECTIONS = [
       { name: "Its advice", date: "30 Dec", what: "Under a question now stands what the session would choose and why, in a few words: “Its advice · Yes: its one contact works there.” The button it means is filled, the others are as they were." },
       { name: "You decide", date: "30 Dec", what: "Nothing is ever pressed for you, and there is no button that takes all the advice at once. A yes that may cost money, reach other people or be hard to undo still asks twice." },
       { name: "Questions you have already", date: "30 Dec", what: "Each session is asked once to add its advice to the questions it kept for you before this. Where it has no view, nothing is shown." },
-      { name: "Checked", date: "30 Dec", what: "Clicked through with a made-up session on a phone's width, sideways and on a computer, light and dark. Among 69 real texts none was mistaken for advice. Not yet seen: a real session's own advice, which comes with its first turn after the update." },
+      { name: "Checked", date: "30 Dec", what: "Clicked through with a made-up session on a phone's width, sideways and on a computer, light and dark. Among 69 real texts none was mistaken for advice. Two Claude models, given made-up work, both wrote their advice in a way Daedalus reads right. Not yet seen: a session of yours doing it, which comes with its first turn after the update." },
+      { name: "Buttons under questions with a time", date: "30 Dec", what: "That rehearsal showed a gap: “May I …? Answer before Monday, 8 AM.” had no buttons, because “answer” was taken for a call for your own words. It has **Yes** and **No** now. And a yes that lets a newsletter or an offer go to your customers asks twice, like one that says “send”." },
     ],
   },
   {

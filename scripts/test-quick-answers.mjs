@@ -30,7 +30,13 @@ test("a plain question has Yes and No", () =>
     "Should orders from people who aren't members ring the bell?",
     "The page is ready. Do you want it in the menu?",
   ]));
+test("by when it has to be answered is no question of its own", () => {
+  is(YES_NO, false, ["May I rename the shop to Oakfield? Answer before Monday 4 January, 8 AM.", "Should the sign be blue? Please answer by 5 PM ET on Friday.", "May I move the opening hours? Decide until noon tomorrow."]);
+  is([DONE_IT], false, ["Renew the card for the domain. Answer before 9 January."]);
+  is([], false, ["Which colour? Answer before Monday.", "Is the colour right? Answer by Monday and tell me which one instead.", "Confirm by Friday which page goes."]);
+});
 test("a yes that costs money, reaches people or can't be undone takes a second tap", () => {
+  is(YES_NO, true, ["Should the newsletter go out on Monday morning?", "Should the spring offer go to all 212 customers?", "May I publish the page? Answer before Friday."]);
   is(YES_NO, true, ["May I send the letter to the supplier?", "Should the old orders be deleted?", "May I buy the domain?", "May I write one sample text, to judge how well it reads? It costs a small amount of credit.", "Should events made by hand invite only the members, as the others do?"]);
   assert.notEqual(YES_SURE, YES_NO[0]);
 });
