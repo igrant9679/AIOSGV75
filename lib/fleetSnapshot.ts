@@ -224,12 +224,14 @@ export async function buildSnapshot(opts: { peers?: boolean; quick?: boolean } =
   // asked by one of the app's own runs, nobody answered in time: can still be approved (rule 86)
   const named = new Map(summaries.flatMap((s) => (s.sessions ?? []).map((x: Any) => [x.key, String(x.title ?? "").slice(0, 120)])));
   // rule 311: a look that a setting of its machine would have answered
-  const { onlyReads } = await import("./onlyReadsRules");
+  const { onlyReads, placesOf } = await import("./onlyReadsRules");
   const mine = await (await import("./permissionBypass")).readBypass().catch(() => null);
   const asksAll = (host: string) => (host === os.hostname() ? mine?.level : summaries.find((s) => s.host === host)?.permBypass) === "off";
   const looks = (p: Any) => {
     try {
-      return asksAll(p.host) && onlyReads(p.toolName, JSON.parse(p.input));
+      if (!asksAll(p.host)) return false;
+      const input = JSON.parse(p.input);
+      return onlyReads(p.toolName, input) && !placesOf(p.toolName, input).whole.length; // that one depends on what lies there
     } catch {
       return false; // its stored words were cut short
     }

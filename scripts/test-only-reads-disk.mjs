@@ -49,6 +49,19 @@ try {
   assert.equal(await bash("cat notes/config"), false, "the same link in a command");
   assert.equal(await bash("cd notes && cat config"), false);
   assert.equal(await bash("cat src/a.ts"), true);
+
+  // the lines of every file in a folder: after a look at what lies there
+  put(at("plain", "a.txt"), "x=1");
+  put(at("plain", "deep", "b.txt"), "x=2");
+  put(at("kept", "deep", ".env"), "KEY=1");
+  const all = (path, x = {}) => looksOnly("Grep", { pattern: "=", path, output_mode: "content", ...x }, cwd);
+  assert.deepEqual([await all("../plain"), await all("../kept"), await all("../kept", { glob: "*.ts" }), await all("../kept", { output_mode: "files_with_matches" }), await all("../plain/a.txt"), await all("../other")], [true, false, true, true, true, false]);
+  assert.deepEqual([await bash("grep -rn = ../plain"), await bash("grep -rn = ../kept"), await bash("cd ../kept && grep -rn ="), await bash("grep -rl = ../kept"), await bash("rg = ../kept"), await bash("diff ../plain ../kept"), await bash("diff ../plain/a.txt src/a.ts")], [true, false, false, true, false, false, true]);
+  assert.equal(await all(at("shop")), false, "a link in it leads elsewhere");
+  // where there is no project, git compares whatever it is given
+  const above = [root];
+  while (path.dirname(above[0]) !== above[0]) above.unshift(path.dirname(above[0]));
+  if (!above.some((d) => fs.existsSync(path.join(d, ".git")))) assert.equal(await plainRepo(at("plain")), false);
 } finally {
   for (let i = 0; i < 10; i++) {
     try {

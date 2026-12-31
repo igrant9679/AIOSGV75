@@ -1,6 +1,6 @@
 // Rule 311: which steps only look at something. Run: node --experimental-strip-types scripts/test-only-reads.mjs
 import assert from "node:assert/strict";
-import { holdsKeys, onlyReads, partsOf, placesOf } from "../lib/onlyReadsRules.ts";
+import { holdsKeys, onlyReads, partsOf, placesOf, plainKinds } from "../lib/onlyReadsRules.ts";
 import { bypassAnswer, bypassApplies, cleanLevel } from "../lib/permissionBypassRules.ts";
 
 const bash = (command, x = {}) => onlyReads("Bash", { command, ...x });
@@ -150,7 +150,55 @@ for (const c of [
 assert.deepEqual(partsOf("cd 'a b' && ls -l \"c d\"|wc -l"), [["cd", "a b"], ["ls", "-l", "c d"], ["wc", "-l"]]);
 assert.deepEqual(placesOf("Bash", { command: "git status; cd /d/Work/shop && git log; git -C ../other show; cd sub; git status" }).git, [[], ["/d/Work/shop"], ["/d/Work/shop", "../other"], ["/d/Work/shop", "sub"]]);
 assert.deepEqual(placesOf("Bash", { command: "cat a.txt; cd /d/Work && cat -n b.txt" }).files, [["a.txt"], ["/d/Work"], ["/d/Work", "b.txt"]]);
-assert.deepEqual(placesOf("Read", { file_path: "git" }), { files: [], git: [] });
+assert.deepEqual(placesOf("Read", { file_path: "git" }), { files: [], git: [], whole: [] });
+
+// showing what is in every file of a folder: only of plain kinds, or after a look at that folder
+for (const [glob, plain] of [["*.ts", true], ["src/**/*.{ts,tsx}", true], ["p{110,111}test.js", true], ["*.ts *.md", true], ["*.ts,*.json", false], ["*", false], ["**/*.*", false], ["!*.ts", false], ["*.{ts,env}", false], ["*.json", false], ["*.ts !a.ts", false], ["", false]]) assert.equal(plainKinds(glob), plain, glob);
+const whole = (command) => placesOf("Bash", { command }).whole.map((w) => w.join(">"));
+for (const [command, want] of [
+  ["grep -rn = ../shop", ["../shop"]],
+  ["grep -rn foo", [""]],
+  ["cd ../shop && grep -nr foo", ["../shop>"]],
+  ["grep -n foo ../shop/a.txt", []],
+  ["cat a.txt | grep foo", []],
+  ["grep -rl foo ../shop", []],
+  ["grep -rc foo ../shop", []],
+  ["grep --recursive --count foo ../shop", []],
+  ["grep -rn --include='*.ts' foo ../shop", []],
+  ["grep -rn foo ../shop --include '*.md' --include='*.ts'", []],
+  ["grep -rn foo ../shop --include '*.md' --include='*'", ["../shop"]],
+  ["grep -r -e --include=x.ts ../shop", ["../shop"]], // that is what it looks for
+  ["grep -r -e -l ../shop ../other", ["../shop", "../other"]],
+  ["grep -rel ../shop", ["../shop"]], // it looks for an l
+  ["grep -rn -A3 foo ../shop", ["../shop"]],
+  ["grep -rJ foo ../shop", ["", "foo", "../shop"]], // an option nobody here knows
+  ["rg foo ../shop", ["../shop"]],
+  ["rg -t ts foo ../shop", []],
+  ["rg -tsh foo ../shop", ["../shop"]], // a shell's own start files
+  ["rg -g '*.ts' -g '!old' foo ../shop", []],
+  ["rg -g '!old' foo ../shop", ["../shop"]],
+  ["rg -rl foo ../shop", ["../shop"]], // -r puts an l in its place
+  ["rg -l foo ../shop", []],
+  ["rg --color never foo ../shop", ["../shop"]],
+  ["diff -r ../a ../b", ["../a", "../b"]],
+]) assert.deepEqual(whole(command), want, command);
+const inside = (x) => placesOf("Grep", { pattern: "=", path: "D:/Work/shop", ...x }).whole.length;
+assert.deepEqual([inside({}), inside({ output_mode: "count" }), inside({ output_mode: "content" }), inside({ output_mode: "content", glob: "*.ts" }), inside({ output_mode: "content", type: "py" }), inside({ output_mode: "content", glob: "*.ts", type: "sh" })], [0, 0, 1, 0, 0, 1]);
+// git compares whatever lies outside its project
+for (const c of ["git diff --no-index a b", "git diff ../a ../b", "git diff /d/a /d/b", "git -C ../shop diff D:/a D:/b", "git cat-file --batch"]) assert.equal(bash(c), false, c);
+for (const c of ["git diff main..HEAD", "git diff HEAD~2 -- src/a.ts"]) assert.equal(bash(c), true, c);
+for (const [c, ok] of [
+  ['Get-Content "D:\\shop\\*"', false],
+  ['Get-Content "D:\\shop\\*.md"', true],
+  ['Select-String -Path "D:\\shop\\*" -Pattern x', false],
+  ['Select-String -Path "D:\\shop\\*" x', false],
+  ['Select-String -Path "D:\\shop\\*.ts" -Pattern "a.*b"', true],
+  ['Select-String "a.*b" D:\\shop\\a.txt', true],
+  ['Get-ChildItem -Recurse D:\\shop | Get-Content', false],
+  ['Get-ChildItem -Recurse D:\\shop -Filter "*.md" | Select-String price', true],
+  ['Get-ChildItem -Recurse D:\\shop -Exclude "*.md" | Select-String price', false],
+  ['Get-ChildItem -Recurse D:\\shop | Select-Object -First 5', true],
+]) assert.equal(ps(c), ok, c);
 
 // the level: only looks, only Daedalus's own runs; the rest waits as with the setting off
 assert.equal(cleanLevel("reads"), "reads");

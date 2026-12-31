@@ -24,20 +24,44 @@ export async function plainRepo(dir: string): Promise<boolean> {
     // a work tree of another project, or a project inside one, names where its store is
     if (s?.isFile()) return /^gitdir: .*[\\/]\.git[\\/](?:worktrees|modules)[\\/][^\r\n]+\s*$/.test(await fsp.readFile(git, "utf8").catch(() => ""));
     if ((await there(path.join(at, "HEAD"))) && (await there(path.join(at, "objects")))) return false;
-    if (path.dirname(at) === at) return true; // no project: git says so and stops
+    if (path.dirname(at) === at) return false; // no project: there git compares any two folders of the disk
   }
+}
+
+/** May everything in this folder be shown? Not when a file in it holds keys by its name, a link leads out of it, or it is too
+ *  big to be sure. */
+export const FOLDER_MAX = 5_000;
+export async function nothingKept(folder: string): Promise<boolean> {
+  const todo = [folder];
+  let seen = 0;
+  for (const dir of todo) {
+    const list = await fsp.readdir(dir, { withFileTypes: true }).catch(() => null);
+    if (!list) return false;
+    for (const e of list) {
+      const at = path.join(dir, e.name);
+      if (++seen > FOLDER_MAX || e.isSymbolicLink() || holdsKeys(at)) return false;
+      if (!e.isDirectory()) continue;
+      if (e.name === ".git") return false; // an address in its settings may hold a sign-in
+      todo.push(at);
+    }
+  }
+  return true;
 }
 
 /** Does this step only look at something, here on this machine? */
 export async function looksOnly(tool: string, input: Record<string, unknown>, cwd: string): Promise<boolean> {
   if (!onlyReads(tool, input)) return false;
   const walked = (walk: string[]) => walk.reduce((at, to) => path.resolve(at, own(to)), cwd);
-  const { files, git } = placesOf(tool, input);
-  if (files.length > 200) return false;
+  const { files, git, whole } = placesOf(tool, input);
+  if (files.length > 200 || whole.length > 20) return false;
   for (const p of [input.file_path, input.notebook_path, input.path]) if (typeof p === "string" && p) files.push([p]);
   for (const walk of files) {
     const real = await fsp.realpath(walked(walk)).catch(() => ""); // most words are no file
     if (/^\\\\/.test(real) || holdsKeys(real)) return false;
+  }
+  for (const walk of whole) {
+    const at = walked(walk);
+    if ((await there(at))?.isDirectory() && !(await nothingKept(await fsp.realpath(at)))) return false;
   }
   for (const walk of git) if (!(await plainRepo(walked(walk)))) return false;
   return true;

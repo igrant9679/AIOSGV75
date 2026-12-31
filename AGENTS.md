@@ -138,6 +138,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `lostPageRules.ts` + `components/LostPage.tsx` + `app/not-found.tsx` (an address that isn't a page; rule 300),
   `needsYouRules.ts` (does a reply wait on the owner, what it offers, the words it names as buttons; rules 68, 263),
   `missedRules.ts` (a session's missed approvals as one card, answered once; rule 310),
+  `onlyReadsRules.ts` + `onlyReads.ts` (does a step only look at something? The mildest level of Bypass permissions; rule 311),
   `stopRules.ts` + `serverStops.ts` (when and why Daedalus's own server stopped by itself; rule 298; ended by a coding session's Git
   Bash, and the server's own scheduled task in watchdog.ps1 that keeps it out of reach: rule 309),
   `restarts.ts` + `restartRules.ts` (rule 131: why a machine was gone: restarts, crashes, sleep from its System log),
@@ -1801,7 +1802,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     step the way an update runs it: with the server's environment, not a clean shell's.
 111. **Bypass permissions is a machine's own switch, and a few commands always ask.** The owner asked (2026-12-07) for a
     setting so permission popups stop for runs they started (a run on Area51 sat 9 minutes on `railway link …`).
-    lib/permissionBypass.ts: data/permission-bypass.json {level: off | runs | all}, per machine, off by default, NOT in
+    lib/permissionBypass.ts: data/permission-bypass.json {level: off | reads (rule 311) | runs | all}, per machine, off by default, NOT in
     the vault (rule 21: a vault file is writable by anything that syncs it, and this removes a guard). `askPermission`
     (lib/permissions.ts) records the request and allows it at once when `bypassApplies` (runs = headless, Daedalus's own
     runs; all = terminal sessions sent to the app too), decidedBy "Bypass permissions (this machine's setting)", unless
@@ -5353,6 +5354,28 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       for such a card: nobody approves a list they can't see.
     - A step names its file from the session's folder on, and the WHOLE path when it lies outside (`pathSaid`): that is why it asks.
     Tests: scripts/test-missed.mjs.
+
+311. **Looking is not changing: a machine may let its unattended runs read.** (2026-12-31. Claude Code lets an unattended run read inside
+    its own folder; every look outside it asks, and rule 22's ten minutes pass each time. One session lost over an hour to seven of them:
+    a file of the same project one folder up, a search, `git merge-base`. The only setting that helped allowed everything.)
+    - Bypass permissions (rule 111) has a level between off and runs: `reads`. It answers for Daedalus's own runs only, and only what
+      `looksOnly` says merely looks; whatever else is asked waits as before. Off until the owner chooses it, machine by machine. A machine
+      on an older version doesn't know the word and stays off: `setBypass` says so instead of showing a setting that isn't there (rule 25).
+    - BY ITS WORDS (`onlyReads`, lib/onlyReadsRules.ts, pure): Read, Glob, Grep, LS, and a command of which EVERY part is on the list
+      (cat, ls, grep, git log …). A list of what is allowed, never of what is forbidden: a new command waits. What the reader can't follow
+      is a no: $…, backticks, a file name with * or ?, a redirect to a file, an option that writes or starts a program. The one loop it
+      follows is `for x in a b; do …; done` over plain names, written out first (`writtenOut`).
+    - NEVER: files and folders that hold keys or sign-ins (`holdsKeys`: judged as written, as the shell joins it, and by where a link
+      really leads), a search for one, a whole drive or home folder, another computer's share (opening one sends this PC's sign-in there).
+    - WHAT IS IN EVERY FILE OF A FOLDER (a search that shows the lines, a comparison of two folders) could show a key file's lines without
+      ever naming it: allowed when plain kinds of files are named (`plainKinds`: "*.ts", not "*.json") or only names and counts are
+      asked for; otherwise `nothingKept` looks through the folder first (a key file by its name, a link, .git, or over 5,000 entries
+      = it asks). git diff on anything outside its project compares any two folders of the disk, so it asks.
+    - BY WHAT STANDS THERE (`looksOnly`, lib/onlyReads.ts): git runs programs its store's settings name, so each folder it is started in
+      must be an ordinary project (`plainRepo`), not a folder made to look like git's own store.
+    - A missed approval whose steps all merely looked says that this could have been allowed (`looks`, `READS_HINT`), only while that
+      machine stands on off. The setting itself is the owner's: never switch it on for them, never from the web front.
+    Tests: scripts/test-only-reads.mjs, test-only-reads-disk.mjs, test-permission-bypass.mjs, test-missed.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

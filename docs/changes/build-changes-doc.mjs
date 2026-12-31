@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.09",
+  version: "6.10",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Let a run read without asking (31 Dec)",
+    intro: "All eight approvals missed on one PC were for looking at something: a file one folder up, a search, a line of the project's history. A session at work by itself may read in its own folder; each look outside it asks, and waits ten minutes when nobody answers. The setting that would have helped allowed everything (rule 311, an addition to rule 111). Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "A milder choice", date: "31 Dec", what: "**Fleet → Session alerts → Bypass permissions** has a new choice for each computer: **Reading is allowed, the rest waits for you**. The runs Daedalus starts there may then read, list and search files outside their folder without asking. It is off until you choose it, and it can't be changed from the web front." },
+      { name: "What still asks", date: "31 Dec", what: "Everything that writes, changes or starts something. So do files that hold keys or sign-ins, a search for one, a whole drive or home folder, and folders on another computer. A search that shows the lines of every file in a folder is allowed only when nothing in that folder looks like a key, or when it names plain kinds of files such as *.ts. A command counts as reading only when every part of it is on a short list; anything else waits for you as before." },
+      { name: "It is said where it helps", date: "31 Dec", what: "When all the steps on a missed approvals card only looked at something, the card says that this could be allowed, and where." },
+    ],
+  },
   {
     title: "Missed approvals of one session on one card (31 Dec)",
     intro: "Eight missed approvals stood in the Inbox for one PC, and seven of them belonged to one session. Each had its own card and its own alert, and each answer would have sent that session another message (rule 310). Built and tested on 31 December, not released yet.",
@@ -1843,6 +1852,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.10: a computer can let Daedalus's own runs read outside their folder without asking (rule 311). Not released yet." },
   { date: "31 Dec 2026", change: "6.09: what one session was refused while nobody answered is one card, answered once (rule 310). Not released yet." },
   { date: "31 Dec 2026", change: "6.08: Daedalus runs in a Windows task of its own, where a coding session's time limit can't end it by mistake (rule 309). Not released yet." },
   { date: "30 Dec 2026", change: "6.07: the tester tries what an Autopilot session built while the session goes on, only looking where people use the app for real (rule 308). Not released yet." },

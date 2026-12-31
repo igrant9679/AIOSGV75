@@ -6,7 +6,8 @@
  * Strict on purpose: whatever isn't plainly a look is `false`, and waits for a person as it always did. A command counts
  * only when every part of it is on the list below, with nothing that writes, starts another program or fills in a value
  * the reader of this file can't see ($…, `…`, a file name with * or ?). Files that hold keys or sign-ins, and a search for one,
- * always ask. No imports; tested by scripts/test-only-reads.mjs.
+ * always ask; so does showing what is in all the files of a folder, unless plain kinds of files are named (`plainKinds`) or a
+ * look at the folder finds nothing like a key in it (`whole` in placesOf). No imports; tested by scripts/test-only-reads.mjs.
  */
 
 /** Names that keys, passwords and sign-ins go by. `/` for every slash. */
@@ -119,7 +120,9 @@ const LOOKS: Record<string, RegExp | null> = {
   find: /^-(?:exec|execdir|ok|okdir|delete|fprint|fprint0|fprintf|fls)$/,
 };
 const GIT_LOOKS = new Set(["status", "log", "show", "diff", "merge-base", "rev-parse", "ls-files", "ls-tree", "cat-file", "blame", "rev-list", "describe", "shortlog", "name-rev", "for-each-ref", "show-ref", "count-objects"]);
-const GIT_MORE = /^--(?:out|ext|textc|exe|open|upl)|^-O/;
+const GIT_MORE = /^--(?:out|ext|textc|exe|open|upl|no-in|batch)|^-O/;
+/** `git diff` compares any two files or folders on the disk when one of them lies outside the project */
+const OUTSIDE = /^(?:[a-z]:|[\\/~])|(?:^|[\\/])\.\.(?:[\\/]|$)/i;
 const BRANCH_LISTS = /^(?:-a|-r|-v|-vv|-l|-av|-avv|-rv|--all|--remotes|--list|--show-current|--merged|--no-merged|--contains|--no-contains|--sort=.+|--format=.+)$/;
 
 /** the words after git's own options, and the folder `-C` names; null when an option does more than that */
@@ -141,6 +144,7 @@ function gitLooks(words: string[]): boolean {
   if (!g) return false;
   const [sub, ...rest] = g.rest;
   if (rest.some((w) => GIT_MORE.test(w))) return false;
+  if (sub === "diff" && rest.some((w) => OUTSIDE.test(w))) return false;
   if (GIT_LOOKS.has(sub)) return true;
   // these make something when they are given a name alone
   if (sub === "branch") return rest.every((w) => !w.startsWith("-") || BRANCH_LISTS.test(w)) && (rest.every((w) => w.startsWith("-")) || rest.some((w) => /^(?:--(?:list|merged|no-merged|contains|no-contains)|-l)$/.test(w)));
@@ -161,11 +165,95 @@ function partLooks([name, ...rest]: string[]): boolean {
   return !more || !rest.some((w) => more.test(w));
 }
 
+/** Kinds of files that hold code or writing: a search through a folder may show the lines of these. */
+const KIND = /^(?:[mc]?[jt]s|[jt]sx|pyi?|rb|php|java|kts?|go|rs|c|h|cc|cpp|hpp|cs|swift|scala|lua|sql|vue|svelte|astro|html?|s?css|sass|less|mdx?|rst)$/i;
+const TYPE = /^(?:ts|typescript|js|py|python|ruby|php|java|kotlin|go|rust|c|cpp|cs|csharp|swift|scala|lua|sql|vue|svelte|html|css|sass|less|md|markdown)$/i;
+/** Does a file pattern name such kinds only? "*.ts", "src/** /*.{ts,tsx}", and several of them side by side */
+export function plainKinds(glob: string): boolean {
+  const each = glob.trim().split(/[\s,]+(?![^{]*\})/);
+  return each.every((g) => {
+    const kinds = /\.(?:\{([\w,]+)\}|(\w+))$/.exec(g);
+    return !g.startsWith("!") && !!kinds && (kinds[1] ?? kinds[2]).split(",").every((k) => KIND.test(k));
+  });
+}
+
+/** What a search is told: its options with their values, and the words that are none. null = an option this reader doesn't know. */
+const SEARCH = {
+  grep: { alone: "EFGPivwxclLqsbHhnoZTaIrRUzy", withValue: "ABCDdefm", colour: false },
+  rg: { alone: "FivwxclqsSnNoPHIuUz.pa0L", withValue: "ABCEMTdefgjmrt", colour: true },
+};
+const LONG_ALONE = /^(?:recursive|dereference-recursive|line-number|no-line-number|with-filename|no-filename|(?:no-)?ignore-case|smart-case|case-sensitive|word-regexp|line-regexp|invert-match|extended-regexp|fixed-strings|basic-regexp|perl-regexp|files-with-matches|files-without-match|count|count-matches|quiet|silent|no-messages|only-matching|text|byte-offset|null|(?:no-)?heading|column|hidden|no-ignore|follow|multiline|trim|files|stats|pretty)$/;
+const LONG_VALUE = /^(?:regexp|file|max-count|(?:after-|before-)?context|include|exclude|exclude-dir|exclude-from|i?glob|type|type-not|max-depth|max-columns|sortr?|threads|replace|binary-files|directories|devices)$/;
+function searchWords(name: string, words: string[]): { told: [string, string][]; plain: string[] } | null {
+  const by = name === "rg" ? SEARCH.rg : SEARCH.grep;
+  const told: [string, string][] = [];
+  const plain: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    if (w === "--") {
+      plain.push(...words.slice(i + 1));
+      break;
+    }
+    if (!w.startsWith("-") || w === "-") plain.push(w);
+    else if (w.startsWith("--")) {
+      const [, long, value] = /^--([\w-]+)(?:=([\s\S]*))?$/.exec(w) ?? [];
+      if (!long) return null;
+      if (/^colou?r$/.test(long)) {
+        if (value === undefined && by.colour) i++;
+      } else if (LONG_ALONE.test(long) && value === undefined) told.push([long, ""]);
+      else if (LONG_VALUE.test(long)) told.push([long, value ?? words[++i] ?? ""]);
+      else return null;
+    } else if (!/^-\d+$/.test(w)) {
+      for (let j = 1; j < w.length; j++) {
+        if (by.alone.includes(w[j])) told.push([w[j], ""]);
+        else if (by.withValue.includes(w[j])) {
+          told.push([w[j], w.slice(j + 1) || (words[++i] ?? "")]);
+          break;
+        } else return null;
+      }
+    }
+  }
+  return { told, plain };
+}
+
+/** The folders and files of which a search or a comparison shows what is in them: named one by one, or "" for the one it is in. */
+function shown([name, ...rest]: string[]): string[] {
+  if (name === "diff") return rest.filter((w) => !w.startsWith("-"));
+  if (!/^(?:[ef]?grep|rg)$/.test(name)) return [];
+  const all = rest.filter((w) => !w.startsWith("-"));
+  const s = searchWords(name, rest);
+  if (!s) return ["", ...all];
+  const has = (...names: string[]) => s.told.some(([k]) => names.includes(k));
+  if (name !== "rg" && !has("r", "R", "recursive", "dereference-recursive", "d", "directories")) return [];
+  // only the names of files, or how often
+  if (has("l", "c", "q", "files-with-matches", "files-without-match", "count", "count-matches", "quiet", "silent", "files") || (name !== "rg" && has("L"))) return [];
+  const globs = s.told.filter(([k]) => (name === "rg" ? /^(?:g|i?glob)$/ : /^include$/).test(k)).map(([, v]) => v).filter((v) => !v.startsWith("!"));
+  const types = name === "rg" ? s.told.filter(([k]) => k === "t" || k === "type").map(([, v]) => v) : [];
+  if (globs.length + types.length && globs.every(plainKinds) && types.every((t) => TYPE.test(t))) return [];
+  const where = has("e", "f", "regexp", "file") ? s.plain : s.plain.slice(1);
+  return where.length ? where : [""];
+}
+
 /** PowerShell: one of these after another, no script blocks (partsOf refuses the braces). */
 const PS_LOOKS = /^(?:get-content|gc|cat|type|get-childitem|gci|ls|dir|select-string|sls|test-path|resolve-path|get-item|get-location|pwd|set-location|cd|select-object|select|sort-object|measure-object|measure|format-table|ft|format-list|fl|out-string)$/i;
 const PS_PLACES = /(?:^|[:,'"\s])(?:hk[a-z]{2}|env|cert|variable|function|alias|registry|wsman|microsoft\.[\w.]+):/i;
 /** what PowerShell reads otherwise than partsOf does: its other quotes, and texts that start with @ */
 const PS_QUOTES = /[\u2018-\u201f@]|--%/;
+
+const PS_LISTS = /^(?:get-childitem|gci|ls|dir)$/i;
+const PS_READS = /^(?:get-content|gc|cat|type|select-string|sls)$/i;
+/** Does it show what is in many files at once, whichever they are? A * in a name, or one command's list read by the next. */
+function psShowsAll(parts: string[][]): boolean {
+  for (const [name, ...rest] of parts) {
+    if (!PS_READS.test(name)) continue;
+    const search = /^(?:select-string|sls)$/i.test(name);
+    const says = rest.findIndex((w) => /^-patt/i.test(w)); // "-pat" could be -Path
+    const pattern = !search ? -1 : says >= 0 ? says + 1 : rest[0]?.startsWith("-") ? -1 : 0;
+    if (rest.some((w, i) => i !== pattern && /[*?[]/.test(w) && !plainKinds(w))) return true;
+  }
+  if (!parts.some(([name]) => PS_READS.test(name))) return false;
+  return parts.some(([name, ...rest]) => PS_LISTS.test(name) && (rest.some((w) => /^-ex/i.test(w)) || !rest.some((w) => /[*?]/.test(w) && plainKinds(w))));
+}
 
 const isCd = (name: string) => /^(?:cd|set-location)$/i.test(name);
 const joined = (dir: string, to: string) => (/^(?:[a-z]:|[\\/~])/i.test(to) || !dir ? to : `${dir}/${to}`);
@@ -198,25 +286,33 @@ export function onlyReads(tool: string, input: Record<string, unknown>): boolean
     if (isCd(name)) dir = joined(dir, rest[rest.length - 1] ?? "~");
     if (rest.some((w) => holdsKeys(w) || (dir && !w.startsWith("-") && holdsKeys(joined(dir, w))))) return false;
   }
+  if (ps && psShowsAll(parts)) return false;
   if (ps) return parts.every(([name, ...rest]) => PS_LOOKS.test(name) && !rest.some((w) => PS_PLACES.test(w) || WHOLE.test(slashed(w))));
   return parts.every(partLooks);
 }
 
 /**
- * What a command names, as walks from the session's own folder: every word that may be a file, and the folders its git
- * commands work in. Git runs programs that a repository's settings name, and a link may lead to keys: whoever answers
+ * What a step names, as walks from the session's own folder: every word that may be a file, the folders its git commands
+ * work in, and `whole`: what it shows the inside of, all of it when that is a folder. Git runs programs that a repository's settings name, and a link may lead to keys: whoever answers
  * looks at what stands there first (lib/onlyReads.ts).
  */
-export function placesOf(tool: string, input: Record<string, unknown>): { files: string[][]; git: string[][] } {
+export function placesOf(tool: string, input: Record<string, unknown>): { files: string[][]; git: string[][]; whole: string[][] } {
+  if (tool === "Grep") {
+    const s = (v: unknown) => (typeof v === "string" ? v : "");
+    const plain = (s(input.glob) || s(input.type)) && (!s(input.glob) || plainKinds(s(input.glob))) && (!s(input.type) || TYPE.test(s(input.type)));
+    return { files: [], git: [], whole: input.output_mode === "content" && !plain ? [[s(input.path)]] : [] };
+  }
   const parts = tool === "Bash" || tool === "PowerShell" ? partsOf(typeof input.command === "string" ? input.command : "") : null;
   const files: string[][] = [];
   const git: string[][] = [];
+  const whole: string[][] = [];
   let dir: string[] = [];
   for (const [name, ...rest] of parts ?? []) {
     files.push(...rest.filter((w) => !w.startsWith("-")).map((w) => [...dir, w]));
+    if (tool === "Bash") whole.push(...shown([name, ...rest]).map((w) => [...dir, w]));
     if (isCd(name)) dir = [...dir, rest[rest.length - 1] ?? "~"];
     else if (name === "git") git.push([...dir, ...(gitWords(rest)?.at ?? [])]);
   }
   const once = (l: string[][]) => [...new Map(l.map((x) => [x.join("\n"), x])).values()];
-  return { files: once(files), git: once(git) };
+  return { files: once(files), git: once(git), whole: once(whole) };
 }
