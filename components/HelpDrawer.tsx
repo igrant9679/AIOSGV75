@@ -56,8 +56,7 @@ export default function HelpDrawer() {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<Tab>("page");
   const [welcome, setWelcome] = useState(false);
-  const [question, setQuestion] = useState("");
-  const [about, setAbout] = useState<Pointed | null>(null);
+  const asked = useAsk();
   /** the panel leaves, and the page under it can be pointed at */
   const point = () => {
     setOpen(false);
@@ -67,8 +66,7 @@ export default function HelpDrawer() {
   useEffect(() => {
     const onOpen = (e: Event) => {
       const { tab: t, question: said, about: what } = (e as CustomEvent<{ tab?: Tab; question?: string; about?: Pointed }>).detail ?? {};
-      setQuestion(said ?? "");
-      setAbout(what ?? null);
+      asked.begin(said ?? "", what ?? null);
       setTab(t ?? (helpForPath(window.location.pathname) ? "page" : "start"));
       setOpen(true);
       setWelcome(false);
@@ -91,7 +89,7 @@ export default function HelpDrawer() {
       window.removeEventListener(OPEN_EVENT, onOpen);
       window.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // first visit in this browser: a small pointer to Help, once
   useEffect(() => {
@@ -206,7 +204,7 @@ export default function HelpDrawer() {
                 {tab === "start" && <StartTab b={b} />}
                 {tab === "howto" && <HowToTab b={b} />}
                 {tab === "glossary" && <GlossaryTab b={b} />}
-                {tab === "ask" && <AskTab pathname={pathname} first={question} about={about} onPoint={point} />}
+                {tab === "ask" && <AskTab a={asked} onPoint={point} />}
               </div>
 
               <footer className="border-t border-line px-5 py-2 text-[11px] text-ink-faint">
@@ -501,34 +499,58 @@ function GlossaryTab({ b }: { b: (t: string) => string }) {
   );
 }
 
-function AskTab({ pathname, first, about, onPoint }: { pathname: string; first: string; about: Pointed | null; onPoint: () => void }) {
-  const [q, setQ] = useState(first);
+interface Answered {
+  question: string;
+  answer?: string;
+  error?: string;
+  sections?: { id: string; title: string }[];
+}
+/**
+ * The question and its answer, kept by the panel and not by the tab: a look at another tab lost the answer, and coming back
+ * asked Claude the same thing again. A newer question wins over one still being answered.
+ */
+function useAsk() {
+  const [q, setQ] = useState("");
+  const [about, setAbout] = useState<Pointed | null>(null);
   const [busy, setBusy] = useState(false);
-  const [res, setRes] = useState<{ question: string; answer?: string; error?: string; sections?: { id: string; title: string }[] } | null>(null);
-  const ref = useRef<HTMLTextAreaElement>(null);
-  const ask = async (words = q) => {
+  const [res, setRes] = useState<Answered | null>(null);
+  const turn = useRef(0);
+  const ask = async (words: string, what: Pointed | null) => {
     const question = words.trim();
-    if (question.length < 3 || busy) return;
+    if (question.length < 3) return;
+    const mine = ++turn.current;
     setBusy(true);
     setRes({ question });
+    let got: Answered;
     try {
-      const r = await fetch("/api/help/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, path: pathname, ...(about ? { about } : {}) }) });
+      const r = await fetch("/api/help/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, path: window.location.pathname, ...(what ? { about: what } : {}) }) });
       const j = await r.json();
-      setRes({ question, answer: j.answer, error: j.error, sections: j.sections });
+      got = { question, answer: j.answer, error: j.error, sections: j.sections };
     } catch (e) {
-      setRes({ question, error: (e as Error).message });
+      got = { question, error: (e as Error).message };
     }
+    if (turn.current !== mine) return;
+    setRes(got);
     setBusy(false);
   };
-  // a question that came with the opening (the quick search's "Ask Help") was asked there: once
-  const begun = useRef("");
+  /** Help was opened: anew, or with a question asked elsewhere (the quick search's "Ask Help", something pointed at) */
+  const begin = (said: string, what: Pointed | null) => {
+    turn.current++;
+    setQ(said);
+    setAbout(what);
+    setRes(null);
+    setBusy(false);
+    if (said) void ask(said, what);
+  };
+  return { q, setQ, about, busy, res, ask, begin };
+}
+
+function AskTab({ a: { q, setQ, about, busy, res, ask: send }, onPoint }: { a: ReturnType<typeof useAsk>; onPoint: () => void }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const ask = () => (busy ? undefined : void send(q, about));
   useEffect(() => {
-    if (!first) return void ref.current?.focus();
-    if (begun.current === first) return;
-    begun.current = first;
-    setQ(first);
-    void ask(first);
-  }, [first]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!res) ref.current?.focus();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="flex flex-col gap-3">
       {about ? (
