@@ -472,7 +472,7 @@ export default function InboxSection() {
   const [view, setView] = useState<View | null>(null);
   const me = useMe();
   const [err, setErr] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [msg, setMsg] = useState<SnoozeMsg | null>(null);
   const [openBrief, setOpenBrief] = useState(true);
   const [only, setOnly] = useState<WaitGroup | null>(null);
   // today's written brief is long on a phone: once hidden it stays hidden on this device, the next one opens again. In one
@@ -614,10 +614,16 @@ export default function InboxSection() {
 
   const done = (m: SnoozeMsg, id?: string) => {
     setMsg(m.text ? m : null);
-    if (id && !m.bad) setReading((l) => l.filter((x) => x.id !== id));
-    if (id && !m.bad) setGone((g) => [...g, id]);
+    if (id && !m.bad && !m.stay) setReading((l) => l.filter((x) => x.id !== id));
+    if (id && !m.bad && !m.stay) setGone((g) => [...g, id]);
     // a snooze is on the list at once: nothing has to be asked of the machines for it
     setTimeout(() => void load(!m.snoozed).then(() => (recount(), setGone((g) => g.filter((x) => x !== id)))), m.snoozed ? 0 : 700);
+  };
+  /** the answer just given, taken back (rule 307) */
+  const undo = async (b: NonNullable<SnoozeMsg["back"]>) => {
+    setMsg({ text: "Taking it back…" });
+    const r = await post("/api/autopilot", { action: "back", ...b });
+    done(r.error ? { text: r.error, bad: true } : { text: r.said ?? "Taken back." });
   };
   // a draft opens as a draft, whichever way it was asked for (rule 247)
   const listed = open ? (view?.waiting.find((i) => i.id === open.id) ?? view?.snoozed?.find((i) => i.id === open.id)) : undefined;
@@ -677,9 +683,16 @@ export default function InboxSection() {
     <div className="flex w-full flex-col gap-3">
       {/* it stays in sight wherever the answered card was: a long draft closes and leaves you halfway down the page */}
       {msg && (
-        <button type="button" onClick={() => setMsg(null)} aria-label={`${msg.text} (tap to hide)`} className={`${oneAtATime && !msg.bad ? "" : "sticky top-[64px] z-20 shadow-sm"} mx-auto w-full max-w-xl cursor-pointer rounded-xl border bg-panel px-3 py-2 text-left text-[13px]`} style={{ borderColor: ACCENTS[msg.bad ? "rose" : "lime"].border, color: ACCENTS[msg.bad ? "rose" : "lime"].base }}>
-          <span role="status">{msg.text}</span>
-        </button>
+        <div className={`${oneAtATime && !msg.bad ? "" : "sticky top-[64px] z-20 shadow-sm"} mx-auto flex w-full max-w-xl items-center gap-3 rounded-xl border bg-panel px-3 text-[13px]`} style={{ borderColor: ACCENTS[msg.bad ? "rose" : "lime"].border, color: ACCENTS[msg.bad ? "rose" : "lime"].base }}>
+          <button type="button" onClick={() => setMsg(null)} aria-label={`${msg.text} (tap to hide)`} className="min-w-0 flex-1 cursor-pointer break-words py-2 text-left">
+            <span role="status">{msg.text}</span>
+          </button>
+          {msg.back && (
+            <button type="button" onClick={() => void undo(msg.back!)} className="min-h-[44px] shrink-0 cursor-pointer text-ink underline">
+              Take it back
+            </button>
+          )}
+        </div>
       )}
       <div className={`inbox-cols ${oneAtATime ? "inbox-one" : ""}`}>
       <div className="inbox-main">

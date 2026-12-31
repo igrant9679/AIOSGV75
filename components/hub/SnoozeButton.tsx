@@ -6,8 +6,11 @@ import type { BoardItem } from "@/lib/board";
 import { canSnooze, lastCall, LONGEST_MS, snoozeChoices, untilSay, type SnoozeChoice } from "@/lib/snoozeRules";
 import { Btn, Card, post } from "../InboxParts";
 
-/** `snoozed`: it was put off or brought back, which settles nothing. */
-export type SnoozeMsg = { text: string; bad?: boolean; snoozed?: boolean };
+/**
+ * `snoozed`: it was put off or brought back, which settles nothing. `stay`: nor did this; the card keeps its place. `back`: the answer
+ * just given to an Autopilot run, to be taken back from the line that says it was sent (rule 307).
+ */
+export type SnoozeMsg = { text: string; bad?: boolean; snoozed?: boolean; stay?: boolean; back?: { host: string; id: string; item: string } };
 
 /** "2026-12-31T08:00", as the browser's own picker wants it: this device's time */
 const local = (t: number) => new Date(t - new Date(t).getTimezoneOffset() * 60_000).toISOString().slice(0, 16);

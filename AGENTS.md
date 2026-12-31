@@ -128,7 +128,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `components/hub/HubNow.tsx` (what waits and runs, on the Hub), `components/ui/Choices.tsx` (one of a few); rule 260,
   `asked.ts` + `askedRules.ts` (one session's question by itself, for whoever tapped its alert, or what became of it; rule 258),
   `oneByOneRules.ts` + `components/hub/OneByOne.tsx` (what waits, one card at a time; the offers of finished sessions; rule 262;
-  each question an Autopilot run keeps: rule 301; its buttons, `quickAnswers` in needsYouRules.ts: rule 302; what the session would choose, `adviceIn` in autopilotRules.ts: rule 306),
+  each question an Autopilot run keeps: rule 301; its buttons, `quickAnswers` in needsYouRules.ts: rule 302; what the session would choose, `adviceIn` in autopilotRules.ts: rule 306;
+  what was answered, changed or taken back, and what came of it: rule 307),
   `pointRules.ts` + `components/PointAt.tsx` (point at anything on a page, Help says what it means there; rule 303),
   `waitLineRules.ts` (which message to a session goes before which, and what an open window holds up; rule 304;
   when an Autopilot run stands still because of one; rule 305),
@@ -5276,6 +5277,21 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       yes, because …" (`adviceLines`, `adviseForMe`), also in the middle of a turn. Such a line is no new question and not in its last words.
     - Alerts and the brief carry the question alone. The same question asked again without advice keeps the one it had.
     Tests: scripts/test-advice.mjs, scripts/test-autopilot-until.mjs.
+
+307. **An answer given to an Autopilot run stays to be seen, can be taken back or changed, and says what came of it.** (2026-12-30. Since
+    rule 301 a tap brings the next question at once: a slip of the finger was gone from the page and on its way, and of an answer that
+    counted the owner never heard again.)
+    - "Your answers" (`Answered`, components/hub/Pilot.tsx) on the run's card, in On Autopilot and on the session's page: the question, what
+      was said, whether the session has read it, what came of it. The line that says an answer was sent has **Take it back** too.
+    - An answer waits in `run.answers` until the session's next message or step: until then "back" removes it and the question is open again
+      (`autopilotTell`). Once it has it (`done.got`) only another answer helps: it is told "I changed my mind: …", what was said before, and
+      to put back what can safely be put back. Only the last word goes, and going back to what it has sends nothing.
+      "Leave it" from an outdated page never drops an answer.
+    - What came of it: the message lists the answers without a result, up to three times, and asks for `OUTCOME 3: …` (`whatCame`,
+      `outcomeLines`, `becameForMe`), also in the middle of a turn. Such a line is no question and not in its last words. Three days are kept.
+    - "back" is not kept for a silent machine (by then the session may have the answer); a changed answer is (rule 297), and goes there unless
+      it was answered anew since (`stillWanted`). A run on an older version sends no `answered`: there is nothing to press.
+    Tests: scripts/test-given-answers.mjs, scripts/test-autopilot-until.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "6.05",
+  version: "6.06",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Take back an answer, and see what came of it (30 Dec)",
+    intro: "One tap answers a question of Autopilot's and brings the next one. A tap on the wrong button was gone from the page at once, and of the right ones you never heard again. Autopilot chose this step because answering quickly is only pleasant when a slip can be put right (rule 307). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "Take it back", date: "30 Dec", what: "The green line that says your answer was sent now has **Take it back**. The question is on your list again and the session never hears of the first answer, as long as it hasn't read it." },
+      { name: "Your answers", date: "30 Dec", what: "On the session's card, under **On Autopilot** and on the session's own page: each question of the last three days with what you said, whether the session has read it, and what came of it in its own words (“→ All 212 prices end in .95 now”)." },
+      { name: "Change it", date: "30 Dec", what: "Once the session has your answer, you can still give another. It is told that you changed your mind and what you had said before, puts back what can safely be put back, and tells you what can't. A question you left can be answered after all in the same place." },
+      { name: "Checked", date: "30 Dec", what: "Taken back, changed, changed back and left, clicked through with a made-up session on a phone's width, sideways and on a computer, light and dark. Two Claude models, given three answers in a made-up folder, did what they said and reported each in a way Daedalus reads right. Not yet seen: a session of yours doing it, which comes with its first turn after the update." },
+    ],
+  },
   {
     title: "Autopilot says what it would choose (30 Dec)",
     intro: "Twenty questions waited for you in two Autopilot sessions. They were clear and nearly all had buttons, but for each you had to work out alone what the session had known when it asked. Autopilot chose this step because it makes a long list quick to get through (rule 306). Built and tested on 30 December, not released yet.",
@@ -1802,6 +1812,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "6.06: an answer given to Autopilot can be taken back or changed, and says what came of it (rule 307). Not released yet." },
   { date: "30 Dec 2026", change: "6.05: under what Autopilot keeps for you stands what the session would choose, and that button stands out (rule 306). Not released yet." },
   { date: "30 Dec 2026", change: "6.04: a reminder about a question with a time opens that question by itself (rule 299). Not released yet." },
   { date: "30 Dec 2026", change: "6.03: a sign-in that ran out is told once, by its card (rule 237). Not released yet." },

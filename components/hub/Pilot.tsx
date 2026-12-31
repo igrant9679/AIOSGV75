@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
-import { isBlocked, isOn, isSparing, isStuck, openAsks, pilotDone, pilotHow, pilotNow, pilotSaid, pilotStory, quietSay, sentSay, SHUT, type PilotView, type Sent } from "@/lib/autopilotViewRules";
+import { answerSay, isBlocked, isOn, isSparing, isStuck, openAsks, pilotDone, pilotHow, pilotNow, pilotSaid, pilotStory, quietSay, sentSay, SHUT, type PilotView, type Sent } from "@/lib/autopilotViewRules";
 import type { BoardItem } from "@/lib/board";
 import { YES_SURE } from "@/lib/needsYouRules";
 import type { Going } from "@/lib/keepGoingRules";
@@ -81,7 +81,7 @@ function Quiet({ p }: { p: PilotView }) {
 }
 
 /** What it keeps for the owner, each answered by itself: the words it named, the owner's own, or nothing at all. */
-function Kept({ p, alone, onSettled, onDone }: { p: PilotView; /** the only thing on its card (rule 301) */ alone?: boolean; onSettled?: (said: string) => void; onDone?: (m: SnoozeMsg) => void }) {
+function Kept({ p, alone, given, onSettled, onDone }: { p: PilotView; /** the only thing on its card (rule 301) */ alone?: boolean; /** rule 307: what they said before, on a question they answer anew */ given?: string; onSettled?: (said: string, back?: SnoozeMsg["back"]) => void; onDone?: (m: SnoozeMsg) => void }) {
   const [did, setDid] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<{ id: string; text: string } | null>(null);
@@ -97,19 +97,36 @@ function Kept({ p, alone, onSettled, onDone }: { p: PilotView; /** the only thin
     if (r.error) return setErr({ id, text: r.error });
     const next = { ...did, [id]: r.kept ? `${/[.!?…]["”)]?$/.test(mine) ? mine : `${mine}.`} ${r.said}` : mine };
     setDid(next);
-    if (openAsks(p).every((x) => next[x.id] !== undefined)) onSettled?.(r.said ?? "Sent.");
+    if (openAsks(p).every((x) => next[x.id] !== undefined)) onSettled?.(r.said ?? "Sent.", can && !r.kept && body.action === "answer" ? { host: p.host, id: p.id, item: id } : undefined);
   };
+  const takeBack = async (id: string) => {
+    setBusy(id);
+    setErr(null);
+    const r = await tell(p, { action: "back", item: id });
+    setBusy(null);
+    if (r.error) return setErr({ id, text: r.error });
+    setDid((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== id)));
+  };
+  /** its machine lets an answer be changed (an older version doesn't say what was answered) */
+  const can = p.answered !== undefined;
+  const anew = given !== undefined;
   return (
     <div className="mt-3 flex flex-col gap-2">
       {p.forMe.map((q) => {
-        const open = openBox === q.id || (p.forMe.length === 1 && !q.say?.length);
+        const say = (q.say ?? []).filter((w) => w !== given);
+        const open = openBox === q.id || (p.forMe.length === 1 && !say.length);
         return (
-          <div key={q.id} className={alone ? "" : "rounded-xl border border-line px-3 py-2"}>
+          <div key={q.id} className={alone || anew ? "" : "rounded-xl border border-line px-3 py-2"}>
             {did[q.id] === undefined && !(q.sent && !q.sent.why) && <DueBy due={q.due} className="pb-0.5" />}
-            <p className={`whitespace-pre-wrap break-words leading-relaxed text-ink ${alone ? "text-[16px]" : "text-[14px]"}`}>{q.text}</p>
+            {!anew && <p className={`whitespace-pre-wrap break-words leading-relaxed text-ink ${alone ? "text-[16px]" : "text-[14px]"}`}>{q.text}</p>}
             {did[q.id] !== undefined ? (
               <p className="pt-1 text-[12px] text-ink-dim">
-                <span style={{ color: ACCENTS.lime.base }}>✓</span> {did[q.id]}
+                <span style={{ color: ACCENTS.lime.base }}>✓</span> {did[q.id]}{" "}
+                {can && !q.sent && (
+                  <button type="button" disabled={busy !== null} onClick={() => void takeBack(q.id)} className="cursor-pointer py-1 text-ink underline disabled:cursor-default disabled:opacity-40">
+                    Take it back
+                  </button>
+                )}
               </p>
             ) : q.sent && !q.sent.why ? (
               <OnItsWay p={p} sent={q.sent} item={q.id} onDone={onDone} />
@@ -121,10 +138,10 @@ function Kept({ p, alone, onSettled, onDone }: { p: PilotView; /** the only thin
                     <span className="text-ink-faint">Its advice ·</span> {q.advice}
                   </p>
                 )}
-                {!!q.say?.length && (
+                {!!say.length && (
                   <div className="mt-2 flex flex-wrap gap-2">
                     {asks === q.id && <p className="w-full text-[13px] leading-relaxed text-ink">This may cost money, reach other people or be hard to undo. Are you sure?</p>}
-                    {(asks === q.id ? [YES_SURE, NOT_YET] : q.say).map((w) => (
+                    {(asks === q.id ? [YES_SURE, NOT_YET] : say).map((w) => (
                       <button
                         key={w}
                         type="button"
@@ -140,18 +157,22 @@ function Kept({ p, alone, onSettled, onDone }: { p: PilotView; /** the only thin
                 )}
                 {open ? (
                   <Box hint="Your answer…" busy={busy === q.id} onSend={(t) => void send(q.id, { action: "answer", text: t }, `You answered: ${t.length > 160 ? `${t.slice(0, 159)}…` : t}`)}>
-                    <button type="button" disabled={busy !== null} onClick={() => void send(q.id, { action: "leave" }, "Left. It isn't told anything.")} className={link}>
-                      Leave it
-                    </button>
+                    {!anew && (
+                      <button type="button" disabled={busy !== null} onClick={() => void send(q.id, { action: "leave" }, "Left. It isn't told anything.")} className={link}>
+                        Leave it
+                      </button>
+                    )}
                   </Box>
                 ) : (
                   <div className="flex gap-5">
                     <button type="button" disabled={busy !== null} onClick={() => setOpenBox(q.id)} className={link}>
-                      {q.say?.length ? "Answer in your own words" : "Answer it"}
+                      {say.length ? "Answer in your own words" : "Answer it"}
                     </button>
-                    <button type="button" disabled={busy !== null} onClick={() => void send(q.id, { action: "leave" }, "Left. It isn't told anything.")} className={link}>
-                      Leave it
-                    </button>
+                    {!anew && (
+                      <button type="button" disabled={busy !== null} onClick={() => void send(q.id, { action: "leave" }, "Left. It isn't told anything.")} className={link}>
+                        Leave it
+                      </button>
+                    )}
                   </div>
                 )}
               </>
@@ -165,6 +186,64 @@ function Kept({ p, alone, onSettled, onDone }: { p: PilotView; /** the only thin
         );
       })}
     </div>
+  );
+}
+
+/** Rule 307: what the owner answered there, what became of it, and a way to say something else after all. */
+function Answered({ p, onDone }: { p: PilotView; onDone: (m: SnoozeMsg) => void }) {
+  const [edit, setEdit] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const list = p.answered ?? [];
+  if (!list.length || !isOn(p)) return null;
+  const back = async (item: string) => {
+    setBusy(true);
+    const r = await tell(p, { action: "back", item });
+    setBusy(false);
+    onDone({ text: r.error ?? r.said ?? "Taken back.", stay: true, ...(r.error ? { bad: true } : {}) });
+  };
+  return (
+    <details className="mt-1">
+      <summary className="min-h-[32px] cursor-pointer py-1.5 text-[12px] text-ink-dim">Your answers ({list.length})</summary>
+      <ul className="flex flex-col gap-3 pb-2">
+        {list.map((q) => (
+          <li key={q.id} className="border-l-2 border-line pl-3">
+            <p className="line-clamp-4 break-words text-[13px] leading-snug text-ink-dim">{q.text}</p>
+            <p className="break-words pt-0.5 text-[13px] leading-snug text-ink">
+              {q.how === "left" ? "You left this." : `You said “${q.a!.length > 200 ? `${q.a!.slice(0, 199)}…` : q.a}”${/[.!?…]$/.test(q.a!) ? "" : "."}`} <span className="text-[11px] text-ink-faint">{ago(q.at)}</span>
+            </p>
+            {q.sent ? (
+              <OnItsWay p={p} sent={q.sent} item={q.id} onDone={onDone} />
+            ) : (
+              <p className="break-words pt-0.5 text-[12px] leading-snug" style={{ color: q.became ? ACCENTS.lime.base : "var(--color-ink-faint)" }}>
+                {q.became ? `→ ${answerSay(q)}` : answerSay(q)}
+              </p>
+            )}
+            {edit === q.id ? (
+              <Kept
+                p={{ ...p, forMe: [{ id: q.id, text: q.text, at: q.at, say: q.say, sure: q.sure }] }}
+                given={q.a ?? ""}
+                onSettled={(text) => {
+                  setEdit(null);
+                  onDone({ text, stay: true });
+                }}
+              />
+            ) : null}
+            {!(q.sent && !q.sent.why) && (
+              <div className="flex gap-5">
+                <button type="button" aria-expanded={edit === q.id} disabled={busy} onClick={() => setEdit(edit === q.id ? null : q.id)} className={link}>
+                  {edit === q.id ? "Leave it as it is" : q.how === "left" ? "Answer it after all" : "Change it"}
+                </button>
+                {q.how === "answered" && !q.got && edit !== q.id && (
+                  <button type="button" disabled={busy} onClick={() => void back(q.id)} className={link}>
+                    Take it back
+                  </button>
+                )}
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -280,8 +359,9 @@ export function PilotCard({ item, canAct, onDone }: { item: BoardItem; canAct: b
       <Quiet p={p} />
       <OnItsWay p={p} sent={p.sent} onDone={onDone} />
       {why && <p className="mt-2 whitespace-pre-wrap break-words text-[14px] leading-relaxed text-ink">{why}</p>}
-      {canAct && <Kept p={p} alone={Boolean(part)} onSettled={(text) => onDone({ text })} onDone={onDone} />}
+      {canAct && <Kept p={p} alone={Boolean(part)} onSettled={(text, back) => onDone({ text, ...(back ? { back } : {}) })} onDone={onDone} />}
       {canAct && blocked && !openAsks(p).length && <Box hint="Tell it what to do next…" busy={busy} onSend={(t) => void goWith(t)} />}
+      {canAct && !part && <Answered p={p} onDone={onDone} />}
       {(blocked || isSparing(p) || isStuck(p)) && !part && <Story p={p} />}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {canAct && !part && <Buttons p={p} onDone={onDone} />}
@@ -320,6 +400,8 @@ export function PilotsOn({ pilots, onDone }: { pilots: PilotView[]; onDone: (m: 
           )}
           <p className="mt-1 line-clamp-3 break-words text-[12px] leading-relaxed text-ink-dim">{pilotNow(p, now)}</p>
           <Said p={p} />
+          {/* with a question left they are on its card */}
+          {!openAsks(p).length && <Answered p={p} onDone={(m) => onDone({ ...m, stay: true })} />}
           <Story p={p} />
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Buttons p={p} onDone={onDone} />
@@ -385,6 +467,7 @@ export function PilotBar({ sessionKey, onChanged }: { sessionKey: string; onChan
           <p className="mt-1 break-words text-[12px] leading-relaxed text-ink-dim">{pilotNow(p, now)}</p>
           <Said p={p} />
           <Kept p={p} onSettled={(text) => heard({ text })} onDone={heard} />
+          <Answered p={p} onDone={heard} />
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Buttons p={p} both onDone={heard} />
           </div>

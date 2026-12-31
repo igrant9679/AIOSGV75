@@ -34,8 +34,12 @@ import {
   type TurnFacts,
   type TurnRead,
   saysNothing,
+  adviceIn,
+  askedForOutcome,
+  becameForMe,
+  outcomeLines,
 } from "./autopilotRules";
-import type { PilotView } from "./autopilotViewRules";
+import { ANSWERED_SHOWN, type PilotView } from "./autopilotViewRules";
 import { readOn, rests } from "./growingFile";
 import { mustRead, readStored, replaceFile } from "./safeWrite";
 import { freshSoFar, SO_FAR_WANT, soFar, takeSoFar, writtenSince, type SoFar } from "./turnSoFarRules";
@@ -108,6 +112,9 @@ interface GivenAnswer {
   q: string;
   a: string;
   say?: boolean;
+  /** the question on the list it answers, and what they had answered before when the session has that already (rule 307) */
+  item?: string;
+  was?: string;
   handed?: { id: string; at: number };
 }
 /** what it was told already, for a question it writes down again before it has read that, or in the same turn after */
@@ -290,12 +297,25 @@ export async function pilotsHere(): Promise<PilotView[]> {
         ...(r.last ? { last: r.last } : {}),
         did: r.did ?? [],
         forMe: (r.forMe ?? []).filter((x) => !x.done && !saysNothing(x.text)).map(({ id, text, at, say }) => ({ id, text, at, ...(say ? { say } : {}) })),
+        answered: answeredOf(r),
         testsOpen: r.tests.filter((t) => t.status === "open").length,
         log: r.log.slice(-12),
       };
     }),
   );
 }
+
+/** Rule 307: what the owner answered or left there, newest first. Words said in the session itself are not among them: they are in it. */
+const answeredOf = (r: AutopilotRun): NonNullable<PilotView["answered"]> =>
+  (r.forMe ?? [])
+    .flatMap(({ id, text, say, done }) => (done && (done.how === "left" || (done.how === "answered" && done.text)) ? [{ id, text, at: done.at, ...(say ? { say } : {}), how: done.how, ...(done.text ? { a: done.text } : {}), ...(done.got ? { got: true as const } : {}), ...(done.became ? { became: done.became } : {}) }] : []))
+    .sort((a, b) => b.at - a.at)
+    .slice(0, ANSWERED_SHOWN);
+/** These answers have reached the session. */
+const got = (r: AutopilotRun, list: GivenAnswer[], now: number): void => {
+  const ids = new Set(list.map((x) => x.item));
+  r.forMe = (r.forMe ?? []).map((x) => (x.done?.how === "answered" && ids.has(x.id) ? { ...x, done: { ...x.done, got: now } } : x));
+};
 
 /** Is Autopilot driving this session right now? Then a turn of its is Autopilot's to answer, not the owner's (lib/sessionEvents.ts). */
 export async function piloted(key: string): Promise<boolean> {
@@ -454,16 +474,39 @@ export async function autopilotTell(b: { id?: unknown; what?: unknown; item?: un
     const item = (r.forMe ?? []).find((x) => x.id === b.item);
     if (!item) throw Object.assign(new Error("That is no longer on its list."), { status: 409 });
     if (b.what === "leave") {
+      // from a page that didn't know of the answer yet: that stands
+      if (item.done?.how === "answered") return "You answered that already. It is under Your answers.";
       item.done ??= { at: Date.now(), how: "left" };
       return "Taken off the list. It isn't told anything.";
     }
+    // rule 307: still here, so it can be taken back or changed without the session ever hearing it
+    const waits = (r.answers ?? []).find((x) => x.item === item.id && !x.handed);
+    if (b.what === "back") {
+      if (!item.done || item.done.how === "settled") return "It is on the list.";
+      if (item.done.how === "answered" && !waits) throw Object.assign(new Error("It has that answer already. You can still give it another one, under Your answers."), { status: 409 });
+      r.answers = (r.answers ?? []).filter((x) => x !== waits);
+      if (waits?.was) {
+        item.done = { ...item.done, at: Date.now(), text: waits.was, got: item.done.at };
+        return `Taken back. Your first answer stands: “${waits.was.slice(0, 80).replace(/[.\s]+$/, "")}”.`;
+      }
+      delete item.done;
+      note(r, waits ? "You took an answer back." : "You put a question back on the list.");
+      return "Taken back. The question is on the list again.";
+    }
     if (b.what !== "answer" || !text) throw new Error("Write an answer first.");
     // answered on another page in the meantime: the same words don't go twice, other words do
-    if (item.done?.text === text) return "It already has that answer.";
+    if (item.done?.how === "answered" && item.done.text === text) return "It already has that answer.";
+    const was = waits ? waits.was : item.done?.how === "answered" ? item.done.text : undefined;
     item.done = { at: Date.now(), how: "answered", text };
     const say = item.say?.includes(text) === true;
-    r.answers = [...(r.answers ?? []), { q: item.text, a: text, ...(say ? { say: true } : {}) }].slice(-FOR_ME_KEEP);
-    note(r, `You answered: ${text.slice(0, 120)}`);
+    if (was !== undefined && was === text) {
+      // back to what it has
+      r.answers = r.answers!.filter((x) => x !== waits);
+      item.done.got = Date.now();
+      return "It already has that answer.";
+    }
+    r.answers = [...(r.answers ?? []).filter((x) => x !== waits), { q: adviceIn(item.text).text, a: text, item: item.id, ...(say ? { say: true } : {}), ...(was !== undefined ? { was } : {}) }].slice(-FOR_ME_KEEP);
+    note(r, `${was !== undefined || waits ? "You changed your answer" : "You answered"}: ${text.slice(0, 120)}`);
     return r.rest?.kind === "plan" ? "Kept. It gets your answer when it goes on." : r.rest ? "Sent. It goes on with your answer." : soon ? "Sent. It reads your answer at its next step." : "Kept. It gets your answer with its next message, when this turn is over.";
   });
   void autopilotTick().catch(() => {});
@@ -487,7 +530,9 @@ export async function answersNow(sessionId: string): Promise<{ id: string; text:
     const id = `ap-${r.id}-${now.toString(36)}`.replace(/[^\w-]/g, "").slice(0, 63);
     const list = r.answers!.filter((x) => !x.handed);
     for (const x of list) x.handed = { id, at: now };
-    return [{ id, text: nowText(list), now: true as const }];
+    const said = nowText(list, r.forMe);
+    r.forMe = askedForOutcome(r.forMe ?? []);
+    return [{ id, text: said, now: true as const }];
   });
 }
 /** Its panel says the session has read them. */
@@ -499,6 +544,7 @@ export async function answersRead(sessionId: string, id: string): Promise<void> 
       const read = r.answers!.filter((x) => x.handed?.id === id);
       r.answers = r.answers!.filter((x) => x.handed?.id !== id);
       r.told = [...(r.told ?? []), ...read].slice(-FOR_ME_KEEP);
+      got(r, read, Date.now());
       note(r, read.length > 1 ? "It has read your answers while it works." : read[0].q ? "It has read your answer while it works." : "It has read what you wrote while it works.");
     }
   });
@@ -759,12 +805,13 @@ async function keepSoFar(run: AutopilotRun, job: import("./sessionActions").Sess
   const kept = fresh.flatMap((x) => harvestForMe(x.text)).map((text) => withWords(text, needs));
   const over = fresh.flatMap((x) => settledNumbers(x.text));
   const advice = fresh.flatMap((x) => adviceLines(x.text));
-  if (!kept.length && !over.length && !advice.length) return;
+  const came = fresh.flatMap((x) => outcomeLines(x.text));
+  if (!kept.length && !over.length && !advice.length && !came.length) return;
   const now = Date.now();
   await mutate((all) => {
     const r = all.find((x) => x.id === run.id);
     if (!r || !live(r) || r.lastJobId !== job.id || (r.heardAt ?? 0) >= fresh.at(-1)!.at) return;
-    r.forMe = mergeForMe(adviseForMe(settleForMe(r.forMe ?? [], over, now), advice), kept, r.turns, now, (i) => `f-${now.toString(36)}${i}`, toldOf(r));
+    r.forMe = mergeForMe(becameForMe(adviseForMe(settleForMe(r.forMe ?? [], over, now), advice), came), kept, r.turns, now, (i) => `f-${now.toString(36)}${i}`, toldOf(r));
     r.heardAt = fresh.at(-1)!.at;
   });
 }
@@ -826,7 +873,7 @@ async function stepUntil(
   };
   const now = Date.now();
   /** what is kept for the owner after this turn; the next message shows it to the session (rule 282) */
-  const keptNow = (r: AutopilotRun) => mergeForMe(adviseForMe(settleForMe((r.forMe ?? []).map(heard), settledNumbers(reply), now), adviceLines(reply)), kept, r.turns, now, (i) => `f-${now.toString(36)}${i}`, toldOf(r));
+  const keptNow = (r: AutopilotRun) => mergeForMe(becameForMe(adviseForMe(settleForMe((r.forMe ?? []).map(heard), settledNumbers(reply), now), adviceLines(reply)), outcomeLines(reply)), kept, r.turns, now, (i) => `f-${now.toString(36)}${i}`, toldOf(r));
   // the words it waited for were said in the session itself; any other question stays until it is answered, left or settled
   const heard = (x: ForMe): ForMe => (!x.done && x.say?.some((w) => hand.turn?.owner.some((m) => saysIt(m.text, w))) ? { ...x, done: { at: now, how: "answered" } } : x);
   const shown = reply ? { ...run, forMe: keptNow(run) } : run;
@@ -903,6 +950,7 @@ async function stepUntil(
     // an answer given while this was being worked out goes with the next one
     const passed = new Set((facts.answers ?? []).map((x) => `${x.q}\n${x.a}`));
     r.answers = (r.answers ?? []).filter((x) => !passed.has(`${x.q}\n${x.a}`));
+    got(r, facts.answers ?? [], now);
     Object.assign(r, { state: "running", rest: undefined, go: undefined, say: undefined, told: undefined, key, lastJobId: jobId, turns: r.turns + 1, checkFails: d.checkFails, errors: d.errors, idle: d.idle ?? 0, forMe: askedForAdvice(r.forMe ?? []) });
     note(r, `Turn ${r.turns}: ${d.why}.`);
     return true;
@@ -930,6 +978,8 @@ async function stepUntil(
       r.state = "held";
       r.rest = { kind: you ? "you" : "trouble", at: Date.now(), why: `The next message couldn't be sent: ${why.slice(0, 200)}`, ...(you ? {} : { until: Date.now() + 5 * 60_000 }) };
       r.answers = [...(run.answers ?? []), ...(r.answers ?? [])];
+      const back = new Set((run.answers ?? []).map((x) => x.item));
+      for (const x of r.forMe ?? []) if (x.done && back.has(x.id)) delete x.done.got;
       if (!r.lastJobId && run.say) r.say = run.say;
       note(r, `Rests: ${r.rest.why}`);
     });

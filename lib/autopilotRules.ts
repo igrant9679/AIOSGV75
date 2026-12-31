@@ -92,7 +92,16 @@ export interface ForMe {
   /** the session was asked once what it would choose (rule 306) */
   advised?: true;
   /** `settled`: the session said it is done or no longer needed */
-  done?: { at: number; how: "answered" | "left" | "settled"; text?: string };
+  done?: {
+    at: number;
+    how: "answered" | "left" | "settled";
+    text?: string;
+    /** rule 307: when the session got that answer; an answer without it can still be taken back */
+    got?: number;
+    /** what came of it, in the session's own words, and how often it was asked for that */
+    became?: string;
+    told?: number;
+  };
 }
 
 export interface LastTurn {
@@ -188,13 +197,15 @@ const OFFERED = /\s*\[[^\[\]\n]*\|[^\[\]\n]*\]\s*$/;
 /** "I'd say yes: …", "I would go with the red one, because …", as a sentence of its own */
 const WOULD = /(?:^|[.?!…)\]”"]\s+|\s[–—-]\s+|\s\()I(?:['’]d| would)\s+(?:say|choose|pick|suggest|advise|recommend|go (?:for|with))\b\s*[:,]?\s+/gi;
 const ADVICE_MAX = 260;
+/** …or that it has none, which says nothing to the owner */
+const NO_VIEW = /(?<=[.?!…)\]])\s+(?:I have )?no (?:strong |clear )?view\b[^?\n]{0,160}$/i;
 
 /** A kept question and, apart from it, what the session would choose: the last thing it says, never a question itself. */
 export function adviceIn(text: string): { text: string; advice?: string } {
   const offered = OFFERED.exec(text)?.[0] ?? "";
   const body = offered ? text.slice(0, -offered.length) : text;
   const m = [...body.matchAll(WOULD)].at(-1);
-  if (!m) return { text };
+  if (!m) return { text: body.replace(NO_VIEW, "") + offered };
   const said = body.slice(m.index + m[0].length).trim();
   const lead = m[0].slice(0, m[0].search(/I(?:['’]d| would)/i));
   const says = (lead.trimEnd().endsWith("(") ? said.replace(/\)\s*[.!]?$/, "") : said).trim();
@@ -241,6 +252,35 @@ export function adviseForMe(list: ForMe[], lines: { n: number; text: string }[])
   return lines.length ? list.map((x) => { const a = x.done || !x.n ? undefined : lines.filter((l) => l.n === x.n).at(-1); return a ? { ...x, text: withAdvice(x.text, a.text) } : x; }) : list;
 }
 
+/** Rule 307: "OUTCOME 3: renamed it; the old address leads there.": what came of an answer, by the question's number */
+const OUTCOME_LINE = /^[\s>*_-]*OUTCOME\s*(?:no\.?|#)?\s*(\d{1,3})[\s*_]*[:.][\s*_]*(\S.*)$/i;
+export function outcomeLines(reply: string | undefined): { n: number; text: string }[] {
+  return String(reply ?? "").split(/\r?\n/).flatMap((l) => {
+    const m = OUTCOME_LINE.exec(l);
+    const text = m ? clean(m[2].replace(/[`*]+/g, ""), ITEM_MAX) : "";
+    return text.length >= 2 && !/^…/.test(text) ? [{ n: Number(m![1]), text: text[0].toUpperCase() + text.slice(1) }] : [];
+  });
+}
+/** …put with the answer it is about; the newest word counts. */
+export function becameForMe(list: ForMe[], lines: { n: number; text: string }[]): ForMe[] {
+  return lines.length ? list.map((x) => { const o = x.done?.how === "answered" && x.n ? lines.filter((l) => l.n === x.n).at(-1) : undefined; return o ? { ...x, done: { ...x.done!, became: o.text } } : x; }) : list;
+}
+/** how often a session is asked what came of one answer */
+const OUTCOME_ASKS = 3;
+const owedOutcome = (x: ForMe): boolean => x.done?.how === "answered" && Boolean(x.n && x.done.text) && !x.done!.became && (x.done!.told ?? 0) < OUTCOME_ASKS;
+function whatCame(list: ForMe[] | undefined): string {
+  const owed = (list ?? []).filter(owedOutcome).slice(-FOR_ME_MAX);
+  if (!owed.length) return "";
+  return [
+    "You have my answer to these. When you have acted on one, or can't, say in a few words what came of it, each on a line of its own with its number:",
+    ...owed.map((x) => `${x.n}. ${clean(adviceIn(x.text).text, 200)}`),
+    `Like \`OUTCOME ${owed[0].n}: …\`, once for each, only when it is so.`,
+  ].join("\n");
+}
+
+/** a line that is meant for Daedalus, not an item and not its words to the owner */
+const isMark = (l: string): boolean => SETTLED.test(l) || ADVICE_LINE.test(l) || OUTCOME_LINE.test(l);
+
 function harvest(reply: string | undefined, start: RegExp): string[] {
   if (!reply) return [];
   const lines = reply.split(/\r?\n/);
@@ -260,7 +300,7 @@ function harvest(reply: string | undefined, start: RegExp): string[] {
       if (/^\W*AUTOPILOT:\s*DONE/i.test(l)) break;
       const item = /^(?:[-*•]|\d+[.)])\s+(?:\[[ x]\]\s*)?(.+)$/i.exec(l);
       if (!item) break;
-      if (!SETTLED.test(l) && !ADVICE_LINE.test(l)) out.push(item[1]);
+      if (!isMark(l)) out.push(item[1]);
     }
   }
   const seen = new Set<string>();
@@ -286,7 +326,7 @@ export function withoutLists(reply: string | undefined): string {
       inside = true;
       continue;
     }
-    if (/^\W*AUTOPILOT:\s*\w+\W*$/i.test(l.trim()) || SETTLED.test(l) || ADVICE_LINE.test(l)) continue;
+    if (/^\W*AUTOPILOT:\s*\w+\W*$/i.test(l.trim()) || isMark(l)) continue;
     if (inside && (!l.trim() || /^\s*(?:[-*•]|\d+[.)])\s+/.test(l) || /^\s{2,}\S/.test(l))) continue;
     inside = false;
     out.push(l);
@@ -372,7 +412,7 @@ export interface TurnFacts {
   /** did the last turn do anything at all (undefined = not known) */
   worked?: boolean;
   /** the owner's answers to what was kept for them, not yet passed on */
-  answers?: { q: string; a: string; say?: boolean }[];
+  answers?: { q: string; a: string; say?: boolean; was?: string }[];
   /** the limit of the plan that has passed what is this run's to use (lib/planUseRules.ts pastShare); null: there is room; undefined: not known */
   spent?: { used: number; words: string; resetsAt?: number } | null;
 }
@@ -395,6 +435,8 @@ export const PLAN_REST_MS = 60 * 60_000;
 export const FOR_ME_MAX = 12;
 /** what the owner said to leave isn't kept for them again this soon */
 const LEFT_MS = 12 * 3_600_000;
+/** rule 307: what they answered can be looked up, and changed, this long */
+const ANSWERED_MS = 3 * 86_400_000;
 
 const PAUSED = "The fleet is paused.";
 /** the turn was cut off from outside: nothing is wrong with the work */
@@ -427,8 +469,10 @@ function stillMine(list: ForMe[] | undefined): string {
     bare.length ? `You didn't say what you would choose for ${bare.join(", ")}. Where you have a view, add it now, each on a line of its own with its number, like \`ADVICE ${bare[0]}: I'd say yes, because …\`. Leave out the ones you have none on.` : "",
   ].filter(Boolean).join("\n");
 }
+/** …and was asked what came of an answer: a few times, then no more (rule 307). */
+export const askedForOutcome = (list: ForMe[]): ForMe[] => list.map((x) => (owedOutcome(x) ? { ...x, done: { ...x.done!, told: (x.done!.told ?? 0) + 1 } } : x));
 /** The session is shown the list with this message: what it would choose is asked for once. */
-export const askedForAdvice = (list: ForMe[]): ForMe[] => list.map((x) => (x.done || x.advised ? x : { ...x, advised: true as const }));
+export const askedForAdvice = (list: ForMe[]): ForMe[] => askedForOutcome(list).map((x) => (x.done || x.advised ? x : { ...x, advised: true as const }));
 
 const LOOK_AGAIN = "Good. Now look at the whole again as the people who use it would: what is slow, unclear, missing or easy to get wrong? Choose what is worth most and do it. If there really is nothing, say so again.";
 const DECIDE = "I'm not here to answer that. If it has a sensible answer, choose it yourself, as I would, note it, and go on. If only I can decide it, put it under FOR ME: and go on with something that doesn't need it.";
@@ -448,6 +492,7 @@ export function untilFooter(f: Pick<RunFacts, "goal" | "done" | "turns" | "until
     SAY_DONE,
     "Don't stop to ask. Put what you need from me under a line `FOR ME:`, one per line starting with `- `, each clear enough to answer by itself, and go on with something that doesn't need it. Ask one thing at a time, so that yes or no answers it; is it a choice, write the answers out at its end: “Which colour? [the blue one | the red one]”. I get them as buttons. You know the matter better than I do: say at the end of the line what you would choose, with the reason in a few words (“I'd say yes: its one contact works there.”), unless you have no view. Does one have to be done by a certain time? Say so in it (“before 5 PM ET on Friday”): then I'm reminded in time. In a long turn, write that as soon as you know it, in a message between two steps: I see it at once, and my answer can reach you while you still work.",
     stillMine(f.forMe),
+    whatCame(f.forMe),
     "End your reply with a line `TESTS:` followed by the new things a person or a tester should check because of this turn, one per line starting with `- ` (or `TESTS: none`).",
     `If nothing at all can go on before I answer, end with the line ${WAIT_MARK}. If you honestly see nothing left that is worth doing, end with the line ${DONE_MARK}`,
   ]
@@ -460,16 +505,16 @@ export function saysWaiting(reply: string | undefined): boolean {
   return Boolean(reply) && reply!.split(/\r?\n/).slice(-8).some((l) => /^\W*AUTOPILOT:\s*WAITING\W*$/i.test(l.trim()));
 }
 
-/** What the owner answered, in front of the next message. */
-/** Rule 293: the same, for a session in the middle of its turn. */
-export function nowText(answers: NonNullable<TurnFacts["answers"]>): string {
-  return `${answersText(answers)}\n\n${FOOT}, while you work ---\nUse this from your next step on, and finish your turn as you were told. What it answers is off my list: don't write it under FOR ME: again.`;
+/** Rule 293: what the owner answered, for a session in the middle of its turn. */
+export function nowText(answers: NonNullable<TurnFacts["answers"]>, list?: ForMe[]): string {
+  return [`${answersText(answers)}\n\n${FOOT}, while you work ---\nUse this from your next step on, and finish your turn as you were told. What it answers is off my list: don't write it under FOR ME: again.`, whatCame(list)].filter(Boolean).join("\n");
 }
 
+/** What the owner answered, in front of the next message. `was`: they said something else before, and it has that (rule 307). */
 export function answersText(answers: NonNullable<TurnFacts["answers"]>): string {
   const own = answers.filter((x) => !x.q).map((x) => x.a.trim().slice(0, 4000)); // their own words, not an answer to something it asked
   const rest = answers.filter((x) => x.q);
-  return [...own, ...(rest.length ? ["My answers to what you kept for me:"] : []), ...rest.map((x) => (x.say ? `- ${x.a}` : `- About "${clean(x.q, 300)}": ${x.a.trim().slice(0, 4000)}`))].join("\n");
+  return [...own, ...(rest.length ? ["My answers to what you kept for me:"] : []), ...rest.map((x) => (x.was ? `- About "${clean(x.q, 300)}" I changed my mind: ${x.a.trim().slice(0, 4000)}${/[.!?…]$/.test(x.a.trim()) ? "" : "."} Before, I said "${clean(x.was, 300)}". Where you acted on that already, put back what can safely be put back, and tell me what can't.` : x.say ? `- ${x.a}` : `- About "${clean(x.q, 300)}": ${x.a.trim().slice(0, 4000)}`))].join("\n");
 }
 
 function decideUntil(f: RunFacts, last: LastTurn | null, checks: CheckFacts, now: number, x: TurnFacts): Decision {
@@ -644,7 +689,7 @@ export function mergeForMe(list: ForMe[], found: { text: string; say?: string[] 
   });
   const open = out.filter((o) => !o.done);
   const drop = new Set(open.slice(0, Math.max(0, open.length - FOR_ME_MAX)).map((o) => o.id));
-  return out.filter((o) => (o.done ? now - o.done.at < LEFT_MS : !drop.has(o.id)));
+  return out.filter((o) => (o.done ? now - o.done.at < (o.done.how === "answered" ? ANSWERED_MS : LEFT_MS) : !drop.has(o.id)));
 }
 
 /** Does this message of the owner's tell the session to stop? Only when that is all it says: "stop using tabs" is work. */

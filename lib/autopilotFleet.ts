@@ -4,7 +4,7 @@ import path from "path";
 import { deadlineOf, dueFirst } from "./deadlineRules";
 import { adviceButton, adviceIn } from "./autopilotRules";
 import { isCostly, quickAnswers } from "./needsYouRules";
-import { addSent, cleanKept, cleanPilots, cleanSent, dropSent, freshSent, isOn, isQuiet, keepPilots, settleKept, withSent, type KeptPilots, type PilotView, type SentRow } from "./autopilotViewRules";
+import { addSent, cleanKept, cleanPilots, cleanSent, dropSent, freshSent, isOn, isQuiet, keepPilots, settleKept, stillWanted, withSent, type KeptPilots, type PilotView, type SentRow } from "./autopilotViewRules";
 import { mustRead, readStored, replaceFile } from "./safeWrite";
 
 /**
@@ -57,22 +57,27 @@ function changeSent(fn: (rows: SentRow[]) => SentRow[]): Promise<void> {
  * answers that fit it as buttons, and which of them the session would choose. Read here and not where it was asked, so runs on machines with an older version have it too.
  */
 export const dressAsks = (p: PilotView, now: number): PilotView =>
-  p.forMe.length
+  p.forMe.length || p.answered?.length
     ? {
         ...p,
         forMe: dueFirst(
           p.forMe.map((q) => {
             const due = deadlineOf(q.text, q.at);
-            const { text, advice } = adviceIn(q.text);
-            const fits = quickAnswers(text);
-            const sure = fits.sure || (fits.say.includes("Yes") && isCostly(advice ?? ""));
-            const pick = adviceButton(advice, q.say?.length ? q.say : fits.say);
-            return { ...q, text: fits.text, ...(due ? { due } : {}), ...(advice ? { advice } : {}), ...(pick ? { pick } : {}), ...(q.say?.length ? {} : { say: fits.say, ...(sure ? { sure: true } : {}) }) };
+            return { ...dress(q), ...(due ? { due } : {}) };
           }),
           now,
         ),
+        // rule 307: changed by the same buttons; what it would have chosen is said no more
+        ...(p.answered ? { answered: p.answered.map((q) => (({ advice: _a, pick: _p, ...x }) => x)(dress(q))) } : {}),
       }
     : p;
+const dress = <Q extends { text: string; say?: string[] }>(q: Q): Q & { advice?: string; pick?: string; sure?: boolean } => {
+  const { text, advice } = adviceIn(q.text);
+  const fits = quickAnswers(text);
+  const sure = fits.sure || (fits.say.includes("Yes") && isCostly(advice ?? ""));
+  const pick = adviceButton(advice, q.say?.length ? q.say : fits.say);
+  return { ...q, text: fits.text, ...(advice ? { advice } : {}), ...(pick ? { pick } : {}), ...(q.say?.length ? {} : { say: fits.say, ...(sure ? { sure: true } : {}) }) };
+};
 
 /** Every machine asked now: the runs, and who answered. */
 async function look(waitMs = 900): Promise<{ list: PilotView[]; heard: Set<string> }> {
@@ -146,6 +151,14 @@ export async function shutWindow(x: { host: string; id: string }): Promise<{ sai
   return { said: r.reply ?? "That window is closed." };
 }
 
+/** Rule 307: the owner takes back an answer the session hasn't got yet, or puts one they left on the list again. Not kept for later: by then it may have it. */
+export async function backPilot(x: { host: string; id: string; item?: string }): Promise<{ said: string }> {
+  const { codeCall } = await import("./codeApi");
+  const r = (await codeCall(x.host === os.hostname() ? undefined : x.host, "autopilot-tell", { run: x.id, what: "back", item: x.item })) as { reply?: string };
+  await forgetPilots(x.host === os.hostname() ? undefined : x.host);
+  return { said: r.reply ?? "Taken back." };
+}
+
 /** The owner takes back what hasn't gone there yet. */
 export async function untellPilot(x: Pick<SentRow, "host" | "id" | "item">): Promise<{ said: string }> {
   let had = false;
@@ -175,7 +188,7 @@ export async function pilotAnswersTick(): Promise<void> {
       if (!(await readSent()).some((x) => x.at === r.at && x.id === r.id && x.item === r.item)) continue;
       try {
         // settled there in the meantime (answered on another page, or it goes on by itself): an old word must not follow
-        if (run && isOn(run) && (r.item ? run.forMe.some((q) => q.id === r.item) : r.what === "stop" || r.text || run.rest)) await carry(r, r.host);
+        if (run && isOn(run) && (r.item ? stillWanted(run, r) : r.what === "stop" || r.text || run.rest)) await carry(r, r.host);
         await changeSent((rows) => rows.filter((x) => !(x.at === r.at && x.id === r.id && x.item === r.item)));
       } catch (e) {
         if (unreached(e)) {

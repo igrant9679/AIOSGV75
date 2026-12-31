@@ -7,13 +7,14 @@ import { endSays, goBack, keepPutOff, nextUp, OFFERS, passed, placeIn, putOff, s
 import { waitGroup } from "@/lib/waitGroups";
 import { Btn, Card } from "../InboxParts";
 import { DraftCard } from "./DraftCard";
+import type { SnoozeMsg } from "./SnoozeButton";
 import { AskedCard, isOffer, readAhead, Waiting } from "./WaitingCard";
 
 /**
  * Rule 262: what waits, one card at a time: the whole message, its buttons, and the next one as soon as this one is
  * settled. The cards are the Inbox's own; nothing can be done here that can't be done in the list.
  */
-type Msg = { text: string; bad?: boolean; snoozed?: boolean };
+type Msg = SnoozeMsg;
 /** the next card's buttons stand where the last one's stood, and a message moves a card down: a second tap must not hit them */
 const GUARD_MS = 700;
 const PUT_OFF_KEY = "mc-put-off";

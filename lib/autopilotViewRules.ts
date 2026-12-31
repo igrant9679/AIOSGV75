@@ -34,6 +34,8 @@ export interface PilotView {
   sofar?: { said?: { at: number; text: string }; steps: { at: number; text: string }[] };
   /** kept for the owner */
   forMe: { id: string; text: string; at: number; say?: string[]; /** rule 302: a yes takes a second tap */ sure?: boolean; /** rule 306: what the session would choose, and which button that is */ advice?: string; pick?: string; sent?: Sent; /** rule 299: it has to be answered by then (read here, from its words) */ due?: number }[];
+  /** rule 307: what the owner answered (`a`) or left there lately, newest first; `got`: the session has it, `became`: what came of it. Missing: an older version */
+  answered?: { id: string; text: string; at: number; how: "answered" | "left"; a?: string; say?: string[]; sure?: boolean; got?: true; became?: string; sent?: Sent }[];
   testsOpen: number;
   log: { at: number; text: string }[];
   /** rule 297: its machine doesn't answer now; all of this is what it said then */
@@ -61,6 +63,7 @@ export interface SentRow extends Sent {
 }
 /** still on its way */
 const under = (s: Sent | undefined): boolean => Boolean(s && !s.why);
+export const ANSWERED_SHOWN = 12;
 /** what still wants an answer */
 export const openAsks = (p: Pick<PilotView, "forMe">): PilotView["forMe"] => p.forMe.filter((x) => !under(x.sent));
 
@@ -134,7 +137,7 @@ export function withSent(list: PilotView[], rows: (SentRow & { here?: boolean })
   };
   return list.map((p) => {
     const sent = of(p);
-    return { ...p, ...(sent ? { sent } : {}), forMe: p.forMe.map((q) => ((s) => (s ? { ...q, sent: s } : q))(of(p, q.id))) };
+    return { ...p, ...(sent ? { sent } : {}), forMe: p.forMe.map((q) => ((s) => (s ? { ...q, sent: s } : q))(of(p, q.id))), ...(p.answered ? { answered: p.answered.map((q) => ((s) => (s && s.at > q.at ? { ...q, sent: s } : q))(of(p, q.id))) } : {}) };
   });
 }
 
@@ -260,6 +263,14 @@ export function cleanPilots(raw: unknown, host: string, label: string): PilotVie
         .filter((x) => x && /^f-[a-z0-9]{4,30}$/.test(String(x.id ?? "")) && typeof x.text === "string")
         .slice(0, 12)
         .map((x) => ({ id: x.id, text: str(x.text, 900), at: num(x.at), ...(Array.isArray(x.say) ? { say: x.say.filter((s): s is string => typeof s === "string" && s.length > 0 && s.length <= 60).slice(0, 4) } : {}) })),
+      ...(Array.isArray(p.answered)
+        ? {
+            answered: p.answered
+              .filter((x) => x && ITEM_ID.test(String(x.id ?? "")) && str(x.text, 900) && (x.how === "left" || (x.how === "answered" && str(x.a, 4_000))))
+              .slice(0, ANSWERED_SHOWN)
+              .map((x) => ({ id: x.id, text: str(x.text, 900), at: num(x.at), how: x.how, ...(x.how === "answered" ? { a: str(x.a, 4_000) } : {}), ...(Array.isArray(x.say) ? { say: x.say.filter((s): s is string => typeof s === "string" && s.length > 0 && s.length <= 60).slice(0, 4) } : {}), ...(x.got === true ? { got: true as const } : {}), ...(str(x.became, 600) ? { became: str(x.became, 600) } : {}) })),
+          }
+        : {}),
       testsOpen: num(p.testsOpen),
       log: (Array.isArray(p.log) ? p.log : []).slice(-12).map((l) => ({ at: num(l?.at), text: str(l?.text, 400) })),
     });
@@ -334,6 +345,12 @@ export function askByAsk<T extends { id: string; at?: number; due?: number; soon
     return isSparing(p) || isStuck(p) ? [{ ...i, due: undefined, soon: undefined, pilot: { ...p, forMe: [] } }, ...each] : each;
   });
 }
+
+/** Rule 307: may what waits for a silent machine still go there? Not when it was answered or left there since. */
+export const stillWanted = (run: Pick<PilotView, "forMe" | "answered">, row: Pick<SentRow, "item" | "at" | "what">): boolean => run.forMe.some((q) => q.id === row.item) || (row.what === "answer" && Boolean(run.answered?.some((q) => q.id === row.item && q.at < row.at)));
+
+/** Rule 307: where an answer of the owner's stands: what came of it, or whether the session has it. */
+export const answerSay = (q: NonNullable<PilotView["answered"]>[number]): string => (q.how === "left" ? "It wasn't told anything." : q.became ? q.became : q.got ? "It has your answer." : "It hasn't read this yet.");
 
 /** For the morning brief: what is on, and what it got done in the last day (else what it said last). */
 export function pilotLines(pilots: PilotView[], now: number): string[] {

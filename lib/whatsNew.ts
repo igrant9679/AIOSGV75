@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 307, day: "2026-12-31", title: "Take back an answer, and see what came of it", say: "Tapped the wrong button on a question of Autopilot's? “Take it back” stands right in the line that says it was sent. “Your answers” on the session's card lists what you told it, lets you change your mind later, and says in a few words what came of each.", href: "/inbox" },
   { rule: 306, day: "2026-12-31", title: "Autopilot says what it would choose", say: "Under a question an Autopilot session keeps for you now stands its advice, with the reason in a few words, and the button it means stands out. You still decide: nothing is pressed for you, and a yes that costs something still asks twice.", href: "/inbox" },
   { rule: 305, day: "2026-12-30", title: "Autopilot says when it can't go on", say: "A session on Autopilot that waits for its own open window stood still without a word. After ten minutes it now has a card in your Inbox that says why, with “Close that window”: the conversation is kept, and Autopilot goes on.", href: "/inbox" },
   { rule: 304, day: "2026-12-30", title: "A new branch no longer blocks its session", say: "A reply sent “as a new branch” could wait for hours until you closed the session's window, and held up everything you sent to that session after it, Autopilot included. A branch is a copy, so now it goes at once, and nothing waits for it.", href: "/projects" },

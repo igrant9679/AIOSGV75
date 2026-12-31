@@ -58,6 +58,10 @@ const kept = (n, text, more = {}) => ({ id: `f-aaaa${n}`, n, text, turn: 1, at: 
   assert.equal(adviseForMe(list, []), list);
 }
 
+assert.deepEqual(adviceIn("What are the opening times on Friday? No view; only you know them."), { text: "What are the opening times on Friday?" });
+assert.deepEqual(adviceIn("Which photo? I have no strong view. [the door | the garden]"), { text: "Which photo? [the door | the garden]" });
+assert.deepEqual(adviceIn("May I take the no view sign down?"), { text: "May I take the no view sign down?" });
+
 // ── the same question again is still the same one
 {
   let i = 0;

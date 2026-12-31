@@ -579,6 +579,78 @@ await t("an answer from the owner goes along with the next message, once", async
   assert.doesNotMatch(jobs().at(-1).prompt, /12 euro/);
   assert.equal(jobs().length, 4);
 });
+await t("rule 307: an answer is taken back before the session has it, changed after, and says what came of it", async () => {
+  await A.autopilotStop(null, { id: (await view()).id });
+  fresh();
+  await A.autopilotStart({ key: KEY, until: true });
+  await pass(0);
+  headless("Built.\n\nFOR ME:\n- May I rename the shop? I'd say yes: its sign says so.\n- Which colour?");
+  await pass(20_000);
+  const { id, forMe } = await view();
+  const tell = (what, text, k = 0) => ((clock += 1000), A.autopilotTell({ id, what, item: forMe[k].id, text }));
+  const mine = async () => (await view()).answered.map((x) => [x.a ?? x.how, x.got ?? false, x.became]);
+  const asks = async () => (await view()).forMe.map((x) => x.text.slice(0, 5));
+  assert.deepEqual(await mine(), []);
+  // a slip of the finger, while the turn runs
+  await tell("answer", "No");
+  assert.deepEqual([await mine(), await asks()], [[["No", false, undefined]], ["Which"]]);
+  assert.match((await tell("back")).reply, /^Taken back\. The question is on the list again\./);
+  assert.deepEqual([await mine(), await asks()], [[], ["May I", "Which"]]);
+  await tell("leave");
+  assert.deepEqual(await mine(), [["left", false, undefined]]);
+  assert.match((await tell("back")).reply, /^Taken back/);
+  await tell("answer", "Yes");
+  assert.match((await tell("leave")).reply, /^You answered that already/, "from a page that didn't know: the answer stands");
+  assert.deepEqual(await mine(), [["Yes", false, undefined]]);
+  // said twice before it was read: only the last word goes
+  await tell("answer", "No");
+  await tell("answer", "Yes");
+  await tell("answer", "Blue", 1);
+  clock += MIN;
+  headless("More built.");
+  await pass(20_000);
+  const one = jobs().at(-1).prompt;
+  assert.match(one, /^My answers to what you kept for me:\n- About "May I rename the shop\?": Yes\n- About "Which colour\?": Blue\n\n/);
+  assert.match(one, /You have my answer to these\.[^\n]*\n1\. May I rename the shop\?\n2\. Which colour\?\nLike `OUTCOME 1: …`/);
+  assert.deepEqual(await mine(), [["Blue", true, undefined], ["Yes", true, undefined]]);
+  await assert.rejects(tell("back"), /has that answer already/);
+  // it says so in the middle of its turn
+  clock += MIN;
+  headless("Painted.\nOUTCOME 2: the sign and the bags are blue.");
+  await pass(20_000);
+  assert.deepEqual(await mine(), [["Blue", true, "The sign and the bags are blue."], ["Yes", true, undefined]]);
+  assert.equal((await view()).did.at(-1).text, "Painted.");
+  assert.match(jobs().at(-1).prompt, /You have my answer to these\.[^\n]*\n1\. May I rename the shop\?\nLike/);
+  // changed after it had the first one; changed back before it heard of it; changed again
+  await tell("answer", "No");
+  assert.deepEqual(await mine(), [["No", false, undefined], ["Blue", true, "The sign and the bags are blue."]]);
+  assert.match((await tell("answer", "Yes")).reply, /already has that answer/);
+  assert.deepEqual((await mine())[0], ["Yes", true, undefined]);
+  await tell("answer", "No");
+  assert.match((await tell("back")).reply, /^Taken back\. Your first answer stands: “Yes”\./);
+  assert.deepEqual((await mine())[0], ["Yes", true, undefined]);
+  await tell("answer", "No");
+  clock += MIN;
+  headless("More.");
+  await pass(20_000);
+  assert.match(jobs().at(-1).prompt, /^My answers to what you kept for me:\n- About "May I rename the shop\?" I changed my mind: No\. Before, I said "Yes"\./);
+  assert.deepEqual((await mine())[0], ["No", true, undefined]);
+  // the next message can't be sent: it hasn't heard it after all
+  clock += MIN;
+  await tell("answer", "Yes, but later");
+  W.fail = "no room";
+  headless("Even more.");
+  await pass(20_000);
+  assert.deepEqual((await mine())[0], ["Yes, but later", false, undefined]);
+  W.fail = null;
+  await pass(6 * MIN);
+  assert.match(jobs().at(-1).prompt, /I changed my mind: Yes, but later\. Before, I said "No"/);
+  await A.autopilotStop(null, { id });
+  await assert.rejects(tell("back"), /has stopped there/);
+  fresh();
+  await A.autopilotStart({ key: KEY, until: true, live: true });
+  await pass(0);
+});
 await t("words that put things live: with Live too it goes on, on its PC they are kept for the owner as a button", async () => {
   const reply = 'All checks pass. Say "push the release now" and I put it live.';
   headless(reply);
