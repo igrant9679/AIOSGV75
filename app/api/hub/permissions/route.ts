@@ -33,7 +33,8 @@ export async function GET(req: Request) {
       return r ? Response.json(r) : Response.json({ error: "unknown request" }, { status: 404 });
     }
     const [{ items, unreachable, missed }, settings] = await Promise.all([pendingFleet(), readAlertSettings()]);
-    return Response.json({ items, unreachable, missed, mode: settings.permissions.mode, waitSeconds: settings.permissions.waitSeconds });
+    const now = Date.now();
+    return Response.json({ items: items.map((i) => ({ ...i, leftMs: Math.max(0, i.expiresAt - now) })), unreachable, missed, mode: settings.permissions.mode, waitSeconds: settings.permissions.waitSeconds });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
   }
@@ -49,6 +50,8 @@ export async function POST(req: Request) {
   try {
     if (body.action === "decide") {
       if (!body.id || (body.behavior !== "allow" && body.behavior !== "deny")) return Response.json({ error: "id and behavior required" }, { status: 400 });
+      // the button isn't there for them; a lasting rule on a machine is the owner's (rule 312)
+      if (body.always && (await actorOf(req)).role !== "owner") return Response.json({ error: "Only the owner can always allow something. Press Allow for this one time." }, { status: 403 });
       const r = await decideFleet(body.host ?? "", body.id, body.behavior, { always: body.always, message: body.message });
       return Response.json({ ok: true, request: r });
     }

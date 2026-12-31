@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
 import type { PermissionRequest } from "@/lib/permissions";
-import { foldedSaid, inTurn, leftSaid, PROMPTS_WIDE, standing } from "@/lib/promptCardRules";
+import { foldedSaid, inTurn, leftSaid, onThisClock, PROMPTS_WIDE, standing } from "@/lib/promptCardRules";
+import { useMe } from "./PeoplePanel";
 import { usePromptsOnPage, useSettled } from "./promptsOnPage";
 
 const ASIDE = "mc-prompts-aside";
@@ -35,6 +36,7 @@ export default function PermissionPrompts() {
   const [opened, setOpened] = useState(false);
   const [, tick] = useState(0);
   const onPage = usePromptsOnPage();
+  const me = useMe();
   const notified = useRef(new Set<string>());
 
   const load = useCallback(async () => {
@@ -42,7 +44,7 @@ export default function PermissionPrompts() {
       const r = await fetch("/api/hub/permissions", { cache: "no-store" });
       if (!r.ok) return;
       const b = (await r.json()) as { items?: PermissionRequest[] };
-      const list = b.items ?? [];
+      const list = onThisClock(b.items ?? [], Date.now());
       setItems(list);
       // browser notification for new ones (if this computer allows notifications)
       if (typeof Notification !== "undefined" && Notification.permission === "granted" && localStorage.getItem("mc-browser-alerts") === "on") {
@@ -88,7 +90,7 @@ export default function PermissionPrompts() {
   };
 
   const now = Date.now();
-  const waiting = inTurn(items.filter((p) => !onPage.includes(`perm:${p.host}:${p.id}`)), now);
+  const waiting = inTurn(items.filter((p) => !onPage.includes(`perm:${p.host}:${p.id}`)));
   const { cards, folded } = standing(waiting, aside, opened);
   // the cards move up when one is answered or another arrives: a tap meant for the one before must not reach the next
   const settled = useSettled(cards.map((p) => p.id).join(" "));
@@ -102,12 +104,12 @@ export default function PermissionPrompts() {
 
   if (!waiting.length) return null;
   return (
-    <div className="prompt-cards above-phone-tabs fixed inset-x-3 bottom-3 z-[60] flex flex-col gap-2 sm:inset-x-auto sm:right-4 sm:w-[26rem]" role="region" aria-label="Permission prompts">
+    <div className="prompt-cards above-phone-tabs pointer-events-none fixed inset-x-3 bottom-3 z-[60] flex flex-col gap-2 sm:inset-x-auto sm:right-4 sm:w-[26rem]" role="region" aria-label="Permission prompts">
       {folded.length > 0 && (
         <button
           type="button"
           onClick={() => setOpened(true)}
-          className="flex min-h-[40px] cursor-pointer items-center gap-2 self-end rounded-full border bg-panel px-4 text-[12px] font-semibold text-ink shadow-xl"
+          className="pointer-events-auto flex min-h-[40px] cursor-pointer items-center gap-2 self-end rounded-full border bg-panel px-4 text-[12px] font-semibold text-ink shadow-xl"
           style={{ borderColor: ACCENTS.amber.base }}
         >
           <span className="inline-block h-2 w-2 rounded-full" style={{ background: ACCENTS.amber.base }} />
@@ -118,7 +120,7 @@ export default function PermissionPrompts() {
         const off = busy === p.id || !settled;
         const where = p.cwd.split(/[\\/]/).filter(Boolean).pop() ?? p.cwd;
         return (
-          <div key={p.id} className={`rounded-2xl border bg-panel p-3 shadow-xl ${i ? "prompt-roomy" : ""}`} style={{ borderColor: ACCENTS.amber.base }}>
+          <div key={p.id} className={`pointer-events-auto rounded-2xl border bg-panel p-3 shadow-xl ${i ? "prompt-roomy" : ""}`} style={{ borderColor: ACCENTS.amber.base }}>
             <div className="flex items-center gap-2">
               <span className="inline-block h-2 w-2 animate-pulse rounded-full" style={{ background: ACCENTS.amber.base }} />
               <p className="min-w-0 flex-1 truncate text-[12px] font-semibold text-ink">Claude wants permission · {p.hostLabel}</p>
@@ -147,7 +149,7 @@ export default function PermissionPrompts() {
               >
                 Allow
               </button>
-              {p.suggestions && (
+              {p.suggestions && (!me || me.role === "owner") && (
                 <button
                   type="button"
                   disabled={off}

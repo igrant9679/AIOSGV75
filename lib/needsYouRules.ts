@@ -704,7 +704,8 @@ export interface QuickAnswers {
 export function quickAnswers(text: string): QuickAnswers {
   const own = CHOICES.exec(text);
   if (own) {
-    const say = answerOptions(own[1].split("|"));
+    // "[yes | no]" as the session wrote it stood in small letters beside the "No" and "It’s done" of other questions
+    const say = answerOptions(own[1].split("|")).map((w) => (/^(?:yes|no)\b/.test(w) ? w[0].toUpperCase() + w.slice(1) : w));
     if (say.length > 1 && say.length === own[1].split("|").length) return { text: text.slice(0, own.index).trim(), say };
   }
   const plain = text.replace(/“[^”]*”|"[^"\n]*"/g, "“…”").replace(/[*_`]+/g, "").replace(/\s+/g, " ").trim();

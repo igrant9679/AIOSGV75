@@ -66,7 +66,7 @@ function TimeLeft({ until }: { until: number }) {
   }, []);
   return (
     <p className="mt-1 text-[12px] font-medium" style={{ color: until > now ? ACCENTS.amber.base : "var(--color-ink-faint)" }}>
-      {until > now ? `Answer within ${leftSaid(until, now)}` : "Its time is up."}
+      {until > now ? `Answer within ${leftSaid(until, now)}` : "Answer now: its time is nearly up."}
     </p>
   );
 }

@@ -290,7 +290,7 @@ export default function SessionsSection() {
                           <span className="block truncate text-xs font-semibold text-ink">{s.title}</span>
                           <span className="block truncate font-mono text-[10px] text-ink-faint">
                             <span className="text-ink-dim">{label(s.host)}</span> · {s.project} · {r.running ? (r.live?.since ? `turn started ${ago(r.live.since)} ago` : "running") : `${ago(s.updatedAt)} ago`}
-                            {s.userTurns ? ` · ${s.userTurns} prompts` : ""}
+                            {s.userTurns ? ` · ${s.userTurns} ${s.userTurns === 1 ? "prompt" : "prompts"}` : ""}
                             {s.tokensIn + s.tokensOut ? ` · ${fmtTokens(s.tokensIn + s.tokensOut)} tokens` : ""}
                             {jobs.some((j) => j.key === s.key && ["queued", "sent", "running"].includes(j.status)) ? " · reply in progress" : ""}
                           </span>

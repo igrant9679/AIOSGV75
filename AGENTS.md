@@ -5434,6 +5434,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - `inTurn` (lib/promptCardRules.ts, pure): the one that runs out first stands in front. Where a second would cover the page (narrower
       than 640 px or lower than 700, so also a phone held sideways) it is one card and "+ 4 more after this"; elsewhere up to three
       (`.prompt-roomy` / `.prompt-tight` in globals.css).
+    - The LISTS follow (`givesUp`, lib/snoozeRules.ts, in `byNewest` and `roundOrder`): the Inbox had a question with six minutes left
+      behind one that had until tomorrow, and one at a time even behind a missed one, which waits two days.
     - "Not now" folds what stands there into one line ("4 questions: allow or deny? 7 min left") that opens it again; a new question comes
       up by itself. It answers nothing, and is kept for that tab only (sessionStorage).
     - A question floats UNTIL IT HAS A CARD ON THE PAGE (`useShowsPrompt`, components/hub/promptsOnPage.ts: each card of the Inbox says so
@@ -5444,6 +5446,11 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - A card that has just come under the finger takes no tap for `SETTLE_MS`: the second half of a double tap on Allow would otherwise say
       yes to the next question, unread. Any list whose buttons move up after a press needs the same (`useSettled`; the Inbox's list has it).
       It compares what stands there with what stood still, while drawing: an effect that switches buttons off comes one moment too late.
+    - TIME: `expiresAt` is a moment on the asking PC's clock, and one a minute behind had its question hidden here while Allow still
+      worked. Whoever hands questions on says how long is LEFT (`leftMs`), and whoever gets them counts from there (`onThisClock`, at
+      both steps: PC to PC, and to the browser). A page never drops one by its own clock; its machine lists only what waits.
+    - "Always allow" is the owner's: not on a member's cards, and the route refuses it from anyone else (403).
+    - The floating box is as wide as a phone: it lets taps through (`pointer-events-none`), only what is in it takes them.
     - The machine that has the session writes its title into the request (`session`, within a second, beside rule 311's look at the disk and
       not after it: the hook gives up after three). The Board's
       card said no project at all: the snapshot read `project`, which a request doesn't have; it is the folder's name.

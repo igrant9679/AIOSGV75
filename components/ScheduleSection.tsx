@@ -144,7 +144,7 @@ export default function ScheduleSection() {
           <span className="mt-1 shrink-0">
             <StatusOrb accent={err || view.error ? "rose" : here ? "amber" : "cyan"} pulsing={false} size={7} />
           </span>
-          <span className="min-w-0 flex-1">
+          <span className="min-w-0 flex-1 basis-[80%] sm:basis-0">
             {here ? (
               <>
                 {`${view.stored.length === 1 ? "This is the schedule" : `These are the ${view.stored.length} schedules`} stored on this machine. ${view.stored.length === 1 ? "It does" : "They do"} not run while this machine isn't the master${view.on ? ` (${view.on.label} is)` : ""}; `}
@@ -157,13 +157,13 @@ export default function ScheduleSection() {
             {err && <span className="block pt-1 text-neon-rose">{err}</span>}
           </span>
           {view.stored.length > 0 && (
-            <button type="button" onClick={() => setStoredView((v) => !v)} className="shrink-0 cursor-pointer rounded-md border border-line px-2 py-0.5 font-mono text-[11px] text-ink hover:border-line-bright">
+            <button type="button" onClick={() => setStoredView((v) => !v)} className="ml-5 shrink-0 cursor-pointer rounded-md border border-line px-2 py-0.5 font-mono text-[11px] text-ink hover:border-line-bright sm:ml-0">
               {here ? (view.on ? `Back to ${view.on.label}'s list` : "Back") : "Show the ones stored here"}
             </button>
           )}
         </div>
       )}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <div style={accentVar("cyan")}>
           <Panel title="Total Jobs">
             <div className="p-4" style={{ background: `radial-gradient(150px 80px at 100% 0%, ${ACCENTS.cyan.soft}, transparent 70%)` }}>
@@ -234,7 +234,7 @@ export default function ScheduleSection() {
             title={`${g.label}`}
             right={
               <span className="rounded-full px-2 py-0.5 font-mono text-[10px] font-bold" style={{ background: gc.soft, color: gc.base }}>
-                {list.length} JOBS
+                {list.length} {list.length === 1 ? "JOB" : "JOBS"}
               </span>
             }
             delay={0.14 + gi * 0.05}

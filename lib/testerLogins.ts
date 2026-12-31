@@ -53,7 +53,7 @@ export async function saveLogin(b: { id?: unknown; label?: unknown; site?: unkno
   const origin = cleanOrigin(b.site);
   const username = String(b.username ?? "").trim().slice(0, 200);
   const password = typeof b.password === "string" ? b.password : "";
-  if (!label) throw new Error("Name the sign-in (for example: Velocity staging tester).");
+  if (!label) throw new Error("Name the sign-in (for example: Shop staging tester).");
   if (!origin) throw new Error("Give the site's address, starting with https://.");
   if (!username) throw new Error("Give the test account's user name or email.");
   if (!password || password.length > 500) throw new Error("Type the test account's password.");

@@ -25,13 +25,13 @@ export default function AccountPin({ value, onChange, label = "Accounts" }: { va
   const tools = [...new Set(accounts.map((a) => a.tool))].filter((t) => accounts.filter((a) => a.tool === t).length > 1 || value?.[t]);
   if (!tools.length) return null;
   return (
-    <span className="flex flex-wrap items-center gap-2" title="Several logins of the same tool are in your fleet. Choose one to keep this work on machines signed in to it; 'any' lets Mission Control pick.">
+    <span className="flex flex-wrap items-center gap-2" title="Several logins of the same tool are in your fleet. Choose one to keep this work on machines signed in to it; 'any' lets Daedalus pick.">
       <span>{label}:</span>
       {tools.map((t) => (
-        <label key={t} className="flex items-center gap-1">
+        <label key={t} className="flex min-w-0 max-w-full items-center gap-1">
           {toolShort(t)}
           <select
-            className="rounded border border-white/10 bg-transparent px-1 py-0.5 text-[10px] text-ink"
+            className="min-w-0 max-w-full rounded border border-line bg-transparent px-1 py-0.5 text-[10px] text-ink"
             value={value?.[t] ?? ""}
             onChange={(e) => {
               const next = { ...(value ?? {}) };

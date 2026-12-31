@@ -107,14 +107,26 @@ export const heldBySnooze = (id: string, all: Snoozes, now: number): boolean => 
 export const liveSnoozes = (all: Snoozes, now: number): Snoozes => Object.fromEntries(Object.entries(all).filter(([, s]) => now < s.until + STAYS_MS));
 
 interface Placed {
+  id?: string;
   at?: number;
+  /** can't be answered after this moment */
+  stands?: number;
   back?: number;
   /** rule 299: it has to be answered within a day, and by when */
   soon?: boolean;
   due?: number;
 }
-/** Newest first, and one that is back counts from the moment it came back. What has to be answered soon stands before all of it, the nearest time first (rule 299). */
-export const byNewest = (a: Placed, b: Placed): number => (b.soon ? 1 : 0) - (a.soon ? 1 : 0) || (a.soon && b.soon ? (a.due ?? 0) - (b.due ?? 0) : 0) || (b.back ?? b.at ?? 0) - (a.back ?? a.at ?? 0);
+/** An AI's permission request: when it gives up. Minutes, where everything else on the list has hours (rule 312). */
+export const givesUp = (i: Placed): number | undefined => (RUNS_OUT.test(i.id ?? "") ? (i.stands ?? (i.at ?? 0) + 10 * MIN) : undefined);
+const byEnd = (a: Placed, b: Placed): number => {
+  const [x, y] = [givesUp(a), givesUp(b)];
+  return x === undefined && y === undefined ? 0 : x === undefined ? 1 : y === undefined ? -1 : x - y;
+};
+/**
+ * Newest first, and one that is back counts from the moment it came back. What has to be answered soon stands before all of
+ * it, the nearest time first (rule 299), and before that what gives up within minutes, the one that does so first in front.
+ */
+export const byNewest = (a: Placed, b: Placed): number => byEnd(a, b) || (b.soon ? 1 : 0) - (a.soon ? 1 : 0) || (a.soon && b.soon ? (a.due ?? 0) - (b.due ?? 0) : 0) || (b.back ?? b.at ?? 0) - (a.back ?? a.at ?? 0);
 
 // ─── until when ───
 

@@ -11,6 +11,8 @@ export interface RoundRow {
   group: string;
   /** rule 299: the moment it has to be answered by, when that is within a day */
   due?: number;
+  /** rule 312: an AI waits for a yes or a no, and gives up at this moment (`givesUp` in snoozeRules.ts) */
+  ends?: number;
   /** rule 301: the card it is a part of, which is what an alert names */
   of?: string;
 }
@@ -57,12 +59,12 @@ export function keptRound(raw: string | null, now: number): Round | null {
 const ORDER = ["approvals", "questions", "incidents", "drafts", "email", "other", "signins"];
 const rank = (g: string) => (ORDER.includes(g) ? ORDER.indexOf(g) : ORDER.indexOf("other"));
 
-/** The order of a round: what the alert named, then what has to be answered within a day, then by kind, the one that waited longest first; what was put off before, last. */
+/** The order of a round: what the alert named, then what gives up within minutes, then what has to be answered within a day, then by kind, the one that waited longest first; what was put off before, last. */
 export function roundOrder(rows: RoundRow[], first: string[], putOff: Record<string, number> = {}): string[] {
   const place = (r: RoundRow) => Math.max(first.indexOf(r.id), r.of ? first.indexOf(r.of) : -1);
   const named = (r: RoundRow) => (place(r) >= 0 ? place(r) : first.length);
   const off = (r: RoundRow) => (place(r) >= 0 ? 0 : (putOff[r.id] ?? 0));
-  return [...rows].sort((a, b) => named(a) - named(b) || (a.due ?? Infinity) - (b.due ?? Infinity) || off(a) - off(b) || rank(a.group) - rank(b.group) || (a.at ?? 0) - (b.at ?? 0) || (a.id < b.id ? -1 : 1)).map((r) => r.id);
+  return [...rows].sort((a, b) => named(a) - named(b) || (a.ends ?? Infinity) - (b.ends ?? Infinity) || (a.due ?? Infinity) - (b.due ?? Infinity) || off(a) - off(b) || rank(a.group) - rank(b.group) || (a.at ?? 0) - (b.at ?? 0) || (a.id < b.id ? -1 : 1)).map((r) => r.id);
 }
 
 /** The card to show: the one on screen, else the first that isn't put off. `after`: the one that would follow it. */

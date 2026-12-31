@@ -34,7 +34,7 @@ assert.match(b.line, /^2 things are waiting on you · 1 finished · 1 didn't fin
 assert.equal(briefFrom({ items }, now, now - 48 * h).finishedCount, 2);
 assert.equal(briefFrom({ items }, now, now + h).finishedCount, 1);
 assert.equal(briefFrom({ items }, now, 5).finishedCount, 1);
-assert.match(briefFrom({ items: [] }, now).line, /^Nothing is waiting on you · 0 finished\.$/);
+assert.match(briefFrom({ items: [] }, now).line, /^Nothing is waiting on you\.$/);
 assert.match(briefFrom({ items: [items[0]] }, now).line, /^1 thing is waiting on you/);
 // updates and checks that worked are counted apart, not listed; a failed one is still named
 const upkeep = [

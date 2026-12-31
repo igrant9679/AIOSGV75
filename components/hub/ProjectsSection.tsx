@@ -561,7 +561,7 @@ export default function ProjectsSection() {
                           <Renamable value={s.title} label="Rename this session" onSave={(t) => renameSession(s.key, t)} className="text-xs font-semibold text-ink" />
                           <span className="block truncate font-mono text-[10px] text-ink-faint">{timesLine(s)}</span>
                           <span className="block truncate font-mono text-[10px] text-ink-faint">
-                            {s.userTurns} prompts · {fmtTokens(s.tokensIn + s.tokensOut)} tokens
+                            {s.userTurns} {s.userTurns === 1 ? "prompt" : "prompts"} · {fmtTokens(s.tokensIn + s.tokensOut)} tokens
                             {s.host !== hub?.host ? ` · ${hub?.machines.find((m) => m.host === s.host)?.label ?? s.host}` : ""}
                             {s.projectSource === "ai" ? " · grouped by AI" : ""}
                             {s.hidden ? " · hidden" : ""}

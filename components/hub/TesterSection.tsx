@@ -9,7 +9,7 @@ import { agentInput, ago, AMBER, ROSE, useAgentApi } from "./useAgentApi";
  * tester found (with its screenshots), the apps it tests and the saved test sign-ins. A password is typed here only
  * on the machine's own screen; it goes straight to Windows' encryption and is never shown again.
  */
-type Run = { id: string; folder: string; project: string; goal: string; state: string; endedAt?: number; key?: string; open: number; failed: number; passed: number; needsYou: number; due: boolean; app: string | null; goesOn?: boolean; canNow?: boolean };
+type Run = { id: string; folder: string; project: string; title?: string; goal: string; state: string; endedAt?: number; key?: string; open: number; failed: number; passed: number; needsYou: number; due: boolean; app: string | null; goesOn?: boolean; canNow?: boolean };
 type View = {
   error?: string;
   host?: string;
@@ -20,7 +20,7 @@ type View = {
   canStore?: boolean;
   browser?: string | null;
   running?: Batch | null;
-  batches?: (Batch & { line: string })[];
+  batches?: (Batch & { line: string; title?: string })[];
   runs?: Run[];
 };
 
@@ -67,8 +67,8 @@ export default function TesterSection() {
         {v?.runs?.map((r) => (
           <div key={r.id} className="flex flex-col gap-1 border-t border-line pt-2 first:border-t-0 first:pt-0">
             <div className="flex flex-wrap items-baseline gap-2">
-              <a className="text-[13px] font-semibold text-ink hover:underline" href={`/workbench?folder=${encodeURIComponent(r.folder)}${remote && v?.host ? `&host=${encodeURIComponent(v.host)}` : ""}`}>{r.project}</a>
-              <span className="font-mono text-[10px] uppercase text-ink-faint">{r.state}{r.app ? ` · tests ${r.app}` : ""}</span>
+              <a className="text-[13px] font-semibold text-ink hover:underline" href={`/workbench?folder=${encodeURIComponent(r.folder)}${remote && v?.host ? `&host=${encodeURIComponent(v.host)}` : ""}`}>{r.title || r.project}</a>
+              <span className="text-[11px] text-ink-faint">{[r.state, r.title && r.title !== r.project ? `in ${r.project}` : "", r.app ? `tests ${r.app}` : ""].filter(Boolean).join(" · ")}</span>
             </div>
             <p className="text-[12px] text-ink-dim">{r.goal}</p>
             <p className="text-[11px] text-ink-faint">{r.open} open · {r.passed} passed · {r.failed} failed · {r.needsYou} need you{r.due ? " · due: it starts by itself" : r.goesOn && !r.app && (r.state === "running" || r.state === "held") ? " · name its app below, and they are tried while it goes on" : ""}</p>
@@ -85,7 +85,7 @@ export default function TesterSection() {
         {v?.batches?.map((b) => (
           <div key={b.id} className="flex flex-col gap-1 border-t border-line pt-2 first:border-t-0 first:pt-0">
             <button type="button" className="flex cursor-pointer flex-wrap items-baseline gap-2 text-left" onClick={() => setOpen(open === b.id ? null : b.id)}>
-              <span className="text-[13px] text-ink">{b.folder.split(/[\\/]/).pop()}</span>
+              <span className="text-[13px] text-ink">{b.title || b.folder.split(/[\\/]/).pop()}</span>
               <span className="text-[12px]" style={b.state === "error" ? ROSE : b.results.some((r) => r.status === "failed") ? ROSE : undefined}>{b.line}</span>
               <span className="text-[11px] text-ink-faint">{ago(b.at)}{b.url ? ` · ${b.url}` : ""}{b.by !== "tester" ? ` · by ${b.by}` : ""}</span>
             </button>
@@ -132,9 +132,9 @@ export default function TesterSection() {
             </div>
           ))}
           <div className="grid gap-2 sm:grid-cols-2">
-            <input className={agentInput} placeholder="Name (Velocity staging)" value={app.name} onChange={(e) => setApp({ ...app, name: e.target.value })} aria-label="App name" />
+            <input className={agentInput} placeholder="Name (Shop staging)" value={app.name} onChange={(e) => setApp({ ...app, name: e.target.value })} aria-label="App name" />
             <input className={agentInput} placeholder="https://staging.example.com" value={app.url} onChange={(e) => setApp({ ...app, url: e.target.value })} aria-label="App address" />
-            <input className={agentInput} placeholder="Matches: igrant9679/usip, usip" value={app.match} onChange={(e) => setApp({ ...app, match: e.target.value })} aria-label="Repositories or folders" />
+            <input className={agentInput} placeholder="Matches: owner/shop, shop" value={app.match} onChange={(e) => setApp({ ...app, match: e.target.value })} aria-label="Repositories or folders" />
             <select className={agentInput} value={app.loginId} onChange={(e) => setApp({ ...app, loginId: e.target.value })} aria-label="Sign-in">
               <option value="">No sign-in</option>
               {v?.logins?.map((l) => (
@@ -176,7 +176,7 @@ export default function TesterSection() {
                 void post("login", { action: "login-save", ...login }).then((j) => j && setLogin({ label: "", site: "", username: "", password: "" }));
               }}
             >
-              <input className={agentInput} placeholder="Name (Velocity staging tester)" value={login.label} onChange={(e) => setLogin({ ...login, label: e.target.value })} aria-label="Sign-in name" />
+              <input className={agentInput} placeholder="Name (Shop staging tester)" value={login.label} onChange={(e) => setLogin({ ...login, label: e.target.value })} aria-label="Sign-in name" />
               <input className={agentInput} placeholder="Site: https://staging.example.com" value={login.site} onChange={(e) => setLogin({ ...login, site: e.target.value })} aria-label="Site" />
               <input className={agentInput} placeholder="User name or email" value={login.username} onChange={(e) => setLogin({ ...login, username: e.target.value })} aria-label="User name" autoComplete="off" />
               <input className={agentInput} type="password" placeholder="Password" value={login.password} onChange={(e) => setLogin({ ...login, password: e.target.value })} aria-label="Password" autoComplete="new-password" />
