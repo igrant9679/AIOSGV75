@@ -7,7 +7,7 @@ registerHooks({ resolve: (s, c, next) => next(/^\.{1,2}\//.test(s) && !/\.\w+$/.
 // Tests lib/rolloutRules.ts (rule 128): Update all as a staged rollout.
 // Run: node --experimental-strip-types scripts/test-rollout.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { updatable, behind, planRollout, rolloutStep, rolloutText, blocksNewRollout } = await import(pathToFileURL(path.join(here, "..", "lib", "rolloutRules.ts")).href);
+const { updatable, behind, planRollout, rolloutStep, rolloutText, blocksNewRollout, rolloutJobs } = await import(pathToFileURL(path.join(here, "..", "lib", "rolloutRules.ts")).href);
 
 const m = (host, memGb, extra = {}) => ({ host, label: host, self: false, online: true, selfUpdate: 1, acceptsReplies: "edit", updatesAllowed: true, compare: { behind: 2, ahead: 0 }, memGb, ...extra });
 const C = "c".repeat(40);
@@ -75,3 +75,6 @@ assert.equal(blocksNewRollout({ ...r, state: "done" }), false);
   assert.deepEqual([p.test.host, ...p.rest.map((x) => x.host)], ["Legion7", "WINAI5"], "a machine still updating is left out");
 }
 console.log("ok - only a rollout still trying its first machine holds up the next");
+// rule 217: its requests are told when it ends, so none of them rings by itself
+assert.deepEqual(rolloutJobs({ test: { host: "A", label: "A", jobId: "sj-1" }, rest: [{ host: "B", label: "B", jobId: "sj-2" }, { host: "C", label: "C", off: true }] }), ["sj-1", "sj-2"]);
+assert.deepEqual(rolloutJobs(null), []);

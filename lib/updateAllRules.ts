@@ -120,7 +120,7 @@ export const netDone = (id: string, name: string, v: UpdView): NetDone => ({ id,
 export const quietEnd = (r: { state: string; auto?: boolean }, failed: string[], by: string | null): boolean => r.state === "done" && r.auto === true && !failed.length && by === "autopilot";
 
 /** What the owner is told when a rollout ends. `updated`: how many run it; `failed`, `off`: by label; `news`: what it brought (rule 230); `nets`: other networks that run it too (rule 237). */
-export function rolloutNote(r: { commit: string; state: string; note?: string; auto?: boolean; rest: unknown[] }, o: { updated: number; failed: string[]; off: string[]; news?: string; nets?: NetDone[] }): { title: string; body: string } | null {
+export function rolloutNote(r: { commit: string; state: string; note?: string; auto?: boolean; rest: unknown[] }, o: { updated: number; failed: string[]; off: string[]; news?: string; nets?: NetDone[]; again?: boolean }): { title: string; body: string } | null {
   const v = r.commit.slice(0, 7);
   if (r.state === "held") {
     return { title: "The update is stuck", body: `${r.note ?? "The first machine didn't update."} The other ${r.rest.length} keep the version they have. Fleet → Versions: send it to the rest anyway, or cancel.` };
@@ -128,7 +128,8 @@ export function rolloutNote(r: { commit: string; state: string; note?: string; a
   if (r.state !== "done") return null;
   if (!o.updated && o.failed.length) return { title: "The update didn't work", body: `${listOf(o.failed)} ${o.failed.length === 1 ? "keeps the version it" : "keep the version they"} had. Fleet → Versions says why.` };
   const parts = [`${r.auto ? "Installed by itself. " : ""}${o.updated} machine${o.updated === 1 ? "" : "s"} now run${o.updated === 1 ? "s" : ""} ${v}${o.nets?.length ? `, and ${listOf(o.nets.map((n) => `${n.updated} at ${n.name}`))}` : ""}.`];
-  if (o.failed.length) parts.push(`Didn't update: ${listOf(o.failed)}.`);
+  // `again`: self-healing sends it once more when the master has run this version for two hours (rule 173)
+  if (o.failed.length) parts.push(`Didn't update: ${listOf(o.failed)}.${o.again ? ` Daedalus asks ${o.failed.length === 1 ? "it" : "them"} again in about two hours.` : ""}`);
   const off = [...o.off, ...(o.nets ?? []).flatMap((n) => n.off)];
   if (off.length) parts.push(`${listOf(off)} ${off.length === 1 ? "is off and updates" : "are off and update"} when back on.`);
   return { title: o.failed.length ? "Update finished, but not everywhere" : "Update finished", body: parts.join(" ") + (o.news ?? "") };

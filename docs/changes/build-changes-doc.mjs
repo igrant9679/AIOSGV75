@@ -56,6 +56,15 @@ const SECTIONS = [
     ],
   },
   {
+    title: "An update that tripped over itself (31 Dec)",
+    intro: "One computer missed the release of 8:08 AM: it asked GitHub for the new version in the same second in which Daedalus looked at GitHub by itself. The two shared a small file of git's, and git gave up (rule 30). The second try worked. Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "Two at once is fine now", date: "31 Dec", what: "The update no longer uses that shared file. Tried 40 times each with something else asking GitHub at the same moment, the old way failed 34 times and the new way never." },
+      { name: "It says what is wrong", date: "31 Dec", what: "When GitHub can't be reached, the update says so. It tries three times first." },
+      { name: "One message, not two", date: "31 Dec", what: "That one failure rang your phone twice within 12 seconds. Now only the message at the end of an update names who didn't update, and it says that Daedalus asks again in about two hours." },
+    ],
+  },
+  {
     title: "Your settings and lists are saved more safely (31 Dec)",
     intro: "A virus scan, a backup or OneDrive can have a file open just when Daedalus wants to save it. There was one careful way to save, but many places still did it their own way (rule 316). Built and tested on 31 December, not released yet.",
     items: [
@@ -1953,6 +1962,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.20: repaired: an update could fail when Daedalus looked at GitHub in the same second, and one failure rang twice (rules 30, 217). Not released yet." },
   { date: "31 Dec 2026", change: "6.20: your own notes (task board, goals, journal, shared memory) and the nightly copy to GitHub are held to the same care as every other save (rule 316). Not released yet." },
   { date: "31 Dec 2026", change: "6.19: Recent questions lists what people asked; what Claude sessions asked is one tap away (rule 317). Not released yet." },
   { date: "31 Dec 2026", change: "6.18: the reading side of every save: a busy file never counts as empty, and a switch that is off stays off (rule 316). Not released yet." },

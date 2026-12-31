@@ -393,6 +393,28 @@ if should tools; then
 fi
 
 # ---- 5-6. The app ----------------------------------------------------------------
+# GitHub's newest commits into this clone. Another fetch in the same second (the app's own look at GitHub) can hold the
+# same ref for a moment: tried three times.
+get_fetched() {
+  local i
+  for i in 1 2 3; do
+    OUT="$(git fetch origin 2>&1)" && return 0
+    [ $i = 3 ] || sleep 3
+  done
+  return 1
+}
+# The branch moves on to what was fetched, only when nothing has to be merged. NOT "git pull": it reads what it fetched
+# back from .git/FETCH_HEAD, a file every other fetch in this folder writes too (2026-12-31: "Cannot fast-forward to
+# multiple branches").
+use_fetched() {
+  local i
+  for i in 1 2 3; do
+    OUT="$(git merge --ff-only "refs/remotes/origin/$1" 2>&1)" && return 0
+    echo "$OUT" | grep -q "index\.lock" || return 1
+    [ $i = 3 ] || sleep 3
+  done
+  return 1
+}
 move_blockers() { # move untracked files that block a checkout/pull into a backup folder
   echo "$1" | grep -q "untracked working tree files would be overwritten" || return 1
   local bk; bk="$(dirname "$REPO_DIR")/mc-untracked-backup-$STAMP"; local n=0
@@ -427,7 +449,7 @@ if should app; then
     if [ $DRY = 0 ]; then
       cd "$REPO_DIR" || exit 1
       git remote get-url origin >/dev/null 2>&1 || { git remote add origin "$REPO_URL"; info "added the GitHub remote"; }
-      git fetch origin >/dev/null 2>&1 || warn "git fetch failed"
+      GOT=1; get_fetched || { GOT=0; GOT_OUT="$OUT"; warn "git fetch failed: $OUT"; }
       CUR="$(git branch --show-current)"
       if [ "$CUR" != "$BRANCH" ]; then
         if git rev-parse --verify --quiet "refs/heads/$BRANCH" >/dev/null; then ARGS="checkout $BRANCH"; else ARGS="checkout -b $BRANCH origin/$BRANCH"; fi
@@ -435,9 +457,11 @@ if should app; then
         [ "$(git branch --show-current)" = "$BRANCH" ] && info "switched from '$CUR' to '$BRANCH'" || todo "couldn't switch to '$BRANCH': $OUT"
       fi
       git branch --set-upstream-to="origin/$BRANCH" "$BRANCH" >/dev/null 2>&1
-      OUT="$(git pull --ff-only 2>&1)"; RC=$?
-      if [ $RC -ne 0 ] && move_blockers "$OUT"; then OUT="$(git pull --ff-only 2>&1)"; RC=$?; fi
-      [ $RC -eq 0 ] && ok "code is up to date ($(git log -1 --format='%h %s'))" || todo "git pull failed - run 'git status' in $REPO_DIR: $OUT"
+      use_fetched "$BRANCH"; RC=$?
+      if [ $RC -ne 0 ] && move_blockers "$OUT"; then use_fetched "$BRANCH"; RC=$?; fi
+      if [ $GOT = 0 ]; then todo "couldn't get the newest code from GitHub - check the internet connection, then run the installer again: $GOT_OUT"
+      elif [ $RC -eq 0 ]; then ok "code is up to date ($(git log -1 --format='%h %s'))"
+      else todo "the newest code couldn't be put in place - run 'git status' in $REPO_DIR: $OUT"; fi
       cd "${TMPDIR:-/tmp}"
     fi
   fi
