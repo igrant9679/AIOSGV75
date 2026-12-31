@@ -153,7 +153,7 @@ const inside = (x) => plan("Grep", { pattern: "=", path: "D:/Work/shop", ...x })
 assert.deepEqual([inside({}).searched, inside({ output_mode: "count" }).searched, inside({ output_mode: "content" }).code, inside({ output_mode: "content", glob: "*.ts" }).code, inside({ output_mode: "content", type: "py" }).code, inside({ output_mode: "content", glob: "*.ts", type: "sh" }).code], [true, true, false, true, true, false]);
 
 // a long command doesn't keep the server busy
-for (const c of ["for a in b;do ".repeat(280), `ls ${" ".repeat(3900)}x`, "> ".repeat(1900), "a/".repeat(1900), `cat ${"../".repeat(130)}a.ts`, `ls ${"a".repeat(3900)}`]) {
+for (const c of ["for a in b;do ".repeat(280), `ls ${" ".repeat(3900)}x`, "> ".repeat(1900), "a/".repeat(1900), `cat ${"../".repeat(130)}a.ts`, `ls ${"a".repeat(3900)}`, `grep -E ${"word ".repeat(700)}✗ a.txt`, `ls ${"a".repeat(60)}\u0000`]) {
   const t = performance.now();
   bash(c.slice(0, 4000));
   assert.ok(performance.now() - t < 100, `${c.slice(0, 20)}: ${performance.now() - t} ms`);

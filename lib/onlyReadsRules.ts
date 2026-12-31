@@ -129,15 +129,16 @@ interface Part {
   words: string[];
   before: Before;
 }
-/** letters of any language, digits, and what is printed on a keyboard: a shell and this reader may disagree about anything else */
-const CHARS = /^(?:[\t\n\x20-\x7e]|\p{L}|\p{N})*$/u;
+/** anything but letters of any language, digits, and what is printed on a keyboard: a shell and this reader may disagree about it.
+ *  One sign at a time: "^(?:a|b)*$" with a letter in both halves took for ever over a long command with one "✗" in it. */
+const ODD = /[^\t\n\x20-\x7e\p{L}\p{N}]/u;
 const BARE = /[\p{L}\p{N}_./:,=+@%^~-]/u;
 const NOWHERE = /^(?:(?:[12]|&)?>{1,2} ?\/dev\/null|2>&1)(?=[ \t\n;|&]|$)/;
 
 /** The words of a command, part by part, as bash reads them; null when it holds anything this reader doesn't follow. */
 export function partsOf(command: string): Part[] | null {
   const c = command.replace(/\r\n/g, "\n");
-  if (!CHARS.test(c)) return null;
+  if (ODD.test(c)) return null;
   const parts: Part[] = [];
   let now: Part = { words: [], before: "" };
   let word: string | null = null;
