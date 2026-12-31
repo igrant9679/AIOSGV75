@@ -25,7 +25,12 @@ class Storage {
   getItem(k) {
     return Object.hasOwn(this, k) ? this[k] : null;
   }
+  /** how much it holds, but for this one */
+  used(but) {
+    return Object.keys(this).reduce((n, k) => n + (k === but ? 0 : k.length + this[k].length), 0);
+  }
   setItem(k, v) {
+    if (this.used(k) + k.length + String(v).length > (who.getStore()?.room ?? Infinity)) throw new Error("QuotaExceededError");
     if (!who.getStore()?.dead) this[k] = String(v);
   }
   removeItem(k) {
@@ -166,7 +171,17 @@ await t("a page that was only asleep, and another tab sent its words meanwhile: 
   q.resume();
   await sleep(15);
   assert.equal(a.files.d, "x\n", "a page that may still be open is left its words");
-  for (const k of Object.keys(storage)) storage[k] = JSON.stringify({ ...JSON.parse(storage[k]), at: Date.now() - 100_000 });
+  const asleep = () => {
+    for (const k of Object.keys(storage)) storage[k] = JSON.stringify({ ...JSON.parse(storage[k]), at: Date.now() - 100_000 });
+  };
+  asleep();
+  q.resume();
+  await sleep(60);
+  q.resume();
+  await sleep(15);
+  assert.equal(a.files.d, "x\n", "a computer that slept wakes both at once: the page they belong to has said since that it is there");
+  asleep();
+  q.resume(); // …and here it says nothing between two looks
   q.resume();
   await until("sent by the other tab", () => a.files.d.includes("first words"));
   p.type((x) => `${x} and more`);
@@ -360,6 +375,55 @@ await t("refused, and another tab is open: they stay with the page they were typ
   assert.deepEqual([sent.length, q.unsent().length, slot in storage], [before, 0, true]);
   ahead = 0;
 });
+await t("refused words that another page took over are gone from the first one as well, once they are thrown away there", async () => {
+  const storage = new Storage();
+  const sent = [];
+  const net = async (send) => (sent.push(send.mine), { why: "No.", refused: true });
+  const session = new Storage();
+  const p = await page(net, storage, session);
+  p.do(() => p.kept.open("d", "x", { on: "A" }));
+  p.type((x) => `${x} my words`);
+  await until("refused", () => p.unsent().length);
+  // a page loaded in the same tab; the browser keeps the first one for Back
+  const q = await page(net, storage, session);
+  q.resume();
+  await until("said there", () => q.unsent().length === 1);
+  q.do(() => q.unsent()[0].drop());
+  await until("gone here too", () => p.unsent().length === 0);
+  const before = sent.length;
+  await sleep(40);
+  assert.deepEqual([p.do(() => p.kept.shown().value), sent.length, Object.values(storage).filter((v) => v.includes("my words"))], ["x", before, []]);
+  // typed on here since: those words are this page's own
+  p.type((x) => `${x} again`);
+  await until("refused", () => p.unsent().length === 1);
+  const [slot] = Object.keys(storage).filter((k) => storage[k].includes(" again"));
+  p.type((x) => `${x} and more`);
+  storage[slot] = JSON.stringify({ at: Date.now(), taken: "someoneelse1" });
+  p.type((x) => `${x}, and more`);
+  await sleep(40);
+  assert.equal(p.unsent()[0]?.text, "x again and more, and more");
+});
+await t("no room left in the browser: words that aren't kept there keep the page from loading itself anew, and another page's aren't lost", async () => {
+  const storage = new Storage();
+  const net = async () => ({ why: "No.", refused: true });
+  const p = await page(net, storage, new Storage());
+  p.do(() => p.kept.open("d", "x", { on: "A" }));
+  p.type((x) => `${x} first words`);
+  await until("refused", () => p.unsent().length);
+  assert.equal(p.unsaved(), 0);
+  p.room = storage.used() + 5;
+  p.type((x) => `${x} and later ones`);
+  assert.equal(p.unsaved(), 1);
+  p.end();
+  for (const more of [0, 20, 60, 5000]) {
+    const q = await page(net, storage, p.session);
+    q.room = storage.used() + more;
+    q.resume();
+    await sleep(20);
+    assert.equal(Object.values(storage).filter((v) => v.includes("first words")).length, 1, `there once, with room for ${more} more`);
+    q.end();
+  }
+});
 await t("the record of a save can't be read just now: that is no proof that it never arrived, so the page sends it again", async () => {
   const dir = path.join(temp, `held${++count}`);
   fs.mkdirSync(dir);
@@ -383,6 +447,15 @@ await t("the record of a save can't be read just now: that is no proof that it n
     fs.renameSync(`${file}.away`, file);
     await save(two, [one], "Morning.\nCall Ann about the lease\n");
     assert.equal(note, "Morning.\nCall Ann about the lease\n");
+    // the list of the old ones can't be read, however long: a new save isn't one of them
+    fs.mkdirSync(path.join(dir, "data", "note-saves", "old.txt"));
+    await (await start())(`${Date.now().toString(36)}cccccccccc`, [], "Morning.\nMilk\n");
+    assert.match(note, /^Milk$/m);
+    // the power went away under a record: it arrived, and the line that was typed on since is that same line
+    [note] = ["Morning.\nCall Ann\n"];
+    fs.writeFileSync(file, "\0\0\0\0");
+    await (await start())(`${Date.now().toString(36)}dddddddddd`, [one], "Morning.\nCall Ann about the lease\nBuy milk\n");
+    assert.equal(note, "Morning.\nCall Ann about the lease\nBuy milk\n");
   } finally {
     process.chdir(home);
   }

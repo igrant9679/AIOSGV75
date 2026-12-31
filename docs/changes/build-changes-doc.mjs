@@ -58,7 +58,7 @@ const SECTIONS = [
   },
   {
     title: "Notes and tabs, looked at once more (31 Dec)",
-    intro: "Before the change to Goals, Journal and Shared Memory went out, a second pair of eyes looked twice for ways it could still lose or double something, and found seventeen (rules 319 and 320). These are the ones you could have met. Built and tested on 31 December, not released yet.",
+    intro: "Before the change to Goals, Journal and Shared Memory went out, a second pair of eyes looked three times for ways it could still lose or double something, and found twenty-three (rules 319 and 320). These are the ones you could have met. Built, tested and put live on your word on 31 December (6cf7a72).",
     items: [
       { name: "While machines update one after the other", date: "31 Dec", what: "The pages are new at once, the machines within half an hour. In between, words that were waiting to be saved could have replaced a whole note on a machine that wasn't updated yet. Now they wait for the update." },
       { name: "A browser that comes back after days", date: "31 Dec", what: "If a page was closed right after typing and opened again more than three days later, a line that had been finished or taken out elsewhere could come back. Now it doesn't." },
@@ -67,12 +67,15 @@ const SECTIONS = [
       { name: "A tapped alert while the web front starts again", date: "31 Dec", what: "An alert of another network, tapped in the seconds when the web front was starting again, could open the right page with your own network's content. Now it opens in the network the alert came from." },
       { name: "A network whose machines are all off", date: "31 Dec", what: "A tab of such a network showed an empty app with errors when another tab was on a different network. Now it says that the network isn't connected, and opens by itself once it is. \"Try again\" stays on that network." },
       { name: "One browser, two people", date: "31 Dec", what: "Words that weren't saved yet could have been sent under the name of whoever signed in next at the same browser. Now they wait for the person who typed them." },
+      { name: "A tab in the background leaves the others alone", date: "31 Dec", what: "When a network's only machine started again, a tab of that network in the background could switch every new tab over to it. Now a tab looks after itself only." },
+      { name: "A page left open when somebody else signs in", date: "31 Dec", what: "It went on saving, under the name of whoever had signed in since. Now nothing is taken from it any more until it is loaded again." },
+      { name: "After a power cut", date: "31 Dec", what: "If the power went away just as a note was saved, that note couldn't be saved from the same page any more. Now it can." },
       { name: "Two goals said in one breath", date: "31 Dec", what: "Of three goals dictated in a row the second could go missing. Now all three are there." },
     ],
   },
   {
     title: "Briefs for meetings only (31 Dec)",
-    intro: "Every calendar entry with someone else on it got a brief on your phone, and a follow-up email drafted afterwards (rule 321). Built and tested on 31 December, not released yet.",
+    intro: "Every calendar entry with someone else on it got a brief on your phone, and a follow-up email drafted afterwards (rule 321). Built, tested and put live on your word on 31 December (6cf7a72).",
     items: [
       { name: "A reminder is no meeting", date: "31 Dec", what: "An entry without a length, a reminder, a deadline or a private date gets no brief any more, and no follow-up email. In your calendar only one of six entries with other people on them was a real meeting. A call link, or a name that says people talk, always makes it one." },
       { name: "What you declined is left alone", date: "31 Dec", what: "A meeting you said no to still got its brief. Now it gets none, and neither does one that everybody else declined." },
@@ -81,7 +84,7 @@ const SECTIONS = [
   },
   {
     title: "Small things put right (31 Dec)",
-    intro: "Found while going through every page on a phone and through your Inbox (rules 57, 308). Built and tested on 31 December, not released yet.",
+    intro: "Found while going through every page on a phone and through your Inbox (rules 57, 308). Built, tested and put live on your word on 31 December (6cf7a72).",
     items: [
       { name: "The tester asks nobody", date: "31 Dec", what: "When Daedalus's tester reached for something it may not use, it waited ten minutes for a permission and then left a missed approval in your Inbox. Now that is refused at once and it goes on testing." },
       { name: "Room for words on a phone", date: "31 Dec", what: "In some rows a text was squeezed to a column a few letters wide, and some fields to half a word: on Connections, Agents, Fleet, Meetings, Self-test and Watcher. The rest of such a row now goes to the next line." },
@@ -90,7 +93,7 @@ const SECTIONS = [
   },
   {
     title: "Each tab stays with its network (31 Dec)",
-    intro: "On the web front the network you pick was shared by all tabs of the browser. With two tabs open, switching one of them also changed where the other one sent what you pressed or typed, though it still showed the first network (rule 320). Built and tested on 31 December, not released yet.",
+    intro: "On the web front the network you pick was shared by all tabs of the browser. With two tabs open, switching one of them also changed where the other one sent what you pressed or typed, though it still showed the first network (rule 320). Built, tested and put live on your word on 31 December (6cf7a72).",
     items: [
       { name: "A tab keeps its own", date: "31 Dec", what: "Every request now names the network its page was opened for. You can work in two networks side by side, each in its own tab." },
       { name: "Never a guess", date: "31 Dec", what: "Right after the web front restarts it doesn't know your other networks for a few seconds. It now says nothing until it does, and nothing you wrote is saved before that." },
@@ -98,7 +101,7 @@ const SECTIONS = [
   },
   {
     title: "The right answer beside each message (31 Dec)",
-    intro: "When a session's turn was very long, Daedalus didn't find where it had begun: only the end of its record was read (rule 241). Built and tested on 31 December, not released yet.",
+    intro: "When a session's turn was very long, Daedalus didn't find where it had begun: only the end of its record was read (rule 241). Built, tested and put live on your word on 31 December (6cf7a72).",
     items: [
       { name: "A session on Autopilot stood twice on Flow", date: "31 Dec", what: "Its last message still counted as running after the next one had started. It is now done as soon as its turn ends." },
       { name: "The answer of the turn after it", date: "31 Dec", what: "On the Board and on Flow such a message then showed what the session said one turn later. It now shows its own answer." },
@@ -107,7 +110,7 @@ const SECTIONS = [
   },
   {
     title: "Nothing cut off on a phone (31 Dec)",
-    intro: "Every page was checked at three phone sizes, this time also for what a panel silently cuts off at its edge (rule 57). Built and tested on 31 December, not released yet.",
+    intro: "Every page was checked at three phone sizes, this time also for what a panel silently cuts off at its edge (rule 57). Built, tested and put live on your word on 31 December (6cf7a72).",
     items: [
       { name: "Fields you couldn't reach", date: "31 Dec", what: "On Work, Runs, Fleet, Missions and Conversations some lists and fields ran past the edge of the screen, and on Watcher the button that adds a channel did. They now stay inside." },
       { name: "Long folder names", date: "31 Dec", what: "A long path goes on in the next line instead of disappearing at the edge." },
@@ -116,7 +119,7 @@ const SECTIONS = [
   },
   {
     title: "Two hands in one note (31 Dec)",
-    intro: "Goals, Journal and Shared Memory save themselves while you write, and each time the whole note was saved as the page had it. What an agent, a chat or Obsidian had added since the page was opened was gone with that (rule 319). Built and tested on 31 December, not released yet.",
+    intro: "Goals, Journal and Shared Memory save themselves while you write, and each time the whole note was saved as the page had it. What an agent, a chat or Obsidian had added since the page was opened was gone with that (rule 319). Built, tested and put live on your word on 31 December (6cf7a72).",
     items: [
       { name: "Both stay", date: "31 Dec", what: "A save now puts in only what you changed, on top of the note as it is at that moment. New lines from others appear on the page while you type, and the cursor stays where it is." },
       { name: "The same line, changed twice", date: "31 Dec", what: "Then both versions stay, one under the other. Nothing is thrown away, and you delete the one you don't want." },
@@ -2051,13 +2054,13 @@ const WAITING = [
 // Changes to this document itself.
 const HISTORY = [
   { date: "31 Dec 2026", change: "6.29: a page that couldn't read something says so instead of looking empty (rule 322). Not released yet." },
-  { date: "31 Dec 2026", change: "6.28: seventeen more ways a note or a browser tab could have gone wrong, put right before the release (rules 319, 320). Not released yet." },
-  { date: "31 Dec 2026", change: "6.27: briefs and follow-ups only for real meetings, with a choice per entry (rule 321). Not released yet." },
-  { date: "31 Dec 2026", change: "6.26: the tester never asks for permission (rule 308); squeezed texts on a phone and the wrong word for one (rule 57). Not released yet." },
-  { date: "31 Dec 2026", change: "6.25: words in Goals, Journal and Shared Memory survive a lost connection, a reload and another machine stepping in (rule 319), and each browser tab stays with its network (rule 320). Not released yet." },
-  { date: "31 Dec 2026", change: "6.24: a message to a session shows its own answer, also after a very long turn (rule 241). Not released yet." },
-  { date: "31 Dec 2026", change: "6.23: nothing cut off on a phone any more (rule 57). Not released yet." },
-  { date: "31 Dec 2026", change: "6.22: Goals, Journal and Shared Memory keep what others write while the page is open (rule 319). Not released yet." },
+  { date: "31 Dec 2026", change: "6.28: twenty-three more ways a note or a browser tab could have gone wrong, put right before the release (rules 319, 320). Released 6cf7a72." },
+  { date: "31 Dec 2026", change: "6.27: briefs and follow-ups only for real meetings, with a choice per entry (rule 321). Released 6cf7a72." },
+  { date: "31 Dec 2026", change: "6.26: the tester never asks for permission (rule 308); squeezed texts on a phone and the wrong word for one (rule 57). Released 6cf7a72." },
+  { date: "31 Dec 2026", change: "6.25: words in Goals, Journal and Shared Memory survive a lost connection, a reload and another machine stepping in (rule 319), and each browser tab stays with its network (rule 320). Released 6cf7a72." },
+  { date: "31 Dec 2026", change: "6.24: a message to a session shows its own answer, also after a very long turn (rule 241). Released 6cf7a72." },
+  { date: "31 Dec 2026", change: "6.23: nothing cut off on a phone any more (rule 57). Released 6cf7a72." },
+  { date: "31 Dec 2026", change: "6.22: Goals, Journal and Shared Memory keep what others write while the page is open (rule 319). Released 6cf7a72." },
   { date: "31 Dec 2026", change: "6.21: A session's conversation comes light and only what is new; an opened step stays open (rule 318). Released 5d94610." },
   { date: "31 Dec 2026", change: "6.20: your own notes (task board, goals, journal, shared memory) and the nightly copy to GitHub are held to the same care as every other save (rule 316). Released 8b8a8b9." },
   { date: "31 Dec 2026", change: "6.19: Recent questions lists what people asked; what Claude sessions asked is one tap away (rule 317). Released 5d94610." },

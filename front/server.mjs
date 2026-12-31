@@ -456,6 +456,9 @@ function netUnsure(req) {
 async function relay(req, res, url) {
   const sess = sessionOf(req);
   const person = sess?.person;
+  // a page that somebody else left open here: what they typed doesn't go out under this name
+  const who = req.headers["x-mc-who"];
+  if (who && who !== (person ?? "owner")) return json(res, 401, { error: "Somebody else is signed in at this browser now. Load the page again." });
   // a person's request goes only to a machine that will apply their role (an older version would not)
   const asPerson = Boolean(person);
   let env = null;
@@ -775,10 +778,11 @@ function offlinePage(name, id) {
 <script>
 document.getElementById("home").onclick=function(){fetch("/_front/api/env",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({env:"home"})}).then(function(){try{sessionStorage.setItem("mc-net","home")}catch(e){}location.assign("/")})};
 document.getElementById("again").onclick=function(){location.reload()};
-// loaded again in a tab that belongs to another network, while a new one was picked elsewhere (rule 320): back to its own
-try{var was=sessionStorage.getItem("mc-net"),nav=performance.getEntriesByType("navigation")[0];
-if(nav&&nav.redirectCount)sessionStorage.setItem("mc-net",${JSON.stringify(id)});
-else if(was&&was!==${JSON.stringify(id)})fetch("/_front/api/env",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({env:was})}).then(function(r){if(r.ok)location.reload()})}catch(e){}
+// loaded again in a tab that belongs to another network, while a new one was picked elsewhere (rule 320): back to its own, which its address
+// names; the picked one stays as it is, it is every tab's
+try{var was=sessionStorage.getItem("mc-net"),nav=performance.getEntriesByType("navigation")[0],to=new URL(location.href),q=to.searchParams;
+if((nav&&nav.redirectCount)||q.get("mc-net")===${JSON.stringify(id)})sessionStorage.setItem("mc-net",${JSON.stringify(id)});
+else if(was&&was!==${JSON.stringify(id)}&&!q.has("mc-net")){q.set("mc-net",was);location.replace(to)}}catch(e){}
 setTimeout(function(){location.reload()},30000);
 </script></body></html>`;
 }
@@ -827,7 +831,8 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith("/api/")) return await relay(req, res, url);
     // a network with no machine connected: every request it made came back 503 and the app crashed ("This page
     // couldn't load"), and the cookie kept it there. Say so, with a way back, instead of loading the app.
-    const env = envOf(req);
+    // the tab's own network, when its address names one (rule 320), else the picked one
+    const env = netOf(req) ?? envOf(req);
     if (env !== HOME && !activeMachine(env) && req.method === "GET" && !p.startsWith("/_next/") && !req.headers.rsc && /text\/html/.test(String(req.headers.accept || "")) && !(await whenThere(() => activeMachine(env), () => env))) {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; base-uri 'none'" });
       return res.end(offlinePage(envRegistry().get(env)?.name || env, env));
