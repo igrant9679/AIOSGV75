@@ -6,7 +6,7 @@ import fs from "node:fs";
 import { registerHooks } from "node:module";
 
 registerHooks({ resolve: (s, c, next) => next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c) });
-const { lighten, blocksOf, threadOf, entryOf, withBlock } = await import("../lib/threadPartsRules.ts");
+const { lighten, blocksOf, threadOf, entryOf, placeOf, withBlock } = await import("../lib/threadPartsRules.ts");
 const { partsOf, mergeParts, haveOf, readHave } = await import("../lib/answerPartsRules.ts");
 
 let n = 0;
@@ -145,9 +145,17 @@ const look = (page, body) => {
 }
 {
   const all = whole(50);
-  assert.deepEqual(entryOf(all, "t4"), { input: all[4].input, output: all[4].output });
-  assert.equal(entryOf(all, "nope"), null);
-  assert.equal(entryOf([tool(1, "a", null)], "t1").output, undefined);
+  const t = (entries, total = entries.length) => ({ entries, total });
+  assert.deepEqual(entryOf(t(all), "t4"), { input: all[4].input, output: all[4].output });
+  assert.equal(entryOf(t(all), "nope"), null);
+  assert.equal(entryOf(t([tool(1, "a", null)]), "t1").output, undefined);
+  // every reply counts its calls from 0: the place says which one is meant, also when some lines were added or lost since
+  const same = Array.from({ length: 9 }, (_, i) => (i % 3 ? { ...tool(i, `input ${i}`), id: "call_0" } : said(i)));
+  for (const i of [1, 2, 4, 5, 7, 8]) assert.equal(entryOf(t(same, 109), "call_0", 100 + i).input, `input ${i}`);
+  assert.equal(entryOf(t(same), "call_0", 0).input, "input 1");
+  assert.equal(entryOf(t(same), "call_0", 500).input, "input 8");
+  assert.equal(entryOf(t(same), "call_0").input, "input 8", "no place given: the last one");
+  assert.deepEqual([placeOf("12"), placeOf(null), placeOf(""), placeOf("-1"), placeOf("1e3")], [12, undefined, undefined, undefined, undefined]);
   ok("an opened row gets its own call, whole");
 }
 {

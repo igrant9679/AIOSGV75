@@ -4,7 +4,7 @@ import { PeerUnavailable, peerFetch } from "@/lib/peer";
 import { sessionsSnapshot } from "@/lib/sessions";
 import { readThread, type Thread } from "@/lib/sessionThread";
 import { partsAnswer } from "@/lib/answerParts";
-import { blocksOf, entryOf, withBlock } from "@/lib/threadPartsRules";
+import { blocksOf, entryOf, placeOf, withBlock } from "@/lib/threadPartsRules";
 import { readShareSettings } from "@/lib/sessionShare";
 import { renameSessions, setHidden } from "@/lib/sessionNaming";
 import { dismissJob, listJobs, localEntry, openLocal, readJobThread, refreshLanJobs, sendAgain, sessionJobsTick, startJob, type JobAccess, type JobMode, type OpenWhat } from "@/lib/sessionActions";
@@ -42,12 +42,13 @@ const NO_STEP = () => Response.json({ error: "That step isn't in the session any
  *        &limit=<n>          newest n entries (default 600, 0 = all)
  *        &have=<tag>         the `tag` of the thread the page has: { same: true } when nothing changed
  *        &light=1            for a page (rule 318): long tool calls with their line only (`more`), in blocks, and with `have` only the blocks that changed
- *        &entry=<id>         one tool call whole: { entry: { input, output? } }
+ *        &entry=<id>&at=<n>  one tool call whole: { entry: { input, output? } }; `at` = its place in the whole session, an id may repeat
  * GET ?jobThread=<jobId>  → full thread fetched from another machine
  */
 export async function GET(req: Request) {
   const url = new URL(req.url);
   try {
+    const at = placeOf(url.searchParams.get("at"));
     const key = url.searchParams.get("thread");
     if (key) {
       if (!KEY_RE.test(key)) return Response.json({ error: "bad key" }, { status: 400 });
@@ -56,7 +57,7 @@ export async function GET(req: Request) {
       if (!s) return Response.json({ error: "not on this machine", remote: true }, { status: 404 });
       const step = url.searchParams.get("entry");
       if (step) {
-        const entry = await localEntry(key, step);
+        const entry = await localEntry(key, step, at);
         return entry ? Response.json({ entry }) : NO_STEP();
       }
       const limit = Math.max(0, Math.min(Number(url.searchParams.get("limit") ?? 600) || 0, 20_000));
@@ -74,8 +75,8 @@ export async function GET(req: Request) {
         const ask = `/peer/thread?key=${encodeURIComponent(lanThread)}`;
         if (step) {
           // an older machine doesn't know "entry" and sends the whole thread: the step is in there
-          const r = await peerFetch<{ entry?: object } & Partial<Thread>>(host, `${ask}&entry=${encodeURIComponent(step)}`, { timeoutMs: 8_000 });
-          const entry = r.entry ?? entryOf(r.entries ?? [], step);
+          const r = await peerFetch<{ entry?: object } & Partial<Thread>>(host, `${ask}&entry=${encodeURIComponent(step)}${at === undefined ? "" : `&at=${at}`}`, { timeoutMs: 8_000 });
+          const entry = r.entry ?? (r.entries ? entryOf({ entries: r.entries, total: r.total ?? r.entries.length }, step, at) : null);
           return entry ? Response.json({ entry }) : NO_STEP();
         }
         return threadFor(url, await peerFetch<Thread>(host, `${ask}${url.searchParams.get("light") ? "&light=1" : ""}`, { timeoutMs: 8_000 }));
@@ -90,7 +91,7 @@ export async function GET(req: Request) {
       if (!t) return Response.json({ error: "not fetched yet" }, { status: 404 });
       const step = url.searchParams.get("entry");
       if (!step) return url.searchParams.get("light") ? threadFor(url, t) : Response.json(t);
-      const entry = entryOf(t.entries, step);
+      const entry = entryOf(t, step, at);
       return entry ? Response.json({ entry }) : NO_STEP();
     }
     await refreshLanJobs().catch(() => {}); // in-flight jobs on LAN machines: fresh progress

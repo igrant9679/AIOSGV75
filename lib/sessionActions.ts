@@ -509,11 +509,15 @@ export async function localThread(key: string, limit = 1500): Promise<Thread | n
   return s ? readThread(s, limit) : null;
 }
 
-/** One tool call of a session on this machine, whole (rule 318): among its newest entries, else in the whole file. */
-export async function localEntry(key: string, id: string): Promise<{ input: string; output?: string } | null> {
+/** One tool call of a session on this machine, whole (rule 318): among its newest entries, else in the whole file. `at`: its place. */
+export async function localEntry(key: string, id: string, at?: number): Promise<{ input: string; output?: string } | null> {
   const t = await localThread(key, 2000);
   if (!t) return null;
-  return entryOf(t.entries, id) ?? (t.truncated ? entryOf((await localThread(key, 0))?.entries ?? [], id) : null);
+  const older = t.truncated && at !== undefined && at < t.total - t.entries.length; // the same id may stand among the newest too
+  const found = older ? null : entryOf(t, id, at);
+  if (found || !t.truncated) return found;
+  const all = await localThread(key, 0);
+  return all && entryOf(all, id, at);
 }
 
 // ─── starting jobs ───

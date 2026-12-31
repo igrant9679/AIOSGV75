@@ -151,10 +151,13 @@ const when = (ts: number) => (ts ? new Date(ts).toLocaleString(undefined, { mont
 
 // ─── the thread ───
 
-/** `step`: where its input and result are asked for (rule 318). */
-const ToolEntry = memo(function ToolEntry({ e, onAnswer, imgBase, step }: { e: Extract<LightEntry, { kind: "tool" }>; onAnswer?: (text: string) => void; imgBase?: string | null; step?: string | null }) {
+/** `step`: where its input and result are asked for, `at`: its place in the whole session (rule 318). */
+const ToolEntry = memo(function ToolEntry({ e, at, onAnswer, imgBase, step }: { e: Extract<LightEntry, { kind: "tool" }>; at: number; onAnswer?: (text: string) => void; imgBase?: string | null; step?: string | null }) {
   const [opened, setOpened] = useState(false);
-  const [got, setGot] = useState<{ input: string; output?: string } | null>(null);
+  // a record that lost its oldest lines puts another step in this row: what was fetched for the one before isn't shown under it
+  const which = `${e.id} ${e.ts}`;
+  const [had, setGot] = useState<{ which: string; input: string; output?: string } | null>(null);
+  const got = had?.which === which ? had : null;
   const [bad, setBad] = useState<string | null>(null);
   const [again, setAgain] = useState(0);
   const finished = e.output !== undefined;
@@ -162,15 +165,15 @@ const ToolEntry = memo(function ToolEntry({ e, onAnswer, imgBase, step }: { e: E
     if (!opened || !e.more || !step) return;
     let left = false;
     setBad(null);
-    void readAnswer(fetch(`${step}&entry=${encodeURIComponent(e.id)}`), "a session's steps").then((j) => {
+    void readAnswer(fetch(`${step}&entry=${encodeURIComponent(e.id)}&at=${at}`), "a session's steps").then((j) => {
       if (left) return;
-      if (j.entry && typeof j.entry === "object") setGot(j.entry as { input: string; output?: string });
+      if (j.entry && typeof j.entry === "object") setGot({ ...(j.entry as { input: string; output?: string }), which });
       else setBad(typeof j.error === "string" ? j.error : "Its input and result didn't come.");
     });
     return () => {
       left = true;
     };
-  }, [opened, e.more, e.id, step, finished, again]); // `finished`: opened while it ran, its result comes later
+  }, [opened, e.more, e.id, which, at, step, finished, again]); // `finished`: opened while it ran, its result comes later
   // a question asked through a tool (the Claude app's wrap-up card, AskUserQuestion): show the question, not "TOOL"
   const ask = askFromTool(e.name, e.input);
   const [picks, setPicks] = useState<Record<number, string>>({});
@@ -225,6 +228,7 @@ const ToolEntry = memo(function ToolEntry({ e, onAnswer, imgBase, step }: { e: E
   }
   const tone = e.isError ? ACCENTS.rose : ACCENTS.cyan;
   const whole = e.more ? got : e;
+  const failed = bad && <>{bad} <button type="button" className="cursor-pointer underline" onClick={() => setAgain((n) => n + 1)}>Try again</button></>;
   return (
     <>
     <details className="group rounded-lg border border-line bg-black/[0.06]" onToggle={(ev) => setOpened(ev.currentTarget.open)}>
@@ -238,7 +242,7 @@ const ToolEntry = memo(function ToolEntry({ e, onAnswer, imgBase, step }: { e: E
       </summary>
       {!whole ? (
         <p className="border-t border-line px-2.5 py-2 text-[11px] text-ink-dim">
-          {bad ? <>{bad} <button type="button" className="cursor-pointer underline" onClick={() => setAgain((n) => n + 1)}>Try again</button></> : "Loading its input and result…"}
+          {failed || "Loading its input and result…"}
         </p>
       ) : (
       <div className="flex flex-col gap-2 border-t border-line px-2.5 py-2">
@@ -254,6 +258,7 @@ const ToolEntry = memo(function ToolEntry({ e, onAnswer, imgBase, step }: { e: E
             </pre>
           </div>
         )}
+        {whole.output === undefined && finished && <p className="text-[11px] text-ink-dim">{failed || "Loading its result…"}</p>}
       </div>
       )}
     </details>
@@ -387,7 +392,7 @@ function ThreadEntries({ thread, tool, showTools, running, onAnswer, onTap, imgB
         // named by its place in the whole session: an opened row stays open, and the same row, when newer ones come (rule 318)
         const key = thread.from + i;
         if (e.kind !== "tool") return <SaidEntry key={key} e={e} name={name} imgBase={imgBase} />;
-        return showTools || askFromTool(e.name, e.input) ? <ToolEntry key={key} e={e} onAnswer={onAnswer} imgBase={imgBase} step={step} /> : null;
+        return showTools || askFromTool(e.name, e.input) ? <ToolEntry key={key} e={e} at={key} onAnswer={onAnswer} imgBase={imgBase} step={step} /> : null;
       })}
       {ask && <WaitingEntry key={seenTo} label={ASK_LABEL[ask.reason]} text={ask.options?.length ? `${ask.text} (${ask.options.join(" / ")})` : ask.text} taps={tapAnswers(ask)} told={told} onTap={onTap && seenTo > 2_000 ? (a, g, t, u) => onTap(a, seenTo, g, t, u) : undefined} />}
       {says && onTap && seenTo > 2_000 && <WaitingEntry key={`says${seenTo}`} offer label="Suggested next" text={says.text} taps={says.say} told={told} onTap={(a, g, t, u) => onTap(a, seenTo, g, t, u)} />}

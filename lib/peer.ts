@@ -14,7 +14,7 @@ import { updateAtWork } from "./versionRules";
 import { handlePhone } from "./phoneAccess";
 import { BACKOFF_MS, callPlan, THERE_TIMEOUT_MS, thereWait } from "./peerWaitRules";
 import { readStored, readText, replaceFile } from "./safeWrite";
-import { lighten } from "./threadPartsRules";
+import { lighten, placeOf } from "./threadPartsRules";
 
 /**
  * Direct machine-to-machine link over the local network, so the machine group
@@ -619,7 +619,7 @@ async function routes(): Promise<Record<string, Handler>> {
       await gate();
       const id = q.get("entry"); // one tool call, for the row that was opened (rule 318)
       if (id) {
-        const entry = await actions.localEntry(q.get("key") ?? "", id);
+        const entry = await actions.localEntry(q.get("key") ?? "", id, placeOf(q.get("at")));
         if (!entry) throw Object.assign(new Error("That step isn't in the session any more."), { status: 404 });
         return { entry };
       }
