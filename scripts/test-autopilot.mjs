@@ -62,6 +62,9 @@ t("three failing turns in a row stop it", () => {
 t("plan limit stops at once; other errors retry once", () => {
   assert.equal(A.decide(base, { status: "error", error: "Claude usage limit reached, resets at 5pm", finishedAt: now }, noChecks, now).action, "stop");
   const r = A.decide(base, { status: "error", error: "spawn failed", finishedAt: now }, noChecks, now);
+  const tried = A.decide({ ...base, checkFails: 2 }, done("AUTOPILOT: DONE"), { ...noChecks, tried: [{ id: "t1", text: "The export opens" }] }, now);
+  assert.deepEqual([tried.action, tried.checkFails, tried.told], ["nudge", 0, ["t1"]], "what somebody tried is no failed check (rule 308)");
+  assert.match(tried.prompt, /^This was tried and doesn't work:\n- "The export opens"\n/);
   assert.deepEqual([r.action, r.errors], ["nudge", 1]);
   assert.equal(A.decide({ ...base, errors: 1 }, { status: "error", error: "spawn failed", finishedAt: now }, noChecks, now).action, "stop");
 });

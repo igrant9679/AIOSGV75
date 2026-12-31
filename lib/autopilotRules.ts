@@ -120,11 +120,16 @@ export interface CheckFacts {
   failed: { name: string; message: string }[];
   /** the folder has checks and this machine runs them after a turn by itself */
   expected: boolean;
+  /** rule 308: what somebody tried and found not working, and the session hasn't been told */
+  tried?: Tried[];
 }
+export type Tried = Pick<TestItem, "id" | "text" | "note">;
+/** so many of them in one message; the rest go with the one after it */
+export const TRIED_MAX = 8;
 
 export type Decision =
   | { action: "wait"; why: string }
-  | { action: "nudge"; prompt: string; why: string; checkFails: number; errors: number; idle?: number }
+  | { action: "nudge"; prompt: string; why: string; checkFails: number; errors: number; idle?: number; /** the tried things this message names */ told?: string[] }
   | { action: "rest"; rest: PilotRest; checkFails: number; errors: number; idle: number }
   | { action: "stop"; state: Exclude<RunState, "running" | "held">; why: string; checkFails?: number };
 
@@ -338,9 +343,11 @@ export function withoutLists(reply: string | undefined): string {
 
 export const testKey = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
-/** New items added to the list (same wording as an open one is not added twice). */
+/** New items added to the list (the same words are not added twice). One that didn't work, was told and is named again was put right: it is to be tried anew. */
 export function mergeTests(list: TestItem[], found: string[], turn: number, now: number, idOf: (i: number) => string): TestItem[] {
   const have = new Set(list.map((t) => testKey(t.text)));
+  const named = new Set(found.map(testKey));
+  list = list.map((t) => (t.status === "failed" && t.sentAt && named.has(testKey(t.text)) ? { ...t, status: "open", since: now, sentAt: undefined, turn } : t));
   const add: TestItem[] = [];
   found.forEach((text, i) => {
     const k = testKey(text);
@@ -362,12 +369,22 @@ export function fixText(failed: CheckFacts["failed"]): string {
   return `The project's checks failed after your last turn:\n${lines.join("\n")}\n\nFind the cause and fix it before anything else. The checks run again by themselves when you are done.`;
 }
 
+/** Rule 308: what was tried and doesn't work, for whatever message goes next. It says nothing about the project's own checks: those may be fine. */
+export function triedText(tried: Tried[] | undefined): string {
+  if (!tried?.length) return "";
+  const n = tried.length;
+  return `${n === 1 ? "This was tried and doesn't work" : "These were tried and don't work"}:\n${tried.map((t) => `- "${clean(t.text, 300)}"${t.note ? `: ${clean(t.note, 500)}` : ""}`).join("\n")}\n\nFind the cause and put ${n === 1 ? "it" : "them"} right before anything new. What you have put right goes under TESTS: again, in the same words, so that it is tried once more.`;
+}
+
 /**
  * What to do now. `asked`: the last reply leaves the owner something only they can do (needsYouRules.asksOwner);
  * `suggest`: the reply offered a next step (suggestsNext). `paused`: the fleet is paused.
  */
 export function decide(f: RunFacts, last: LastTurn | null, checks: CheckFacts, now: number, extra: TurnFacts = {}): Decision {
   if (f.until) return decideUntil(f, last, checks, now, extra);
+  const tried = (checks.tried ?? []).slice(0, TRIED_MAX);
+  const told = tried.length ? { told: tried.map((t) => t.id) } : {};
+  const say = (...parts: string[]) => [...parts, triedText(tried), rulesFooter(f)].filter(Boolean).join("\n\n");
   if (extra.owner?.stop) return { action: "stop", state: "stopped", why: extra.owner.stop };
   if (extra.paused) return { action: "wait", why: "The fleet is paused." };
   if (!last) return { action: "nudge", prompt: firstPrompt(f), why: "first turn", checkFails: 0, errors: 0 };
@@ -378,7 +395,7 @@ export function decide(f: RunFacts, last: LastTurn | null, checks: CheckFacts, n
     if (limitHit(last.error)) return { action: "stop", state: "stopped", why: `The plan hit its limit: ${clean(last.error, 200)}` };
     const errors = f.errors + 1;
     if (errors >= ERRORS_MAX) return { action: "stop", state: "stopped", why: `Its turns failed ${errors} times in a row: ${clean(last.error, 200)}` };
-    return { action: "nudge", prompt: `${nudgeText(f.turns)}\n\n${rulesFooter(f)}`, why: "the last turn failed; trying once more", checkFails: f.checkFails, errors };
+    return { action: "nudge", prompt: say(nudgeText(f.turns)), why: "the last turn failed; trying once more", checkFails: f.checkFails, errors, ...told };
   }
   // done: give its checks time to start and finish
   if (checks.expected && !checks.running && !checks.failed.length && now - finished < CHECK_GRACE_MS) return { action: "wait", why: "Waiting for the checks to start." };
@@ -387,7 +404,11 @@ export function decide(f: RunFacts, last: LastTurn | null, checks: CheckFacts, n
     const checkFails = f.checkFails + 1;
     if (checkFails >= CHECK_FAILS_MAX) return { action: "stop", state: "needs-you", why: `The checks failed after ${checkFails} turns in a row: ${clean(checks.failed[0].message, 240)}`, checkFails };
     if (overCap(f, now)) return { action: "stop", state: "needs-you", why: `${capText(f, now)} The checks are failing: ${clean(checks.failed[0].message, 200)}`, checkFails };
-    return { action: "nudge", prompt: `${fixText(checks.failed)}\n\n${rulesFooter(f)}`, why: "checks failed", checkFails, errors: 0 };
+    return { action: "nudge", prompt: say(fixText(checks.failed)), why: "checks failed", checkFails, errors: 0, ...told };
+  }
+  if (tried.length) {
+    if (overCap(f, now)) return { action: "stop", state: "needs-you", why: `${capText(f, now)} Tried and not working: ${clean(tried[0].text, 200)}` };
+    return { action: "nudge", prompt: say(), why: "something it built doesn't work", checkFails: 0, errors: 0, ...told };
   }
   if (saysDone(last.reply)) return { action: "stop", state: "done", why: "The session says the goal is met." };
   if (extra.asked) return { action: "stop", state: "needs-you", why: clean(extra.asked, 300) };
@@ -526,13 +547,16 @@ function decideUntil(f: RunFacts, last: LastTurn | null, checks: CheckFacts, now
   if (last && (last.status === "queued" || last.status === "sent" || last.status === "running")) return { action: "wait", why: last.status === "running" ? "The session is working." : "Waiting for the session to be free." };
   if (last?.status === "stopped") return { action: "stop", state: "stopped", why: "Its turn was stopped." };
   const answered = Boolean(x.answers?.length);
+  // what was tried and doesn't work goes along with whatever message is next, and only what is in it counts as told
+  const tried = (checks.tried ?? []).slice(0, TRIED_MAX);
   const send = (prompt: string, why: string, n: { checkFails?: number; errors?: number; idle?: number } = {}): Decision => ({
     action: "nudge",
-    prompt: `${answered ? `${answersText(x.answers!)}\n\n` : ""}${prompt}\n\n${untilFooter(f)}`,
+    prompt: [answered ? answersText(x.answers!) : "", prompt, triedText(tried), untilFooter(f)].filter(Boolean).join("\n\n"),
     why,
     checkFails: n.checkFails ?? 0,
     errors: n.errors ?? 0,
     idle: n.idle ?? 0,
+    ...(tried.length ? { told: tried.map((t) => t.id) } : {}),
   });
   const rest = (r: Omit<PilotRest, "at">, n: { checkFails?: number; errors?: number; idle?: number } = {}): Decision => ({ action: "rest", rest: { ...r, at: now }, checkFails: n.checkFails ?? 0, errors: n.errors ?? 0, idle: n.idle ?? 0 });
   if (x.busy) return { action: "wait", why: "The session is at work on what you wrote in it." };
@@ -548,6 +572,8 @@ function decideUntil(f: RunFacts, last: LastTurn | null, checks: CheckFacts, now
     const r = f.rest;
     // what they wrote or answered is no leave to use their part: it goes along when this goes on
     const pressed = f.go || (r.kind !== "plan" && (answered || (x.owner?.wroteAt ?? 0) > r.at));
+    // it waited because it had nothing left to do: something that doesn't work is something to do
+    if (r.kind === "you" && !pressed && tried.length && !f.checkFails && !f.errors && !x.signedOut) return send("", BROKEN);
     const over = pressed || (r.kind === "sign-in" ? !x.signedOut : (r.kind === "plan" && x.spent === null) || (r.until !== undefined && now >= r.until));
     if (!over) return { action: "wait", why: r.why };
     if (x.signedOut) return r.kind === "sign-in" ? { action: "wait", why: r.why } : rest({ kind: "sign-in", why: x.signedOut });
@@ -561,6 +587,8 @@ function decideUntil(f: RunFacts, last: LastTurn | null, checks: CheckFacts, now
   const d = decideNext(f, last, checks, now, x, send, rest);
   return (d.action === "nudge" && spare()) || d;
 }
+
+const BROKEN = "something it built doesn't work";
 
 type Send = (prompt: string, why: string, n?: { checkFails?: number; errors?: number; idle?: number }) => Decision;
 type Rest = (r: Omit<PilotRest, "at">, n?: { checkFails?: number; errors?: number; idle?: number }) => Decision;
@@ -590,6 +618,7 @@ function decideNext(f: RunFacts, last: LastTurn | null, checks: CheckFacts, now:
     const back = checkFails === CHECK_FAILS_MAX ? "\n\nThey have failed three turns in a row now. Go back to your last commit where they passed, and take another way or a smaller step." : "";
     return send(`${fixText(checks.failed)}${back}`, "checks failed", { checkFails });
   }
+  if (checks.tried?.length) return send("", BROKEN);
   if (saysWaiting(last.reply)) return rest({ kind: "you", why: x.asked ? clean(x.asked, 300) : "It can't go on before you answer." });
   const done = saysDone(last.reply);
   const idle = done || x.worked === false ? idleWas + 1 : 0;

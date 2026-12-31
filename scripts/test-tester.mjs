@@ -92,6 +92,12 @@ t("rule 308: the address a session names is offered, never a service's or a mail
   assert.deepEqual(T.sitesIn(["Checked on the real site.", ""]), []);
 });
 
+t("rule 308: a second project of the same name is an app of its own", () => {
+  assert.deepEqual([T.freeId("web", []), T.freeId("web", ["shop"]), T.freeId("web", ["web"]), T.freeId("web", ["web", "web-2"])], ["web", "web", "web-2", "web-3"]);
+  const id = T.freeId("a".repeat(40), ["a".repeat(40)]);
+  assert.equal(T.cleanApp({ id, name: "A", url: "https://a.example.net" }, []).id, id, "it is still an id");
+});
+
 t("rule 308: at an address people use it only looks", () => {
   const p = (live) => T.testerPrompt({ goal: "g", tests: [{ id: "t-1", text: "x" }], app: { name: "Shop", url: "https://shop.example.net", login: false, live }, folder: "C:/p" });
   assert.match(p(true), /People use this address for real, so you only look/);

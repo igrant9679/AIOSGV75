@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const load = (f) => import(pathToFileURL(path.join(here, "..", "lib", f)).href);
 const { livesFrom, marksFrom, meantFrom, kindOf, stopsFrom } = await load("stopRules.ts");
-const { cleanPower, stopText, serverSummary, explainGap } = await load("restartRules.ts");
+const { cleanPower, stopText, serverSummary, explainGap, serverTaskSay } = await load("restartRules.ts");
 
 const T = (s) => new Date(s).getTime();
 const now = T("2026-12-30T20:30:00");
@@ -112,4 +112,10 @@ const f = (code, more = {}) => ({ ...none, events, log: log(code), updateLog, ..
   assert.match(m.text, /was back 9 seconds later/);
   assert.match(m.text, /3 times in the last 24 hours/);
   console.log("ok - Health: nothing, once, and again and again");
+  assert.equal(serverTaskSay("Running", "Daedalus"), " Daedalus runs in a task of its own.");
+  assert.match(serverTaskSay("Ready", "Daedalus"), /without its own task this time; the next start/);
+  assert.match(serverTaskSay("Disabled", "Daedalus"), /switched off in Task Scheduler/);
+  assert.match(serverTaskSay("", "Daedalus"), /gets a task of its own at its next start/);
+  assert.equal(serverTaskSay(undefined, "Daedalus"), serverTaskSay("", "Daedalus"));
+  console.log("ok - Health says whether the server runs in its own task");
 }

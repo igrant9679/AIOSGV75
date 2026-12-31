@@ -139,7 +139,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `needsYouRules.ts` (does a reply wait on the owner, what it offers, the words it names as buttons; rules 68, 263),
   `missedRules.ts` (a session's missed approvals as one card, answered once; rule 310),
   `stopRules.ts` + `serverStops.ts` (when and why Daedalus's own server stopped by itself; rule 298; ended by a coding session's Git
-  Bash, and the server's own scheduled task in watchdog.ps1 that keeps it out of reach: rule 309),
+  Bash, and the server's own scheduled task in watchdog.ps1 that makes that far less likely: rule 309),
   `restarts.ts` + `restartRules.ts` (rule 131: why a machine was gone: restarts, crashes, sleep from its System log),
   `lightMode.ts` (rule 130: a small machine's optional background work off),
   `buildRepair.ts` (rule 127: a build left incomplete by an update that died is noticed, said, and repaired by the machine itself),
@@ -5291,7 +5291,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - An answer waits in `run.answers` until the session's next message or step: until then "back" removes it and the question is open again
       (`autopilotTell`). Once it has it (`done.got`) only another answer helps: it is told "I changed my mind: …", what was said before, and
       to put back what can safely be put back. Only the last word goes, and going back to what it has sends nothing.
-      "Leave it" from an outdated page never drops an answer.
+      "Leave it" from an outdated page never drops an answer. Working out the next message can take a minute (how much of the plan is used):
+      one of its answers taken back, changed or read meanwhile = nothing is sent, and the next look writes it anew (`sameAnswer`).
     - What came of it: the message lists the answers without a result, up to three times, and asks for `OUTCOME 3: …` (`whatCame`,
       `outcomeLines`, `becameForMe`), also in the middle of a turn. Such a line is no question and not in its last words. Three days are kept.
     - "back" is not kept for a silent machine (by then the session may have the answer); a changed answer is (rule 297), and goes there unless
@@ -5303,12 +5304,21 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     had ever been tried. A stopped run with more than twelve got one batch and no more.)
     - `dueRuns`: a stopped run until everything was tried; one that goes on every 20 minutes at most (`GAP_MS`), not while it rests to spare
       the plan, and only where `canTry` says so: the app has a known address, and either the run puts its work live or the address is on that
-      PC (else the tester would judge an old version). What failed is told with the run's next message and tried anew after that turn, four
-      times at most (`toRetry`, `TRIES`). Newest turn first (`openTests`).
+      PC (else the tester would judge an old version; the card then says "when Autopilot stops", `after`). What failed is told with the run's
+      next message and tried anew after that turn, four times at most (`toRetry`, `TRIES`). Newest turn first (`openTests`).
+    - WHAT FAILED IS NOT A FAILED CHECK (`CheckFacts.tried`, `triedText`): counted as one, three turns of findings sent a session back to its
+      last good commit and six stopped it. It goes along with whatever message is next (after a rest, a limit, a broken turn too), eight at
+      most, and only what the message NAMES counts as told (`Decision.told`): before, "Carry on where you stopped." marked them all. It
+      also ends a wait for having nothing left to do. A session that names a told point under TESTS: again has put it right: open anew.
     - ONLY LOOKING (`TesterApp.live`, on unless the owner unticks it): "People use it for real". The browser itself refuses, not the prompt:
       every request that isn't GET / HEAD / OPTIONS is stopped (except while `login` runs), and so is an address that does something by being
       opened (`actsWhenOpened`: a verb with the one thing it is for, /orders/5/delete); service workers are bypassed and a page's own line to
       its server can't send. The tester is told what was stopped and marks such a point "needs a person". Never loosen this in words.
+      The gate stands before EVERYTHING that can send, not only the first tab: another tab, a frame of another site, a shared or service
+      worker each arrive standing still (`Target.setAutoAttach`, `waitForDebuggerOnStart`) and run only once they are held (`arrived`); the
+      browser is ended before the line to it closes, or what stands still would go on. The tester follows a click into a new tab, and the
+      browser's own boxes ("Are you sure?") are answered: Cancel, or OK when the click says so (one used to hold it up for good).
+    - Two projects may both be called "web": a new app gets an id of its own (`freeId`), or it took the other's address and sign-in.
     - The owner says where it opens the app, in one tap: `sitesIn` offers the address the session itself names most (no mail addresses, no
       services); nothing is opened before that tap. **It works / It doesn't** beside each point settles it by hand; a wrong tap can be put back.
     - The tester's own Claude session is known beforehand (`--session-id`, `testersOwn`): its hooks make no event, or each batch would ring.
@@ -5316,7 +5326,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       (GET /api/autopilot?tests=<run>, READ op "autopilot-tests"). A run on an older version sends no counts: nothing is shown.
     Tests: scripts/test-tester.mjs, scripts/test-tester-look-only.mjs (a real browser against a made-up shop; skipped without one).
 
-309. **The server runs in a scheduled task of its own, so that nothing above it ever goes away.** (2026-12-30. WINAI5's server, "ended by
+309. **The server runs in a scheduled task of its own, so that a number above it is hardly ever given out again.** (2026-12-30. WINAI5's server, "ended by
     itself (code 143)" in rule 298's words, had been ended by a coding session on that PC, to the second when its `timeout 115 node …` ran
     out.)
     - WHY: Git Bash (msys2 / Cygwin, `exit_process_tree` in exit_process.h) ends a Windows program by its number AND every program whose
@@ -5327,6 +5337,14 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - HOW: `Start-Server` (watchdog.ps1) starts the task "Mission Control Server" (no trigger, no time limit, priority 5 = normal,
       Interactive / Limited, MultipleInstances PARALLEL: after an update the old server.cmd is still in its minute's wait when the new
       one has to start; the port keeps two servers apart). The chain is svchost -> conhost -> cmd -> node, all alive as long as the server.
+    - NOT IMPOSSIBLE, so never promise it: above svchost come services and wininit, whose starter (an smss.exe) ended at boot. Measured on
+      Raider18 (2026-12-31): its number (1492) came back 0 times in 3,000 program starts, a just-freed one after 103 at the soonest and 374
+      typically; numbers under 3000 went out 27 times in those 3,000. The stop is rare and the watchdog's
+      round has the server back within 5 minutes (server.cmd, which would ask at once: rule 298, is in the same tree and may be ended
+      too), so no keeper program holds that number.
+    - AFTER AN UPDATE: `Start-Again` (scripts/self-update.ps1) asks the watchdog up to three times (its task takes no second request while
+      a round is at work: IgnoreNew), then starts the server's own task itself (the watchdog starts nothing while a `next build` runs in
+      any folder), and only then server.cmd directly. Health's watchdog line says when the server runs without its task (`serverTaskSay`).
       `Set-ServerTask` makes it when it is missing or differs, without an administrator. No quotes in its command line: conhost
       --headless drops them, so the folder is the task's working directory. When the task can't be made or started, or is
       switched off, the old Start-Process is used and data/watchdog.log says so.

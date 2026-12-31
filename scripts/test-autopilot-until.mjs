@@ -46,7 +46,7 @@ const stubs = {
   "./standIn": `const w = globalThis.__w; export const claudeOut = () => w.out;`,
   "./sessionEvents": `const w = globalThis.__w; export const recordSessionNote = async (n) => { w.notes.push(n); }; export const eventsOfSession = async (k) => ({ events: w.events.filter((e) => e.key === k) });`,
   "./codeOps": `export const resolveFolder = async (f) => f; export const isRepo = async () => false; export const codeStatus = async () => ({}); export const codeBranch = async () => ({});`,
-  "./planUse": `const w = globalThis.__w; export const planOf = async (tool, fresh) => { w.planAsked.push([tool, fresh]); if (w.planFails) throw new Error("no"); return w.plan; };`,
+  "./planUse": `const w = globalThis.__w; export const planOf = async (tool, fresh) => { w.planAsked.push([tool, fresh]); await w.gate; if (w.planFails) throw new Error("no"); return w.plan; };`,
   "./sessionInbox": `const w = globalThis.__w; export const sessionMovedOn = async () => w.moved === true; export const takesNow = async () => w.takesNow === true;`,
 };
 registerHooks({
@@ -125,6 +125,38 @@ await t("failing checks: told to fix, told to step back at three, the owner at s
   assert.doesNotMatch(decide({ checkFails: 0 }, said("x"), {}, bad).prompt, /Go back to your last commit/);
   assert.match(decide({ checkFails: 2 }, said("x"), {}, bad).prompt, /Go back to your last commit where they passed/);
   assert.equal(decide({ checkFails: 5 }, said("x"), {}, bad).rest.kind, "you");
+});
+await t("rule 308: what was tried and doesn't work goes with the next message, whichever it is; only what is in it counts as told", () => {
+  const list = (n) => Array.from({ length: n }, (_, i) => ({ id: `t${i}`, text: `Thing ${i} opens`, note: i ? undefined : "a blank page" }));
+  const with_ = (n, more = {}) => ({ ...none, tried: list(n), ...more });
+  const one = decide({ checkFails: 0 }, said("Built it."), {}, with_(1));
+  assert.match(one.prompt, /^This was tried and doesn't work:\n- "Thing 0 opens": a blank page\n\nFind the cause/);
+  assert.deepEqual([one.why, one.told, one.checkFails, one.idle], ["something it built doesn't work", ["t0"], 0, 0]);
+  // it is no failed check: many turns in a row are nothing to go back a commit for, or to stop at
+  for (const k of [2, 5]) assert.deepEqual([decide({ checkFails: k }, said("x"), {}, with_(1))].map((d) => [d.action, d.checkFails, /last commit/.test(d.prompt)]), [["nudge", 0, false]]);
+  const many = decide({}, said("x"), {}, with_(R.TRIED_MAX + 2));
+  assert.deepEqual(many.told, list(R.TRIED_MAX).map((x) => x.id), "the rest goes with the message after it");
+  assert.ok(many.told.every((_, i) => many.prompt.includes(`"Thing ${i} opens"`)) && !many.prompt.includes(`"Thing ${R.TRIED_MAX} opens"`));
+  // with the project's own checks, after a rest, and after a turn that broke off
+  const both = decide({}, said("x"), {}, with_(1, { expected: true, failed: [{ name: "tests", message: "2 tests failed" }] }));
+  assert.match(both.prompt, /^The project's checks failed after your last turn:[\s\S]+This was tried and doesn't work:/);
+  assert.deepEqual([both.told, both.checkFails], [["t0"], 1]);
+  const rest = { kind: "limit", why: "at its limit", at: now - 3600_000, until: now - 1 };
+  const on = decide({ rest }, said("x"), {}, with_(1));
+  assert.match(on.prompt, /^Carry on where you stopped\.\n\nThis was tried and doesn't work:/);
+  assert.deepEqual(on.told, ["t0"]);
+  assert.match(decide({}, { status: "error", error: "Overloaded.", finishedAt: now }, {}, with_(1)).prompt, /Thing 0 opens/);
+  // it had nothing left to do, and now it has. Not where its turns or checks went wrong again and again
+  const you = { kind: "you", why: "It found nothing more worth doing", at: now - 3600_000 };
+  assert.equal(decide({ rest: you }, said("x"), {}).action, "wait");
+  assert.equal(decide({ rest: you }, said("x"), {}, with_(1)).why, "something it built doesn't work");
+  assert.equal(decide({ rest: you, checkFails: 6 }, said("x"), {}, with_(1)).action, "wait");
+  assert.equal(decide({}, said("x"), {}).told, undefined);
+});
+await t("rule 308: what it put right and names again is to be tried anew", () => {
+  const list = [{ id: "a", text: "The price shows on a phone.", turn: 1, at: 1, status: "failed", note: "cut off", sentAt: 5 }, { id: "b", text: "The list opens", turn: 1, at: 1, status: "failed" }, { id: "c", text: "The form sends", turn: 1, at: 1, status: "passed" }];
+  const got = R.mergeTests(list, ["the price shows on a phone", "The list opens", "The form sends", "A new thing"], 4, 9, (i) => `n${i}`);
+  assert.deepEqual(got.map((x) => [x.id, x.status, x.since]), [["a", "open", 9], ["b", "failed", undefined], ["c", "passed", undefined], ["n3", "open", undefined]], "one it hasn't been told of yet stays failed");
 });
 await t("the owner's hand comes first", () => {
   assert.deepEqual([decide({}, said("x"), { owner: { stop: "You told it to stop." } })].map((d) => [d.action, d.state]), [["stop", "stopped"]]);
@@ -578,6 +610,69 @@ await t("an answer from the owner goes along with the next message, once", async
   await pass(20_000);
   assert.doesNotMatch(jobs().at(-1).prompt, /12 euro/);
   assert.equal(jobs().length, 4);
+});
+await t("rule 307: an answer taken back or changed while the next message is being worked out isn't sent as it was", async () => {
+  await A.autopilotStop(null, { id: (await view()).id });
+  fresh();
+  await A.autopilotStart({ key: KEY, until: true, keep: 20 });
+  await pass(0);
+  headless("Built.\n\nFOR ME:\n- May I delete the old shop?\n\nAUTOPILOT: WAITING");
+  await pass(20_000);
+  const { id, forMe } = await view();
+  const before = jobs().length;
+  const tell = (what, text) => ((clock += 1000), A.autopilotTell({ id, what, item: forMe[0].id, text }));
+  // Claude is asked how much of the plan is used, and takes its time
+  const slowly = async (meanwhile) => {
+    let done;
+    W.gate = new Promise((r) => (done = r));
+    const asked = W.planAsked.length;
+    await tell("answer", "Yes");
+    while (W.planAsked.length === asked) await new Promise((r) => setTimeout(r, 2));
+    await meanwhile();
+    done();
+    W.gate = null;
+    await idle();
+  };
+  await slowly(async () => assert.match((await tell("back")).reply, /^Taken back\. The question is on the list again\./));
+  await pass(20_000);
+  assert.deepEqual([jobs().length - before, (await view()).forMe.length, (await view()).rest?.kind], [0, 1, "you"], "it goes on waiting");
+  clock += 60 * MIN; // the plan has to be read again
+  await slowly(() => tell("answer", "No"));
+  await pass(20_000);
+  assert.equal(jobs().length - before, 1);
+  assert.match(jobs().at(-1).prompt, /^- About "May I delete the old shop\?": No\r?$/m);
+  assert.doesNotMatch(jobs().at(-1).prompt, /: Yes/);
+});
+await t("rule 308 in the engine: what didn't work is told once, in the message that names it, after a rest too; and where it is tried", async () => {
+  await A.autopilotStop(null, { id: (await view()).id });
+  fresh();
+  await A.autopilotStart({ key: KEY, until: true });
+  await pass(0);
+  headless("Built.\n\nTESTS:\n- The list opens\n- The price shows\n- The form sends");
+  await pass(20_000);
+  const { id } = await view();
+  const list = async () => (await A.autopilotTests(id)).tests;
+  const told = async () => (await list()).filter((x) => x.sentAt).map((x) => x.text);
+  const tried = async (text, status, note) => A.autopilotTest(path.join(DIR, "shop"), { run: id, id: (await list()).find((x) => x.text === text).id, status, note });
+  assert.match((await A.autopilotTell({ id, what: "app", text: "shop.example.net" })).reply, /^The tester opens shop\.example\.net when Autopilot stops: until then the work stays on its PC\. It only looks there/);
+  assert.deepEqual((await view()).tests.app, { url: "https://shop.example.net/", live: true, after: true });
+  await tried("The price shows", "failed", "It is cut off.");
+  // the plan is at its limit: a rest, and the message after it names what doesn't work
+  Object.assign(jobs().at(-1), { status: "error", error: "Claude usage limit reached.", finishedAt: clock });
+  await pass(20_000);
+  assert.deepEqual([(await view()).rest.kind, await told()], ["limit", []]);
+  await pass(31 * MIN);
+  assert.match(jobs().at(-1).prompt, /^Carry on where you stopped\.\n\nThis was tried and doesn't work:\n- "The price shows": It is cut off\.\n/);
+  assert.deepEqual(await told(), ["The price shows"]);
+  headless("Put right.\n\nTESTS:\n- The price shows\n\nAUTOPILOT: WAITING");
+  await pass(20_000);
+  assert.deepEqual([(await view()).rest.kind, await told(), (await list()).map((x) => x.status)], ["you", [], ["open", "open", "open"]], "named again: to be tried anew");
+  // it waits for the owner, and then there is something to do.
+  const n = jobs().length;
+  await tried("The list opens", "failed");
+  await pass(20_000);
+  assert.deepEqual([jobs().length - n, (await view()).rest, await told()], [1, undefined, ["The list opens"]]);
+  assert.match(jobs().at(-1).prompt, /^This was tried and doesn't work:\n- "The list opens"\n\nFind the cause/);
 });
 await t("rule 307: an answer is taken back before the session has it, changed after, and says what came of it", async () => {
   await A.autopilotStop(null, { id: (await view()).id });

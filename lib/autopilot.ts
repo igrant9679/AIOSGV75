@@ -319,6 +319,9 @@ const answeredOf = (r: AutopilotRun): NonNullable<PilotView["answered"]> =>
     .flatMap(({ id, text, say, done }) => (done && (done.how === "left" || (done.how === "answered" && done.text)) ? [{ id, text, at: done.at, ...(say ? { say } : {}), how: done.how, ...(done.text ? { a: done.text } : {}), ...(done.got ? { got: true as const } : {}), ...(done.became ? { became: done.became } : {}) }] : []))
     .sort((a, b) => b.at - a.at)
     .slice(0, ANSWERED_SHOWN);
+/** The tried things a message names: the session has been told. */
+const toldOff = (tests: TestItem[], ids: string[] | undefined, at: number): TestItem[] => (ids?.length ? tests.map((t) => (ids.includes(t.id) ? { ...t, sentAt: at } : t)) : tests);
+const sameAnswer = (x: GivenAnswer) => `${x.item ?? ""}\n${x.q}\n${x.a}\n${x.handed?.id ?? ""}`;
 /** These answers have reached the session. */
 const got = (r: AutopilotRun, list: GivenAnswer[], now: number): void => {
   const ids = new Set(list.map((x) => x.item));
@@ -733,9 +736,8 @@ async function step(id: string): Promise<void> {
   const hand: Awaited<ReturnType<typeof ownersHand>> = atWork ? { busy: false, turn: null } : await ownersHand(run, jobs, job);
   // a turn in the session's own window is followed by no checks of Daedalus's: the session runs its own
   const checks = job && job.status === "done" && !job.live ? await checkFacts(run.folder, job.finishedAt ?? Date.now()) : { expected: false, running: false, failed: [] };
-  // the tester's (or owner's) failed items since the last turn are part of what to fix
-  const failedTests = run.tests.filter((t) => t.status === "failed" && !t.sentAt);
-  for (const t of failedTests) checks.failed.push({ name: "test", message: `A tester found a problem: "${t.text}" failed${t.note ? `: ${t.note}` : ""}.` });
+  // what the tester (or the owner) found not working and the session hasn't been told. No check of the project's: those may be fine
+  checks.tried = run.tests.filter((t) => t.status === "failed" && !t.sentAt);
   if (run.until) return stepUntil(run, job, last, checks, hand, { startJob, paused: isPaused(), needs });
   const asked = last?.status === "done" ? needs.asksOwner(last.reply) : null;
   // 'Say "push the release now"' is the owner's to say: it gets an ordinary nudge instead (rules 155, 263)
@@ -802,7 +804,7 @@ async function step(id: string): Promise<void> {
     if (!r || !live(r)) return;
     r.key = fresh.key;
     r.did = fresh.did;
-    r.tests = fresh.tests.map((t) => (t.status === "failed" && !t.sentAt ? { ...t, sentAt: Date.now() } : t));
+    r.tests = toldOff(fresh.tests, d.told, Date.now());
     r.lastJobId = started.id;
     r.turns += 1;
     r.checkFails = d.checkFails;
@@ -974,8 +976,13 @@ async function stepUntil(
   const mine = await mutate((all) => {
     const r = all.find((x) => x.id === run.id);
     if (!r || !live(r) || r.lastJobId !== run.lastJobId) return false;
+    // one of the answers in this message was taken back, changed or read meanwhile: the next look writes it anew
+    const stands = new Set((r.answers ?? []).map(sameAnswer));
+    if ((facts.answers ?? []).some((x) => !stands.has(sameAnswer(x)))) return false;
+    // likewise something it is told doesn't work, and somebody has just said it does
+    if (d.told?.some((id) => r.tests.find((t) => t.id === id)?.status !== "failed")) return false;
     harvest(r);
-    r.tests = r.tests.map((t) => (t.status === "failed" && !t.sentAt ? { ...t, sentAt: now } : t));
+    r.tests = toldOff(r.tests, d.told, now);
     // an answer given while this was being worked out goes with the next one
     const passed = new Set((facts.answers ?? []).map((x) => `${x.q}\n${x.a}`));
     r.answers = (r.answers ?? []).filter((x) => !passed.has(`${x.q}\n${x.a}`));
