@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.24",
+  version: "6.25",
 };
 
 const SUMMARY = [
@@ -47,6 +47,14 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Each tab stays with its network (31 Dec)",
+    intro: "On the web front the network you pick was shared by all tabs of the browser. With two tabs open, switching one of them also changed where the other one sent what you pressed or typed, though it still showed the first network (rule 320). Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "A tab keeps its own", date: "31 Dec", what: "Every request now names the network its page was opened for. You can work in two networks side by side, each in its own tab." },
+      { name: "Never a guess", date: "31 Dec", what: "Right after the web front restarts it doesn't know your other networks for a few seconds. It now says nothing until it does, and nothing you wrote is saved before that." },
+    ],
+  },
   {
     title: "The right answer beside each message (31 Dec)",
     intro: "When a session's turn was very long, Daedalus didn't find where it had begun: only the end of its record was read (rule 241). Built and tested on 31 December, not released yet.",
@@ -71,8 +79,11 @@ const SECTIONS = [
     items: [
       { name: "Both stay", date: "31 Dec", what: "A save now puts in only what you changed, on top of the note as it is at that moment. New lines from others appear on the page while you type, and the cursor stays where it is." },
       { name: "The same line, changed twice", date: "31 Dec", what: "Then both versions stay, one under the other. Nothing is thrown away, and you delete the one you don't want." },
-      { name: "The last words before you leave", date: "31 Dec", what: "Opening another day of the journal, or another workspace, first saves what you typed last. Putting the phone away does too." },
-      { name: "Without a connection", date: "31 Dec", what: "The page says **not saved yet, trying again** and saves by itself once the connection is back. A save whose answer got lost on the way is recognised, so nothing goes in twice." },
+      { name: "The last words before you leave", date: "31 Dec", what: "Opening another day or page, or putting the phone away, saves what you typed last at once. The other day opens right away and doesn't wait for that." },
+      { name: "Without a connection", date: "31 Dec", what: "The page says **not saved yet, trying again** and saves by itself once the connection is back. A line at the top of every page names the notes that still wait. Each save has a number, so one whose answer got lost on the way doesn't go in twice." },
+      { name: "A page that is closed too early", date: "31 Dec", what: "Words that aren't saved yet are also kept in the browser. Close or reload the page and they are saved the next time you open Daedalus there." },
+      { name: "Another machine steps in", date: "31 Dec", what: "When the main machine is off, the web front asks another one, whose copy of a note can be a moment old. Lines that are missing there no longer count as taken out." },
+      { name: "Tried with random days", date: "31 Dec", what: "Two devices typing, deleting and ticking in one note over a bad connection, for thousands of made-up days: every word there once, and nothing back that was taken out." },
     ],
   },
   {
@@ -1998,6 +2009,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.25: words in Goals, Journal and Shared Memory survive a lost connection, a reload and another machine stepping in (rule 319), and each browser tab stays with its network (rule 320). Not released yet." },
   { date: "31 Dec 2026", change: "6.24: a message to a session shows its own answer, also after a very long turn (rule 241). Not released yet." },
   { date: "31 Dec 2026", change: "6.23: nothing cut off on a phone any more (rule 57). Not released yet." },
   { date: "31 Dec 2026", change: "6.22: Goals, Journal and Shared Memory keep what others write while the page is open (rule 319). Not released yet." },

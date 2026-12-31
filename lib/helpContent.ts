@@ -600,7 +600,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
   "/journal": {
     what: "One page per day that saves as you type; agents add timestamped notes too.",
     useFor: ["Daily notes", "Seeing what agents logged today"],
-    tips: ["The heatmap shows your writing over 12 weeks; click a day to open it."],
+    tips: ["The heatmap shows your writing over 12 weeks; click a day to open it.", "It says “not saved yet, trying again” while there is no connection. Your words are kept in this browser until they are saved, also when you leave the page."],
     guide: ["goals-journal"],
   },
   "/memory": {

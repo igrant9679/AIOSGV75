@@ -99,7 +99,10 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `autoUpdate.ts` + `autoUpdateRules.ts` (rule 218: a network installs releases by itself, when switched on),
   `updateAllRules.ts` (rule 217: what Update all says, one line per network, the message when it ends; one for all networks, rule 237),
   `safeWrite.ts` + `tellWhy.ts` + `hookSpool.ts` (how a list is read and saved without losing it, and how a refused change is told; rule 285; every save goes through it, rule 316),
-  `noteMergeRules.ts` + `components/ui/useKept.ts` (Goals, Journal and Shared Memory while somebody else writes in the same note; rule 319),
+  `noteMergeRules.ts` + `keptNotes.ts` + `noteKinds.ts` + `noteSaves.ts` + `components/ui/useKept.ts` + `components/KeptNotes.tsx` (Goals,
+  Journal and Shared Memory while somebody else writes in the same note, the connection fails or the page is left; rule 319),
+  `askFor.ts` (one request of a page, with a time limit and the server's own words when it fails), `pageNet.ts` (a page names the network it
+  was opened for in every request; rule 320),
   `answerPartsRules.ts` + `answerParts.ts` (a page that looks again gets only the parts that changed; the page's side is components/hub/useParts.ts; rule 286),
   `growingFile.ts` (a session's transcript is read on from where the last reading stopped; every reader of one goes through it; rule 287),
   `threadPartsRules.ts` (the session page's conversation: what is folded away is left out, and only its blocks that changed travel; rule 318),
@@ -5632,23 +5635,50 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       The same lines changed on both sides: both stay, nobody is asked. `mergeTicks` does what the page did (tick, remove, add) to
       the list as it is now. `caretIn`: where the caret belongs afterwards.
     - PUT /api/vault/goals, /api/vault/journal and /api/memory take `was` (what the page started from) and answer what the note says now.
-      They also take `tried`: up to four texts of saves whose answer never came. Such a save may have arrived all the same; the note is then
-      judged from it, or the same lines went in twice.
-      Without `was` (an older page, another program) it is as before: the whole note is replaced. POST /api/vault/goals { text } adds one
+      Only what differs travels (`wasCut`, `cutWas`/`wasFrom`). Without `was` (an older page, another program) it is as before: the whole
+      note is replaced. POST /api/vault/goals { text } adds one
       goal: never read the list, add to it and send it back for that.
     - lib/vault.ts: every change of one note waits for the one before it (`inTurn`), agents' lines included. A new one that writes a note goes
       through it too. The profile that was put right by hand while it was being written anew stays as it is (`writeUserProfile`'s `was`).
-    - components/ui/useKept.ts: one save at a time, each from what the last one left; `useCaret` keeps caret and scroll. A page that lets
-      somebody write in a note uses both. Opening another day first saves the last words of this one, and stays when that fails.
+    - Every save has a number. A save whose answer never came may have arrived all the same, and that can't be told from the words: the next
+      one names the numbers before it (`tried`), and the machine knows which of them arrived (`saveOnce`, lib/noteSaves.ts: the texts are
+      kept three days in data/note-saves). One that comes in late, after a newer one, does nothing. The note is read last, right before it is
+      written: whatever stands between the two is time in which another program's line is lost.
+    - The web front may answer from another machine, whose copy of the note is older until OneDrive has caught up. A line that is missing there
+      was not taken out by anybody: the page says which machine it has the note from (`on` → `from`), and `mergeText(…, apart)` then only
+      adds.
+    - What is typed is kept by lib/keptNotes.ts, outside React: one save at a time, each from what the last one left. lib/noteKinds.ts has
+      the three kinds. components/ui/useKept.ts shows one of them and `useCaret` keeps caret and scroll: a page that lets somebody write in
+      a note uses both, and a text put in by the page itself (dictation) goes through `change((now) => …)`. Nobody waits for a save: another
+      day or page opens at once, and a line on every page (`KeptNotes`) says which words aren't saved yet.
+    - What isn't saved is also in the browser (localStorage `mc-kept|…`, with its network) and is sent on the next visit: at once after a
+      reload, after 90 s when another tab left it. A page never reloads by itself while something is unsaved (`mayReload`). An answer to a
+      read that was asked before the last save is no news (`asked`).
     - What a second reader found before it went out, ten things, all put right: lines are compared without their trailing blanks, so words typed
       after a pause aren't doubled, and the page's own line is the one that is kept; `appendMemory` and `appendJournalEntry` strip nothing and
       start a new line where the note has no line end; a goal that is there already keeps its words however long or empty it is
       (`GOAL_MAX` is for new ones); two equal goals are told apart; very long notes are compared in pieces, cut at lines that stand once in both.
     - A save that fails says so once ("not saved yet, trying again") and tries again by itself after 5, 15, 30 and then every 60 seconds,
       also for a day or workspace that isn't open any more; what couldn't be saved is there when that note is opened again. When the page is put
-      away (`visibilitychange`) the last words go out at once. All of it is in `useKept`: don't write a second timer in a page.
+      away (`visibilitychange`) the last words go out at once. All of it is in lib/keptNotes.ts: don't write a second timer in a page.
+    - A second reader found twelve more in the finished rule and a random test of two devices with a bad connection six: a merge takes only
+      what each side really CHANGED (`made`), never its whole stretch, or lines somebody took out come back; an empty line is worth less than
+      one with words when lines are compared, or a paragraph is paired with a blank.
     Tests: scripts/test-note-merge.mjs (thousands of random changes on both sides, with and without a lost answer), scripts/test-use-kept.mjs
-    (the page's side, with a stand-in for React), scripts/test-safe-write.mjs.
+    (the page's side, with a stand-in for React), scripts/test-kept-notes.mjs [seed] [runs] (random days on two devices, with lost requests,
+    lost answers, late arrivals and reloads, also with a second machine: run it with a few hundred days when the merge or the keeper
+    changes), scripts/test-safe-write.mjs.
+320. **A page belongs to the network it was opened for.** (2026-12-31, found while making rule 319's words safe.) On the web front the
+    picked network is a cookie, and a cookie is every tab's. Somebody with two tabs who switched one of them to another network sent what
+    they pressed or typed in the other one, which still showed the first network, to the second: an answer, a setting, a journal line.
+    - lib/pageNet.ts asks /_front/api/state once per page which network it was opened for and then wraps `window.fetch`: EVERY /api request of
+      the page names it (x-mc-net), whoever makes it. A request that names a network itself keeps its own. At a machine (404) nothing is named.
+    - Until it is known nothing is assumed: a note is not saved, and what is kept in the browser is not sent. The front says nothing about it
+      for the first seconds after a start (`netUnsure`): it doesn't know the other networks yet and would have said "your own".
+    - `netNow()`: undefined = not known yet, null = a machine's own page. What a page keeps in the browser is kept WITH its network.
+    - Not covered: pictures and downloads that are plain links (Builds, Studio, a report's export, the Tester's pictures) go by the cookie.
+      They only read, and find nothing in the wrong network. A new link that changes something must be a request.
+    Tests: scripts/test-page-net.mjs, scripts/test-front-envs.mjs, scripts/test-front-hold.mjs (right after a restart).
 
 ## Dev cycle (production server auto-starts at login)
 

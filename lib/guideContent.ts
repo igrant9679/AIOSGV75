@@ -1182,7 +1182,7 @@ If a note can't be read just then (a virus scan or OneDrive has it open), Goals,
 
 An agent, a chat, your phone or Obsidian may change the same note while you have it open. Your next save puts both together: what you changed and what they changed. Did both change the very same line, you find the two versions one under the other; delete the one you don't want.
 
-Without a connection the page says **not saved yet, trying again** and saves by itself as soon as it can. Leave the page open until that line is gone.`,
+Without a connection the page says **not saved yet, trying again** and saves by itself as soon as it can. You can go on: another day or page opens at once, and a line at the top says what isn't saved yet. Close or reload the page before that, and your words are saved the next time you open Daedalus in this browser.`,
   },
   {
     id: "arena-analytics-evals",
