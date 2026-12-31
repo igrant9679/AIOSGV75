@@ -191,7 +191,9 @@ async function tellEnd(r: Rollout): Promise<void> {
   const others = r.state === "done" && !failed.length ? await otherNetworks(r.commit.slice(0, 7)) : { wait: false, nets: [] };
   if (others.wait && !r.tells && Date.now() - r.at < NETS_WAIT_MS) return;
   const news = r.state === "done" ? await untoldNews(r.commit, buildInfo()?.commit) : null;
-  const note = rolloutNote(r, { updated: done + (r.test ? 1 : 0), failed, off: [...new Set([...r.rest.filter((m) => m.off).map((m) => m.label), ...waits])], news: news?.line, nets: others.nets });
+  // self-healing asks again (rule 173); one whose request couldn't be sent waits on its own list and goes sooner
+  const again = Boolean(failed.length) && !r.rest.some((m) => m.unsent) && (await Promise.all([import("./selfHeal"), import("./selfHealRules")]).then(([a, b]) => b.healAllowed(a.readHealSettings(), "behind"), () => false));
+  const note = rolloutNote(r, { updated: done + (r.test ? 1 : 0), failed, off: [...new Set([...r.rest.filter((m) => m.off).map((m) => m.label), ...waits])], news: news?.line, nets: others.nets, again });
   if (!note) return;
   // written first, so a slow send isn't started twice; nobody reached = tried again, three times at most
   r.told = Date.now();

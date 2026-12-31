@@ -589,7 +589,10 @@ export async function codePush(folderIn: unknown, opts: { allowBase?: boolean } 
 /** Bring in the branch's commits from origin, only when that needs no merge (fast-forward). */
 export async function codePull(folderIn: unknown): Promise<{ reply: string }> {
   const folder = await resolveFolder(folderIn);
-  const r = await git(folder, ["pull", "--ff-only"], { timeoutMs: 180_000 });
+  // not `git pull`: it reads back .git/FETCH_HEAD, which any other fetch in this folder writes too (rule 30)
+  const f = await git(folder, ["fetch"], { timeoutMs: 180_000 });
+  if (f.code !== 0) throw new Error(`Couldn't get GitHub's commits: ${said(f)}`);
+  const r = await git(folder, ["merge", "--ff-only", "@{u}"], { timeoutMs: 180_000 });
   if (r.code !== 0) throw new Error(`Couldn't bring in GitHub's commits without a merge: ${said(r)}`);
   return { reply: /Already up to date/i.test(r.out) ? "Already up to date with GitHub." : "Brought in the newer commits from GitHub." };
 }
