@@ -200,6 +200,25 @@ function Invoke-Git([string[]]$a) {
   $out = & git @a 2>&1 | ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.Exception.Message } else { "$_" } } | Out-String
   return @{ code = $LASTEXITCODE; out = $out.Trim() }
 }
+function Get-Fetched {
+  # GitHub's newest commits into this clone. Another fetch in the same second (the app's own look at GitHub) can hold the
+  # same ref for a moment: tried three times.
+  for ($i = 1; ; $i++) {
+    $r = Invoke-Git @("fetch", "origin")
+    if ($r.code -eq 0 -or $i -ge 3) { return $r }
+    Start-Sleep -Seconds 3
+  }
+}
+function Use-Fetched([string]$to) {
+  # The branch moves on to what was fetched, only when nothing has to be merged. NOT "git pull": it reads what it fetched
+  # back from .git\FETCH_HEAD, a file every other fetch in this folder writes too. Both at once ended Raider18's update
+  # with "Cannot fast-forward to multiple branches" (2026-12-31; 34 of 40 tries in a race, this way 0 of 40).
+  for ($i = 1; ; $i++) {
+    $r = Invoke-Git @("merge", "--ff-only", "refs/remotes/origin/$to")
+    if ($r.code -eq 0 -or $i -ge 3 -or $r.out -notmatch "index\.lock") { return $r }
+    Start-Sleep -Seconds 3
+  }
+}
 function Move-Blockers($gitOutput) {
   # Hand-copied files from an older install block checkout/pull ("untracked working tree files would be
   # overwritten"). Move exactly those into a backup folder; the official versions replace them.
@@ -712,8 +731,8 @@ if (-not (Test-Path (Join-Path $RepoDir ".git"))) {
     # GitHub link
     $r = Invoke-Git @("remote", "get-url", "origin")
     if ($r.code -ne 0) { Invoke-Git @("remote", "add", "origin", $RepoUrl) | Out-Null; Info "added the GitHub remote (origin)" }
-    $r = Invoke-Git @("fetch", "origin")
-    if ($r.code -ne 0) { Warn "git fetch failed: $($r.out)" }
+    $got = Get-Fetched
+    if ($got.code -ne 0) { Warn "git fetch failed: $($got.out)" }
     # On the right branch, linked to GitHub
     $cur = (Invoke-Git @("branch", "--show-current")).out
     if ($cur -ne $Branch) {
@@ -724,11 +743,12 @@ if (-not (Test-Path (Join-Path $RepoDir ".git"))) {
       if ($r.code -eq 0) { Info "switched from '$cur' to '$Branch'" } else { Todo "couldn't switch to '$Branch' (local changes?): $($r.out)" }
     }
     Invoke-Git @("branch", "--set-upstream-to=origin/$Branch", $Branch) | Out-Null
-    # Pull; move aside untracked files that block it (hand-copied files from an older install)
-    $r = Invoke-Git @("pull", "--ff-only")
-    if ($r.code -ne 0 -and (Move-Blockers $r.out) -gt 0) { $r = Invoke-Git @("pull", "--ff-only") }
-    if ($r.code -eq 0) { Done "code is up to date ($((Invoke-Git @('log','-1','--format=%h %s')).out))" }
-    else { Todo "git pull failed - run 'git status' in $RepoDir and fix what it reports, then run the installer again. Details: $($r.out)" }
+    # Move on to it; move aside untracked files that block it (hand-copied files from an older install)
+    $r = Use-Fetched $Branch
+    if ($r.code -ne 0 -and (Move-Blockers $r.out) -gt 0) { $r = Use-Fetched $Branch }
+    if ($got.code -ne 0) { Todo "couldn't get the newest code from GitHub - check the internet connection, then run the installer again. Details: $($got.out)" }
+    elseif ($r.code -eq 0) { Done "code is up to date ($((Invoke-Git @('log','-1','--format=%h %s')).out))" }
+    else { Todo "the newest code couldn't be put in place - run 'git status' in $RepoDir and fix what it reports, then run the installer again. Details: $($r.out)" }
     Pop-Location
   }
 }
