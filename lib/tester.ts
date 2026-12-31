@@ -4,7 +4,7 @@ import crypto from "crypto";
 import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
-import { appFor, batchLine, canTry, cleanApp, cleanUrl, dueRuns, isLocal, openTests, parseResults, sitesIn, testerPrompt, toRetry, triedLine, type Batch, type RunLike, type TesterApp } from "./testerRules";
+import { appFor, batchLine, canTry, cleanApp, cleanUrl, dueRuns, freeId, isLocal, openTests, parseResults, sitesIn, testerPrompt, toRetry, triedLine, type Batch, type RunLike, type TesterApp } from "./testerRules";
 import { readStored, renameOver } from "./safeWrite";
 
 /**
@@ -91,7 +91,7 @@ async function appOf(folder: string, apps: TesterApp[]): Promise<TesterApp | nul
 }
 
 /** Rule 308: what a run's card says about trying out what it built. */
-export async function tryingOf(run: RunLike & { did?: { text: string }[]; forMe?: { text: string }[]; last?: { at: number; text?: string } }): Promise<{ app?: { url: string; live?: true; login?: true }; sites?: string[]; trying?: number }> {
+export async function tryingOf(run: RunLike & { did?: { text: string }[]; forMe?: { text: string }[]; last?: { at: number; text?: string } }): Promise<{ app?: { url: string; live?: true; login?: true; after?: true }; sites?: string[]; trying?: number }> {
   const { moduleOn } = await import("./modules");
   if (!moduleOn("tester") || !run.until) return {};
   const [s, batches] = await Promise.all([readSettings(), readBatches()]);
@@ -99,11 +99,11 @@ export async function tryingOf(run: RunLike & { did?: { text: string }[]; forMe?
   const app = await appOf(run.folder, s.apps);
   if (!app) return { sites: sitesIn([...(run.did ?? []), ...(run.forMe ?? []), ...run.tests, ...(run.last?.text ? [{ text: run.last.text }] : [])].map((x) => x.text)) };
   const b = busy(batches, s);
-  return { app: { url: app.url, ...(app.live ? { live: true as const } : {}), ...(app.loginId ? { login: true as const } : {}) }, ...(b?.runId === run.id ? { trying: b.tests.length } : {}) };
+  return { app: { url: app.url, ...(app.live ? { live: true as const } : {}), ...(app.loginId ? { login: true as const } : {}), ...(canTry(run, app) ? {} : { after: true as const }) }, ...(b?.runId === run.id ? { trying: b.tests.length } : {}) };
 }
 
 /** Rule 308: the owner says where the tester opens what this run builds. `live`: people use it, so it only looks. */
-export async function tryAt(run: { id: string; folder: string }, urlIn: unknown, live: boolean): Promise<string> {
+export async function tryAt(run: RunLike, urlIn: unknown, live: boolean): Promise<string> {
   const raw = String(urlIn ?? "").trim();
   const url = cleanUrl(/^https?:/i.test(raw) ? raw : raw ? `https://${raw}` : "");
   if (!url || !/^https?:\/\/(localhost|[^/]+\.[^/]+|\[::1\])/i.test(url)) throw Object.assign(new Error("Give the app's address, like https://app.example.com."), { status: 400 });
@@ -113,11 +113,12 @@ export async function tryAt(run: { id: string; folder: string }, urlIn: unknown,
   const base = path.basename(run.folder);
   const app = cleanApp({ id: had?.id, name: had?.name ?? base, url, match: had?.match ?? [/^[\w.-]+\/[\w.-]+$/.test(repo) ? repo : base], loginId: had?.loginId, live: live && !isLocal(url) }, (await (await import("./testerLogins")).listLogins()).map((l) => l.id));
   if (!app) throw Object.assign(new Error("Give the app's address, like https://app.example.com."), { status: 400 });
+  if (!had) app.id = freeId(app.id, cur.apps.map((a) => a.id));
   // a sign-in belongs to one site only
   if (had && new URL(had.url).origin !== new URL(url).origin) delete app.loginId;
   await writeJson(SETTINGS, { ...cur, apps: [...cur.apps.filter((a) => a.id !== app.id), app].slice(-30) });
   void testerTick().catch(() => {});
-  return `The tester opens ${url.replace(/^https:\/\//, "").replace(/\/$/, "")} and starts within a few minutes.${app.live ? " It only looks there, and changes nothing." : ""}`;
+  return `The tester opens ${url.replace(/^https:\/\//, "").replace(/\/$/, "")} ${canTry(run, app) ? "and starts within a few minutes" : "when Autopilot stops: until then the work stays on its PC"}.${app.live ? " It only looks there, and changes nothing." : ""}`;
 }
 
 /** A batch still marked running long after its time limit died with an earlier server. */

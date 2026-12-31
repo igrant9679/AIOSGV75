@@ -43,6 +43,7 @@ $LogFile = Join-Path $Data 'update.log'
 $PauseFile = Join-Path $Data 'watchdog.pause'
 $Port = 3000
 $TaskName = 'Mission Control Watchdog'
+$ServerTask = 'Mission Control Server'   # rule 309: the server's own task; the watchdog makes it
 
 function NowMs { return [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
 
@@ -243,6 +244,42 @@ function Take-Build([string]$commit) {
   return $false
 }
 
+function Test-Listening { return [bool](Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) }
+
+# Rule 309: the server belongs in a task of its own, so whatever starts it here goes through that task as long as it can.
+#   1. The watchdog: it makes the task too. Asked once, a request could get lost without a word: the task takes no second
+#      one while its 5-minute round is at work, and that round may just have looked. So it is asked again when it is done.
+#   2. The server's own task: the watchdog starts nothing while a `next build` runs in some other folder.
+#   3. server.cmd by itself (no task may be made or used here). It refuses to start twice.
+function Start-Again {
+  $asks = 0
+  $deadline = (Get-Date).AddSeconds(120)
+  while ((Get-Date) -lt $deadline -and -not (Test-Listening)) {
+    $t = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    if (-not $t -or -not $t.Settings.Enabled) { break }
+    if ("$($t.State)" -eq 'Ready') {
+      if ($asks -ge 3) { break }
+      Start-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+      $asks++
+      Log $(if ($asks -eq 1) { "asked '$TaskName' to start it" } else { "asked '$TaskName' again: its last round started nothing" })
+    }
+    Start-Sleep -Seconds 3
+  }
+  if (Test-Listening) { return }
+  $t = Get-ScheduledTask -TaskName $ServerTask -ErrorAction SilentlyContinue
+  if ($t -and $t.Settings.Enabled) {
+    Start-ScheduledTask -TaskName $ServerTask -ErrorAction SilentlyContinue
+    Log "started '$ServerTask' itself"
+    $deadline = (Get-Date).AddSeconds(45)
+    while ((Get-Date) -lt $deadline -and -not (Test-Listening)) { Start-Sleep -Seconds 2 }
+    if (Test-Listening) { return }
+  }
+  # rule 107: 16 file-reading threads, not Node's 4, so reads stuck behind OneDrive on a busy machine don't hold up every other read
+  $env:UV_THREADPOOL_SIZE = '16'
+  Start-Process -FilePath (Join-Path $Repo 'server.cmd') -ArgumentList '--log' -WorkingDirectory $Repo -WindowStyle Hidden
+  Log "started server.cmd directly"
+}
+
 function Restart-Server {
   Set-Quiet $false
   $pids =@(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)
@@ -251,18 +288,7 @@ function Restart-Server {
   $wait = (Get-Date).AddSeconds(20)
   while ((Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) -and (Get-Date) -lt $wait) { Start-Sleep -Milliseconds 500 }
   Remove-Item $PauseFile -Force -ErrorAction SilentlyContinue
-  # The watchdog task starts it the usual way (hidden, logging to data\server.log).
-  $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-  if ($task) { Start-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue; Log "asked '$TaskName' to start it" }
-  $deadline = (Get-Date).AddSeconds(30)
-  while ((Get-Date) -lt $deadline -and -not (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)) { Start-Sleep -Seconds 2 }
-  if (-not (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)) {
-    # no watchdog task, or it was busy: start it directly (server.cmd refuses to double-start)
-    # rule 107: 16 file-reading threads, not Node's 4, so reads stuck behind OneDrive on a busy machine don't hold up every other read
-    $env:UV_THREADPOOL_SIZE = '16'
-    Start-Process -FilePath (Join-Path $Repo 'server.cmd') -ArgumentList '--log' -WorkingDirectory $Repo -WindowStyle Hidden
-    Log "started server.cmd directly"
-  }
+  Start-Again
   $deadline = (Get-Date).AddSeconds(150)
   while ((Get-Date) -lt $deadline) {
     Start-Sleep -Seconds 3

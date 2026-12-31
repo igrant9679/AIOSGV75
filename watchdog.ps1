@@ -91,7 +91,8 @@ function Test-DevCycleRunning {
 # another program. Git Bash ends a program by its number AND everything whose
 # "started by" number is that one, without looking at who was there first: a
 # time limit running out in a coding session took WINAI5's server along
-# (2026-12-30, exit code 143).
+# (2026-12-30, exit code 143). Far less likely now, not impossible: the program
+# above Windows' own is one that ended at start-up, and its number is free too.
 function Get-ServerArguments {
   # rule 107: 16 file-reading threads, not Node's 4, so reads stuck behind OneDrive on a busy machine don't hold up every other read
   # Without a single quote: conhost takes the line apart and puts it together again without them. So the folder is the
