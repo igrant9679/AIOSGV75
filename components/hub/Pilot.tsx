@@ -77,7 +77,7 @@ function Quiet({ p }: { p: PilotView }) {
 }
 
 /** What it keeps for the owner, each answered by itself: the words it named, the owner's own, or nothing at all. */
-function Kept({ p, onSettled, onDone }: { p: PilotView; onSettled?: (said: string) => void; onDone?: (m: SnoozeMsg) => void }) {
+function Kept({ p, alone, onSettled, onDone }: { p: PilotView; /** the only thing on its card (rule 301) */ alone?: boolean; onSettled?: (said: string) => void; onDone?: (m: SnoozeMsg) => void }) {
   const [did, setDid] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<{ id: string; text: string } | null>(null);
@@ -98,9 +98,9 @@ function Kept({ p, onSettled, onDone }: { p: PilotView; onSettled?: (said: strin
       {p.forMe.map((q) => {
         const open = openBox === q.id || (p.forMe.length === 1 && !q.say?.length);
         return (
-          <div key={q.id} className="rounded-xl border border-line px-3 py-2">
+          <div key={q.id} className={alone ? "" : "rounded-xl border border-line px-3 py-2"}>
             {did[q.id] === undefined && !(q.sent && !q.sent.why) && <DueBy due={q.due} className="pb-0.5" />}
-            <p className="whitespace-pre-wrap break-words text-[14px] leading-relaxed text-ink">{q.text}</p>
+            <p className={`whitespace-pre-wrap break-words leading-relaxed text-ink ${alone ? "text-[16px]" : "text-[14px]"}`}>{q.text}</p>
             {did[q.id] !== undefined ? (
               <p className="pt-1 text-[12px] text-ink-dim">
                 <span style={{ color: ACCENTS.lime.base }}>✓</span> {did[q.id]}
@@ -223,7 +223,9 @@ export function PilotCard({ item, canAct, onDone }: { item: BoardItem; canAct: b
   const now = Date.now();
   const blocked = isBlocked(p);
   const [busy, setBusy] = useState(false);
-  const why = isSparing(p) ? pilotNow(p, now) : blocked && !p.forMe.some((x) => x.text === p.rest?.why) ? p.rest?.why : null;
+  // rule 301: one of its questions, by itself; the run's own buttons stand on the card in the list
+  const part = item.part;
+  const why = part ? part.why : isSparing(p) ? pilotNow(p, now) : blocked && !p.forMe.some((x) => x.text === p.rest?.why) ? p.rest?.why : null;
   const goWith = async (text: string) => {
     setBusy(true);
     const r = await tell(p, { action: "go", text });
@@ -240,22 +242,31 @@ export function PilotCard({ item, canAct, onDone }: { item: BoardItem; canAct: b
         {item.at ? <span className="shrink-0 text-ink-faint">{ago(item.at)}</span> : null}
       </div>
       {item.back !== undefined && <p className="mt-2 text-[11px] text-ink-faint">Back from your snooze</p>}
-      <p className={`${item.back !== undefined ? "mt-1" : "mt-2"} break-words text-[15px] font-medium leading-snug text-ink`}>{item.title}</p>
-      <p className="mt-1 text-[12px] text-ink-faint">{pilotHow(p, now)}</p>
+      {part ? (
+        <p className="mt-2 break-words text-[13px] leading-snug text-ink-dim">
+          {item.title}
+          {part.n > 1 ? <span className="text-ink-faint"> · one of {part.n} questions it keeps for you</span> : null}
+        </p>
+      ) : (
+        <>
+          <p className={`${item.back !== undefined ? "mt-1" : "mt-2"} break-words text-[15px] font-medium leading-snug text-ink`}>{item.title}</p>
+          <p className="mt-1 text-[12px] text-ink-faint">{pilotHow(p, now)}</p>
+        </>
+      )}
       <Quiet p={p} />
       <OnItsWay p={p} sent={p.sent} onDone={onDone} />
       {why && <p className="mt-2 whitespace-pre-wrap break-words text-[14px] leading-relaxed text-ink">{why}</p>}
-      {canAct && <Kept p={p} onSettled={(text) => onDone({ text })} onDone={onDone} />}
+      {canAct && <Kept p={p} alone={Boolean(part)} onSettled={(text) => onDone({ text })} onDone={onDone} />}
       {canAct && blocked && !openAsks(p).length && <Box hint="Tell it what to do next…" busy={busy} onSend={(t) => void goWith(t)} />}
-      {(blocked || isSparing(p)) && <Story p={p} />}
+      {(blocked || isSparing(p)) && !part && <Story p={p} />}
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        {canAct && <Buttons p={p} onDone={onDone} />}
+        {canAct && !part && <Buttons p={p} onDone={onDone} />}
         {item.href && (
           <CardLink href={item.href} className="flex min-h-[36px] items-center rounded-xl border border-line px-3 text-[12px] text-ink-dim">
             Open
           </CardLink>
         )}
-        {canAct && <SnoozeButton item={item} disabled={busy} onDone={onDone} />}
+        {canAct && !part && <SnoozeButton item={item} disabled={busy} onDone={onDone} />}
       </div>
     </Card>
   );

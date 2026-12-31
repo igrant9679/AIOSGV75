@@ -4,7 +4,8 @@ import Link from "next/link";
 import CardLink from "./hub/CardLink";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
-import { isBlocked, isSparing, type PilotView } from "@/lib/autopilotViewRules";
+import { askByAsk, isBlocked, isSparing, type PilotView } from "@/lib/autopilotViewRules";
+import { SOON_MS } from "@/lib/deadlineRules";
 import type { BoardItem } from "@/lib/board";
 import { askedIn, roundIn, type Brief } from "@/lib/inboxRules";
 import { firstPoints, plainWords } from "@/lib/morningRules";
@@ -665,6 +666,8 @@ export default function InboxSection() {
   const kind = filters.some((f) => f.id === only) ? only : null;
   const offers = (view.offers ?? []).filter((i) => !gone.includes(i.id));
   const oneAtATime = Boolean(round && canAct && !first && !asked);
+  /** one at a time, each question an Autopilot run keeps is a card of its own (rule 301) */
+  const singles = askByAsk(waiting, Date.now(), SOON_MS).filter((i) => !gone.includes(i.id));
   const start = () => {
     setOpen(null);
     setFocus(null);
@@ -682,14 +685,14 @@ export default function InboxSection() {
       <div className="inbox-main">
       <div className="inbox-part inbox-head">
       {round && oneAtATime ? (
-        <OneByOne round={round} setRound={setRound} waiting={waiting} offers={offers} checking={Boolean(view.checking)} canAct={canAct} owner={view.me.role === "owner"} onDone={done} onList={() => setRound(null)} />
+        <OneByOne round={round} setRound={setRound} waiting={singles} offers={offers} checking={Boolean(view.checking)} canAct={canAct} owner={view.me.role === "owner"} onDone={done} onList={() => setRound(null)} />
       ) : (
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <h2 className="text-[17px] font-semibold tracking-tight text-ink">{waiting.length ? `${waiting.length} waiting on you` : view.checking ? "Looking at what waits on you…" : "Nothing waits on you"}</h2>
             <p className="text-[11px] text-ink-faint">{view.checking ? `from ${ago(view.at)} ago, looking again…` : `${view.running} running${piloted.length ? ` · ${piloted.length} on Autopilot` : ""}${snoozed.length ? ` · ${snoozed.length} snoozed` : ""}`}</p>
           </div>
-          {canAct && !first && !asked && waiting.length > 1 && (
+          {canAct && !first && !asked && singles.length > 1 && (
             <button type="button" onClick={start} className="min-h-[44px] shrink-0 cursor-pointer rounded-xl border px-4 text-[14px] font-medium" style={{ borderColor: ACCENTS.violet.border, background: ACCENTS.violet.soft, color: ACCENTS.violet.base }}>
               One at a time
             </button>

@@ -300,6 +300,30 @@ export function pilotItems(pilots: PilotView[], now: number) {
   return out;
 }
 
+/** Rule 301: one question out of the several a run keeps: `of` its card's id, `n` how many it keeps, `why` it stands still. */
+export interface AskPart {
+  of: string;
+  n: number;
+  why?: string;
+}
+
+/**
+ * Rule 301: one at a time, every question a run keeps is a card of its own (15 of them stood on two cards, each counted as
+ * one). They stay together, in the run's own order; what has to be answered within a day (`soonMs`) says so by itself. A
+ * run that rests to spare the plan keeps its own card for that choice. An id doesn't change when the run goes on again.
+ */
+export function askByAsk<T extends { id: string; at?: number; due?: number; soon?: boolean; pilot?: PilotView; part?: AskPart }>(items: T[], now: number, soonMs: number): T[] {
+  return items.flatMap((i) => {
+    const p = i.pilot;
+    const asks = p && i.id.startsWith("pilot-ask:") ? openAsks(p) : [];
+    if (!p || !asks.length) return [i];
+    const first = Math.min(...asks.map((q) => q.at));
+    const why = isBlocked(p) && p.rest?.why && !p.forMe.some((x) => x.text === p.rest!.why) ? p.rest.why : undefined;
+    const each = asks.map((q, k): T => ({ ...i, id: `pilot-ask:${p.host}:${p.id}#${q.id}`, at: first + k, due: q.due, soon: q.due !== undefined && q.due - now < soonMs, pilot: { ...p, forMe: [q] }, part: { of: i.id, n: asks.length, ...(why ? { why } : {}) } }));
+    return isSparing(p) ? [{ ...i, due: undefined, soon: undefined, pilot: { ...p, forMe: [] } }, ...each] : each;
+  });
+}
+
 /** For the morning brief: what is on, and what it got done in the last day (else what it said last). */
 export function pilotLines(pilots: PilotView[], now: number): string[] {
   const lately = (p: PilotView): string => {

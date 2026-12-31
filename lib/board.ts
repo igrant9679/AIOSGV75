@@ -21,7 +21,7 @@ import { CODEX_CARD_RE } from "./codexSignInRules";
 import { actionsFor, answerOptions, ASK_LABEL, checkFixPrompt, opening } from "./needsYouRules";
 import type { SessionEvent } from "./sessionEvents";
 import { unsnoozed } from "./snoozeRules";
-import { isOn, openAsks, pilotItems, type PilotView } from "./autopilotViewRules";
+import { isOn, openAsks, pilotItems, type AskPart, type PilotView } from "./autopilotViewRules";
 import { deadlineOf, dueOn } from "./deadlineRules";
 import { againBody, askedAgain, askedSince, cardAsk, cardCanRetry, cardStands, cardView, pressUntil, changeItHref, nothingDone, type FullText } from "./cardRules";
 import { readStoredSync, replaceFile } from "./safeWrite";
@@ -106,6 +106,8 @@ export interface BoardItem {
   stands?: number;
   /** what it warns of happens then: a snooze is over before it */
   ends?: number;
+  /** rule 301: on the page only, one at a time: this is one question of a card that holds several */
+  part?: AskPart;
   /** rule 299: it has to be answered by then; `soon`: within a day; `remind`: the phone is told once more, once for each `at` */
   due?: number;
   soon?: boolean;
