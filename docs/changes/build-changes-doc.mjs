@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "6.02",
+  version: "6.03",
 };
 
 const SUMMARY = [
@@ -47,6 +47,13 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "One alert when a sign-in runs out (30 Dec)",
+    intro: "When a Google sign-in for a Hermes Bot ran out, your phone was told twice within a minute: by its card in the Inbox and by Health (an addition to rule 237). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "Now", date: "30 Dec", what: "The card with **Sign in again** tells you, and Health says nothing more about it. Health still speaks for everything that has no card of its own, such as a missing program or OneDrive standing still." },
+    ],
+  },
   {
     title: "Point at anything to have it explained (30 Dec)",
     intro: "Several of your questions lately were a screenshot, or a label typed over, with “what does this mean?”. Autopilot chose this step so that the page itself can answer them (rule 303). Built and tested on 30 December, not released yet.",
@@ -1776,6 +1783,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "6.03: a sign-in that ran out is told once, by its card (rule 237). Not released yet." },
   { date: "30 Dec 2026", change: "6.02: a session on Autopilot that waits for its own open window says so in the Inbox, with a button that closes the window (rule 305). Not released yet." },
   { date: "30 Dec 2026", change: "6.01: a reply as a new branch waits for no window and holds nothing up; it had stopped an Autopilot run for hours (rule 304). Not released yet." },
   { date: "30 Dec 2026", change: "6.00: point at anything on a page and Help says what it means there (rule 303). Not released yet." },

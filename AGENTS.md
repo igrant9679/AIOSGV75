@@ -4024,6 +4024,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - HEALTH (`healthAlerts`, lib/healthAlertRules.ts): "healthy again" only at ok / info. Any level but "fail" used to
       count, so rule 235's own warning ("Daedalus restarts it at 5:35") was announced as OneDrive being well while it
       stood still. fail ↔ warn is one problem; a failure after 6 h as a warning (`eased`) is news again.
+      What stands in the Inbox as a card of its own (`hasCard`: a Claude or Google sign-in that ran out) is told by that
+      card alone: one sign-in rang at 9:41 PM as a card and at 9:42 as Health (2026-12-30).
     - SITE HEALTH (`mayPass`, `AGAIN_MS`): a page that answered 5xx or not at all is looked at again after 45 s and
       150 s, two at a time, before it counts; own links, files and forms once. A 404 is an answer: no second look. The
       front page must stay `pages[0]` (`issuesFrom` judges "didn't load" by it): the first version put a re-read front

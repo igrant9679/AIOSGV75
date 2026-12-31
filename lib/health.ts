@@ -23,7 +23,7 @@ import { isLocalEndpoint, readRegistry } from "./registry";
 import { MEM_FULL, MEM_WARN, linkProblem, memPressure, readLoad, topLine } from "./machineLoad";
 import { readPause } from "./fleetPause";
 import { REPORT_FRESH_MS, snapshotPlan } from "./healthRules";
-import { healthAlerts } from "./healthAlertRules";
+import { hasCard, healthAlerts } from "./healthAlertRules";
 import { TOOL_TRIES } from "./hermesGatewayRules";
 import { renameOver } from "./safeWrite";
 
@@ -1400,7 +1400,7 @@ export function runHealthChecks(opts: { fresh?: boolean } = {}): Promise<HealthR
 async function alertTransitions(report: HealthReport): Promise<void> {
   const f = await readHealthFile();
   // rule 237: said once, and "healthy again" only when it is
-  const { say: toSend, notified, eased } = f.settings.telegram ? healthAlerts(report.checks, f, Date.now()) : { say: [], notified: f.notified, eased: f.eased };
+  const { say: toSend, notified, eased } = f.settings.telegram ? healthAlerts(report.checks.map((c) => ({ ...c, card: hasCard(c) })), f, Date.now()) : { say: [], notified: f.notified, eased: f.eased };
   let sent = false;
   if (toSend.length) {
     sent = await sendTelegram(`🩺 ${productName()} on ${report.host}\n\n${toSend.join("\n\n")}`, { url: "/command" }).catch(() => false);
