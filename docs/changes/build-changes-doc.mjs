@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Scheduled runs that aren't lost (31 Dec)",
-    intro: "Twelve scheduled runs in a row came to nothing in October and November, because a Claude sign-in had ended: each one failed at its time, and the next chance was the next day or week. Now such a run is written by another machine, or it waits and is done later (rule 323). Built and tested on 31 December, not released yet.",
+    intro: "Twelve scheduled runs in a row came to nothing in October and November, because a Claude sign-in had ended: each one failed at its time, and the next chance was the next day or week. Now such a run is written by another machine, or it waits and is done later (rule 323). Built, tested and put live on your word on 31 December (32790da).",
     items: [
       { name: "Another machine writes it", date: "31 Dec", what: "While Claude is signed out on the machine that runs your schedules, another one with the same sign-in writes the brief or report, from what the task holds and the notes it names. The schedule says where it was written." },
       { name: "Or it waits, and says for what", date: "31 Dec", what: "No machine can write it, it needs to open something, the plan is at its limit, or no answer came back: the schedule says so in amber, and runs by itself once it can. A daily one waits up to ten hours, a weekly one up to three days. After that it says that it was too late, and why." },
