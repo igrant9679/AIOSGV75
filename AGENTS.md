@@ -3886,7 +3886,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
 230. **A release says what it brought.** Releases install by themselves (rule 218), and "5 machines now run 16c15fb" was all the
     owner heard. `lib/whatsNew.ts` holds one line per change they can see, in plain words, newest first, each with its rule
     and a link; Fleet → Versions shows it, and "Update finished" names the first three not told yet
-    (Cluster/whats-new-told.json; only from a machine that runs that commit, only in the owner's own network). **Add the line
+    (Cluster/whats-new-told.json: WHICH rules were told, because one can go live after a higher number; only from a machine that
+    runs that commit, only in the owner's own network). The list goes by the day a change went live, then by rule. **Add the line
     in the same commit as the rule**; scripts/test-whats-new.mjs checks the order, the rule and the page. The repository is
     public: no names of customers, people or machines.
 231. **Work follows its sources, and "yours" means yours to do.** On 26 Dec 2026 Work said 70 things were the owner's: 19 had

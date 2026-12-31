@@ -99,6 +99,7 @@ const SECTIONS = [
     items: [
       { name: "How it works", date: "30 Dec", what: "Press **Help**, then **Point at something on this page**, and tap a button, a choice, a word, a field or an error message. The question is written for you and answered at once; change it to ask something else about the same thing." },
       { name: "Nothing is pressed", date: "30 Dec", what: "While you point, a tap presses nothing on the page. **Cancel** or Escape ends it. What you typed into a field is never read or sent." },
+      { name: "You hear of it", date: "30 Dec", what: "The message that an update has finished named new things by the highest number it had told you, so something that went live after a later piece of work, as this does, would never have been named. It now remembers which ones it told you." },
       { name: "What it answers", date: "30 Dec", what: "What it means right there, what you can do about it and what happens if you leave it. A message from another program that the manual doesn't cover is explained from general knowledge, and the answer says so." },
       { name: "Checked", date: "30 Dec", what: "Clicked through on a phone's width, sideways and on a computer. Twelve real answers were read, among them the four things you had asked about yourself: “Let it act on its own”, “Live too”, the address field for Gmail and “self-signed certificate in certificate chain”. They took 3 to 9 seconds." },
     ],
@@ -160,7 +161,7 @@ const SECTIONS = [
   },
   {
     title: "Back in seconds, and it says why (30 Dec)",
-    intro: "Found by Autopilot: on one computer Daedalus stopped at 7:46 in the evening and was gone for over four minutes while the computer ran on, and nothing anywhere said so (rule 298). Built and tested on 30 December, not released yet.",
+    intro: "Found by Autopilot: on one computer Daedalus stopped at 7:46 in the evening and was gone for over four minutes while the computer ran on, and nothing anywhere said so (rule 298). Built, tested and put live by Autopilot on 30 December (4580652).",
     items: [
       { name: "It starts again at once", date: "30 Dec", what: "When Daedalus stops by itself, its watchdog now looks at once instead of on its next round, which could take five minutes. It is usually back within ten seconds or so. During an update, a build or a pause nothing changes, and a Daedalus that can't start at all isn't started over and over." },
       { name: "It says when and why", date: "30 Dec", what: "**Fleet → Wake & power cuts** has a line per computer for a week: when Daedalus stopped, when it was back, and whether it crashed, ran out of memory, had its window closed or was ended by something else, and how full the computer's memory was when that was over 90 percent. Updates and restarts you asked for are left out." },
@@ -1834,7 +1835,7 @@ const HISTORY = [
   { date: "30 Dec 2026", change: "5.98: one at a time, every question an Autopilot session keeps is a card of its own (rule 301). Released 9d5b85d." },
   { date: "30 Dec 2026", change: "5.97: an address that isn't a page opens the page of that name, or offers the nearest ones (rule 300). Released 9d5b85d." },
   { date: "30 Dec 2026", change: "5.96: a question that has to be answered by a certain time says so, stands first and rings before it; Yes and No on Autopilot's plain questions (rule 299). Released 9d5b85d." },
-  { date: "30 Dec 2026", change: "5.95: Daedalus is back in seconds when it stops by itself, and every computer says when and why (rule 298). Not released yet." },
+  { date: "30 Dec 2026", change: "5.95: Daedalus is back in seconds when it stops by itself, and every computer says when and why (rule 298). Released 4580652." },
   { date: "30 Dec 2026", change: "5.94: what Autopilot keeps for you stays in the Inbox when its computer goes quiet, and your answer waits for it (rule 297). Released a4537d8." },
   { date: "30 Dec 2026", change: "5.93: the search box finds settings, answers, conversations and projects from your own words (rule 296). Released a4537d8." },
   { date: "30 Dec 2026", change: "5.92: Work, Agents, Connections and GitHub no longer make a computer's Daedalus stand still at every look (rule 295). Released 61ec454." },
