@@ -5289,7 +5289,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - An answer waits in `run.answers` until the session's next message or step: until then "back" removes it and the question is open again
       (`autopilotTell`). Once it has it (`done.got`) only another answer helps: it is told "I changed my mind: …", what was said before, and
       to put back what can safely be put back. Only the last word goes, and going back to what it has sends nothing.
-      "Leave it" from an outdated page never drops an answer.
+      "Leave it" from an outdated page never drops an answer. Working out the next message can take a minute (how much of the plan is used):
+      one of its answers taken back, changed or read meanwhile = nothing is sent, and the next look writes it anew (`sameAnswer`).
     - What came of it: the message lists the answers without a result, up to three times, and asks for `OUTCOME 3: …` (`whatCame`,
       `outcomeLines`, `becameForMe`), also in the middle of a turn. Such a line is no question and not in its last words. Three days are kept.
     - "back" is not kept for a silent machine (by then the session may have the answer); a changed answer is (rule 297), and goes there unless

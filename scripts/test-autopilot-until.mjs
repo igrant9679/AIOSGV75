@@ -46,7 +46,7 @@ const stubs = {
   "./standIn": `const w = globalThis.__w; export const claudeOut = () => w.out;`,
   "./sessionEvents": `const w = globalThis.__w; export const recordSessionNote = async (n) => { w.notes.push(n); }; export const eventsOfSession = async (k) => ({ events: w.events.filter((e) => e.key === k) });`,
   "./codeOps": `export const resolveFolder = async (f) => f; export const isRepo = async () => false; export const codeStatus = async () => ({}); export const codeBranch = async () => ({});`,
-  "./planUse": `const w = globalThis.__w; export const planOf = async (tool, fresh) => { w.planAsked.push([tool, fresh]); if (w.planFails) throw new Error("no"); return w.plan; };`,
+  "./planUse": `const w = globalThis.__w; export const planOf = async (tool, fresh) => { w.planAsked.push([tool, fresh]); await w.gate; if (w.planFails) throw new Error("no"); return w.plan; };`,
   "./sessionInbox": `const w = globalThis.__w; export const sessionMovedOn = async () => w.moved === true; export const takesNow = async () => w.takesNow === true;`,
 };
 registerHooks({
@@ -578,6 +578,38 @@ await t("an answer from the owner goes along with the next message, once", async
   await pass(20_000);
   assert.doesNotMatch(jobs().at(-1).prompt, /12 euro/);
   assert.equal(jobs().length, 4);
+});
+await t("rule 307: an answer taken back or changed while the next message is being worked out isn't sent as it was", async () => {
+  await A.autopilotStop(null, { id: (await view()).id });
+  fresh();
+  await A.autopilotStart({ key: KEY, until: true, keep: 20 });
+  await pass(0);
+  headless("Built.\n\nFOR ME:\n- May I delete the old shop?\n\nAUTOPILOT: WAITING");
+  await pass(20_000);
+  const { id, forMe } = await view();
+  const before = jobs().length;
+  const tell = (what, text) => ((clock += 1000), A.autopilotTell({ id, what, item: forMe[0].id, text }));
+  // Claude is asked how much of the plan is used, and takes its time
+  const slowly = async (meanwhile) => {
+    let done;
+    W.gate = new Promise((r) => (done = r));
+    const asked = W.planAsked.length;
+    await tell("answer", "Yes");
+    while (W.planAsked.length === asked) await new Promise((r) => setTimeout(r, 2));
+    await meanwhile();
+    done();
+    W.gate = null;
+    await idle();
+  };
+  await slowly(async () => assert.match((await tell("back")).reply, /^Taken back\. The question is on the list again\./));
+  await pass(20_000);
+  assert.deepEqual([jobs().length - before, (await view()).forMe.length, (await view()).rest?.kind], [0, 1, "you"], "it goes on waiting");
+  clock += 60 * MIN; // the plan has to be read again
+  await slowly(() => tell("answer", "No"));
+  await pass(20_000);
+  assert.equal(jobs().length - before, 1);
+  assert.match(jobs().at(-1).prompt, /^- About "May I delete the old shop\?": No\r?$/m);
+  assert.doesNotMatch(jobs().at(-1).prompt, /: Yes/);
 });
 await t("rule 307: an answer is taken back before the session has it, changed after, and says what came of it", async () => {
   await A.autopilotStop(null, { id: (await view()).id });

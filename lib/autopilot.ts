@@ -319,6 +319,7 @@ const answeredOf = (r: AutopilotRun): NonNullable<PilotView["answered"]> =>
     .flatMap(({ id, text, say, done }) => (done && (done.how === "left" || (done.how === "answered" && done.text)) ? [{ id, text, at: done.at, ...(say ? { say } : {}), how: done.how, ...(done.text ? { a: done.text } : {}), ...(done.got ? { got: true as const } : {}), ...(done.became ? { became: done.became } : {}) }] : []))
     .sort((a, b) => b.at - a.at)
     .slice(0, ANSWERED_SHOWN);
+const sameAnswer = (x: GivenAnswer) => `${x.item ?? ""}\n${x.q}\n${x.a}\n${x.handed?.id ?? ""}`;
 /** These answers have reached the session. */
 const got = (r: AutopilotRun, list: GivenAnswer[], now: number): void => {
   const ids = new Set(list.map((x) => x.item));
@@ -974,6 +975,9 @@ async function stepUntil(
   const mine = await mutate((all) => {
     const r = all.find((x) => x.id === run.id);
     if (!r || !live(r) || r.lastJobId !== run.lastJobId) return false;
+    // one of the answers in this message was taken back, changed or read meanwhile: the next look writes it anew
+    const stands = new Set((r.answers ?? []).map(sameAnswer));
+    if ((facts.answers ?? []).some((x) => !stands.has(sameAnswer(x)))) return false;
     harvest(r);
     r.tests = r.tests.map((t) => (t.status === "failed" && !t.sentAt ? { ...t, sentAt: now } : t));
     // an answer given while this was being worked out goes with the next one
