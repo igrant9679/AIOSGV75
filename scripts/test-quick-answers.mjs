@@ -76,5 +76,12 @@ test("answers a session writes out are its buttons, and leave the question's tex
   const line = "Which colour should the sign have? [blue | red]";
   assert.deepEqual(harvestForMe(`Done.\n\nFOR ME:\n- ${line}\nTESTS: none`), [line]);
 });
+test("a long question is kept whole", () => {
+  const long = `May I press “Look again” on the four pages? ${"It shows which of them still need a person. ".repeat(8)}Nothing is sent.`;
+  assert.ok(long.length > 300 && long.length < 600);
+  assert.deepEqual(harvestForMe(`Done.\n\nFOR ME:\n- ${long}`), [long]);
+  const [cut] = harvestForMe(`Done.\n\nFOR ME:\n- ${"word ".repeat(200)}`);
+  assert.ok(cut.length <= 600 && cut.endsWith("word…"), cut.slice(-20));
+});
 test("a run is told how to ask for one tap", () => assert.match(untilFooter({ goal: "", turns: 1, until: { live: false }, forMe: [] }), /yes or no answers it; is it a choice, write the answers out at its end/));
 console.log(`${n} groups ok`);

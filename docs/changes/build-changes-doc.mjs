@@ -54,6 +54,7 @@ const SECTIONS = [
       { name: "The answers that fit", date: "30 Dec", what: "“May I …?” has **Yes** and **No**. Something you were to do, like “Copy the folder …”, has **It’s done**. “Do you want …? If so, add …” has **It’s done** and **No**. Your own words are one tap away, and **Leave it** is still there." },
       { name: "Asked twice where it matters", date: "30 Dec", what: "A yes that may cost money, reach other people or be hard to undo isn't sent at once: **Yes, go ahead** sends it, **Not yet** doesn't. Before, those answers had to be typed." },
       { name: "Choices", date: "30 Dec", what: "Autopilot sessions are now told to ask one thing at a time and to write out the answers when it is a choice. Those become the buttons." },
+      { name: "Shown whole", date: "30 Dec", what: "A question longer than 300 characters was cut off in the middle of a sentence. It is now kept whole." },
       { name: "What has no buttons", date: "30 Dec", what: "Questions only your own words answer, such as “Who can answer …?” or “tell me what to change”." },
       { name: "Checked", date: "30 Dec", what: "Tried on about 1,300 real earlier questions and requests, and clicked through with a made-up session at a phone's width and a computer's: the first tap on such a yes sends nothing, the second sends exactly what the button says." },
     ],

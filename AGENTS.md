@@ -5191,6 +5191,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       nothing. The buttons under a session's own closing question (rule 242) are as they were.
     - A choice: runs are told to write the answers out at the end, "Which colour? [the blue one | the red one]" (`untilFooter`); they
       become the buttons and leave the shown text. Two to four, 60 characters each, or the text stays as it is.
+    - A question is kept whole, up to 600 characters (`harvest`, lib/autopilotRules.ts): at 300 one stood in the Inbox cut off mid-sentence.
     - Before touching the words it goes by, run it over real questions and read what each kind picks; they stay out of the repository.
     Tests: scripts/test-quick-answers.mjs.
 

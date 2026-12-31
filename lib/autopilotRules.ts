@@ -175,6 +175,10 @@ const EMPTY_LIST = /^(?:none\b.*|n\/a|no|(?:there(?:'s| is) )?nothing(?: (?:new|
 /** an item an older version took from such a line */
 export const saysNothing = (t: string): boolean => EMPTY_LIST.test(t.trim());
 
+/** as long as the list keeps it (`mergeForMe`); a longer one ends where a word does, and says so */
+const ITEM_MAX = 600;
+const fit = (t: string): string => (t.length <= ITEM_MAX ? t : `${t.slice(0, ITEM_MAX - 1).replace(/\s+\S*$/, "")}…`);
+
 function harvest(reply: string | undefined, start: RegExp): string[] {
   if (!reply) return [];
   const lines = reply.split(/\r?\n/);
@@ -199,7 +203,8 @@ function harvest(reply: string | undefined, start: RegExp): string[] {
   }
   const seen = new Set<string>();
   return out
-    .map((t) => t.replace(/`/g, "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim().slice(0, 300))
+    .map((t) => t.replace(/`/g, "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim())
+    .map(fit)
     .filter((t) => t.length >= 4 && !EMPTY_LIST.test(t))
     .filter((t) => {
       const k = testKey(t);
