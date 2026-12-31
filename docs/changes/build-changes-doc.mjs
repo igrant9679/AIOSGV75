@@ -102,7 +102,7 @@ const SECTIONS = [
   },
   {
     title: "The tester tries what Autopilot builds, while it builds (30 Dec)",
-    intro: "Every Autopilot turn ends with things worth trying. The tester was made for that, but it began when a session stopped, and a session “until I stop it” doesn't: two of them had 89 things on their lists and not one had ever been tried. Autopilot chose this step because work nobody tries is work you can't trust (rule 308). Built and tested on 30 December, not released yet.",
+    intro: "Every Autopilot turn ends with things worth trying. The tester was made for that, but it began when a session stopped, and a session “until I stop it” doesn't: two of them had 89 things on their lists and not one had ever been tried. Autopilot chose this step because work nobody tries is work you can't trust (rule 308). Built and tested on 30 December, put live by Autopilot on 31 December (ccf41b3).",
     items: [
       { name: "What to try", date: "30 Dec", what: "On the session's card, under **On Autopilot** and on the session's own page: what it says is worth trying, with what didn't work first, then what needs a person, then what nobody tried yet. **It works** and **It doesn't** settle one by hand; what doesn't work goes to the session with its next message." },
       { name: "Say once where the app is", date: "30 Dec", what: "The address the session itself names most is offered as a button; **Another address** takes any other. From then on the tester opens the app there and tries the newest things first, at most every 20 minutes and 12 times a day on each PC. What it finds broken is tried again after the session has worked on it." },
@@ -1882,7 +1882,7 @@ const HISTORY = [
   { date: "31 Dec 2026", change: "6.10: a computer can let Daedalus's own runs read outside their folder without asking (rule 311). Not released yet." },
   { date: "31 Dec 2026", change: "6.09: what one session was refused while nobody answered is one card, answered once; each step can be read whole first (rule 310). Not released yet." },
   { date: "31 Dec 2026", change: "6.08: Daedalus runs in a Windows task of its own, where a coding session's time limit is far less likely to end it by mistake (rule 309). Not released yet." },
-  { date: "30 Dec 2026", change: "6.07: the tester tries what an Autopilot session built while the session goes on, only looking where people use the app for real (rule 308). Not released yet." },
+  { date: "30 Dec 2026", change: "6.07: the tester tries what an Autopilot session built while the session goes on, only looking where people use the app for real (rule 308). Released ccf41b3." },
   { date: "30 Dec 2026", change: "6.06: an answer given to Autopilot can be taken back or changed, and says what came of it (rule 307). Released 4e28c8d." },
   { date: "30 Dec 2026", change: "6.05: under what Autopilot keeps for you stands what the session would choose, and that button stands out (rule 306). Released 45720a5." },
   { date: "30 Dec 2026", change: "6.04: a reminder about a question with a time opens that question by itself (rule 299). Released 45720a5." },
