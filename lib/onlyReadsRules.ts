@@ -18,8 +18,9 @@
 
 /** What a step touches, in the order it does: judged by lib/onlyReads.ts from the folder it stands in. */
 export type Need =
-  /** it goes there: an ordinary folder that exists */
-  | { cd: string }
+  /** it goes there: an ordinary folder that exists. `unsure`: something after it is done also when the shell can't go there, so
+   *  that has to be harmless from where it stands now, too */
+  | { cd: string; unsure?: true }
   /** its names, sizes or dates are shown; `deep`: of all that lies below it */
   | { names: string; deep: boolean }
   /** which files in it say something, and how often: enough such questions tell what stands in a file */
@@ -45,10 +46,12 @@ const DOT_FOLDERS = /^(?:\.github|\.husky|\.storybook|\.changeset|\.well-known)$
 const words = (s: string) => s.replace(/([a-z\d])([A-Z])/g, "$1_$2").toLowerCase();
 /** what keys, passwords and sign-ins go by, anywhere in a name */
 const KEYS =
-  /secret|credential|passw|passphrase|pgpass|htpasswd|netrc|npmrc|pypirc|(?:private|api|access|auth|signing|service|deploy|master|encryption)[^a-z\d]?keys?(?![a-z])|service[^a-z\d]?account|(?:tokens?|keys?|pwd)(?![a-z])|(?:^|[^a-z])(?:cookies?|jwt|oauth|bearer|wallet|vault|creds?|logins?|sign[^a-z\d]?ins?|pass(?!\d)|pw|pins?|otp|[2m]fa|totp|mnemonic|(?:recovery|backup)[^a-z\d]?(?:codes?|phrase)|seed[^a-z\d]?(?:phrase|words)|kennwort)(?![a-z])|key(?:chain|store|ring|tab)|authorized_keys|known_hosts|tfstate|tfvars|\.vars|wp[_-]config|(?:^|[^a-z])id_(?:rsa|dsa|ecdsa|ed25519)|(?:^|[^a-z])env(?:rc|s)?(?![a-z])|firebase[^a-z]?admin|google[^a-z]?services|connection[^a-z]?strings?|(?:web|app|local|application|database|hosts)[._-](?:config|settings)|appsettings|(?:^|[^a-z])(?:auth|pairing)\.json/;
+  /secret|credential|passw|passphrase|passcode|pincode|dotenv|pgpass|htpasswd|netrc|npmrc|pypirc|(?:private|api|access|auth|signing|service|deploy|master|encryption)[^a-z\d]?keys?(?![a-z])|service[^a-z\d]?account|(?:tokens?|keys?|pwds?)(?![a-z])|(?:db|user|root|admin|sql|ftp|ssh|mail|web|wp|site|my)[^a-z\d]?(?:pass|pw)(?![a-z])|(?:^|[^a-z])(?:cookies?|jwt|oauth|bearer|wallet|vault|creds?|log[^a-z\d]?[io]ns?|sign[^a-z\d]?[io]ns?|pass(?!\d)|pw|pins?|otp|[2m]fa|totp|mnemonic|(?:recovery|backup)[^a-z\d]?(?:codes?|phrase)|seed[^a-z\d]?(?:phrase|words)|kennwort)(?![a-z])|key(?:chain|store|ring|tab)|authorized_keys|known_hosts|tfstate|tfvars|\.vars|wp[_-]config|(?:^|[^a-z])id_(?:rsa|dsa|ecdsa|ed25519)|(?:^|[^a-z])env(?:rc|s)?(?![a-z])|firebase[^a-z]?admin|google[^a-z]?services|connection[^a-z]?strings?|(?:web|app|local|application|database|hosts)[._-](?:config|settings)|appsettings|(?:^|[^a-z])(?:auth|pairing)\.json/;
 const KEY_KINDS = /\.(?:pem|pfx|p12|p8|key|keys|kdbx?|ppk|jks|asc|gpg|crt|cer|der|ovpn|rdp|agekey|jwks?|keytab|mobileprovision|sqlite3?|db|dump|bak|log|har)(?![a-z])/;
 /** a code file is called after what it is about ("PasswordForm.tsx"); these hold the thing itself, also with more behind a point ("secrets.prod.ts") */
 const KEY_CODE = /^(?:(?:[a-z]+[_-])?env(?:[_-][a-z]+)*|[a-z_-]*(?:secrets?|credentials?|(?:api|private|account|access)[_-]?keys?|service[_-]?account)|keys?|passwords?|(?:[a-z]+[_-])?tokens?|wp-config[\w-]*|local[_-]?(?:settings|config)|config[_-](?:local|prod(?:uction)?|private))$/;
+/** …also with where it is for, or a number, behind the word ("secret-key.ts", "credentials_prod.py", "stripeKey.ts") */
+const KEY_CODE_MORE = /^(?:[a-z\d]+[_-])*(?:secrets?|credentials?|passwords?|tokens?|keys?|(?:dot)?env)(?:[_-]?(?:keys?(?!s)|prod(?:uction)?|dev|local|staging|test|live|config|data|values?)|[_-]?\d+(?!\d))*$/;
 /** what a command file is about is mostly in it */
 const SHELL = /^(?:sh|ps1|cmd|bat)$/;
 /** folders that hold sign-ins, other programs' data or the system's own */
@@ -79,7 +82,7 @@ export function keyName(path: string): boolean {
   if (/\.d\.[mc]?ts$/.test(plain)) return false; // only what things are called
   // a code file and its folders are called after what they are about: "app/forgot-password/PasswordForm.tsx"
   const kind = kindOf(plain);
-  if (CODE.test(kind) && !SHELL.test(kind)) return /^(?:local|config)\.(?:settings|config|local|prod(?:uction)?|private)\./.test(plain) || [w, plain].some((x) => x.split(".").slice(0, -1).some((part) => KEY_CODE.test(part)));
+  if (CODE.test(kind) && !SHELL.test(kind)) return /^(?:local|config)\.(?:settings|config|local|prod(?:uction)?|private)\./.test(plain) || [w, plain].some((x) => x.split(".").slice(0, -1).some((part) => KEY_CODE.test(part) || KEY_CODE_MORE.test(part)));
   return KEYS.test(w) || all.some((s) => KEYS.test(words(s)));
 }
 /** a name that starts with a dot and isn't known: settings of some program, which may hold a sign-in */
@@ -118,9 +121,11 @@ export function plainKinds(glob: string): boolean {
 const TYPES = /^(?:ts|typescript|js|py|python|ruby|kotlin|go|rust|cpp|cs|csharp|swift|scala|lua|vue|svelte|html|css|sass|less|md|markdown)$/;
 
 /** A path this reader follows: no other computer's (opening one tells it who is signed in here), nothing after a second colon (Windows'
- *  hidden streams), no "a/../b", which leads elsewhere when a is a link. */
+ *  hidden streams), no "a/../b", which leads elsewhere when a is a link. Nor one that another program would open differently: Claude
+ *  Code's own tools leave out a space around it, and Git Bash can't go into a folder whose name is longer than 255 bytes. */
 export function pathOk(p: string): boolean {
   const s = slashed(p);
+  if (p !== p.trim() || p !== p.normalize("NFC") || s.split("/").some((n) => new TextEncoder().encode(n).length > 255)) return false;
   if (!s || s.length > 400 || /\/\//.test(s) || /[*?<>|"\u0000-\u001f]/.test(s) || /^~(?!\/|$)/.test(s)) return false;
   if (/:/.test(s.replace(/^[a-zA-Z]:(?=\/)/, ""))) return false;
   return !/(?:^|\/)(?!\.\.?(?:\/|$))[^/]+\/(?:.*\/)?\.\.(?:\/|$)/.test(s);
@@ -200,7 +205,8 @@ export function partsOf(command: string): Part[] | null {
       if (word === null ? !/[/ \t\n;|&]/.test(c[i + 1] ?? " ") : !/[\p{L}\p{N}~^]$/u.test(word)) return null;
       word = (word ?? "") + ch;
     } else if (BARE.test(ch)) word = (word ?? "") + ch;
-    else if (ch === "*" && now.words[0] === "grep" && word === "--include=") word += ch; // whatever a shell makes of it, it is one kind of file to read
+    // one kind of file to read. A shell may put the names of files for it, and those are options too, unless "--" stands before them
+    else if (ch === "*" && now.words[0] === "grep" && word === "--include=" && !now.words.includes("--") && /^\*\.[a-z\d]+(?=[ \t\n;|]|$)/.test(c.slice(i, i + 40))) word += ch;
     else return null;
   }
   endWord();
@@ -392,7 +398,7 @@ const PROGRAMS: Record<string, Reader> = {
   diff: (ws) => {
     const t = told(ws, { flags: "urqbBwiyaNstcE", values: { U: NUM, C: NUM, x: ANY }, long: { unified: NUM, brief: null, recursive: null, "ignore-case": null, "ignore-all-space": null, "ignore-space-change": null, "ignore-blank-lines": null, "side-by-side": null, "strip-trailing-cr": null, exclude: ANY }, maybe: { color: WHEN } });
     if (!t || t.plain.length !== 2 || !t.plain.every(pathOk)) return null;
-    return t.plain.map((p) => (has(t, "q", "brief") ? { names: p, deep: true } : { shows: p, below: true, code: false }));
+    return t.plain.map((p) => (has(t, "q", "brief") ? { searched: p } : { shows: p, below: true, code: false }));
   },
   cmp: (ws) => {
     const t = told(ws, { flags: "sb" });
@@ -467,7 +473,7 @@ function needsOf(tool: string, input: Record<string, unknown>): Need[] | null {
     if (name === "cd") {
       // it counts for what comes after only when it is certain to be done, here and not in a pipe's own shell
       if (ws.length !== 1 || ws[0].startsWith("-") || !pathOk(ws[0]) || next === "|" || next === "||" || !(before === "" || before === ";" || (before === "&&" && sure))) return null;
-      needs.push({ cd: ws[0] });
+      needs.push(parts.slice(i + 1).some((p) => p.before === ";" || p.before === "||") ? { cd: ws[0], unsure: true } : { cd: ws[0] });
       sure = true;
       continue;
     }

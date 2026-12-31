@@ -97,6 +97,18 @@ for (const [f, key] of [
 assert.deepEqual([hiddenName("a/.github/x.yml"), hiddenName("a/.gitignore"), hiddenName("a/.claude/x.md"), hiddenName(".gitignore/x"), hiddenName("../a.ts")], [false, false, true, true, false]);
 assert.deepEqual(["a.ts", "a.json", "package.json", "a.png", "Makefile", "a", "a.csv", "a.ps1"].map(plainFile), [true, false, true, true, true, false, false, true]);
 assert.deepEqual([keptFolder("D:/Agentic OS/Cluster"), keptFolder("C:/Windows/x"), keptFolder("D:/src/windows"), keptFolder("/etc"), keptFolder("~/.ssh"), keptFolder("D:/Work/shop")], [true, true, false, true, true, false]);
+// a folder the shell may fail to go into: whatever is done then all the same is done in the one it stands in
+for (const [c, unsure] of [["cd a && ls", 0], ["cd a && ls | head -3", 0], ["cd a && ls;", 0], ["cd a; ls", 1], ["cd a\nls", 1], ["cd a && ls; ls b", 1], ["cd a && ls b || ls c", 1]]) assert.equal(bash(c)[0].unsure ?? false, Boolean(unsure), c);
+// other programs open these differently from what they say
+const [e, ha] = ["\u00e9", "\u6f22"];
+for (const [p, ok] of [[" sub/a.txt", false], ["sub/a.txt ", false], ["\u00a0sub/a.txt", false], [`caf${e}/a.txt`, true], ["cafe\u0301/a.txt", false], [`${e.repeat(127)}/a.txt`, true], [`${e.repeat(128)}/a.txt`, false], [`${ha.repeat(85)}/a.txt`, true], [`${ha.repeat(86)}/a.txt`, false]]) {
+  assert.equal(Boolean(plan("Read", { file_path: p })), ok, JSON.stringify(p));
+  assert.equal(Boolean(plan("Grep", { pattern: "x", path: p })), ok, JSON.stringify(p));
+}
+// a shell puts files' names for --include=*…: they stay options, unless "--" stands before them
+for (const [c, ok] of [["grep -rn foo src --include=*.ts", 1], ["grep -rn --include=*.ts --include=*.md foo src | head", 1], ["grep -v -- --include=*/../server.pem a.txt", 0], ["grep -v -- --include=*.ts a.txt", 0], ["grep foo --include=*/x src", 0], ["grep foo --include=*.ts/../x src", 0], ["grep foo --include=*.ts* src", 0]]) assert.equal(Boolean(bash(c)), Boolean(ok), c);
+for (const [f, kept] of [["secret-key.ts", 1], ["secretKey.ts", 1], ["secrets-prod.ts", 1], ["credentials_prod.py", 1], ["credentials2.ts", 1], ["apiKeysProd.ts", 1], ["db-password.ts", 1], ["encryption-key.js", 1], ["stripeKey.ts", 1], ["dotenv.js", 1], ["env2.ts", 1], ["dbpass.txt", 1], ["userpass.txt", 1], ["rootpw.txt", 1], ["pwds.txt", 1], ["passcode.txt", 1], ["log-in.txt", 1], ["logon.txt", 1], ["dotenv.txt", 1],
+  ["PasswordForm.tsx", 0], ["passwordRules.ts", 0], ["tokenizer.ts", 0], ["keyboard.ts", 0], ["hotkeys.ts", 0], ["environment.ts", 0], ["bypass.md", 0], ["compass.md", 0], ["logic.md", 0], ["login-page.tsx", 0], ["monkey.ts", 0], ["keyName.ts", 0]]) assert.equal(keyName(`src/${f}`), Boolean(kept), f);
 for (const [f, all, code, which] of [["a/x.json", 0, 1, 1], ["a/x.ts", 1, 1, 1], ["a/secrets.ts", 0, 0, 0], ["a/passwords.markdown", 0, 0, 0], ["a/x.woff2", 1, 1, 1], ["a/x.log", 0, 0, 0], ["a/.tool", 0, 1, 0], ["a/.env", 0, 0, 0]])
   assert.deepEqual([passable(f, "all"), passable(f, "code"), passable(f, "which")], [all, code, which].map(Boolean), f);
 assert.deepEqual(["GITHUB_TOKEN", "apiKey", "discount", "Password", "sk-", "BEGIN RSA", "keyboard"].map(seeksKeys), [true, true, false, true, true, true, false]);
@@ -107,7 +119,7 @@ for (const [glob, plain] of [["*.ts", true], ["src/**/*.{ts,tsx}", true], ["*.ts
 assert.deepEqual(partsOf("cd 'a b' && ls -l \"c d\"|wc -l").map((p) => [p.before, ...p.words]), [["", "cd", "a b"], ["&&", "ls", "-l", "c d"], ["|", "wc", "-l"]]);
 assert.deepEqual(partsOf("ls\n\nls;ls\n").map((p) => p.before), ["", ";", ";"]);
 assert.deepEqual(partsOf("grep 'a\\|b' \"c\\|d\" HEAD~2")[0].words, ["grep", "a\\|b", "c\\|d", "HEAD~2"]);
-assert.deepEqual(bash("cat a.txt; cd /d/Work && cat -n b.txt; ls -R c; rg -l x c"), [{ shows: "a.txt", below: false, code: false }, { cd: "/d/Work" }, { shows: "b.txt", below: false, code: false }, { names: "c", deep: true }, { searched: "c" }]);
+assert.deepEqual(bash("cat a.txt; cd /d/Work && cat -n b.txt; ls -R c; rg -l x c"), [{ shows: "a.txt", below: false, code: false }, { cd: "/d/Work", unsure: true }, { shows: "b.txt", below: false, code: false }, { names: "c", deep: true }, { searched: "c" }]);
 const shown = (command) => bash(command).filter((n) => "shows" in n).map((n) => `${n.shows}${n.below ? "/**" : ""}${n.code ? " code" : ""}`);
 for (const [command, want] of [
   ["grep -rn = ../shop", ["../shop/**"]],

@@ -5419,12 +5419,19 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       HEAD and a `commondir` is a project to git, `git show` in a partial clone fetches, history shows what a file used to hold. A session
       writes such files without asking. So a step with git in it asks, whatever it is; don't put it back command by command.
       PowerShell always asks (commas, colons, `Environment::` and short names mean things of their own there).
-    - A `cd` counts for what follows only when it is certain to happen: first, after `;`, or after other cds joined by `&&`; never in a pipe.
+    - A `cd` counts for what follows first, after `;`, or after other cds joined by `&&`; never in a pipe. What comes after it by `;`, a new
+      line or `||` also runs when the shell could NOT go there (`unsure` on its need), and bash can't go everywhere Node can (a folder's name
+      over 255 bytes): `cd <such a folder>; grep -rn = .` searched the folder the step already stood in. So `look` keeps every place the shell
+      may stand in (`Spot`, six at most), and the step has to be harmless from each of them.
     - WHAT MAY BE SHOWN is a list too (`plainFile`): code, writing, pictures and files known by their whole name (package.json). Settings, data and logs
       (.json, .yaml, .env, .log) ask: a sign-in can stand in any of them. Never a name that says keys (`keyName`), a hidden file or folder that
-      isn't known (`hiddenName`), other programs' folders (`keptFolder`), a search for a key (`seeksKeys`).
+      isn't known (`hiddenName`), other programs' folders (`keptFolder`), a search for a key (`seeksKeys`). A name in code that says a key
+      with something behind it (secret-key.ts, credentials_prod.py) is one too (`KEY_CODE_MORE`).
+    - THE NAME CHECKED MUST BE THE NAME OPENED (`pathOk`). Claude Code leaves out spaces around a path, a file system may take two spellings of
+      one letter for the same name, and past 255 bytes the shell and Node disagree: such a path asks. `diff -q` tells whether files are
+      the same, which is a search; `--include=*.ts` may stand without quotes only in that shape and before `--`.
     - BY WHAT STANDS THERE (`looksOnly`, lib/onlyReads.ts): everything named has to exist and is judged by where it really lies (links, 8.3 names; a
-      file with a second hard link asks); once a folder was reached through a link, `..` is a no until a whole path is given. A search
+      file with a second hard link asks, but one INSIDE a searched folder isn't looked for: making one takes a step that was allowed); once a folder was reached through a link, `..` is a no until a whole path is given. A search
       through a folder: `nothingKept` goes through it first and says no when a file in it holds keys by its name, also when only "which
       files have it?" is asked (six such questions told four letters of a key). It reads the folder a few names at a time and gives up at
       20,000. All of that within one second (`LOOK_MS`), else it asks: the hook waits three.
