@@ -220,10 +220,12 @@ export async function buildSnapshot(opts: { peers?: boolean; quick?: boolean } =
   const approvals: Any[] = (await approvalsP) ?? [];
   snap.approvals = approvals.filter((a) => a.status === "pending").map((a) => ({ id: a.id, kind: a.kind, source: a.source, ageMinutes: Math.round((Date.now() - a.ts) / 60000), what: String(a.payload ?? "").slice(0, 200) }));
   const perms: Any = await permsP;
-  snap.permissionPrompts = (perms?.items ?? []).map((p: Any) => ({ id: p.id, machine: p.hostLabel ?? p.host, host: p.host, tool: p.tool, what: String(p.summary ?? p.toolName ?? "").slice(0, 160), project: p.project }));
+  // the step in full is for the Inbox (rule 310); a model that is given this snapshot, or another network, gets the line only
+  const full = (p: Any) => (opts.quick && p.full ? { full: String(p.full).slice(0, 7000) } : {});
+  snap.permissionPrompts = (perms?.items ?? []).map((p: Any) => ({ id: p.id, machine: p.hostLabel ?? p.host, host: p.host, tool: p.tool, what: String(p.summary ?? p.toolName ?? "").slice(0, 300), ...full(p), project: p.project ?? (String(p.cwd ?? "").split(/[\\/]/).filter(Boolean).pop() || undefined) }));
   // asked by one of the app's own runs, nobody answered in time: can still be approved (rule 86)
   const named = new Map(summaries.flatMap((s) => (s.sessions ?? []).map((x: Any) => [x.key, String(x.title ?? "").slice(0, 120)])));
-  snap.missedPermissions = (perms?.missed ?? []).map((p: Any) => ({ session: named.get(p.key) || undefined, id: p.id, machine: p.hostLabel ?? p.host, host: p.host, what: String(p.summary ?? p.toolName ?? "").slice(0, 160), folder: String(p.cwd ?? "").split(/[\\/]/).pop() || undefined, key: p.key, at: p.createdAt }));
+  snap.missedPermissions = (perms?.missed ?? []).map((p: Any) => ({ session: named.get(p.key) || undefined, id: p.id, machine: p.hostLabel ?? p.host, host: p.host, what: String(p.summary ?? p.toolName ?? "").slice(0, 300), ...full(p), folder: String(p.cwd ?? "").split(/[\\/]/).pop() || undefined, key: p.key, at: p.createdAt }));
   // the list that RUNS: this machine's when it is the master, else the master's, read from it (rule 91)
   const schedules: Any[] =
     (opts.quick ? null : await safe(

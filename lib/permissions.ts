@@ -1,4 +1,4 @@
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
@@ -8,7 +8,7 @@ import { PeerUnavailable, peerFetch } from "./peer";
 import { sendTelegram } from "./telegram";
 import { productName } from "./netSettings";
 import { mustRead, readStored, renameOver } from "./safeWrite";
-import { pathSaid, reviveWords } from "./missedRules";
+import { askText, askTold, askWhole, pathSaid, reviveWords } from "./missedRules";
 
 /**
  * Permission prompts answered from the app.
@@ -35,6 +35,10 @@ export interface PermissionRequest {
   summary: string;
   /** the tool's input, as JSON (clipped) */
   input: string;
+  /** what was asked as a fingerprint of ALL of it: the same ask is what an approval allows (rule 310) */
+  ask?: string;
+  /** the step in full, when `summary` leaves something out: for whoever says yes */
+  full?: string;
   /** Claude Code's "always allow" rule suggestions (passed back as updatedPermissions) */
   suggestions?: unknown[];
   /** set when one of the app's own runs asked (the job id) */
@@ -129,6 +133,8 @@ export async function askPermission(a: HookAsk): Promise<{ id: string; waitMs: n
     toolName: p.tool_name,
     summary: describe(p.tool_name, input, p.cwd),
     input: JSON.stringify(input, null, 1).slice(0, 4000),
+    ask: askPrint(p.tool_name, input),
+    full: askWhole(p.tool_name, input, describe(p.tool_name, input, p.cwd)),
     suggestions: Array.isArray(p.permission_suggestions) && p.permission_suggestions.length ? p.permission_suggestions.slice(0, 5) : undefined,
     jobId: a.jobId,
     headless,
@@ -168,16 +174,14 @@ export async function askPermission(a: HookAsk): Promise<{ id: string; waitMs: n
   return { id: req.id, waitMs };
 }
 
-const squash = (s: string) => s.replace(/\s+/g, " ").trim();
-/** What was asked for, without the words around it: a command's own text; any other tool's input minus its free-text description. */
+const askPrint = (tool: string, input: Record<string, unknown>) => createHash("sha256").update(askText(tool, input)).digest("hex").slice(0, 32);
+/** What was asked for, as a fingerprint of all of it. One recorded by an older version, whose stored input was clipped, is like no other. */
 function askOf(r: PermissionRequest): string {
+  if (r.ask) return r.ask;
   try {
-    const j = JSON.parse(r.input) as Record<string, unknown>;
-    if ((r.toolName === "Bash" || r.toolName === "PowerShell") && typeof j.command === "string") return squash(j.command);
-    const { description: _d, ...rest } = j;
-    return JSON.stringify(rest);
+    return askPrint(r.toolName, JSON.parse(r.input) as Record<string, unknown>);
   } catch {
-    return squash(r.input); // the stored input was clipped: compare what there is
+    return `unknown:${r.id}`;
   }
 }
 /** The same tool asked for the same thing, by the same session or in the same folder. */
@@ -201,7 +205,7 @@ export async function missedLocal(): Promise<PermissionRequest[]> {
     const expired = r.status === "expired" || (r.status === "pending" && r.expiresAt <= now);
     if (!expired || !r.headless || r.revivedAt || r.forgotAt || now - r.createdAt > MISSED_KEEP_MS) continue;
     if (all.slice(i + 1).some((x) => sameAsk(x, r))) continue; // asked again since: that one counts
-    out.push({ ...r, status: "expired" });
+    out.push({ ...r, status: "expired", full: r.full ?? fullOf(r) });
   }
   return out.reverse();
 }
@@ -240,14 +244,22 @@ export function revivePrompt(...list: PermissionRequest[]): string {
   return reviveWords(list.map((r) => ({ tool: r.toolName, ask: fullAsk(r), at: r.createdAt })), Date.now());
 }
 
+/** The step in full for a card, of a request an older version recorded. */
+function fullOf(r: PermissionRequest): string | undefined {
+  try {
+    return askWhole(r.toolName, JSON.parse(r.input) as Record<string, unknown>, r.summary);
+  } catch {
+    return `${r.input}\n… (the end of it wasn't kept)`;
+  }
+}
+
 /** The step in full: only the very same ask is allowed, and the summary leaves off the end of a long command. */
 function fullAsk(r: PermissionRequest): string {
   try {
-    const j = JSON.parse(r.input) as Record<string, unknown>;
-    const said = j.command ?? j.file_path ?? j.notebook_path;
-    if (typeof said === "string" && said.trim() && said.length <= 1500) return said.trim();
-  } catch {}
-  return r.summary;
+    return askTold(r.toolName, JSON.parse(r.input) as Record<string, unknown>) || r.summary;
+  } catch {
+    return `${r.summary} (exactly as you asked it then)`;
+  }
 }
 
 /** Claude Code's PermissionRequest hook output for a decided request. */

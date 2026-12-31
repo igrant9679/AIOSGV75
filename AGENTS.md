@@ -5368,7 +5368,15 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       understands it), then the session gets ONE reply with every step in full (`reviveWords`: only the very same ask is allowed). What was
       settled meanwhile is named, and doesn't stop the rest.
     - In the Inbox the steps have ticks, and the buttons are for the ticked ones (`forTicked`). The Claude app's panel leads to the Inbox
-      for such a card: nobody approves a list they can't see.
+      for such a card: nobody approves a list they can't see. `ticksOf` decides: ticked are the steps that stood there when the card was
+      first shown (`firstTicks`); one that joins while it is open starts without, and one left over stays without on the next card
+      (`byHand`).
+    - READ BEFORE YES: a line holds 140 characters, so a request also carries `full` (`askWhole`) whenever the line leaves something out:
+      the end of a command, its line breaks, what an edit changes. The Inbox and the Board show it on request, for a permission card and
+      for each step; the snapshot that goes to a model or another network never has it (`quick` only).
+    - THE SAME ASK is judged by a fingerprint of all of it (`ask`, `askText`), not by the stored input, which ends at 4,000 characters:
+      a line break is not a blank, leaving the sandbox is another ask, and how much of the same file is read is not. The session is told
+      everything that counts (`askTold`): told only the path of a search, it would have asked for something else and been refused again.
     - A step names its file from the session's folder on, and the WHOLE path when it lies outside (`pathSaid`): that is why it asks.
     Tests: scripts/test-missed.mjs.
 
