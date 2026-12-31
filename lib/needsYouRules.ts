@@ -690,6 +690,8 @@ const NO_IS_YES = /\bmind\b|\b(?:you|anyone|anybody|they) object\b|\bobjections?
 const ONLY_NO = /\bany\b|^(?:do|have) you (?:have|got)\b|^(?:is|are) there\b/i;
 /** "Could you say …", "Would you describe …": only their own words answer that */
 const IN_WORDS = /^(?:(?:so|and|also|then|now),?\s+)?(?:can|could|would|will) you (?:please |also |maybe |perhaps |quickly )?(?:tell|say|name|describe|explain|suggest|choose|pick|decide|give|show|share|write|list|send me)\b/i;
+/** "… keeps who wrote and when?" names two things, it doesn't ask a second one */
+const NAMES_TWO = /(\b(?:who|whom|whose|where|how|why|what|when)\b[^,;:?]*) and (?:who|whom|where|how|why|what|when)(?=\?)/i;
 const OPEN = /\b(?:know|say|tell|decide[ds]?|sure|remember|ask|chosen?|choose|see|find)\b[^?]*\b(?:who|whom|whose|how|why|where|what|when)\b/i;
 const TO_DO =
   "add|allow|approve|attach|book|buy|call|cancel|change|check|clear|click|close|connect|copy|create|delete|download|email|empty|enable|enter|finish|go|install|invite|log|make|mark|merge|move|open|order|paste|pay|phone|plug|post|press|print|publish|put|read|remove|rename|renew|replace|reply|restart|review|run|save|scan|send|set|sign|start|stop|submit|switch|tap|test|tick|top up|transfer|turn|type|unplug|update|upload|upgrade|verify|visit|watch";
@@ -761,7 +763,7 @@ export function quickAnswers(text: string): QuickAnswers {
   if (!asks.length) return parts.some((x) => ORDER.test(x)) && !OWN_WORDS.test(parts.join(" ")) ? { text, say: [DONE_IT] } : none;
   const q = asks[0].replace(/^(?:so|and|also|then|now),?\s+/i, ""); // "So, can you …?" is one question, not a second one
   const after = parts.slice(parts.indexOf(asks[0]) + 1);
-  if (!(CLOSED.test(q) || MAY_I.test(q)) || MORE_THAN_YES.test(q) || OPEN.test(q) || NO_IS_YES.test(q) || IN_WORDS.test(q) || /^\w+(?:n['’]t| not)\b/i.test(q) || OWN_WORDS.test(q)) return none;
+  if (!(CLOSED.test(q) || MAY_I.test(q)) || MORE_THAN_YES.test(q.replace(NAMES_TWO, "$1")) || OPEN.test(q) || NO_IS_YES.test(q) || IN_WORDS.test(q) || /^\w+(?:n['’]t| not)\b/i.test(q) || OWN_WORDS.test(q)) return none;
   const sure = costs(text);
   if (ONLY_NO.test(q)) return { text, say: ["No"], ...(sure ? { sure: "all" as const } : {}) };
   const words = OWN_WORDS.test(after.join(" "));

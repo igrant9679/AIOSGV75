@@ -29,6 +29,8 @@ test("a plain question has Yes and No", () =>
     "Is the shop closed on Monday?",
     "Should orders from people who aren't members ring the bell?",
     "The page is ready. Do you want it in the menu?",
+    "Is it all right that the till keeps who opened the drawer and when? If not, I'll turn it off.",
+    "May I note where each box stands and how?",
   ]));
 test("by when it has to be answered is no question of its own", () => {
   is(YES_NO, false, ["May I rename the shop to Oakfield? Answer before Monday 4 January, 8 AM.", "Should the sign be blue? Please answer by 5 PM ET on Friday.", "May I move the opening hours? Decide until noon tomorrow."]);
@@ -68,6 +70,9 @@ test("what one tap wouldn't answer whole has the box alone", () =>
     "Do you know when the shop opens?",
     "May I restart the till? Save your work first.",
     "Shouldn't the sign be blue?",
+    "Should the shop open on Sunday, and when?",
+    "Should the shop open on Sunday and when?",
+    "Do you know who opened the drawer and when?",
     "Should the title change? Tell me the new one.",
     "The sign is old.",
     "",

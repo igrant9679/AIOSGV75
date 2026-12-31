@@ -239,11 +239,15 @@ export function withAdvice(text: string, advice: string): string {
 
 /** "Yes, but only after Monday", "Yes and no": one tap wouldn't say that */
 const ON_TERMS = /^[\s,–—-]*(?:but|if|unless|only|once|when|until|till|after|provided|as long as|and no\b|and not\b|or)\b/i;
+/** "Leave it off, because …" beside "It’s done" and "No": the thing to do isn't done */
+const LEAVE_IT = /^(?:leave|keep) (?:it|them|that|this|things) (?:off|on|out|alone|as (?:it is|they are))(?=$|\s*[.,:;!…–—(-]|\s+(?:because|since|as|so)\b)/;
 /** Which of its answers the advice names: "Yes, because …" is Yes, "The red one: …" is "the red one". Nothing sure, no button. */
 export function adviceButton(advice: string | undefined, say: string[]): string | undefined {
   const norm = (s: string) => s.toLowerCase().replace(/[“”"'‘’*]+/g, "").replace(/^the\s+/, "").trim();
   const a = norm(advice ?? "");
   if (!a) return undefined;
+  const left = say.length === 2 && /^it.?s done$/i.test(say[0]) && say[1] === "No" ? LEAVE_IT.exec(a) : null;
+  if (left && !ON_TERMS.test(a.slice(left[0].length))) return "No";
   return [...say].sort((x, y) => y.length - x.length).find((w) => {
     const o = norm(w);
     const then = a.slice(o.length);

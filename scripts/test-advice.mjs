@@ -31,13 +31,15 @@ for (const line of [
 ]) assert.deepEqual(adviceIn(line), { text: line }, line);
 
 // ── which button it means: only a sure one
-const YN = ["Yes", "No"];
+const YN = ["Yes", "No"], DO = ["It’s done", "No"];
 for (const [advice, say, pick] of [
   ["Yes: its sign says so.", YN, "Yes"], ["yes", YN, "Yes"], ["Yes, because it helps.", YN, "Yes"], ["Yes because it helps.", YN, "Yes"], ["“No”: too early.", YN, "No"], ["No.", YN, "No"],
   ["Not yet: wait a week.", YN, undefined], ["No rush here.", YN, undefined], ["Nothing speaks against it.", YN, undefined], ["Yesterday's text was better.", YN, undefined], ["Do it today.", ["It’s done"], undefined],
   ["The red one, because it is easier to read.", ["the blue one", "the red one"], "the red one"], ["Red one: it reads better.", ["the blue one", "the red one"], "the red one"], ["Red.", ["red", "red and blue"], "red"], ["Red and blue: both.", ["red", "red and blue"], "red and blue"],
   ["Green.", ["red", "blue"], undefined], [undefined, YN, undefined], ["Yes.", [], undefined],
   ["Yes and no: it depends.", YN, undefined], ["Yes, but only after Monday.", YN, undefined], ["Yes if the test passes.", YN, undefined], ["No, unless they ask.", YN, undefined], ["Yes: but look first.", YN, "Yes"],
+  // something to do, or not: "leave it" is the No; under a plain question it could mean either
+  ["Leave it off, because most of it is noise.", DO, "No"], ["Leave it as it is.", DO, "No"], ["Keep it on: it helps.", DO, "No"], ["Leave it off, unless they ask.", DO, undefined], ["Leave it off until Monday.", DO, undefined], ["Leave it to me.", DO, undefined], ["Leave it off, because most of it is noise.", YN, undefined], ["Leave it off.", ["It’s done"], undefined],
 ]) assert.equal(adviceButton(advice, say), pick, `${advice} / ${say}`);
 
 // ── added later, by its number
