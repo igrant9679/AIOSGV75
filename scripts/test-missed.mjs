@@ -1,6 +1,6 @@
 // Rule 310: a session's missed approvals as one card. Run: node --experimental-strip-types scripts/test-missed.mjs
 import assert from "node:assert/strict";
-import { READS_HINT, askText, askTold, askWhole, firstTicks, forTicked, idsIn, missedCards, missedSaid, pathSaid, reviveWords, ticksOf, trimmed, MISSED_KEEP_MS } from "../lib/missedRules.ts";
+import { READS_HINT, askText, askTold, askWhole, firstTicks, forTicked, idsIn, missedCards, missedSaid, pathSaid, reviveWords, ticksOf, trimmed, MISSED_KEEP_MS, grantStands } from "../lib/missedRules.ts";
 import { freshWaiting, settledTags, waitingNote } from "../lib/inboxRules.ts";
 
 const NOW = Date.UTC(2026, 11, 31, 5);
@@ -100,6 +100,8 @@ assert.match(askWhole("Bash", { command: "y".repeat(9000) }, "$ yy…"), /\n… 
 assert.equal(askWhole("Read", { file_path: "D:/a.md" }, "Read D:/a.md"), undefined);
 assert.equal(askWhole("Read", { file_path: `D:/${"x".repeat(200)}/a.md` }, "Read …/a.md"), `file_path: D:/${"x".repeat(200)}/a.md`);
 assert.equal(askWhole("Grep", { pattern: "x", path: "D:\\Notes" }, "Grep x in D:/Notes"), undefined, "the line says it all");
+assert.equal(askWhole("mcp__files__delete_file", { path: "D:/Notes/plan.md" }, "files: delete_file"), "path: D:/Notes/plan.md", "a line that names no file says nothing of which one");
+assert.equal(askWhole("mcp__files__read", { file_path: "D:/Notes/plan.md" }, "files: read"), "file_path: D:/Notes/plan.md");
 assert.equal(askWhole("Grep", { pattern: "x", path: "D:\\Notes", glob: "*.md" }, "Grep x in D:/Notes"), "pattern: x\npath: D:\\Notes\nglob: *.md");
 assert.equal(askWhole("Edit", { file_path: "a.ts", old_string: "1", new_string: "2" }, "Edit a.ts"), "file_path: a.ts\nold_string: 1\nnew_string: 2");
 {
@@ -127,6 +129,23 @@ assert.deepEqual(missedSaid("revive", 5, ["Already approved.", "Already approved
   const two = reviveWords([{ tool: "Read", ask: "D:/a.md", at: NOW - 300 * MIN }, { tool: "Bash", ask: "git log -3", at: NOW - 240 * MIN }], NOW);
   assert.match(two, /^Starting about 5 hours ago you asked permission for these 2 steps/);
   assert.match(two, /1\. Read: D:\/a\.md\n2\. Bash: git log -3/);
+}
+
+// the hour of a yes counts from the turn that was told of it: the message may have waited all day for the session to be free
+{
+  const HOUR = 60 * MIN;
+  const g = { revivedAt: NOW, grantUntil: NOW + HOUR };
+  const turn = (startedAt, more = {}) => ({ prompt: reviveWords([{ tool: "Read", ask: "D:/a.md", at: NOW - HOUR }], NOW), createdAt: NOW + 2000, startedAt, ...more });
+  assert.equal(grantStands(g, undefined, NOW + 30 * MIN), true);
+  assert.equal(grantStands(g, undefined, NOW + 61 * MIN), false);
+  assert.equal(grantStands(g, turn(NOW + 5 * HOUR), NOW + 5 * HOUR + 10 * MIN), true, "it began five hours later");
+  assert.equal(grantStands(g, turn(NOW + 5 * HOUR), NOW + 6 * HOUR + MIN), false, "an hour into that turn it is over");
+  assert.equal(grantStands({ revivedAt: NOW }, turn(NOW + 5 * HOUR), NOW + 5 * HOUR + MIN), false, "used once, or taken back");
+  assert.equal(grantStands(g, turn(NOW + 5 * HOUR, { prompt: "Carry on, please." }), NOW + 5 * HOUR + MIN), false, "another turn of that session");
+  assert.equal(grantStands(g, turn(NOW + 5 * HOUR, { createdAt: NOW + 3 * HOUR }), NOW + 5 * HOUR + MIN), false, "the message of another yes");
+  assert.equal(grantStands(g, { ...turn(0), startedAt: undefined }, NOW + 5 * HOUR), false);
+  const two = reviveWords([{ tool: "Read", ask: "D:/a.md", at: NOW - HOUR }, { tool: "Read", ask: "D:/b.md", at: NOW - HOUR }], NOW);
+  assert.equal(grantStands(g, turn(NOW + 5 * HOUR, { prompt: two }), NOW + 5 * HOUR + MIN), true);
 }
 
 // the file is named so that a person sees why it asks

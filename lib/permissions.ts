@@ -7,8 +7,8 @@ import { clusterStatus, readConfig } from "./cluster";
 import { PeerUnavailable, peerFetch } from "./peer";
 import { sendTelegram } from "./telegram";
 import { productName } from "./netSettings";
-import { mustRead, readStored, replaceFile } from "./safeWrite";
-import { askText, askTold, askWhole, pathSaid, reviveWords, trimmed } from "./missedRules";
+import { mustRead, readStored, replaceFile, renameOver } from "./safeWrite";
+import { askText, askTold, askWhole, pathSaid, reviveWords, trimmed, grantStands } from "./missedRules";
 import { onThisClock } from "./promptCardRules";
 
 /**
@@ -162,8 +162,9 @@ export async function askPermission(a: HookAsk): Promise<{ id: string; waitMs: n
   if (bypass?.held) req.summary = `${req.summary} (asked even with Bypass permissions on: it ${bypass.held})`.slice(0, 600);
   if (!bypass?.allow) req.session = await named;
   // approved after it timed out (rule 86): the session was told to carry on, and this is it asking again
+  const turn = a.jobId ? (await (await import("./sessionActions")).listJobs().catch(() => [])).find((j) => j.id === a.jobId) : undefined;
   const settled = await mutate((all) => {
-    const g = headless ? all.find((x) => x.grantUntil && x.grantUntil > Date.now() && sameAsk(x, req)) : undefined;
+    const g = headless ? all.find((x) => grantStands(x, turn, Date.now()) && sameAsk(x, req)) : undefined;
     if (g) {
       g.grantUntil = undefined; // once
       req.status = "allowed";

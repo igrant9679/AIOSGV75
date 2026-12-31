@@ -22,14 +22,23 @@ const YEAR = "(?:,?\\s+(20\\d\\d)\\b)?";
 
 /** what stands before a time one must keep; "until" only where something works or is open until then */
 const LEAD = /\b(before|by|(?:no|not) later than|due(?: (?:on|by|at))?|expires?(?: (?:on|at|by))?|closes?(?: (?:on|at))?|runs? out(?: (?:on|at))?|deadline(?: is|:)?(?: (?:on|at))?|(?:works?|valid|good|open|available|lasts?|stands?) (?:only )?until)\s+/gi;
-/** something that happens again and again, or is over */
-const AGAIN = /\b(?:every|each|daily|nightly|weekly|monthly|usually|always|yesterday|last (?:night|week|month|year))\b/i;
+/** something that happens again and again, or is over ("each photo" is neither) */
+const AGAIN = /\b(?:(?:every|each) (?:other |single |second )?(?:day|night|morning|noon|afternoon|evening|hour|week|weekday|weekend|month|quarter|year|time|(?:mon|tues|wednes|thurs|fri|satur|sun)day)s?|daily|nightly|weekly|monthly|usually|always|yesterday|last (?:night|week|month|year))\b/i;
+const YEARLY = /\b(?:every|each) year\b/i;
+/** words that ask for the answer itself, whatever else the sentence says */
+const WANTED = /\b(?:answer|reply|I(?:['’]ll| will)? need|is needed|tell me|let me know|unless|until you)\b/i;
+/** a question about a time ("Is the shop open until 5 PM?"), not one that must be answered by it */
+const ABOUT = /^(?:(?:and|also|so|or)\b,? )?(?:(?:is|are|was|were)\b(?! (?:you\b|(?:it|this|that) (?:ok|okay|fine|all ?right)\b))|(?:does|did|has|have|had|should (?!I\b)|will (?!you\b)|do (?!you want\b))\b)/i;
+/** "May I tell them that we deliver by Friday?": the time is in what they are told */
+const TOLD = /\b(?:tell|say|promise|write|announce|let [\w ]{1,30} know)\b(?=[^.!?\n]*\b(?:that|we|they|it|he|she)\b)/i;
+/** after a time without a day: another day that wasn't understood ("5 PM next Friday"), so it isn't today's */
+const OTHER_DAY = /^(?:, (?=on\b|next\b|the day\b))?(?:(?!\b(?:and|or|but|so|because|if|when|since|as|to|for|while)\b)[^.!?;:,\n]){0,40}?\b(?:on|next|the|this|in|of) (?:the |a )?(?:next|following|coming|day after|(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:Mon|Tue|Tues|Wed|Thu|Thur|Thurs|Fri|Sat|Sun)\b|\d|week|month|(?:two|three|four|five|few|couple)\b)/i;
 
 const ZONES: [RegExp, string][] = [
-  [/^(?:E[SD]?T\b|Eastern\b(?: time)?)/, "America/New_York"],
-  [/^(?:C[SD]?T\b|Central\b(?: time)?)/, "America/Chicago"],
-  [/^(?:M[SD]?T\b|Mountain\b(?: time)?)/, "America/Denver"],
-  [/^(?:P[SD]?T\b|Pacific\b(?: time)?)/, "America/Los_Angeles"],
+  [/^(?:E[SD]?T\b|Eastern\b(?: [Ss]tandard\b| [Dd]aylight\b)?(?: [Tt]ime\b)?)/, "America/New_York"],
+  [/^(?:C[SD]?T\b|Central\b(?: [Ss]tandard\b| [Dd]aylight\b)?(?: [Tt]ime\b)?)/, "America/Chicago"],
+  [/^(?:M[SD]?T\b|Mountain\b(?: [Ss]tandard\b| [Dd]aylight\b)?(?: [Tt]ime\b)?)/, "America/Denver"],
+  [/^(?:P[SD]?T\b|Pacific\b(?: [Ss]tandard\b| [Dd]aylight\b)?(?: [Tt]ime\b)?)/, "America/Los_Angeles"],
   [/^(?:UTC|GMT)\b/, "UTC"],
 ];
 
@@ -60,10 +69,13 @@ function momentOf(w: Wall, zone?: string): number {
 }
 
 /** What is read after "before …": a time, a day, or both, in either order. Null: neither, or a zone this doesn't know. */
-function readWhen(s: string, said: number): { zone?: string; time?: { h: number; min: number }; day?: Pick<Wall, "y" | "m" | "d">; dated?: boolean } | null {
+function readWhen(s: string, said: number): { zone?: string; time?: { h: number; min: number }; day?: Pick<Wall, "y" | "m" | "d">; sure?: boolean } | null {
   let rest = s;
   let zone: string | undefined;
   let time: { h: number; min: number } | undefined;
+  /** "tomorrow morning": a clock time that follows says it better */
+  let part: { h: number; min: number } | undefined;
+  let tonight = false;
   let day: ((w: Wall) => Pick<Wall, "y" | "m" | "d"> | null) | undefined;
   let dated = false;
   const take = (re: RegExp): RegExpExecArray | null => {
@@ -71,7 +83,9 @@ function readWhen(s: string, said: number): { zone?: string; time?: { h: number;
     if (m) rest = rest.slice(m[0].length);
     return m;
   };
+  let behind = rest;
   for (let i = 0; i < 5; i++) {
+    behind = rest;
     take(/^[\s,(]*(?:(?:on|at)\s+)?/i);
     let m: RegExpExecArray | null;
     if (!time && (m = take(/^(?:(\d{1,2})(?::(\d{2}))?\s?([ap])\.?m\b\.?|(\d{1,2}):(\d{2})\b(?!\s?[ap]\.?m)|(noon|midnight)\b)/i))) {
@@ -88,7 +102,11 @@ function readWhen(s: string, said: number): { zone?: string; time?: { h: number;
       if (known) {
         zone = known[1];
         rest = rest.slice(after).replace(known[0], "").replace(/^\)/, "");
+      } else if (take(/^\s?\(?(?:your|my|our|local)(?: local)? time\b\)?/i)) {
+        // this computer's
       } else if (/^\s?\(?(?:[A-Z]{3,5}\b|(?!(?:local|your|my|our)\b)[A-Z][a-z]+ time\b)/.test(rest)) return null; // "9 AM CEST", "9 AM Paris time"
+      // the same moment once more, for somebody else: "5 PM ET (2 PM PT) on Friday", "5 PM ET / 2 PM PT"
+      take(/^\s?(?:\(\s?\d{1,2}(?::\d{2}|\s?[ap]\.?m\b)[^()\n]{0,30}\)|\/\s?\d{1,2}(?::\d{2})?\s?(?:[ap]\.?m\b\.?)?(?: [A-Z]{2,4}\b)?)/i);
       continue;
     }
     if (!dated) {
@@ -114,6 +132,13 @@ function readWhen(s: string, said: number): { zone?: string; time?: { h: number;
         on(m[3] ? +m[3] : undefined, month(m[1]), +m[2]);
         continue;
       }
+      // 1/5/2027, the month first; without a year only behind a time (else it is a half, or five of nine)
+      if ((m = take(time ? /^(\d{1,2})\/(\d{1,2})(?:\/(20\d\d|\d\d))?\b(?!\/)/ : /^(\d{1,2})\/(\d{1,2})\/(20\d\d|\d\d)\b/))) {
+        const [mo, d] = +m[1] > 12 ? [+m[2], +m[1]] : [+m[1], +m[2]];
+        if (mo < 1 || mo > 12) return null;
+        on(m[3] ? (+m[3] % 100) + 2000 : undefined, mo - 1, d);
+        continue;
+      }
     }
     // "by the end of Friday", "before the end of 31 December"
     if (!time && !day && /^(?:the )?end of (?:the )?(?:tomorrow|\w+day\b|\d|[a-z]+\.? \d)/i.test(rest) && !/^(?:the )?end of (?:the )?(?:day|today)\b/i.test(rest)) {
@@ -121,12 +146,15 @@ function readWhen(s: string, said: number): { zone?: string; time?: { h: number;
       time = { h: 24, min: 0 };
       continue;
     }
-    if (!day && (m = take(/^(today|tonight|tomorrow|(?:this )?(sunday|monday|tuesday|wednesday|thursday|friday|saturday))\b(?:['’]s)?/i))) {
+    const short = !day && /^(Sun|Mon|Tues?|Wed|Thu(?:rs?)?|Fri|Sat)\b\.?(?=\s*(?:$|[,;:!?)\d]|(?:at|noon|morning|afternoon|evening|night)\b))/.exec(rest); // "on Fri"
+    if (!day && (m = take(short ? /^((\w+))\b/ : /^(today|tonight|tomorrow|(?:this )?(sunday|monday|tuesday|wednesday|thursday|friday|saturday))\b(?:['’]s)?/i))) {
       const word = m[1].toLowerCase();
-      const wd = m[2] ? DAYS.indexOf(m[2].toLowerCase()) : -1;
+      const wd = m[2] ? DAYS.findIndex((x) => x.startsWith(m![2].slice(0, 3).toLowerCase())) : -1;
+      if (wd >= 0 && /^,? (?:of |in )?(?:next week|(?:the )?(?:week after|following week)|after next|week\b)/i.test(rest)) return null;
+      tonight = word === "tonight";
       day = (w) => ({ y: w.y, m: w.m, d: w.d + (wd >= 0 ? (wd - new Date(Date.UTC(w.y, w.m, w.d)).getUTCDay() + 7) % 7 : word === "tomorrow" ? 1 : 0) });
-      const part = time ? null : take(/^ (morning|noon|afternoon|evening)\b/i)?.[1].toLowerCase();
-      if (part) time = { h: part === "morning" ? 9 : part === "evening" ? 18 : 12, min: 0 };
+      const of = take(/^ (morning|noon|afternoon|evening|night)\b/i)?.[1].toLowerCase();
+      if (of) part = { h: of === "morning" ? 9 : of === "evening" ? 18 : of === "night" ? 21 : 12, min: 0 };
       continue;
     }
     if (!day && !time && (m = take(/^(?:the )?(?:end of (?:the |this |your )?(?:(business|working) )?(day|today|month|year)\b|(eod)\b|(cob|close of business)\b)/i))) {
@@ -145,10 +173,16 @@ function readWhen(s: string, said: number): { zone?: string; time?: { h: number;
     }
     break;
   }
-  if (!time && !day) return null;
-  const got = day?.(wallOf(said, zone));
-  return got === null ? null : { zone, time, day: got, dated };
+  if ((!time && !day) || (!day && OTHER_DAY.test(behind))) return null;
+  const now = wallOf(said, zone);
+  const got = day?.(now);
+  if (got === null) return null;
+  // "by 1 AM tonight", said in the evening, is after midnight
+  if (got && tonight && time && time.h < 5 && now.h >= 5) got.d += 1;
+  return { zone, time: time ?? part, day: got, sure: dated || tonight || NEAR_DAY.test(s) };
 }
+/** a day that is only one day, whatever happens again and again */
+const NEAR_DAY = /^[^.!?;\n]{0,40}?\b(?:today|tonight|tomorrow)\b/i;
 
 /**
  * The moment something must be done by, as its own words say it: "Before 12:12 PM ET on 31 December, …", "I need your answer
@@ -162,12 +196,18 @@ export function deadlineOf(text: string, said: number): number | undefined {
   for (const m of plain.matchAll(LEAD)) {
     const from = m.index + m[0].length;
     const starts = Math.max(0, ...[...plain.slice(0, m.index).matchAll(/[.!?;:]\s+|\n+/g)].map((x) => x.index + x[0].length));
-    const sentence = plain.slice(starts, from) + (/^[^!?\n]*?(?:[!?\n]|\.(?=\s|$)|$)/.exec(plain.slice(from))?.[0] ?? "");
-    if (AGAIN.test(sentence)) continue;
+    const before = plain.slice(starts, m.index);
+    const behind = /^[^!?\n]*?(?:[!?\n]|\.(?=\s|$)|$)/.exec(plain.slice(from))?.[0] ?? "";
+    const sentence = plain.slice(starts, from) + behind;
+    // "move it to before 3 PM": where something goes, not when it is wanted
+    if (/\b(?:to|for|from|at)\s+$/i.test(before)) continue;
+    if (/\?\s*$/.test(behind) && !WANTED.test(sentence) && (ABOUT.test(sentence) || TOLD.test(before))) continue;
     // "by today's cap", "closes today's list" name something of that day; "before tomorrow's call" is a time
     if (!/^before$/i.test(m[1]) && /^(?:today|tonight|tomorrow|\w+day)['’]s\b/i.test(plain.slice(from))) continue;
     const w = readWhen(plain.slice(from, from + 90), said);
     if (!w) continue;
+    // what happens every day has no last moment; "approve the weekly report before 5 PM today" has
+    if ((!w.sure || YEARLY.test(sentence)) && (AGAIN.test(before) || AGAIN.test(/^[^,;:!?\n]*(?:, (?:every|each|daily)\b[^,;:!?\n]*)?/i.exec(behind)![0]))) continue;
     const today = wallOf(said, w.zone);
     let at: number;
     if (w.day) {

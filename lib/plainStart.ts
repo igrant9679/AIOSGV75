@@ -75,10 +75,45 @@ export function commandWords(line: string, env: NodeJS.ProcessEnv = process.env,
 
 /** npm's launcher for Windows runs `node <script> %*`, or a program of its own: which one? null = not a launcher of npm's. */
 export function behindLauncher(text: string): { node: boolean; flags: string[]; target: string } | null {
-  const js = /"%_prog%"[ \t]+((?:-[\w-]+(?:=[\w./-]+)?[ \t]+)*)"%(?:~dp0|dp0%)\\?([^"%\r\n]+)"[ \t]+%\*/.exec(text) ?? /"%~dp0\\node\.exe"[ \t]+()"%~dp0\\([^"%\r\n]+)"[ \t]+%\*/.exec(text);
+  // someone's own file may look like one and set more before it starts: only npm's own words count, and only a program npm put there
+  const progs = [...text.matchAll(/\bSET\s+"?_prog=([^"\r\n]*)/gi)].map((m) => m[1].trim());
+  const npms = progs.length > 0 && progs.every((p) => /^(?:node|%(?:~dp0|dp0%)\\?node\.exe)$/i.test(p));
+  const js = (npms ? /"%_prog%"[ \t]+((?:-[\w-]+(?:=[\w./-]+)?[ \t]+)*)"%(?:~dp0|dp0%)\\?([^"%\r\n]+)"[ \t]+%\*/.exec(text) : null) ?? /"%~dp0\\node\.exe"[ \t]+()"%~dp0\\([^"%\r\n]+)"[ \t]+%\*/.exec(text);
   if (js) return { node: true, flags: js[1].trim() ? js[1].trim().split(/[ \t]+/) : [], target: js[2] };
   const exe = /^@?"%(?:~dp0|dp0%)\\?([^"%\r\n]+\.exe)"[ \t]+%\*/im.exec(text);
-  return exe ? { node: false, flags: [], target: exe[1] } : null;
+  return exe && /(?:^|[\\/])node_modules[\\/]/i.test(exe[1]) ? { node: false, flags: [], target: exe[1] } : null;
+}
+
+const nameOf = (program: string) => program.replace(/^.*[\\/]/, "").replace(/\.(?:exe|cmd|bat|com)$/i, "").toLowerCase();
+const asCode = (to: string): NoStart => ({ why: `This agent's command gives your text to ${to} as a program to run, so a part of it could run as a command. In the agent's settings, name the program itself instead, for example "C:\\…\\hermes.exe" -z {input}.` });
+const SHELLS: Record<string, string> = { powershell: "PowerShell", pwsh: "PowerShell", bash: "a shell", sh: "a shell", zsh: "a shell", dash: "a shell", fish: "a shell", wsl: "a shell", ssh: "a shell on another computer" };
+/** programs with a switch after which comes code: which one, and what they are called */
+const CODE: [RegExp, RegExp, string][] = [
+  [/^(?:bash|sh|zsh|dash|fish)$/, /^-[a-z]*c[a-z]*$/, "a shell"],
+  [/^(?:python[\d.]*|pythonw|py)$/, /^-[a-zA-Z]*c$/, "Python"],
+  [/^(?:node|bun|deno)$/, /^(?:-[a-z]*[ep][a-z]*|--eval|--print|eval)$/, "Node"],
+  [/^(?:perl|ruby|php)$/, /^-[a-zA-Z]*[er]$/i, "a script"],
+];
+/**
+ * A program that reads one of its words as code: the text must not be in that one. As a word of its own behind the code
+ * (`bash -c '…"$1"' _ {input}`, `powershell -File x.ps1 {input}`) it stays a word.
+ */
+export function readsAsCode(words: string[]): NoStart | null {
+  const at = words.findIndex((w, i) => i > 0 && w.includes("{input}"));
+  if (at < 0) return null;
+  const name = nameOf(words[0]);
+  const ahead = words.slice(1, at);
+  if (name === "powershell" || name === "pwsh") {
+    // the first of the two decides: what follows -File are plain words, what follows -Command (or nothing) is code
+    const how = ahead.find((w) => /^[-/](?:f|fi|fil|file|c|co|com|comm|comma|comman|command|e|ec|en|enc|encodedcommand|cwa|commandwithargs)$/i.test(w));
+    return how && /^[-/]f/i.test(how) && ahead.at(-1) !== how ? null : asCode("PowerShell");
+  }
+  if (name === "wsl") return ahead.some((w) => w === "-e" || w === "--exec") ? null : asCode(SHELLS.wsl);
+  if (name === "ssh") return asCode(SHELLS.ssh);
+  const code = CODE.find(([who]) => who.test(name));
+  if (!code) return null;
+  const flag = words.findIndex((w, i) => i > 0 && code[1].test(w));
+  return flag > 0 && (flag + 1 === at || words[flag].includes("{input}")) ? asCode(code[2]) : null;
 }
 
 /** Where a program is: its own path, or found by name; also npm's folder, which a server started before the install doesn't know. */
@@ -137,15 +172,31 @@ export function startCommand(template: string, input: string, at: Where = {}): S
   const { env = process.env, cwd = process.cwd(), platform = process.platform } = at;
   if (!template.includes("{input}")) return { file: template, args: [], shell: true };
   const words = commandWords(template, env, platform);
-  if (words?.length && !words[0].includes("{input}")) {
+  if (words?.[0]?.includes("{input}")) return asCode("the command line"); // the text would be the program's name
+  if (words?.length) {
+    // `cmd /c tool -z {input}`: cmd.exe would read the text again, and it isn't needed
+    if (platform === "win32" && nameOf(words[0]) === "cmd") {
+      const c = words.findIndex((w, i) => i > 0 && /^\/[ck]$/i.test(w));
+      if (c < 0 || c + 1 >= words.length) return asCode("the command line");
+      const inner = words.slice(c + 1);
+      return startCommand(inner.length === 1 ? inner[0] : inner.map((w) => (/[\s"&|<>^]/.test(w) || !w ? `"${w}"` : w)).join(" "), input, at);
+    }
     // a program's path with a space in it, written without quotes (C:\Users\Ann Lee\…\hermes.exe)
     let n = 1;
     if (platform === "win32" && /[\\/]/.test(words[0])) while (n < words.length && !whereIs(words.slice(0, n).join(" "), env, cwd) && !words[n].includes("{input}")) n++;
     const whole = words.slice(0, n).join(" ");
     const use = platform === "win32" && n > 1 && whereIs(whole, env, cwd) ? n : 1;
+    const code = readsAsCode([words.slice(0, use).join(" "), ...words.slice(use)]);
+    if (code) return code;
     return howToStart(words.slice(0, use).join(" "), words.slice(use).map((w) => w.split("{input}").join(input)), at);
   }
-  const line = template.replace(/"\{input\}"|'\{input\}'/g, "{input}").split("{input}").join(shellWord(input, platform));
+  const bare = template.replace(/"\{input\}"|'\{input\}'/g, "{input}");
+  // inside longer quotes the text's own quotes would end them; and another shell in the line would read the text by its own rules
+  const open = bare.split("{input}").slice(0, -1).some((_, i, all) => (all.slice(0, i + 1).join("").match(platform === "win32" ? /"/g : /["']/g)?.length ?? 0) % 2 === 1);
+  const nested = Object.keys(SHELLS).find((n) => new RegExp(`(?:^|[\\s&|("'\\\\/])${n}(?:\\.exe)?["']?\\s`, "i").test(bare));
+  if (open || nested) return asCode(nested ? SHELLS[nested] : "the command line");
+  if (/(?:^|[\s&|("'\\/])(?:python[\d.]*|py|node|bun|perl|ruby|php)(?:\.exe)?["']?\s+(?:-\S+\s+)*(?:-[a-zA-Z]*[cepr]|--eval|--print)\s+\{input\}/i.test(bare)) return asCode("a script");
+  const line = bare.split("{input}").join(shellWord(input, platform));
   if (platform !== "win32") return { file: "/bin/sh", args: ["-c", line] };
   if (line.length > MOST_CMD) return tooLong(line.length, MOST_CMD);
   return { file: fromEnv(env, "ComSpec") || "cmd.exe", args: ["/d", "/s", "/c", `"${line}"`], verbatim: true };

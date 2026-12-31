@@ -47,7 +47,7 @@ import { splitAcpId } from "./sessionTools";
 import { ANSWERED, answeredAlready, TOO_LATE } from "./liveReplyRules";
 import { STEP_LATER, STEP_SENT, stepRead } from "./midTurnRules";
 import { stepWords } from "./stepWords";
-import { goesBefore, sessionHolds, windowWait } from "./waitLineRules";
+import { goesBefore, mayStart, sessionHolds, windowWait, type Look } from "./waitLineRules";
 import { redactSecrets } from "./sessionDigest";
 import { goingOf } from "./keepGoingRules";
 import { handoffPrompt, isLimitError, nextSteps, type CarryEntry } from "./fallbackPlan";
@@ -1970,10 +1970,11 @@ async function runAcp(job: SessionJob, cwd: string, setPid: (pid?: number) => vo
  *  - the session is open now (a terminal, the app, or a run of another tool); a branch waits only for a reply being written
  *  - its login is at its limit on this machine (until the reset)
  */
-async function waitReasons(jobs: SessionJob[]): Promise<Map<string, string>> {
+async function waitReasons(jobs: SessionJob[]): Promise<Look> {
   const out = new Map<string, string>();
   const waiting = jobs.filter((j) => j.host === me() && j.status === "queued" && j.whenFree && j.mode === "reply");
-  if (!waiting.length) return out;
+  const look: Look = { seen: new Set(waiting.map((j) => j.id)), why: out };
+  if (!waiting.length) return look;
   const snap = await sessionsSnapshot();
   const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   for (const j of waiting) {
@@ -1994,7 +1995,7 @@ async function waitReasons(jobs: SessionJob[]): Promise<Map<string, string>> {
     const meter = snap.subscriptions.find((m) => m.tool === j.tool && m.status === "limited");
     if (meter && (!meter.resetsAt || meter.resetsAt > Date.now())) out.set(j.id, `${meter.label}'s limit to reset${meter.resetsAt ? ` (${clock(meter.resetsAt)})` : ""}`);
   }
-  return out;
+  return look;
 }
 
 /**
@@ -2030,19 +2031,27 @@ export async function wordsRead(jobId: string): Promise<void> {
 }
 
 let pumping = false;
+/** asked while it was at work: what came in meanwhile may have been missed, so it goes round once more */
+let again: number | undefined;
 /**
  * Start queued local AI runs, at most maxRunning() at a time. The background
  * tick runs in a different module instance than the API route, so it only
  * picks up jobs older than `minAgeMs` (the route starts its own at once).
  */
 async function pump(minAgeMs = 0): Promise<void> {
-  if (pumping) return;
+  if (pumping) {
+    again = Math.min(again ?? minAgeMs, minAgeMs);
+    return;
+  }
   pumping = true;
   try {
     await handSteps().catch((e: Error) => console.error(`[mission-control] words for a session at work: ${e.message}`));
     const paused = isPaused();
     // "send when free" messages: what each is waiting for (asked before the store is locked)
-    const waits = await waitReasons(await listJobs()).catch(() => new Map<string, string>());
+    const look = await waitReasons(await listJobs()).catch((e: Error): Look => {
+      console.error(`[mission-control] what waiting messages wait for: ${e.message}`);
+      return { seen: new Set(), why: new Map() };
+    });
     const now = Date.now();
     const expired: SessionJob[] = [];
     await mutate((jobs) => {
@@ -2051,8 +2060,8 @@ async function pump(minAgeMs = 0): Promise<void> {
         if (now - j.createdAt > WAIT_MAX_MS) {
           Object.assign(j, { status: "error", error: "The session never became free in 24 hours, so this wasn't sent. Send it again, or as a new branch.", finishedAt: now, waitReason: undefined });
           expired.push({ ...j });
-        } else if (j.waitReason !== waits.get(j.id)) {
-          j.waitReason = waits.get(j.id);
+        } else if (look.seen.has(j.id) && j.waitReason !== look.why.get(j.id)) {
+          j.waitReason = look.why.get(j.id);
         }
       }
     });
@@ -2068,10 +2077,9 @@ async function pump(minAgeMs = 0): Promise<void> {
         const held = (x: SessionJob) => paused && (x.isolated === true || x.mode === "check" || x.mode === "local");
         // the local model answers one request at a time (a second would wait inside Ollama with its time limit running)
         const localBusy = jobs.some((x) => x.host === me() && x.mode === "local" && x.status === "running");
-        const j = [...jobs].reverse().find((x) => x.host === me() && x.status === "queued" && (x.mode === "reply" || x.mode === "new" || x.mode === "check" || (x.mode === "local" && !localBusy)) && !held(x) && !waits.has(x.id) && Date.now() - x.createdAt >= minAgeMs);
+        const mine = jobs.filter((x) => x.host === me());
+        const j = [...jobs].reverse().find((x) => x.host === me() && x.status === "queued" && (x.mode === "reply" || x.mode === "new" || x.mode === "check" || (x.mode === "local" && !localBusy)) && !held(x) && mayStart(x, mine, look) && Date.now() - x.createdAt >= minAgeMs);
         if (!j) return undefined;
-        // the next "send when free" message to the same session waits for this one
-        for (const x of jobs) if (x.whenFree && x.status === "queued" && goesBefore({ ...j, status: "running" }, x)) waits.set(x.id, "an earlier message to this session to finish");
         j.status = "running";
         j.waitReason = undefined;
         j.startedAt = Date.now();
@@ -2105,6 +2113,9 @@ async function pump(minAgeMs = 0): Promise<void> {
     }
   } finally {
     pumping = false;
+    const age = again;
+    again = undefined;
+    if (age !== undefined) void pump(age).catch((e: Error) => console.error(`[mission-control] waiting messages: ${e.message}`));
   }
 }
 
