@@ -5676,7 +5676,13 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       for a dead page's and both show them; what is copied is what stands there now, and "Copied" is taken back when it is typed on.
     - Whose words they are is kept with them (`personNow`, with the network): somebody else who signs in at that browser neither sees nor sends them.
     - A record of a save that can't be read just now (data/note-saves, held by a virus scan or a backup) proves nothing: 503, and the page sends
-      again. Taken for "it never arrived" it wrote the words twice.
+      again. Taken for "it never arrived" it wrote the words twice. A record that is damaged (the power went away under it) did arrive, only its
+      words are gone: a line that goes on from it is that same line (`typedOn`). old.txt is asked for old numbers alone: when it can't be read, a
+      new save is no concern of it.
+    - Another page's words are taken only when they were seen unchanged at two looks: a computer that slept wakes all its pages at once, and the
+      page they belong to must get a moment to say that it is there. A page that finds its refused words taken over lets go of them (`letGo`), or
+      what was thrown away in one tab came back in the other. `held` is what the browser really holds: with its storage full, words that are
+      nowhere else keep the page from loading itself anew.
     - Whatever changes a note by an event (a key, a dictated phrase) hands `change` a function: several can come before the page is drawn again.
     Tests: scripts/test-note-merge.mjs (thousands of random changes on both sides, with and without a lost answer), scripts/test-use-kept.mjs
     (the page's side, with a stand-in for React), scripts/test-kept-notes.mjs [seed] [runs] (random days on two devices, with lost requests,
@@ -5696,7 +5702,12 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       Is it none of theirs any more, the page takes the picked one and loads once more. The browser's Back to a page it had kept as it was
       (`pageshow`, persisted) runs none of its code again: the tab is put on that page's network then.
     - A tab whose network has no machine connected, while another network is picked, gets the app and only errors in it: the front can't see the
-      tab when it answers the page. /_front/api/state says so (`away`), the page picks its network and loads the "isn't connected yet" page.
+      tab when it answers the page. /_front/api/state says so (`away`), and the page loads its own address once more with ?mc-net=<its network>
+      in it: the front answers THAT with the "isn't connected yet" page, and the page takes it out of its address again. It never picks a network
+      for that: the picked one is every tab's, and a tab in the background, loading itself anew while a network's only machine restarted, moved
+      every new tab to that network.
+    - Every request also says whose page it comes from (x-mc-who). The front answers 401 when somebody else has signed in at that browser since:
+      a page left open would have gone on saving under the new name.
     - `netNow()`: undefined = not known yet, null = a machine's own page. What a page keeps in the browser is kept WITH its network.
     - A picture or a file that the browser fetches by its address (`src`, `href`) can't send a header: `ofNet` writes the network into the
       address (?mc-net=, GET only). The test refuses a plain one. A link that changes something must be a request.

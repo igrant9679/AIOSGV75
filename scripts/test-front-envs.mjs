@@ -273,20 +273,24 @@ try {
     assert.deepEqual([await told("idle", null), await told("idle", "idle"), await told("home", "idle")], [["idle", "owner", true], ["idle", "owner", false], ["home", "owner", false]]);
     // whose tab it is: a link that opened this network makes it this network's; else it goes back to its own
     const script = /<script>([\s\S]*)<\/script>/.exec(html)[1];
-    const opened = async (redirectCount, type, was) => {
-      const [tab, posted] = [{ "mc-net": was }, []];
+    const opened = async (redirectCount, type, was, path = "/goals?day=1") => {
+      const [tab, went] = [{ "mc-net": was }, []];
       const page = {
         document: { getElementById: () => ({}) },
         performance: { getEntriesByType: () => [{ redirectCount, type }] },
         sessionStorage: { getItem: (k) => tab[k] ?? null, setItem: (k, v) => (tab[k] = v) },
-        fetch: async (url, init) => (posted.push(JSON.parse(init.body).env), { ok: false }),
-        location: { reload() {} },
+        fetch: () => assert.fail("nothing is picked for the other tabs"),
+        location: { href: `http://front.test${path}`, reload() {}, replace: (to) => went.push(to.pathname + to.search) },
         setTimeout: () => 0,
       };
       new Function(...Object.keys(page), script)(...Object.values(page));
-      return [tab["mc-net"], ...posted];
+      return [tab["mc-net"], ...went];
     };
-    assert.deepEqual([await opened(1, "navigate", "home"), await opened(1, "reload", "home"), await opened(0, "reload", "home"), await opened(0, "reload", "idle")], [["idle"], ["idle"], ["home", "home"], ["idle"]]);
+    assert.deepEqual([await opened(1, "navigate", "home"), await opened(1, "reload", "home"), await opened(0, "reload", "home"), await opened(0, "reload", "idle")], [["idle"], ["idle"], ["home", "/goals?day=1&mc-net=home"], ["idle"]]);
+    assert.deepEqual([await opened(0, "navigate", "home", "/goals?mc-net=idle"), await opened(0, "reload", "gone", "/goals?mc-net=gone")], [["idle"], ["gone"]], "named in the address: no further");
+    // the address of a page names the tab's network, whatever is picked
+    const title = async (path, env) => /<title>(.*?)<\/title>/.exec(await (await browser(path, env, { headers: { accept: "text/html" } })).text())?.[1] ?? "the app";
+    assert.deepEqual([await title("/goals?mc-net=idle", null), await title("/goals?mc-net=home", "idle"), await title("/goals?mc-net=gone", null)], ["Idle  Co isn't connected", "the app", "the app"]);
     // the app's own data requests and home still go through as before
     assert.equal((await browser("/api/system", "idle")).status, 503);
     assert.notEqual((await browser("/", null, { headers: { accept: "text/html" } })).status, 200);
@@ -303,6 +307,9 @@ try {
     assert.match((await r.json()).error, /older version/);
     assert.equal((await browser("/api/system", null)).status, 200); // the owner is served as before
     assert.equal((await (await asDana("/_front/api/state", null)).json()).person, "dana", "words kept in a browser are the person's who typed them");
+    // a page that the owner left open: nothing of it goes out as Dana's, and the other way round
+    const left = async (as, who) => (await as("/api/system", null, { method: "PATCH", body: "{}", headers: { "content-type": "application/json", origin: base, "x-mc-who": who } })).status;
+    assert.deepEqual([await left(asDana, "owner"), await left(browser, "dana"), await left(browser, "owner")], [401, 401, 200]);
   });
   const dk = { id: "d".repeat(22), publicKey: "k".repeat(44), counter: 0, person: "dana" };
   const newer = machine({ key: RELAY_KEY, label: "Area51", people: 1, passkeys: [dk] });

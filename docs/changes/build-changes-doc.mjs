@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Notes and tabs, looked at once more (31 Dec)",
-    intro: "Before the change to Goals, Journal and Shared Memory went out, a second pair of eyes looked twice for ways it could still lose or double something, and found seventeen (rules 319 and 320). These are the ones you could have met. Built and tested on 31 December, not released yet.",
+    intro: "Before the change to Goals, Journal and Shared Memory went out, a second pair of eyes looked three times for ways it could still lose or double something, and found twenty-three (rules 319 and 320). These are the ones you could have met. Built and tested on 31 December, not released yet.",
     items: [
       { name: "While machines update one after the other", date: "31 Dec", what: "The pages are new at once, the machines within half an hour. In between, words that were waiting to be saved could have replaced a whole note on a machine that wasn't updated yet. Now they wait for the update." },
       { name: "A browser that comes back after days", date: "31 Dec", what: "If a page was closed right after typing and opened again more than three days later, a line that had been finished or taken out elsewhere could come back. Now it doesn't." },
@@ -58,6 +58,9 @@ const SECTIONS = [
       { name: "A tapped alert while the web front starts again", date: "31 Dec", what: "An alert of another network, tapped in the seconds when the web front was starting again, could open the right page with your own network's content. Now it opens in the network the alert came from." },
       { name: "A network whose machines are all off", date: "31 Dec", what: "A tab of such a network showed an empty app with errors when another tab was on a different network. Now it says that the network isn't connected, and opens by itself once it is. \"Try again\" stays on that network." },
       { name: "One browser, two people", date: "31 Dec", what: "Words that weren't saved yet could have been sent under the name of whoever signed in next at the same browser. Now they wait for the person who typed them." },
+      { name: "A tab in the background leaves the others alone", date: "31 Dec", what: "When a network's only machine started again, a tab of that network in the background could switch every new tab over to it. Now a tab looks after itself only." },
+      { name: "A page left open when somebody else signs in", date: "31 Dec", what: "It went on saving, under the name of whoever had signed in since. Now nothing is taken from it any more until it is loaded again." },
+      { name: "After a power cut", date: "31 Dec", what: "If the power went away just as a note was saved, that note couldn't be saved from the same page any more. Now it can." },
       { name: "Two goals said in one breath", date: "31 Dec", what: "Of three goals dictated in a row the second could go missing. Now all three are there." },
     ],
   },
@@ -2041,7 +2044,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "31 Dec 2026", change: "6.28: seventeen more ways a note or a browser tab could have gone wrong, put right before the release (rules 319, 320). Not released yet." },
+  { date: "31 Dec 2026", change: "6.28: twenty-three more ways a note or a browser tab could have gone wrong, put right before the release (rules 319, 320). Not released yet." },
   { date: "31 Dec 2026", change: "6.27: briefs and follow-ups only for real meetings, with a choice per entry (rule 321). Not released yet." },
   { date: "31 Dec 2026", change: "6.26: the tester never asks for permission (rule 308); squeezed texts on a phone and the wrong word for one (rule 57). Not released yet." },
   { date: "31 Dec 2026", change: "6.25: words in Goals, Journal and Shared Memory survive a lost connection, a reload and another machine stepping in (rule 319), and each browser tab stays with its network (rule 320). Not released yet." },

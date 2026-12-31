@@ -31,19 +31,22 @@ export function pickNet(id: string): void {
   }
 }
 /** The network this tab was on before the page was loaded; none in a new tab. A link that opens a network (/_front/env/…, a redirect) goes
- *  before it, also when it was offline.html that loaded that address again. */
+ *  before it, also when it was offline.html that loaded that address again; so does an address with ?mc-net=. */
 function tabNet(): string | null {
   try {
     const [nav] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
     if (nav?.redirectCount) sessionStorage.removeItem(TAB);
+    const said = new URLSearchParams(location.search).get(TAB);
+    if (said) sessionStorage.setItem(TAB, said);
     return sessionStorage.getItem(TAB);
   } catch {
     return null;
   }
 }
 
-/** What a request of this page is sent with. Another site's address, or one that names a network already, is left as it is. */
-export function namedFor(id: string, origin: string, input: RequestInfo | URL, init?: RequestInit): RequestInit | undefined {
+/** What a request of this page is sent with. Another site's address, or one that names a network already, is left as it is. `who`: whose page
+ *  it is; the front takes nothing from it once somebody else has signed in at this browser. */
+export function namedFor(id: string, origin: string, input: RequestInfo | URL, init?: RequestInit, who?: string | null): RequestInit | undefined {
   const own = typeof input === "object" && "headers" in input ? input : null;
   let url: URL;
   try {
@@ -55,6 +58,7 @@ export function namedFor(id: string, origin: string, input: RequestInfo | URL, i
   const headers = new Headers(init?.headers ?? own?.headers);
   if (headers.has(NET_HEADER)) return init;
   headers.set(NET_HEADER, id);
+  if (who) headers.set("x-mc-who", who);
   return { ...init, headers };
 }
 
@@ -63,7 +67,7 @@ function nameAll(id: string): void {
   named = id;
   if (!first) return;
   const plain = window.fetch.bind(window);
-  window.fetch = (input, init) => plain(input, namedFor(named as string, location.origin, input, init));
+  window.fetch = (input, init) => plain(input, namedFor(named as string, location.origin, input, init, person));
 }
 // before anything on the page asks: an answer for the network another tab picked would be shown here, and saved here
 const tab = typeof window === "undefined" ? null : tabNet();
@@ -91,10 +95,16 @@ async function look(): Promise<string | null | undefined> {
   root.dataset.where = "front";
   if (typeof j.env !== "string") return undefined; // signed out: whose page it is comes with the sign-in
   person = typeof j.person === "string" ? j.person : null;
-  if (j.away) {
-    // none of this network's machines is connected, and the front looked at another one for this page: it has a page of its own for that
-    const told = await fetch("/_front/api/env", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ env: j.env }) }).catch(() => null);
-    if (told?.ok) location.reload();
+  const there = new URL(location.href);
+  if (there.searchParams.has(TAB)) {
+    // it has served its turn
+    there.searchParams.delete(TAB);
+    history.replaceState(history.state, "", there);
+  } else if (j.away) {
+    // none of this network's machines is connected, and the front took the picked one for this page: it has a page of its own for that. Named in
+    // the address, and not picked: the picked one is every tab's
+    there.searchParams.set(TAB, j.env);
+    location.replace(there);
   }
   return j.env;
 }

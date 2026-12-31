@@ -81,8 +81,9 @@ interface Note<T> {
   fresh?: { now: T; on?: string };
   /** others' words that came in while the page still `shown` this */
   late?: { shown: T; theirs: T };
-  /** where the browser keeps it */
+  /** where the browser keeps it, and what it holds there; undefined: nothing, or it couldn't (no room) */
   slot: string;
+  held?: T;
   putAway?: ReturnType<typeof setTimeout>;
 }
 interface Watcher<T> {
@@ -205,6 +206,8 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
   /** what the last save of a note answered, and when */
   const heard = new Map<string, { at: number; now: T; on?: string }>();
   const views = new Set<() => void>();
+  /** other pages' words that nobody has said anything about for a while, and when they were last heard of */
+  const seen = new Map<string, number>();
   let to: Watcher<T> = { failed: () => {}, merged: () => {} };
   let count = 0;
 
@@ -226,7 +229,18 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
     if (there && "taken" in there && there.taken !== note.id && !note.tried.includes(there.taken)) note.tried.unshift(there.taken);
     const net = netNow();
     if (net === undefined) return; // whose words they are isn't known yet
-    writePut<T>(note.slot, { at: Date.now(), since: note.since, net, person: personNow(), was: note.was, mine: note.mine, from: note.from, id: note.id, tried: note.tried });
+    const put = { at: Date.now(), since: note.since, net, person: personNow(), was: note.was, mine: note.mine, from: note.from, id: note.id, tried: note.tried };
+    note.held = writePut<T>(note.slot, put) ? note.mine : undefined;
+  };
+  /** The words aren't this page's any more: thrown away, or another one has them. */
+  const letGo = (note: Note<T>): void => {
+    if (note.timer) clearTimeout(note.timer);
+    note.run++; // an answer still on its way says nothing any more
+    left.delete(note);
+    if (note.fresh) [note.was, note.from] = [note.fresh.now, note.fresh.on];
+    Object.assign(note, { fresh: undefined, held: undefined, dirty: false, saving: undefined, timer: undefined, id: "", tried: [], fails: 0, refused: undefined, since: 0 });
+    show(note, note.was, "idle");
+    lookUnsent();
   };
   /** …and says so again and again, or another open page would take them for the words of one that is gone */
   const hold = (note: Note<T>): void => {
@@ -234,7 +248,10 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
     store(note);
     note.putAway = setTimeout(() => {
       note.putAway = undefined;
-      hold(note);
+      const there = readPut<T>(note.slot);
+      // another page took them while this one slept, or was kept for the browser's Back: it has them, or they were thrown away there
+      if (note.refused && there && "taken" in there && note.held === note.mine) letGo(note);
+      else hold(note);
     }, STILL_MS);
   };
   const forget = (note: Note<T>): void => {
@@ -396,9 +413,10 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
     isDirty: () => Boolean(cur && busy(cur)),
   };
 
-  keepers.add({
+  let looks = 0;
+  const keeper: Keeper = {
     // one that is refused doesn't keep the page from loading anew: it is in the browser, and is sent once more then
-    unsaved: () => [...left, ...(cur && busy(cur) ? [cur] : [])].filter((n) => !n.refused || !readPut(n.slot)).length,
+    unsaved: () => [...left, ...(cur && busy(cur) ? [cur] : [])].filter((n) => !n.refused || n.held !== n.mine).length,
     unsent: () =>
       [...left, ...(cur?.refused ? [cur] : [])]
         .filter((n) => n.fails > 0)
@@ -408,14 +426,8 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
           why: n.refused,
           text: kind.text(n.mine),
           drop: () => {
-            if (n.timer) clearTimeout(n.timer);
-            n.run++; // an answer still on its way says nothing any more
-            left.delete(n);
             forget(n);
-            if (n.fresh) [n.was, n.from] = [n.fresh.now, n.fresh.on];
-            Object.assign(n, { fresh: undefined, dirty: false, saving: undefined, timer: undefined, id: "", tried: [], fails: 0, refused: undefined, since: 0 });
-            show(n, n.was, "idle");
-            lookUnsent();
+            letGo(n);
           },
         })),
     saveAll: (leaving) => {
@@ -433,6 +445,7 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
         return;
       }
       const { mine, before } = pageIds();
+      let again = false;
       for (const slot of slots) {
         const [, page, , , ...rest] = slot.split("|");
         const put = readPut<T>(slot);
@@ -446,16 +459,35 @@ export function keptNotes<T>(kind: Kind<T>): Kept<T> {
         }
         // somebody else's words, or another network's, wait until they are back
         if ("taken" in put || put.net !== net || put.person !== personNow() || (page !== before && age < THEIRS_MS)) continue;
+        // a computer that slept wakes all its pages at once: the one they belong to gets until the next look to say that it still has them
+        if (page !== before && seen.get(slot) !== put.at) {
+          seen.set(slot, put.at);
+          again = true;
+          continue;
+        }
         const note = noteOf(rest.join("|"), put.was, put.from);
         Object.assign(note, { mine: put.mine, dirty: true, since: put.since || put.at, id: put.id || newId(), tried: Array.isArray(put.tried) ? put.tried : [] });
         // kept as this page's own first; only then is the other one told
         store(note);
+        if (note.held === undefined) {
+          // no room for both
+          writePut(slot, null);
+          store(note);
+          if (note.held === undefined) {
+            writePut(slot, put);
+            continue;
+          }
+        }
         writePut(slot, { at: Date.now(), taken: note.id });
         left.add(note);
         void flush(note);
       }
+      // a page that was only just opened doesn't wait as long: it may be looked at for a moment only
+      if (again && !looks++) setTimeout(() => keeper.resume(), 5_000);
+      looks++;
     },
-  });
+  };
+  keepers.add(keeper);
   listen();
   return kept;
 }

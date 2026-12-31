@@ -49,7 +49,18 @@ const oldOnes = (): Promise<Set<string>> =>
 async function textOf(id: string): Promise<string | null | undefined> {
   const held = store.texts.get(id);
   if (held !== undefined) return held;
-  return (await readText(path.join(DIR, `${id}.txt`))) ?? ((await oldOnes()).has(id) ? null : undefined);
+  const text = await readText(path.join(DIR, `${id}.txt`));
+  if (text !== null) return text;
+  // a young one can't be among the old ones: that file is no reason to turn a new save away
+  return Date.now() - madeAt(id) > KEEP_MS / 2 && (await oldOnes()).has(id) ? null : undefined;
+}
+/** …undefined for one the power went away under: it arrived, and what it said isn't known any more */
+function readable<T>(text: string): T | undefined {
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return undefined;
+  }
 }
 async function sweep(): Promise<void> {
   const gone: string[] = [];
@@ -106,8 +117,9 @@ export async function saveOnce<T>(o: {
     const text = await textOf(t);
     if (text === undefined) continue;
     // too long ago to say what it said: what the page began with, then, and a line that goes on from one there is that same line
-    if (text === null) apart ||= "typedOn";
-    else [was, apart] = [JSON.parse(text) as T, false];
+    const said = text === null ? undefined : readable<T>(text);
+    if (said === undefined) apart ||= "typedOn";
+    else [was, apart] = [said, false];
     break;
   }
   for (const t of tried) if (!store.texts.has(t)) store.late.add(t);
