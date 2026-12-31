@@ -5393,6 +5393,10 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - THE SAME ASK is judged by a fingerprint of all of it (`ask`, `askText`), not by the stored input, which ends at 4,000 characters:
       a line break is not a blank, leaving the sandbox is another ask, and how much of the same file is read is not. The session is told
       everything that counts (`askTold`): told only the path of a search, it would have asked for something else and been refused again.
+    - THE HOUR OF A YES counts from the turn that was told of it (`grantStands`): that message waits until the session is free, up to a
+      day, and the grant had run out by then (2026-12-31). After the hour from the tap only that very turn may use it, still once.
+    - Only the tools whose line prints a path (Read, Edit, Write, Grep, Glob …) may leave the path out of `full`: "files: delete_file"
+      hid which file.
     - A step names its file from the session's folder on, and the WHOLE path when it lies outside (`pathSaid`): that is why it asks.
     Tests: scripts/test-missed.mjs.
 

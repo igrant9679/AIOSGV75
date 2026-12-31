@@ -151,6 +151,21 @@ export function reviveWords(steps: { tool: string; ask: string; at: number }[], 
   ].join("\n");
 }
 
+/** both ways of `reviveWords` say it: a turn that began with this is the one the approval was for */
+const APPROVED = /^I have approved (?:it|all of them) now\./m;
+/** a run may come to the approved step this long after its turn began */
+const GRANT_MS = 60 * 60_000;
+/**
+ * May the step go through now? For an hour after the yes; and, because the message with the yes waits until the session is free
+ * (up to a day), for an hour after the turn it began: `turn`, the run that asks. `grantUntil` is there until it was used once.
+ */
+export function grantStands(g: { grantUntil?: number; revivedAt?: number }, turn: { prompt: string; createdAt: number; startedAt?: number } | undefined, now: number): boolean {
+  if (!g.grantUntil) return false;
+  if (g.grantUntil > now) return true;
+  if (!turn?.startedAt || !g.revivedAt || !APPROVED.test(turn.prompt)) return false;
+  return Math.abs(turn.createdAt - g.revivedAt) < 10 * 60_000 && now - turn.startedAt < GRANT_MS;
+}
+
 /**
  * The file a step is about, for whoever has to say yes: from the session's own folder on, and the whole path when it lies
  * outside of it, because that is why it asks. A long one loses its start.
@@ -204,8 +219,9 @@ export function askWhole(tool: string, input: Record<string, unknown>, line: str
     if (parts.length === 1 && !/\n/.test(parts[0]) && line.includes(parts[0])) return undefined;
   } else {
     const flat = Object.entries(input).filter(([, v]) => v !== undefined && v !== null && v !== "");
-    // a path on the line may start at the session's folder; one that lost its start says so with "…"
-    const onLine = ([k, v]: [string, unknown]) => typeof v === "string" && ((/^(?:file_|notebook_)?path$/.test(k) && !line.includes("…")) || (!v.includes("\n") && line.includes(v)));
+    // these tools' line names their path, which may start at the session's folder; one that lost its start says so with "…".
+    // Any other tool's line ("files: delete_file") says nothing of it: which file is the very thing to know before a yes
+    const onLine = ([k, v]: [string, unknown]) => typeof v === "string" && ((/^(?:file_|notebook_)?path$/.test(k) && (tool === "Read" || SEARCH.test(tool) || CHANGES.test(tool)) && !line.includes("…")) || (!v.includes("\n") && line.includes(v)));
     if (flat.every(onLine)) return undefined;
     for (const [k, v] of flat) parts.push(`${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`);
   }
