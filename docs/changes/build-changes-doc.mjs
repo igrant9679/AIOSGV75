@@ -117,7 +117,7 @@ const SECTIONS = [
   },
   {
     title: "Repaired: answers with one tap (31 Dec)",
-    intro: "Built and tested on 31 December, not released yet.",
+    intro: "Built, tested and put live by Autopilot on 31 December (1c726be).",
     items: [
       { name: "A No that would have deleted something", date: "31 Dec", what: "“May I keep the old photos? If not, I delete them for good.” took your **No** at the first tap. Where a no may cost as much as a yes, both ask a second time now: **Yes, go ahead** or **No, I’m sure**. **Not yet** goes back." },
       { name: "An answer reaches only the question you read", date: "31 Dec", what: "While a question stood on your screen, the session could ask it in other words, and your **Yes** then went to the new words. Now nothing is sent; the page says so and shows the question as it is. The same when the session has settled it meanwhile." },
@@ -1947,7 +1947,7 @@ const WAITING = [
 const HISTORY = [
   { date: "31 Dec 2026", change: "6.20: your own notes (task board, goals, journal, shared memory) and the nightly copy to GitHub are held to the same care as every other save (rule 316). Not released yet." },
   { date: "31 Dec 2026", change: "6.18: the reading side of every save: a busy file never counts as empty, and a switch that is off stays off (rule 316). Not released yet." },
-  { date: "31 Dec 2026", change: "6.17: repaired: answers with one tap (rules 301, 302, 306 and 307). Not released yet." },
+  { date: "31 Dec 2026", change: "6.17: repaired: answers with one tap (rules 301, 302, 306 and 307). Released 1c726be." },
   { date: "31 Dec 2026", change: "6.16: repaired: a message could start while its session was at work, and a time to answer by could be the wrong day (rules 299, 304, 314). Released 8929855." },
   { date: "31 Dec 2026", change: "6.15: every setting and list is saved the careful way, and hours are written one way (rule 316). Not released yet." },
   { date: "31 Dec 2026", change: "6.14: an Ollama update no longer stops Daedalus: what it starts in the background has a console of its own (rule 315). Released 054d234." },
