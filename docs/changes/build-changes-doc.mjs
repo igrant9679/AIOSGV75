@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Autopilot says when it can't go on (30 Dec)",
-    intro: "The second half of the repair below. The run that stood still looked like any other in the list, so nobody could see that it needed help (rule 305). Built and tested on 30 December, not released yet.",
+    intro: "The second half of the repair below. The run that stood still looked like any other in the list, so nobody could see that it needed help (rule 305). Built, tested and put live by Autopilot on 30 December (10272ae).",
     items: [
       { name: "A card that rings", date: "30 Dec", what: "When the next message of a session on Autopilot has waited ten minutes for a window that takes no messages from Daedalus, your Inbox shows **Autopilot stands still** and says why. While somebody works in that window it says nothing, and neither for a plan's limit: that ends by itself." },
       { name: "Close that window", date: "30 Dec", what: "One tap, also from the phone. The conversation is kept and Autopilot goes on. The machine looks again before it closes anything, and refuses when something was done there in the last ten minutes or is asked there. Daedalus never closes a window by itself." },
@@ -57,7 +57,7 @@ const SECTIONS = [
   },
   {
     title: "Repaired: a new branch no longer blocks its session (30 Dec)",
-    intro: "While looking at the live fleet, Autopilot found one of its own runs standing still since the early evening. This repair went before the other finished steps (rule 304). Built and tested on 30 December, not released yet.",
+    intro: "While looking at the live fleet, Autopilot found one of its own runs standing still since the early evening. This repair went before the other finished steps (rule 304). Built, tested and put live by Autopilot on 30 December (10272ae).",
     items: [
       { name: "What was wrong", date: "30 Dec", what: "A reply sent **as a new branch** also waited its turn (**when it's free** was ticked with it), and that meant: until the session's window is closed. Everything sent to that session later had to let it go first. An Autopilot run started 20 minutes after such a reply hadn't begun its first turn hours later, and nothing said so." },
       { name: "Now", date: "30 Dec", what: "A branch is a copy, so it waits for no window and nothing waits for it. Replies to the session itself still go in order." },
@@ -1754,8 +1754,8 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
-  { date: "30 Dec 2026", change: "6.02: a session on Autopilot that waits for its own open window says so in the Inbox, with a button that closes the window (rule 305). Not released yet." },
-  { date: "30 Dec 2026", change: "6.01: a reply as a new branch waits for no window and holds nothing up; it had stopped an Autopilot run for hours (rule 304). Not released yet." },
+  { date: "30 Dec 2026", change: "6.02: a session on Autopilot that waits for its own open window says so in the Inbox, with a button that closes the window (rule 305). Released 10272ae." },
+  { date: "30 Dec 2026", change: "6.01: a reply as a new branch waits for no window and holds nothing up; it had stopped an Autopilot run for hours (rule 304). Released 10272ae." },
   { date: "30 Dec 2026", change: "5.99: what Autopilot keeps for you has its answers as buttons; a yes that matters asks twice (rule 302). Released 9d5b85d." },
   { date: "30 Dec 2026", change: "5.98: one at a time, every question an Autopilot session keeps is a card of its own (rule 301). Released 9d5b85d." },
   { date: "30 Dec 2026", change: "5.97: an address that isn't a page opens the page of that name, or offers the nearest ones (rule 300). Released 9d5b85d." },
