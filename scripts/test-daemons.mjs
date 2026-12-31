@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // windows, which running one is restarted, and when (rule 89).
 // Run: node --experimental-strip-types scripts/test-daemons.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { endIfStuck, launchLine, looksOldLaunch, quietEnough } = await import(pathToFileURL(path.join(here, "..", "lib", "daemonRules.ts")).href);
+const { endIfStuck, launchLine, looksOldLaunch, quietEnough, STARTER } = await import(pathToFileURL(path.join(here, "..", "lib", "daemonRules.ts")).href);
 
 // the command line: start's empty title, every word quoted, one outer pair for /s
 const OLLAMA = "C:\\Users\\x\\AppData\\Local\\Programs\\Ollama\\ollama.exe";
@@ -80,4 +80,66 @@ console.log("ok - restarted only when nobody is using it");
   assert.equal(late.killed, 0, "finished within its time");
 }
 console.log("ok - a launcher stuck behind a message box is ended");
+
+// rule 315: a daemon sits in a console of its own, not in the server's. Measured, on Windows: a "server" in a console without a
+// window starts a "daemon" the way lib/daemons.ts does, and the daemon sends a Break to everyone in its console (Ollama's update does).
+if (process.platform === "win32") {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const { spawn, spawnSync } = await import("node:child_process");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mc daemon & console-"));
+  const at = (n) => path.join(dir, n);
+  fs.writeFileSync(at("daemon.ps1"), `Add-Type -Namespace K -Name C -MemberDefinition '[DllImport("kernel32.dll")] public static extern bool GenerateConsoleCtrlEvent(uint e, uint g); [DllImport("kernel32.dll")] public static extern uint GetConsoleProcessList(uint[] l, uint n);'
+$l = New-Object 'uint32[]' 50
+$n = [K.C]::GetConsoleProcessList($l, 50)
+"in its console: $(($l[0..($n - 1)]) -join ' ') end"
+[Console]::Out.Flush()
+[void][K.C]::GenerateConsoleCtrlEvent(1, 0)
+Start-Sleep -Seconds 1
+`);
+  fs.writeFileSync(at("server.mjs"), `import { spawn } from "node:child_process";
+import fs from "node:fs";
+const [starter, log, line, out] = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+const said = (t) => fs.appendFileSync(out, t + "\\n");
+said("server " + process.pid);
+spawn(process.execPath, ["-e", starter, log, line], { stdio: "ignore", windowsHide: true }).on("exit", (c) => said("starter left " + c));
+const t = setInterval(() => {
+  const text = fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "";
+  if (!/ end/.test(text)) return;
+  clearInterval(t);
+  setTimeout(() => { said("still up"); process.exit(0); }, 1500);
+}, 200);
+setTimeout(() => process.exit(3), 40000);
+`);
+  const ps = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  // the folder's "&" is for the log only: launchLine leaves a line with one to the old way
+  const script = path.join(os.tmpdir(), `mc-daemon-${process.pid}.ps1`);
+  fs.copyFileSync(at("daemon.ps1"), script);
+  const line = launchLine(ps, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script]);
+  fs.writeFileSync(at("args.json"), JSON.stringify([STARTER, at("a daemon.log"), line, at("out.txt")]));
+  try {
+    const c = spawn(process.execPath, [at("server.mjs"), at("args.json")], { stdio: "ignore", windowsHide: true });
+    await new Promise((r) => c.on("exit", r).on("error", r));
+    const out = fs.readFileSync(at("out.txt"), "utf8");
+    const log = fs.readFileSync(at("a daemon.log"), "utf8");
+    const server = /server (\d+)/.exec(out)[1];
+    assert.match(out, /starter left 0/);
+    assert.match(log, /in its console: [\d ]+ end/, log);
+    assert.ok(!new RegExp(`\\b${server}\\b`).test(/in its console: ([\d ]+) end/.exec(log)[1]), `the server sits in the daemon's console: ${log}`);
+    assert.match(out, /still up/, `the daemon's Break reached the server: ${out}`);
+  } finally {
+    fs.rmSync(script, { force: true });
+    for (let i = 0; i < 20; i++) {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+        break;
+      } catch {
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    }
+  }
+  // a starter whose program can't be started says so and is gone
+  assert.equal(spawnSync(process.execPath, ["-e", STARTER, os.devNull, '"exit 7"'], { windowsHide: true }).status, 7, "the exit code of its cmd.exe");
+  console.log("ok - a daemon has a console of its own: what it does to that one doesn't reach the server");
+}
 console.log("all passed");

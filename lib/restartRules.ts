@@ -67,6 +67,8 @@ export interface ServerStop {
   memPct?: number;
   /** its own memory then, in MB */
   rssMb?: number;
+  /** it ran without a window (rule 315), so nobody closed one or pressed a key in it: another program's Ctrl+C / Ctrl+Break, or Windows closing it */
+  hidden?: "key" | "window";
 }
 export const MAX_STOPS = 10;
 
@@ -192,6 +194,7 @@ function cleanStops(raw: unknown): ServerStop[] | undefined {
     if (typeof d.code === "string" && /^(0x[0-9a-f]{1,8}|-?\d{1,10})$/i.test(d.code)) s.code = d.code;
     if (num(d.memPct) && d.memPct >= 0 && d.memPct <= 100) s.memPct = Math.round(d.memPct);
     if (num(d.rssMb) && d.rssMb >= 0 && d.rssMb < 1_000_000) s.rssMb = Math.round(d.rssMb);
+    if (d.hidden === "key" || d.hidden === "window") s.hidden = d.hidden;
     out.push(s);
   }
   return out;
@@ -254,26 +257,36 @@ const day = (ms: number, now: number) => {
   return `${d.getDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()]} `;
 };
 const when = (ms: number, now: number) => `${day(ms, now)}${clock(ms)}`;
+/** The same as part of a sentence: "at 7:46 PM", "yesterday at 7:46 PM", "on 25 Dec at 12:11 PM". */
+const atWhen = (ms: number, now: number) => {
+  const d = day(ms, now).trim();
+  return `${d ? `${d === "yesterday" ? d : `on ${d}`} ` : ""}at ${clock(ms)}`;
+};
+/** A second moment in the same sentence: the day is said again only when it is another one. */
+const sameDay = (a: number | undefined, b: number) => a !== undefined && new Date(a).toDateString() === new Date(b).toDateString();
+const atThen = (ms: number, first: number | undefined, now: number) => (sameDay(first, ms) ? `at ${clock(ms)}` : atWhen(ms, now));
+const thenWhen = (ms: number, first: number | undefined, now: number) => (sameDay(first, ms) ? clock(ms) : when(ms, now));
 
 /** One down in a sentence, without the machine's name: "restarted at 9:58 AM (Windows Update) and was back at 10:01 AM". */
 export function downText(d: Down, now = Date.now()): string {
-  const back = when(d.back, now);
+  const back = thenWhen(d.back, d.at, now);
+  const backAt = atThen(d.back, d.at, now);
   switch (d.kind) {
     case "sleep":
       if (d.unpluggedS !== undefined && d.at)
-        return `went to sleep ${d.unpluggedS} s after losing mains power at ${when(d.at, now)} (a power cut or an unplug${d.why === "idle" ? ": its battery sleep timer had already run out" : ""})${d.powerBack ? `, and slept on ${Math.max(1, Math.round((d.back - d.powerBack) / 60_000))} min after power came back` : ""}, until ${back}`;
+        return `went to sleep ${d.unpluggedS} s after losing mains power ${atWhen(d.at, now)} (a power cut or an unplug${d.why === "idle" ? ": its battery sleep timer had already run out" : ""})${d.powerBack ? `, and slept on ${Math.max(1, Math.round((d.back - d.powerBack) / 60_000))} min after power came back` : ""}, until ${back}`;
       return d.at ? `was asleep from ${when(d.at, now)} to ${back}` : `was asleep until ${back}`;
     case "crash":
-      return `crashed (a blue screen, stop code ${d.code}) and started again at ${back}`;
+      return `crashed (a blue screen, stop code ${d.code}) and started again ${atWhen(d.back, now)}`;
     case "unexpected":
       return d.button
-        ? `was switched off with the power button held, without shutting down, and started again at ${back}`
-        : `stopped without shutting down (a power cut, or a freeze that needed the power button) and started again at ${back}`;
+        ? `was switched off with the power button held, without shutting down, and started again ${atWhen(d.back, now)}`
+        : `stopped without shutting down (a power cut, or a freeze that needed the power button) and started again ${atWhen(d.back, now)}`;
     default: {
       const cause = causeOf(d);
       const why = [cause, d.reason && !/^windows update$/i.test(cause ?? "") ? d.reason : ""].filter(Boolean).join(": ");
       const verb = d.kind === "restart" ? "restarted" : "was shut down";
-      return `${verb}${d.at ? ` at ${when(d.at, now)}` : ""}${why ? ` (${why})` : ""}${d.kind === "shutdown" || (d.at && d.back - d.at > 5 * 60_000) ? ` and started again at ${back}` : ""}`;
+      return `${verb}${d.at ? ` ${atWhen(d.at, now)}` : ""}${why ? ` (${why})` : ""}${d.kind === "shutdown" || (d.at && d.back - d.at > 5 * 60_000) ? ` and started again ${backAt}` : ""}`;
     }
   }
 }
@@ -281,17 +294,23 @@ export function downText(d: Down, now = Date.now()): string {
 const gb = (mb: number) => `${Math.round(mb / 102.4) / 10} GB`;
 /** Ended with one of Git Bash's own numbers (rule 309): a time limit or a kill command in a coding session, not Task Manager. */
 const byBash = (s: ServerStop) => s.kind === "ended" && /^(129|131|137|143)$/.test(s.code ?? "");
+/** Stopped by a Ctrl+C or Ctrl+Break that nobody can have pressed (rule 315): another program sent it. */
+const passedOn = (s: ServerStop) => s.kind === "closed" && s.hidden === "key";
 /** One stop of Daedalus's own server, without a subject: "stopped at 7:46 PM and was back at 7:50 PM: it crashed". */
 export function stopText(s: ServerStop, now = Date.now()): string {
   const secs = Math.round((s.back - (s.at ?? s.last)) / 1000);
-  const time = s.at === undefined ? `stopped some time after ${when(s.last, now)} and was back at ${when(s.back, now)}` : `stopped at ${when(s.at, now)} and was back ${secs < 90 ? `${Math.max(1, secs)} seconds later` : `at ${when(s.back, now)}`}`;
+  const time = s.at === undefined ? `stopped some time after ${when(s.last, now)} and was back ${atThen(s.back, s.last, now)}` : `stopped ${atWhen(s.at, now)} and was back ${secs < 90 ? `${Math.max(1, secs)} seconds later` : atThen(s.back, s.at, now)}`;
   const why: Record<StopKind, string> = {
     crash: `it crashed${s.code ? ` (code ${s.code})` : ""}`,
     memory: `it ran out of memory${s.rssMb && s.rssMb >= 1500 ? ` (it had grown to ${gb(s.rssMb)})` : ""}`,
     ended: byBash(s)
       ? `a time limit or a “kill” in a coding session's Git Bash took it along (code ${s.code})`
       : "something outside ended it (another program, Task Manager or stop.cmd)",
-    closed: "its window was closed, or Ctrl+C was pressed in it",
+    closed: passedOn(s)
+      ? "another program's Ctrl+C reached it (it has no window where somebody could have pressed it)"
+      : s.hidden
+        ? "Windows closed the hidden window it runs in, as it does when somebody signs out"
+        : "its window was closed, or Ctrl+C was pressed in it",
     left: `it ended by itself${s.code ? ` (code ${s.code})` : ""}`,
     unknown: "why wasn't recorded",
   };
@@ -309,6 +328,9 @@ const STOP_FIX: Record<StopKind, string> = {
 };
 const BASH_FIX =
   "Nothing to do when it happens once. Git Bash ends programs by their number, and Windows gives a number out again, so a time limit in a coding session can hit Daedalus by mistake. Daedalus now runs in a Windows task of its own, which makes that far less likely, not impossible. If it keeps happening: run install-watchdog.cmd in its folder on this machine, then restart Daedalus (Settings → This network → Restart now).";
+const PASSED_FIX =
+  "Nothing to do. Ollama stops its own server this way when it updates itself, and Daedalus went down with it when it had started that Ollama. From this version on it keeps itself apart from the programs it starts.";
+const SIGNED_OUT_FIX = "Nothing to do if somebody signed out of Windows there: Daedalus starts again when they sign in.";
 /** Health's watchdog line: does the server run in its own task (rule 309)? `state` is Windows' word for that task, "" when there is none. */
 export function serverTaskSay(state: string | undefined, name: string): string {
   if (state === "Running") return ` ${name} runs in a task of its own.`;
@@ -328,7 +350,7 @@ export function serverSummary(info: PowerInfo | undefined, now = Date.now()): { 
   const more = day > 1 ? ` That makes ${day} times in the last 24 hours.` : info.stops.length > 1 ? ` ${info.stops.length} times in the last two weeks.` : "";
   const text = `It ${stopText(last, now)}.${more}`;
   if (!day) return { level: "ok", text };
-  return { level: day >= STOPS_TELL ? "fail" : "warn", text, fix: byBash(last) ? BASH_FIX : STOP_FIX[last.kind] };
+  return { level: day >= STOPS_TELL ? "fail" : "warn", text, fix: byBash(last) ? BASH_FIX : passedOn(last) ? PASSED_FIX : last.kind === "closed" && last.hidden ? SIGNED_OUT_FIX : STOP_FIX[last.kind] };
 }
 
 /** Was this read after the silence began, so it can speak for the whole of it? */
@@ -348,7 +370,7 @@ export function explainGap(info: PowerInfo | undefined, since: number, until: nu
   const stop = info.stops?.filter((s) => s.back >= since - slack && (s.at ?? s.last) <= until + slack).pop();
   if (stop) return { kind: "stopped", text: `Daedalus itself ${stopText(stop, now)}. Windows kept running.` };
   if (!coversSince(info, since)) return undefined;
-  if (info.bootAt && info.bootAt > since - slack) return { kind: "restart", text: `It restarted at ${when(info.bootAt, now)} (Windows didn't record why).` };
+  if (info.bootAt && info.bootAt > since - slack) return { kind: "restart", text: `It restarted ${atWhen(info.bootAt, now)} (Windows didn't record why).` };
   return { kind: "running", text: "Windows kept running the whole time (no restart or sleep), so its network or Daedalus stopped answering." };
 }
 
