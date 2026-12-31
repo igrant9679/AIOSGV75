@@ -130,6 +130,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `oneByOneRules.ts` + `components/hub/OneByOne.tsx` (what waits, one card at a time; the offers of finished sessions; rule 262;
   each question an Autopilot run keeps: rule 301; its buttons, `quickAnswers` in needsYouRules.ts: rule 302),
   `pointRules.ts` + `components/PointAt.tsx` (point at anything on a page, Help says what it means there; rule 303),
+  `waitLineRules.ts` (which message to a session goes before which, and what an open window holds up; rule 304;
+  when an Autopilot run stands still because of one; rule 305),
   `lostPageRules.ts` + `components/LostPage.tsx` + `app/not-found.tsx` (an address that isn't a page; rule 300),
   `needsYouRules.ts` (does a reply wait on the owner, what it offers, the words it names as buttons; rules 68, 263),
   `stopRules.ts` + `serverStops.ts` (when and why Daedalus's own server stopped by itself; rule 298),
@@ -417,7 +419,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
 38. **"Send when free" waits on the machine that has the session, and only a machine that says it can.**
     `whenFree` replies stay "queued" with a `waitReason` until `waitReasons()` finds nothing ahead of them
     on the same key, the session ended, and its meter not limited; then they continue the session (no
-    fork). They expire after 24 hours, and the requester's 30-minute expiry is stretched for them. A remote
+    fork; a branch: rule 304). They expire after 24 hours, and the requester's 30-minute expiry is stretched for them. A remote
     target must advertise `queue` (QUEUE in lib/sessionShare.ts, rule 25): an older one would drop the
     field and fork at once. Bump QUEUE if the contract changes.
 39. **An ACP agent is named by id; its command is the machine's own.** data/acp-agents.json is changed only
@@ -5231,6 +5233,27 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - A message of another program (a mail server, Windows) isn't in the manual: the answer may then be general knowledge, and says so.
       The better cure is a sentence in guideContent / helpContent whenever an answer has to say "the manual doesn't cover this".
     Tests: scripts/test-point.mjs.
+
+304. **A branch is a copy: it waits for no window, and nobody waits for it.** (2026-12-30. A reply "as a new branch" that also waited its
+    turn, the default then, waited for the session's window to be closed. Every later message to that session, an Autopilot run's
+    first turn among them, had to let it go first: the run stood still for hours and no page said that it did.)
+    - Who goes before whom, and what a session holds up, are pure: `goesBefore`, `inTalk`, `sessionHolds` (lib/waitLineRules.ts), used by
+      `waitReasons` and `pump` (lib/sessionActions.ts). "The same conversation" means the one a job goes ON in (its result or live key);
+      a branch has only read the other one.
+    - A branch with "when it's free" waits for the reply being written now, so the copy has it, and for a plan at its limit. No more.
+    - In the reply box, ticking **as a new branch** unticks **when it's free**; the owner may tick it again.
+    Tests: scripts/test-wait-line.mjs.
+
+305. **An Autopilot run that stands still says so, and the owner ends it in one tap.** (2026-12-30. The run of rule 304 waited for hours
+    and its line under "On Autopilot" looked like any other.)
+    - `standsStill` (lib/waitLineRules.ts, pure): its next message has waited ten minutes for a window that takes none (no panel in it, rule
+      59), or stands behind a message that does. Not while a turn runs there, and not for a plan's limit: those end by themselves.
+      Ten minutes after the last thing that happened in the session, so nobody is rung while they work in that window.
+    - `stuck` on the run's view → a card of its own, "Autopilot stands still" (`isStuck`, lib/autopilotViewRules.ts); it rings.
+    - **Close that window** (`shutFor`, lib/autopilot.ts) is the owner's tap, never by itself (rule 118). It is judged again on the machine
+      that has the window, and refused when something was done or is asked there. Never kept for a machine that doesn't answer (rule
+      297): by the time it does, somebody may be at work in that window.
+    Tests: scripts/test-wait-line.mjs, scripts/test-autopilot-until.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

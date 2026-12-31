@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "30 December 2026",
-  version: "6.00",
+  version: "6.02",
 };
 
 const SUMMARY = [
@@ -55,6 +55,24 @@ const SECTIONS = [
       { name: "Nothing is pressed", date: "30 Dec", what: "While you point, a tap presses nothing on the page. **Cancel** or Escape ends it. What you typed into a field is never read or sent." },
       { name: "What it answers", date: "30 Dec", what: "What it means right there, what you can do about it and what happens if you leave it. A message from another program that the manual doesn't cover is explained from general knowledge, and the answer says so." },
       { name: "Checked", date: "30 Dec", what: "Clicked through on a phone's width, sideways and on a computer. Twelve real answers were read, among them the four things you had asked about yourself: “Let it act on its own”, “Live too”, the address field for Gmail and “self-signed certificate in certificate chain”. They took 3 to 9 seconds." },
+    ],
+  },
+  {
+    title: "Autopilot says when it can't go on (30 Dec)",
+    intro: "The second half of the repair below. The run that stood still looked like any other in the list, so nobody could see that it needed help (rule 305). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "A card that rings", date: "30 Dec", what: "When the next message of a session on Autopilot has waited ten minutes for a window that takes no messages from Daedalus, your Inbox shows **Autopilot stands still** and says why. While somebody works in that window it says nothing, and neither for a plan's limit: that ends by itself." },
+      { name: "Close that window", date: "30 Dec", what: "One tap, also from the phone. The conversation is kept and Autopilot goes on. The machine looks again before it closes anything, and refuses when something was done there in the last ten minutes or is asked there. Daedalus never closes a window by itself." },
+    ],
+  },
+  {
+    title: "Repaired: a new branch no longer blocks its session (30 Dec)",
+    intro: "While looking at the live fleet, Autopilot found one of its own runs standing still since the early evening. This repair went before the other finished steps (rule 304). Built and tested on 30 December, not released yet.",
+    items: [
+      { name: "What was wrong", date: "30 Dec", what: "A reply sent **as a new branch** also waited its turn (**when it's free** was ticked with it), and that meant: until the session's window is closed. Everything sent to that session later had to let it go first. An Autopilot run started 20 minutes after such a reply hadn't begun its first turn hours later, and nothing said so." },
+      { name: "Now", date: "30 Dec", what: "A branch is a copy, so it waits for no window and nothing waits for it. Replies to the session itself still go in order." },
+      { name: "The reply box", date: "30 Dec", what: "Ticking **as a new branch** unticks **when it's free**. Tick it again if the copy should have the end of the reply that is being written now. The line under the box now says what a branch does: a copy goes on with your message, and the session itself doesn't see it." },
+      { name: "Messages already waiting", date: "30 Dec", what: "They go by themselves once the machine has the update." },
     ],
   },
   {
@@ -1758,6 +1776,8 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "30 Dec 2026", change: "6.02: a session on Autopilot that waits for its own open window says so in the Inbox, with a button that closes the window (rule 305). Not released yet." },
+  { date: "30 Dec 2026", change: "6.01: a reply as a new branch waits for no window and holds nothing up; it had stopped an Autopilot run for hours (rule 304). Not released yet." },
   { date: "30 Dec 2026", change: "6.00: point at anything on a page and Help says what it means there (rule 303). Not released yet." },
   { date: "30 Dec 2026", change: "5.99: what Autopilot keeps for you has its answers as buttons; a yes that matters asks twice (rule 302). Released 9d5b85d." },
   { date: "30 Dec 2026", change: "5.98: one at a time, every question an Autopilot session keeps is a card of its own (rule 301). Released 9d5b85d." },

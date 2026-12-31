@@ -40,9 +40,11 @@ export interface IdleClaude {
 
 const BUSY_RE = /busy|running|working|wait|permission|input|approval|blocked/i;
 
+/** not working, and not waiting on the owner */
+export const isIdleStatus = (status: string): boolean => !BUSY_RE.test(status);
 /** Idle: not working, not waiting on the owner, and no activity for IDLE_MS. Judged again on the machine before a close. */
 export function isIdleSession(s: { status: string; updatedAt: number }, now: number): boolean {
-  return !BUSY_RE.test(s.status) && now - (s.updatedAt || 0) > IDLE_MS;
+  return isIdleStatus(s.status) && now - (s.updatedAt || 0) > IDLE_MS;
 }
 
 /** The idle ones, oldest first, as the heartbeat carries them (12 at most). */

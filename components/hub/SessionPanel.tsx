@@ -750,7 +750,8 @@ function Composer({
   // to a session at work: at its next step, as typing in its own window does, or when its turn is over
   const [later, setLater] = useState(false);
   const atWork = Boolean(whenFree?.available && whenFree.atWork) && !fork && !files.ids.length;
-  const held = atWork || (Boolean(whenFree?.available) && (heldPick ?? true));
+  // a branch is a copy: unless it is told to, it waits for nothing (rule 304)
+  const held = atWork || (Boolean(whenFree?.available) && (heldPick ?? !fork));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => setFork(forkDefault), [forkDefault]);
@@ -872,18 +873,20 @@ function Composer({
           <label
             className={`flex items-center gap-1 ${whenFree.available ? "cursor-pointer" : "opacity-50"}`}
             title={
-              whenFree.available
+              whenFree.available && fork
+                ? "Let the session finish the reply it is writing first, so that the new branch has it. An open window is not waited for."
+                : whenFree.available
                 ? "Hold the message until the session is free - closed in the app or terminal, nothing else still running in it, and its plan not at its limit - then continue the session itself. Gives up after 24 hours."
                 : "That machine runs an older version that can't hold a message. Update it (Fleet → Versions)."
             }
           >
             <input type="checkbox" checked={held} disabled={!whenFree.available} onChange={(e) => setHeld(e.target.checked)} />{" "}when it&apos;s free
-            {whenFree.busy && !held ? " (it's busy)" : ""}
+            {whenFree.busy && !held && !fork ? " (it's busy)" : ""}
           </label>
         )}
         {showFork && (
           <label className="flex cursor-pointer items-center gap-1" title={forkLocked && !held ? "The session is in the middle of a reply, so this one goes into a new branch of it - two at once would collide. Or tick 'when it's free'." : "Ticked: leave the original session as it is and continue in a copy. Unticked: continue the session itself."}>
-            <input type="checkbox" checked={fork || (forkLocked && !held)} disabled={forkLocked && !held} onChange={(e) => setFork(e.target.checked)} /> as a new branch
+            <input type="checkbox" checked={fork || (forkLocked && !held)} disabled={forkLocked && !held && !fork} onChange={(e) => setFork(e.target.checked)} /> as a new branch
             {forkLocked && !held ? " (it's mid-reply)" : ""}
             {!forkLocked && openElsewhere && !fork && !held ? <span className="text-ink-faint"> · the session is open elsewhere: that window shows this reply after it is reopened</span> : null}
           </label>
@@ -900,7 +903,7 @@ function Composer({
         </button>
       </div>
       {then && access === "edit" && <p className="whitespace-pre-wrap break-words rounded-lg border border-line px-2 py-1.5 text-[11px] leading-4 text-ink-dim">{`Added under your message:\n${GOING_WORDS[then]}`}</p>}
-      <p className="break-words text-[10px] leading-4 text-ink-faint">{!atWork ? hint : later ? "It finishes what it is doing, then reads this." : "It reads this between two steps, as if you had typed it in its window. A session on an older Claude Code reads it when its turn is over."}</p>
+      <p className="break-words text-[10px] leading-4 text-ink-faint">{fork || (forkLocked && !held) ? "A copy of this session goes on with your message, in the same folder. The session itself stays as it was and doesn't see this reply." : !atWork ? hint : later ? "It finishes what it is doing, then reads this." : "It reads this between two steps, as if you had typed it in its window. A session on an older Claude Code reads it when its turn is over."}</p>
       {err && (
         <p className="text-[11px]" style={{ color: ACCENTS.rose.base }}>
           {err}
