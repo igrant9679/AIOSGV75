@@ -1,6 +1,6 @@
 // Rule 304: what a reply that waits its turn really waits for (lib/waitLineRules.ts).
 import assert from "node:assert/strict";
-import { goesBefore, inTalk, sessionHolds, standsStill, STILL_MS, windowWait } from "../lib/waitLineRules.ts";
+import { goesBefore, inTalk, mayStart, sessionHolds, standsStill, STILL_MS, windowWait } from "../lib/waitLineRules.ts";
 
 let n = 0;
 const ok = (name, fn) => {
@@ -30,6 +30,24 @@ ok("a branch is in nobody's way: 30 December 2026, an Autopilot message behind o
   // …but who writes to the branch itself waits for it
   assert.equal(goesBefore({ ...branch, status: "running", liveKey: "claude:copy" }, j("later", 3, { key: "claude:copy" })), true);
   assert.equal(inTalk({ ...branch, resultKey: "claude:copy" }, "claude:copy"), true);
+});
+
+ok("only what the look was at may start: one that came in meanwhile, or after a look that failed, waits for the next look", () => {
+  const w = (id, createdAt, more = {}) => j(id, createdAt, { whenFree: true, mode: "reply", ...more });
+  const look = (seen, why = {}) => ({ seen: new Set(seen), why: new Map(Object.entries(why)) });
+  const a = w("a", 1);
+  assert.equal(mayStart(a, [a], look(["a"])), true);
+  assert.equal(mayStart(a, [a], look([])), false, "it came in while the look was going on");
+  assert.equal(mayStart(a, [a], look(["a"], { a: "the session to close" })), false);
+  // the list may have moved on since the look: another message to the session has started, or came first after all
+  const b = w("b", 2);
+  assert.equal(mayStart(b, [a, b], look(["a", "b"])), false);
+  assert.equal(mayStart(b, [{ ...a, status: "running" }, b], look(["a", "b"])), false);
+  assert.equal(mayStart(b, [{ ...a, status: "done" }, b], look(["a", "b"])), true);
+  assert.equal(mayStart(b, [w("o", 1, { key: "claude:other", status: "running" }), b], look(["b"])), true);
+  // what waits for nothing isn't held up by any of this
+  assert.equal(mayStart(j("c", 3, { mode: "reply" }), [a], look([])), true);
+  assert.equal(mayStart(j("d", 3, { mode: "new", whenFree: true }), [a], look([])), true);
 });
 
 ok("a branch lets a turn at work end, and waits for nothing that is only in line", () => {

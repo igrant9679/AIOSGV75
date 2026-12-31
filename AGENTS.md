@@ -5190,6 +5190,12 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       lib/inboxRules.ts); a session's opens its own card as before. Several alerts in one keep the ids of both links (`namedIn`).
       There too, one whose time has passed comes after what can still be answered in time (`askByAsk`).
     - Runs are told to name the time in the question (`untilFooter`).
+    - A DAY THAT IS NAMED BUT NOT UNDERSTOOD IS NO TIME, never today's (2026-12-31, a second reader: "by 5 PM your time on Friday",
+      "on Fri", "ET (2 PM PT) on Friday" and "next Friday" all rang the same day). What stands between the time and its day is read
+      (`readWhen`); a day word it can't place (`OTHER_DAY`) drops the whole. "Tomorrow morning at 8 AM" is eight. "Every" and
+      "weekly" count only for the time they are about ("approve the weekly report before 5 PM today" has one). A question ABOUT a time
+      ("Is the shop open until 5 PM?", "May I tell them that we deliver by Friday?") isn't answered by it. Before changing the words
+      here, compare old and new on real endings: 62,000 sentences, three read differently, all three better.
     - The buttons under what a run keeps: rule 302.
     Tests: scripts/test-deadlines.mjs.
 
@@ -5261,6 +5267,10 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       a branch has only read the other one.
     - A branch with "when it's free" waits for the reply being written now, so the copy has it, and for a plan at its limit. No more.
     - In the reply box, ticking **as a new branch** unticks **when it's free**; the owner may tick it again.
+    - "NOTHING HOLDS IT UP" IS SAID ONLY OF WHAT WAS LOOKED AT (`mayStart`, 2026-12-31). The look (`waitReasons`) takes a moment, and
+      whatever wasn't in its list counted as free: a message that came in meanwhile, or every one when the look failed, started
+      in the middle of a turn. Now it starts only when the look was at it, and nothing goes before it in the list as it is at that
+      moment. A `pump` asked for while one runs goes round once more, so nothing waits for the next tick instead.
     Tests: scripts/test-wait-line.mjs.
 
 305. **An Autopilot run that stands still says so, and the owner ends it in one tap.** (2026-12-30. The run of rule 304 waited for hours
@@ -5370,6 +5380,11 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       with node. Only a batch file someone wrote, or an owner's command with | & < > in it, still goes through cmd.exe: then the
       words lose what could end their quotes (`"` becomes ', % becomes the wide ％, a line break a space), which holds however often a
       shell reads them again. A program that isn't there is said in words, never given to a shell to look for.
+    - AN OWNER'S COMMAND CAN STILL HAND THE TEXT TO ANOTHER PROGRAM AS CODE (2026-12-31, a second reader): `cmd /c tool {input}` (cmd.exe
+      reads it again: the program behind /c is started itself), `powershell -Command …`, `bash -c "… {input}"`, `wsl`, `ssh`,
+      `python -c`, `node -e`, or {input} inside longer quotes in a line with a pipe: refused, with the reason in words
+      (`readsAsCode`). As a word of its own behind the code it stays a word. And only npm's OWN launcher is read for the script
+      behind it: a file someone wrote that looks like one may set something first.
     - A shell is fine for FIXED words, checked ids and a prompt on stdin. scripts/test-plain-start.mjs lists every file that starts
       something with one and why; a new one fails there. Never build `"${text}"` for a shell.
     - Found with it: a Hermes goal could not start (`hermes chat` has no -z, and its words fell apart: now `-q`); the Telegram
