@@ -54,8 +54,9 @@ const SECTIONS = [
       { name: "Why they were slow", date: "30 Dec", what: "For Work, Daedalus asked Windows for this computer's name once per session in the list, thousands of times a look. For Agents, Connections and GitHub it asked GitHub who is signed in, half a second each time. All other pages, replies and signals on that computer waited too." },
       { name: "Work, Agents, Connections and GitHub", date: "30 Dec", what: "The computer's name is asked for once, when Daedalus starts. Who is signed in to GitHub is remembered for five minutes and looked up behind the page; **Test** on Connections still asks at that moment." },
       { name: "Before a task starts", date: "30 Dec", what: "Work brings a project folder up to date with GitHub first. Everything else on the computer now goes on while it does." },
+      { name: "Long sessions, once more", date: "30 Dec", what: "Every five minutes the copy of a working session that your other computers see is made anew, and for that its whole file was read: a gigabyte for one of yours. Only the new lines are read now, a thousandth of a second instead of two seconds." },
       { name: "Health on a computer that isn't the master", date: "30 Dec", what: "It no longer tells of scheduled jobs that failed there weeks ago, when it still ran them." },
-      { name: "Checked", date: "30 Dec", what: "On a copy of one computer's real data, finding where Work's tasks can run went from about 250 to 60 thousandths of a second. Its 47 project folders are recognised exactly as before. All 168 test files, one of them new: it fails when somebody adds a step that makes Daedalus stand still." },
+      { name: "Checked", date: "30 Dec", what: "On a copy of one computer's real data, finding where Work's tasks can run went from about 250 to 60 thousandths of a second. Its 47 project folders are recognised exactly as before, and the copies of 157 real sessions are the same to the letter. All 168 test files, one of them new: it fails when somebody adds a step that makes Daedalus stand still." },
     ],
   },
   {

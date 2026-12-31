@@ -12,7 +12,7 @@ import { vaultInfo } from "./vault";
 import { HUB_DIGEST } from "./passageRules";
 import { aroundWords, pickMessages } from "./answerFitRules";
 import { renameOver } from "./safeWrite";
-import { eachLine } from "./growingFile";
+import { readOn } from "./growingFile";
 import { asMessage, QUEUED_MARK, type QueuedLine } from "./midTurnRules";
 
 /**
@@ -68,16 +68,21 @@ function clip(text: string, max: number): string {
 
 // ─── transcript readers ───
 
-async function claudeTurns(file: string): Promise<Turn[]> {
-  const turns: Turn[] = [];
-  let reply: string[] = [];
-  let replyTs = 0;
-  const flush = () => {
-    const text = reply.join("\n\n").trim();
-    if (text) turns.push({ role: "assistant", ts: replyTs, text });
-    reply = [];
-  };
-  const take = (line: string) => {
+/** A conversation as far as its file was read: the reply that may still grow stands apart. */
+interface TurnsSoFar {
+  turns: Turn[];
+  reply: string[];
+  replyTs: number;
+}
+const replyOf = (s: TurnsSoFar): Turn[] => {
+  const text = s.reply.join("\n\n").trim();
+  return text ? [{ role: "assistant", ts: s.replyTs, text }] : [];
+};
+
+/** Read on from the last look (rules 287, 295): every changed session's shared copy is made anew every five minutes, and one
+ *  whole reading of a gigabyte each time was most of what this machine read from its disk. */
+function claudeTurns(file: string): Promise<Turn[]> {
+  const take = (s: TurnsSoFar, line: string) => {
     if (line.includes('"toolUseResult"') || line.includes('"sourceToolAssistantUUID"')) return;
     let o: { type?: string; isMeta?: boolean; isSidechain?: boolean; isCompactSummary?: boolean; timestamp?: string; message?: { content?: unknown } };
     try {
@@ -93,20 +98,25 @@ async function claudeTurns(file: string): Promise<Turn[]> {
       if (Array.isArray(content) && content.some((c) => (c as { type?: string })?.type === "tool_result")) return;
       const text = shortGoing(cleanPromptText(textOf(content))); // the same standing words under every message aren't news (rules 250, 276)
       if (!text) return;
-      flush();
-      turns.push({ role: "user", ts, text });
+      s.turns.push(...replyOf(s), { role: "user", ts, text });
+      s.reply = [];
     } else if (o.type === "assistant" && Array.isArray(content)) {
       for (const c of content as { type?: string; text?: string }[]) {
         if (c?.type === "text" && c.text?.trim()) {
-          reply.push(c.text.trim());
-          replyTs = ts || replyTs;
+          s.reply.push(c.text.trim());
+          s.replyTs = ts || s.replyTs;
         }
       }
     }
   };
-  await eachLine(file, take, { want: ['"type":"user"', '"type":"assistant"', QUEUED_MARK] });
-  flush();
-  return turns;
+  return readOn({
+    name: "turns",
+    file,
+    want: ['"type":"user"', '"type":"assistant"', QUEUED_MARK],
+    fresh: (): TurnsSoFar => ({ turns: [], reply: [], replyTs: 0 }),
+    take,
+    done: (s) => [...s.turns, ...replyOf(s)].map((t) => ({ ...t })),
+  });
 }
 
 async function codexTurns(file: string): Promise<Turn[]> {

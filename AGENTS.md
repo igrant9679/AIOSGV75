@@ -5087,8 +5087,11 @@ pm: it works in Claude Code's
     - `gh auth status` asks GitHub, half a second each time: pages take `ghAccountsKept` (five minutes, one when nobody is
       signed in); Test connection and the report ask now. A folder's repository comes from its .git files (`repoOfFolder`).
       `freshenFolder` waits for `git fetch` without holding anything up.
+    - The shared copy of a session's conversation (lib/sessionDigest.ts) is made anew every five minutes while the session works, and
+      each time its whole transcript was read: 1 GB and two seconds of processor for one of them. `claudeTurns` reads on (rule 287).
     - Health's line about schedules on a machine that isn't the master no longer tells of runs that failed there long ago.
-    To find the next one: `node --cpu-prof` around the function a slow endpoint calls, on a copy of data/.
+    To find the next one: `node --cpu-prof` around the function a slow endpoint calls, on a copy of data/; for the disk, the
+    server's ReadTransferCount (Win32_Process) every second shows when a big reading happens.
     Tests: scripts/test-standing-still.mjs, test-git-fresh.mjs, test-acp-lookup.mjs.
 
 ## Dev cycle (production server auto-starts at login)

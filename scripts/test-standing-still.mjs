@@ -82,6 +82,12 @@ try {
     assert.ok(src.indexOf("rememberComputerName") > 0 && src.indexOf("rememberComputerName") < src.indexOf("preferHermesLauncher"));
   });
 
+  await t("what is made anew every few minutes reads a transcript on, never whole", () => {
+    for (const f of ["sessionDigest", "sessions", "transcriptIndex", "autopilot"]) {
+      const src = fs.readFileSync(path.join(ROOT, "lib", `${f}.ts`), "utf8");
+      assert.ok(/\breadOn\(/.test(src) && !/\beachLine\(/.test(src), f);
+    }
+  });
   await t("nothing new makes the server wait for a program", () => {
     // What may: someone pressed Stop, a server that is only just starting, a question asked once in an install's life.
     const may = { "lib/sessionActions.ts": 5, "lib/terminal.ts": 1, "lib/abacusSessions.ts": 1 };
