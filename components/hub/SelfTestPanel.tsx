@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { hourText } from "@/lib/hourWords";
 import { useCallback, useEffect, useState } from "react";
 import Panel from "../ui/Panel";
 import StatusOrb from "../ui/StatusOrb";
@@ -35,7 +36,7 @@ const outcomeAccent = { tried: "amber", healed: "lime", "not-healed": "rose", re
 
 const accentOf = (state: PartResult["state"] | undefined) => (state === "ok" ? "lime" : state === "failed" ? "rose" : state === "running" ? "amber" : "cyan");
 const stateWord = (state: PartResult["state"] | undefined) => (state === "ok" ? "passed" : state === "failed" ? "failed" : state === "running" ? "running" : state === "skipped" ? "not judged" : "not run yet");
-const when = (ts: number) => new Date(ts).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const when = (ts: number) => new Date(ts).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 export default function SelfTestPanel({ full = false }: { full?: boolean }) {
   const [v, setV] = useState<View | null>(null);
@@ -151,7 +152,7 @@ export default function SelfTestPanel({ full = false }: { full?: boolean }) {
                 >
                   {Array.from({ length: 24 }, (_, h) => (
                     <option key={h} value={h}>
-                      {String(h).padStart(2, "0")}:00
+                      {hourText(h)}
                     </option>
                   ))}
                 </select>

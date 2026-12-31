@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { hourText } from "@/lib/hourWords";
 import Markdown from "../Markdown";
 import { SmallButton } from "./SessionPanel";
 import StandingWishes, { SayLink } from "./StandingWishes";
@@ -72,7 +73,7 @@ export default function ClientPulseSection() {
     <div className="flex flex-col gap-4">
       <div className="panel flex flex-col gap-2 p-4 text-[13px] text-ink-dim">
         <p className="max-w-3xl leading-relaxed">
-          {s ? `Every ${DAYS[s.day]} at ${s.hour}:00` : "Once a week"}, Daedalus drafts a status update for each client from the week&apos;s facts: work in their repositories on GitHub, Work tasks and LevelUp hand-offs filed under them, and notes of the sessions that worked on them. Written for the client (outcomes, not code), using only those facts. You edit, copy or email it; nothing is sent by itself. The drafts stay on {v?.home?.label ?? "the Work home"} (they quote private repositories). {s && !s.enabled ? "Weekly drafts are off." : ""}
+          {s ? `Every ${DAYS[s.day]} at ${hourText(s.hour)}` : "Once a week"}, Daedalus drafts a status update for each client from the week&apos;s facts: work in their repositories on GitHub, Work tasks and LevelUp hand-offs filed under them, and notes of the sessions that worked on them. Written for the client (outcomes, not code), using only those facts. You edit, copy or email it; nothing is sent by itself. The drafts stay on {v?.home?.label ?? "the Work home"} (they quote private repositories). {s && !s.enabled ? "Weekly drafts are off." : ""}
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <SmallButton accent={tab === "drafts"} onClick={() => setTab("drafts")}>Drafts</SmallButton>
@@ -107,7 +108,7 @@ export default function ClientPulseSection() {
             </label>
             <label className="flex items-center gap-2">at
               <select className={`${agentInput} w-auto`} value={s.hour} onChange={(e) => void run("hr", { action: "settings", settings: { hour: Number(e.target.value) } }, () => "Saved.")}>
-                {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{h}:00</option>)}
+                {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hourText(h)}</option>)}
               </select>
             </label>
           </div>

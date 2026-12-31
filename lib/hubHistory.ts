@@ -114,7 +114,7 @@ export async function historyView(o: { q?: string; route?: string; channel?: str
 type Query = { q?: string; route?: string; channel?: string; since?: number | null; who?: string; limit?: number };
 
 /** The machine's own clock and time zone, so whoever reads it (Fleet's model too) needn't work it out. */
-export const whenOf = (t: number) => new Date(t).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+export const whenOf = (t: number) => new Date(t).toLocaleString("en-US", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 
 /**
  * Rule 160: the history of every machine in one list. This machine's, plus each other machine that is on, asked over

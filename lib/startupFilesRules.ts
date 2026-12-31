@@ -82,7 +82,7 @@ export function trimRestores(restores: Restore[], now: number): Restore[] {
 }
 
 const list = (files: string[]) => (files.length <= 1 ? files.join("") : `${files.slice(0, -1).join(", ")} and ${files[files.length - 1]}`);
-const clock = (at: number) => new Date(at).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });
+const clock = (at: number) => new Date(at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
 
 const AV_FIX =
   "Look in Windows Security → Virus & threat protection → Protection history, and in your antivirus's own history or quarantine (Norton: Security → History, filter Quarantine; Malwarebytes: Detection History), for files from this folder. Restore them there and add this folder to its exclusions, or it will keep removing them.";

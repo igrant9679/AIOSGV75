@@ -26,7 +26,7 @@ type Post = (body: unknown) => Promise<Record<string, any>>; // eslint-disable-l
 const EMPTY: Form = { on: true, name: "", accounts: [], inside: true, from: "", to: "", subject: "", words: "", not: "", action: "file", folder: "", read: false, tell: false, security: false };
 const input = "w-full rounded-md border border-line bg-transparent px-2 py-1.5 text-[13px] text-ink";
 const pick = "rounded-md border border-line bg-transparent px-2 py-1.5 text-[13px] text-ink";
-const when = (t: number) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const when = (t: number) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const who = (from: string) => (/<([^>]+)>/.exec(from)?.[1] ?? from).trim();
 const text = (l?: string[]) => (l ?? []).join(", ");
 const formOf = (r: MailRule): Form => ({ id: r.id, on: r.on, name: r.name ?? "", accounts: r.accounts ?? [], inside: /^Inbox\//.test(r.folder ?? ""), from: text(r.from), to: text(r.to), subject: text(r.subject), words: text(r.words), not: text(r.not), action: r.action, folder: (r.folder ?? "").replace(/^Inbox\//, ""), read: !!r.read, tell: !!r.tell, security: !!r.security });

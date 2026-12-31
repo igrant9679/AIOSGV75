@@ -327,7 +327,7 @@ async function advance(settings: BridgeSettings): Promise<void> {
 
 // ─── Status.md ───
 
-const fmtTime = (ts?: number) => (ts ? new Date(ts).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "-");
+const fmtTime = (ts?: number) => (ts ? new Date(ts).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "-");
 
 async function machineHealth(): Promise<HealthLine[]> {
   const dir = path.join(vaultInfo().base, "Cluster", "health");

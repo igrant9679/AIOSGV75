@@ -5,6 +5,9 @@
  */
 import type { IndexRow } from "./sessionIndexRules";
 
+// as in lib/hourWords.ts (this file imports types only)
+const hourText = (h: number) => `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`;
+
 export interface MRow {
   machine: string;
   r: IndexRow;
@@ -263,7 +266,7 @@ export function projectPulse(all: MRow[], now: number, days: number): Parts {
 export function machineActivity(all: MRow[], now: number, days: number, extra: Record<string, { version?: string; online?: boolean; recordAge?: number }> = {}): Parts {
   const rows = inWindow(all, now, days);
   const machines = [...new Set(all.map((x) => x.machine))];
-  const hours = Array.from({ length: 24 }, (_, h) => ({ label: `${String(h).padStart(2, "0")}:00`, value: rows.filter((x) => new Date(x.r.updatedAt).getHours() === h).length }));
+  const hours = Array.from({ length: 24 }, (_, h) => ({ label: hourText(h), value: rows.filter((x) => new Date(x.r.updatedAt).getHours() === h).length }));
   const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d, i) => ({ label: d, value: rows.filter((x) => new Date(x.r.updatedAt).getDay() === i).length }));
   const peak = [...hours].sort((a, b) => b.value - a.value)[0];
   return {

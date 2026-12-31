@@ -139,6 +139,11 @@ t("agent day: money, sites, and what waits", () => {
 t("agent day: healthy sites are one quiet line", () => {
   const d = R.agentDay({ sites: [{ id: "s", name: "a", at: at(7), high: 0, medium: 3, first: "" }, { id: "t", name: "b", at: at(7), high: 0, medium: 0, first: "" }] }, at(8));
   assert.deepEqual(d.lines, ["🩺 2 sites checked, nothing serious"]);
+  // a site nobody looked at isn't good news
+  const site = (id, days) => ({ id, name: id, at: at(7) - days * 86_400_000, high: 0, medium: 0, first: "" });
+  assert.deepEqual(R.agentDay({ sites: [site("a", 0), site("b", 5)] }, at(8)).lines, ["🩺 1 of 2 sites checked in the last two days, nothing serious there"]);
+  assert.deepEqual(R.agentDay({ sites: [site("a", 4), site("b", 5)] }, at(8)).lines, ["🩺 None of your 2 sites was checked in the last two days"]);
+  assert.deepEqual(R.agentDay({ sites: [site("a", 4)] }, at(8)).lines, ["🩺 Your site wasn't checked in the last two days"]);
   assert.equal(d.short, "");
 });
 t("rule 152: a certificate warning is a Board item and a brief line even at medium", () => {

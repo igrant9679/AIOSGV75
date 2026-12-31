@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Panel from "../ui/Panel";
+import { hourText } from "@/lib/hourWords";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import { ago } from "./common";
 import { QWEN4_QUANTS, fitsRam, quantOf, suggestQuant } from "@/lib/llamaCppRules";
@@ -83,7 +84,6 @@ type Pending =
 const short = (id: string) => id.split("@")[0];
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
-const hourText = (h: number) => `${h === 0 ? 12 : h > 12 ? h - 12 : h} ${h < 12 ? "AM" : "PM"}`;
 
 /** Rule 188: how much optional background work a machine does, and when. Applying it asks first, like every setup change. */
 function BgControl({ m, disabled, title, ask }: { m: Machine; disabled: boolean; title?: string; ask: (m: Machine, change: "light-on" | "light-off" | "gentle-on", target: string, what: string) => void }) {

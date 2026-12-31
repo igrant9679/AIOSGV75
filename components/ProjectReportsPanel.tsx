@@ -2,6 +2,7 @@
 
 // Reports → Project reports (rule 183): a Word "What changed" report per project, written on demand or by schedule.
 import { useCallback, useEffect, useState } from "react";
+import { hourText } from "@/lib/hourWords";
 import Panel from "./ui/Panel";
 import Markdown from "./Markdown";
 
@@ -298,7 +299,7 @@ export default function ProjectReportsPanel() {
                 <select value={settings.hour} onChange={(e) => void save({ hour: Number(e.target.value) })} className="rounded-md border border-line bg-transparent px-2 py-1 text-ink">
                   {Array.from({ length: 24 }, (_, h) => (
                     <option key={h} value={h}>
-                      {String(h).padStart(2, "0")}:00
+                      {hourText(h)}
                     </option>
                   ))}
                 </select>

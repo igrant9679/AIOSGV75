@@ -73,7 +73,7 @@ export default function SessionNotesPanel() {
         </div>
         {v.here.pausedUntil && (
           <p style={{ color: "var(--ac-amber)" }}>
-            Waiting until {new Date(v.here.pausedUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}: {v.here.pausedWhy}.
+            Waiting until {new Date(v.here.pausedUntil).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}: {v.here.pausedWhy}.
           </p>
         )}
         {v.here.lastError && !v.here.pausedUntil && <p className="text-ink-faint">Last attempt here: {v.here.lastError}</p>}

@@ -74,7 +74,7 @@ export function NotifySent() {
           <div className="min-w-0 flex-1">
             <p className="break-words text-ink">{e.what || "(no text)"}</p>
             <p className="mt-0.5 text-[11px] text-ink-faint">
-              {e.passed ? "" : e.channel === "phone" ? "Phone · " : "Telegram · "}from {e.label || e.host} · {new Date(e.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })} ({ago(e.at)} ago) ·{" "}
+              {e.passed ? "" : e.channel === "phone" ? "Phone · " : "Telegram · "}from {e.label || e.host} · {new Date(e.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ({ago(e.at)} ago) ·{" "}
               <span style={{ color: e.ok || e.passed ? undefined : ACCENTS.rose.base }}>{e.detail}</span>
             </p>
           </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { hourText } from "@/lib/hourWords";
 import Panel from "../ui/Panel";
 import { SmallButton } from "./SessionPanel";
 import { ago } from "./common";
@@ -59,7 +60,7 @@ export default function MachineBackupPanel() {
         </p>
         {c ? (
           <span className="font-mono text-[11px]">
-            <span className="inline-block h-2 w-2 rounded-full align-middle" style={{ background: c.enabled && !v?.offHere ? "#22c55e" : "#94a3b8" }} /> <span className="text-ink">{!c.enabled ? "Switched off. Folder:" : v?.offHere ? "This machine is left out. Folder:" : `Nightly after ${String(c.hour).padStart(2, "0")}:00 into`}</span> {v?.here}
+            <span className="inline-block h-2 w-2 rounded-full align-middle" style={{ background: c.enabled && !v?.offHere ? "#22c55e" : "#94a3b8" }} /> <span className="text-ink">{!c.enabled ? "Switched off. Folder:" : v?.offHere ? "This machine is left out. Folder:" : `Nightly after ${hourText(c.hour)} into`}</span> {v?.here}
           </span>
         ) : (
           <span className="font-mono text-[11px]">Not set: no machine is backed up yet.</span>
@@ -91,10 +92,10 @@ export default function MachineBackupPanel() {
             <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
               <label className="flex items-center gap-1">
                 Nightly after
-                <select className={field} value={c.hour} disabled={busy} onChange={(e) => void post({ action: "settings", hour: Number(e.target.value) }, () => `Each machine backs up after ${e.target.value.padStart(2, "0")}:00 its time.`)}>
+                <select className={field} value={c.hour} disabled={busy} onChange={(e) => void post({ action: "settings", hour: Number(e.target.value) }, () => `Each machine backs up after ${hourText(e.target.value)} its time.`)}>
                   {Array.from({ length: 24 }, (_, h) => (
                     <option key={h} value={h}>
-                      {String(h).padStart(2, "0")}:00
+                      {hourText(h)}
                     </option>
                   ))}
                 </select>

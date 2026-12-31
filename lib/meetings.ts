@@ -297,7 +297,7 @@ async function makeBrief(e: CalEvent, mine: string[], asked: boolean): Promise<v
     s.asked = s.asked.filter((k) => k !== e.key);
   });
   if (text) {
-    const at = new Date(e.start).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    const at = new Date(e.start).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
     await tell(`Brief: ${e.title} at ${at}`, text, `meeting-${e.key.slice(-20)}`);
   }
 }

@@ -5,6 +5,7 @@
  * agents' home through `agentRoute` (rule 143). Each agent's page stays as its "Open" view (settings and details).
  * Switching one on or off is its module (vault-shared, /api/modules), so any machine can do that itself.
  */
+import { hourText } from "./hourWords";
 
 export interface BuiltinAgent {
   id: string;
@@ -80,7 +81,7 @@ async function statusOf(id: BuiltinId): Promise<{ status: string; setup?: string
       const sources = v.calendars.filter((c) => c.enabled).length + v.microsoft.length;
       const next = v.upcoming.find((e) => e.start > Date.now() && !e.allDay && !e.cancelled);
       return {
-        status: sources ? `${sources} calendar${sources === 1 ? "" : "s"} · ${next ? `next: ${next.title} ${new Date(next.start).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : "no meetings in the next 36 hours"}` : "No calendar yet",
+        status: sources ? `${sources} calendar${sources === 1 ? "" : "s"} · ${next ? `next: ${next.title} ${new Date(next.start).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" })}` : "no meetings in the next 36 hours"}` : "No calendar yet",
         setup: sources ? undefined : "Add a calendar's secret address, or connect a Microsoft mailbox to the email agent (Open → Calendars & settings).",
         data: { settings: v.settings, upcoming: v.upcoming.map((e) => ({ title: e.title, start: e.start, end: e.end, with: e.others, where: e.location, callLink: Boolean(e.link), briefed: e.briefed })), briefs: v.briefs.slice(0, 20).map((b) => ({ title: b.title, start: b.start, with: b.others, client: b.client, brief: b.text?.slice(0, 2500), followUp: b.followUp ? { to: b.followUp.to, subject: b.followUp.subject, sent: Boolean(b.followUp.sentAt) } : undefined })) },
       };
@@ -136,7 +137,7 @@ async function statusOf(id: BuiltinId): Promise<{ status: string; setup?: string
       const v = await (await import("./clientPulse")).clientPulseView();
       const unsent = v.drafts.filter((d) => d.text && !d.sentAt && Date.now() - d.at < 7 * 86_400_000).length;
       return {
-        status: `${v.settings.enabled ? `Every ${DAYS[v.settings.day]} at ${v.settings.hour}:00` : "Weekly drafts off"} · ${v.clients.length} client${v.clients.length === 1 ? "" : "s"}${unsent ? ` · ${unsent} draft${unsent === 1 ? "" : "s"} to send` : ""}${v.running ? ` · writing ${v.running.client}` : ""}`,
+        status: `${v.settings.enabled ? `Every ${DAYS[v.settings.day]} at ${hourText(v.settings.hour)}` : "Weekly drafts off"} · ${v.clients.length} client${v.clients.length === 1 ? "" : "s"}${unsent ? ` · ${unsent} draft${unsent === 1 ? "" : "s"} to send` : ""}${v.running ? ` · writing ${v.running.client}` : ""}`,
         data: { settings: { day: DAYS[v.settings.day], hour: v.settings.hour, enabled: v.settings.enabled, clients: v.clients, hasRecipient: Object.keys(v.settings.recipients) }, drafts: v.drafts.slice(0, 24).map((d) => ({ client: d.client, week: d.week, subject: d.subject, text: d.text?.slice(0, 2500), quiet: d.quiet, sent: Boolean(d.sentAt) })) },
       };
     }

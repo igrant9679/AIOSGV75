@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { hourText } from "@/lib/hourWords";
 import { useEffect, useState } from "react";
 import Panel from "../ui/Panel";
 
@@ -104,7 +105,7 @@ function Row({ label, row, max }: { label: string; row: number[]; max: number })
       {row.map((n, h) => (
         <span
           key={h}
-          title={`${label} ${String(h).padStart(2, "0")}:00 · ${n} session${n === 1 ? "" : "s"}`}
+          title={`${label} ${hourText(h)} · ${n} session${n === 1 ? "" : "s"}`}
           className="h-4 rounded-[3px]"
           style={{ background: n ? `color-mix(in srgb, var(--ac-violet) ${Math.round(15 + (n / max) * 85)}%, transparent)` : "var(--color-line)" }}
         />

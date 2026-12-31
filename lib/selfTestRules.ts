@@ -5,6 +5,9 @@
  * Tests: scripts/test-self-test.mjs.
  */
 
+// as in lib/hourWords.ts (this file imports nothing)
+const hourText = (h: number) => `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`;
+
 export type PartId = "orchestration" | "memory" | "context" | "reporting";
 
 export const PARTS: { id: PartId; title: string; what: string }[] = [
@@ -381,9 +384,9 @@ export function historyAdd(history: SelfTestFile["history"], run: SelfTestRun): 
 export function summaryLine(f: SelfTestFile, now: number): { level: "ok" | "info" | "warn"; text: string } {
   if (!f.settings.on) return { level: "info", text: "Switched off." };
   const r = f.last;
-  if (!r) return { level: "info", text: f.current ? "The first run is under way." : `Not run yet. It runs each day after ${String(f.settings.hour).padStart(2, "0")}:00 on the master.` };
+  if (!r) return { level: "info", text: f.current ? "The first run is under way." : `Not run yet. It runs each day after ${hourText(f.settings.hour)} on the master.` };
   const failed = failedParts(r);
-  const when = new Date(r.startedAt).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" });
+  const when = new Date(r.startedAt).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
   const old = now - r.startedAt > 36 * 3600e3;
   if (failed.length && r.healing && !r.healing.done) return { level: "info", text: `${failed.length} of ${PARTS.length} failed on ${when}; self-healing is trying to fix it before telling you.` };
   if (failed.length) return { level: "warn", text: `${failed.length} of ${PARTS.length} failed on ${when}: ${failed.map((id) => PARTS.find((p) => p.id === id)?.title ?? id).join(", ")}.` };

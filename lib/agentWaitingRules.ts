@@ -250,7 +250,7 @@ export interface AgentDay {
   lines: string[];
   short: string;
 }
-const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
 
 export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
@@ -285,7 +285,8 @@ export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
       short.push(many(bad.length, "site with problems", "sites with problems"));
     } else if (f.sites.length) {
       const checked = f.sites.filter((s) => s.at && now - s.at < 2 * DAY).length;
-      lines.push(`🩺 ${checked === f.sites.length ? `${many(f.sites.length, "site", "sites")} checked, nothing serious` : `${checked} of ${f.sites.length} sites checked in the last two days, nothing serious`}`);
+      // nothing looked at is not good news
+      lines.push(`🩺 ${checked === f.sites.length ? `${many(checked, "site", "sites")} checked, nothing serious` : checked ? `${checked} of ${f.sites.length} sites checked in the last two days, nothing serious there` : f.sites.length === 1 ? "Your site wasn't checked in the last two days" : `None of your ${f.sites.length} sites was checked in the last two days`}`);
     }
   }
   // rule 191: incidents that wait on the owner (a fix to ship, a project to name, a note to send)

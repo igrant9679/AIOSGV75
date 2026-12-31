@@ -167,7 +167,7 @@ test("the one line Health and Fleet show", () => {
   const part = (id, state) => ({ id, state, detail: "", machines: [] });
   const base = { settings: { on: true, hour: 6 }, history: [] };
   assert.equal(summaryLine(base, T).level, "info");
-  assert.match(summaryLine(base, T).text, /06:00/);
+  assert.match(summaryLine(base, T).text, /after 6 AM/);
   assert.equal(summaryLine({ ...base, settings: { on: false, hour: 6 } }, T).text, "Switched off.");
   const pass = { ...base, last: run({ parts: PARTS.map((p) => part(p.id, "ok")) }) };
   assert.equal(summaryLine(pass, T + 3600e3).level, "ok");

@@ -24,7 +24,7 @@ type View = {
   redraft?: string[];
 };
 const who = (ps: Person[]) => ps.map((p) => p.name || p.email).filter(Boolean).join(", ") || "no one else listed";
-const time = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+const time = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
 function FollowUp({ b, busy, run, redrafting }: { b: Brief; busy: string | null; run: ReturnType<typeof useAgentApi<View>>["run"]; redrafting: boolean }) {
   const f = b.followUp;

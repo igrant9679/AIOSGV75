@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { hourText } from "@/lib/hourWords";
 import Panel from "../ui/Panel";
 import { SmallButton } from "./SessionPanel";
 import { ago } from "./common";
@@ -41,7 +42,7 @@ export default function VaultBackupPanel() {
         {c ? (
           <div className="flex flex-col gap-1 font-mono text-[11px]">
             <span>
-              <span className="inline-block h-2 w-2 rounded-full align-middle" style={{ background: c.enabled ? "#22c55e" : "#94a3b8" }} /> <span className="text-ink">{c.enabled ? `Nightly after ${String(c.hour).padStart(2, "0")}:00 to` : "Switched off. Repository:"}</span> {c.repo} (private)
+              <span className="inline-block h-2 w-2 rounded-full align-middle" style={{ background: c.enabled ? "#22c55e" : "#94a3b8" }} /> <span className="text-ink">{c.enabled ? `Nightly after ${hourText(c.hour)} to` : "Switched off. Repository:"}</span> {c.repo} (private)
             </span>
             <span>{c.lastAt ? `Last copy ${ago(c.lastAt)} by ${c.lastBy ?? "?"}.` : "No copy yet."}</span>
             {c.lastResult && <span className={c.lastResult.startsWith("Didn't") ? "text-neon-rose" : ""}>{c.lastResult}</span>}

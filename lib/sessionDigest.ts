@@ -178,7 +178,7 @@ export async function turnsOf(s: Pick<SessionSummary, "key" | "id" | "tool">): P
 
 // ─── markdown ───
 
-const when = (ts: number) => (ts ? new Date(ts).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
+const when = (ts: number) => (ts ? new Date(ts).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "");
 
 export function digestMarkdown(s: SessionSummary, turns: Turn[], machine: string): string {
   const toolName = toolShort(s.tool);

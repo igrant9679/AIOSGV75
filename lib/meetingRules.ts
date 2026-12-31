@@ -317,7 +317,7 @@ export function othersIn(e: CalEvent, mine: string[]): Person[] {
 }
 
 const fence = (title: string, body: string) => `<data source="${title}">\n${body.replace(/<\/?data\b/gi, "‹data")}\n</data>`;
-const when = (t: number) => new Date(t).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const when = (t: number) => new Date(t).toLocaleString("en-US", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 export function briefPrompt(e: CalEvent, others: Person[], ctx: { label: string; text: string }[], client?: string | null): string {
   return [

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { hourText } from "@/lib/hourWords";
 import { readAnswer } from "@/lib/apiAnswer";
 import { useParts } from "./useParts";
 import { useTabInAddress } from "./useTabInAddress";
@@ -50,7 +51,7 @@ type View = {
 };
 
 const input = "w-full rounded-md border border-line bg-transparent px-2 py-1.5 text-[13px] text-ink";
-const when = (t: number) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const when = (t: number) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const addr = (from: string) => (/<([^>]+)>/.exec(from)?.[1] ?? from).trim();
 const PROVIDER = { gmail: "Gmail", icloud: "Apple (iCloud)", microsoft: "Microsoft (Outlook, Hotmail, Office 365)" };
 const KIND_LABEL: Record<string, string> = { filed: "Filed", trashed: "Moved to Trash", unsubscribed: "Unsubscribed", "unsubscribe-link": "Unsubscribe needs you", failed: "Couldn't", restored: "Put back", read: "Marked as read", kept: "Left in the inbox" };
@@ -540,7 +541,7 @@ export default function MailSection() {
               <select className="rounded-md border border-line bg-transparent px-2 py-1 text-[13px] text-ink" value={s.reportHour} onChange={(e) => void run("hour", { action: "settings", reportHour: Number(e.target.value) }, () => "Saved.")}>
                 {Array.from({ length: 24 }, (_, h) => (
                   <option key={h} value={h}>
-                    {String(h).padStart(2, "0")}:00
+                    {hourText(h)}
                   </option>
                 ))}
               </select>

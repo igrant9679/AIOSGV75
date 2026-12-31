@@ -18,7 +18,7 @@ interface Common {
   makeRule: (from: string, subject: string, folder?: string) => void;
 }
 
-const when = (t: number) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const when = (t: number) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const addr = (from: string) => (/<([^>]+)>/.exec(from)?.[1] ?? from).trim();
 const said = (j: Record<string, unknown>) => String(j.said ?? "Done.");
 const emails = (n: number) => `${n} email${n === 1 ? "" : "s"}`;
