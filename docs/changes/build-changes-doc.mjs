@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.14",
+  version: "6.16",
 };
 
 const SUMMARY = [
@@ -64,9 +64,20 @@ const SECTIONS = [
       { name: "One card", date: "31 Dec", what: "All the steps a session was refused stand on one card with the session's name, the oldest first. Each has a tick: untick what you don't want, and **Approve 5 and carry on** or **Dismiss 5** is about the ticked ones. The others stay, still without their tick. A step that joins while you are looking says **new** and has no tick either: a tap never approves what you haven't seen." },
       { name: "Read all of it first", date: "31 Dec", what: "A long command used to end after 140 characters with nothing to press. **Show all of it** now opens the whole step: every line of a command, or exactly what an edit would change." },
       { name: "Approved means approved", date: "31 Dec", what: "An approved search or a file read in part could be refused once more, because the session wasn't told every detail that had to match. It is now. And a command counts as the same one only when all of it is the same, also after its first 4,000 characters." },
+      { name: "A yes lasts until it is used", date: "31 Dec", what: "A yes counted for an hour from your tap, but the message with it waits until the session is free. If that took longer, the same step was refused again. The hour now counts from the moment the session is told." },
       { name: "One message", date: "31 Dec", what: "The session is told once, with every step you approved written out in full, instead of once for each." },
       { name: "One alert", date: "31 Dec", what: "A step that joins the card later doesn't ring again. The first one after you have dealt with all of them does." },
       { name: "Where the file is", date: "31 Dec", what: "A question like “Read list.ts” now says where that file is: from the project's folder on, or the whole path when it lies outside, because that is the reason it asks. Long buttons no longer break into three lines on a phone." },
+    ],
+  },
+  {
+    title: "Repaired: messages in line, and times to answer by (31 Dec)",
+    intro: "A second reader looked for faults in what was built since 29 December. These were live (rules 299, 304 and 314). Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "A message could start too early", date: "31 Dec", what: "A message sent **when it's free** could start while the session was still at work, if you sent it in the very second Daedalus was looking at the line. It now waits for the next look, which follows at once." },
+      { name: "The right day", date: "31 Dec", what: "“By 5 PM your time on Friday” and “by 5 PM on Fri” were taken for today, so the phone rang days too early. They are Friday now. A day that Daedalus doesn't understand for sure, like “next Friday”, counts as no time at all." },
+      { name: "Questions about a time", date: "31 Dec", what: "“Is the shop open until 5 PM tomorrow?” asks about a time. It no longer says that you must answer by then." },
+      { name: "Agents with a command of your own", date: "31 Dec", what: "A command that hands your text to PowerShell or another shell as something to run is refused now, with the reason and what to write instead. Before, a part of a text could still have run there. The commands Daedalus itself sets up for Hermes and Talos aren't of that kind." },
     ],
   },
   {
@@ -1877,6 +1888,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.16: repaired: a message could start while its session was at work, and a time to answer by could be the wrong day (rules 299, 304, 314). Not released yet." },
   { date: "31 Dec 2026", change: "6.14: an Ollama update no longer stops Daedalus: what it starts in the background has a console of its own (rule 315). Released 054d234." },
   { date: "31 Dec 2026", change: "6.13: a message can never run as a command, and Hermes goals start again (rule 314). Released 56fe103." },
   { date: "31 Dec 2026", change: "6.10: a computer can let Daedalus's own runs read outside their folder without asking (rule 311). Not released yet." },

@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const file = (name) => pathToFileURL(path.join(ROOT, "lib", `${name.replace(/^\.\//, "")}.ts`)).href;
 registerHooks({ resolve: (s, c, next) => (/^\.\//.test(s) && !/\.\w+$/.test(s) ? { url: file(s), shortCircuit: true } : next(s, c)) });
-const { behindLauncher, commandWords, howToStart, shellWord, startCommand } = await import(file("plainStart"));
+const { behindLauncher, commandWords, readsAsCode, howToStart, shellWord, startCommand } = await import(file("plainStart"));
 
 let n = 0;
 const t = async (name, fn) => {
@@ -67,10 +67,14 @@ try {
 
   await t("npm's launchers are read for the program behind them", () => {
     assert.deepEqual(behindLauncher(npm(`endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\openclaw\\openclaw.mjs" %*`)), { node: true, flags: [], target: "node_modules\\openclaw\\openclaw.mjs" });
-    assert.deepEqual(behindLauncher(`"%_prog%" --no-warnings --max-old-space-size=4096 "%dp0%\\..\\x\\cli" %*`), { node: true, flags: ["--no-warnings", "--max-old-space-size=4096"], target: "..\\x\\cli" });
+    assert.deepEqual(behindLauncher(`SET "_prog=node"\r\n"%_prog%" --no-warnings --max-old-space-size=4096 "%dp0%\\..\\x\\cli" %*`), { node: true, flags: ["--no-warnings", "--max-old-space-size=4096"], target: "..\\x\\cli" });
     assert.deepEqual(behindLauncher(`@IF EXIST "%~dp0\\node.exe" (\r\n  "%~dp0\\node.exe"  "%~dp0\\node_modules\\a\\b.js" %*\r\n) ELSE (`), { node: true, flags: [], target: "node_modules\\a\\b.js" });
     assert.deepEqual(behindLauncher(`@ECHO off\r\n"%dp0%\\node_modules\\claude\\bin\\claude.exe"   %*\r\n`), { node: false, flags: [], target: "node_modules\\claude\\bin\\claude.exe" });
     assert.equal(behindLauncher(`@echo off\r\nnode "%~dp0say.mjs" %*\r\n`), null, "someone's own batch file");
+    // …also when it looks like one of npm's: what it sets before the start would be lost
+    assert.equal(behindLauncher(`@echo off\r\nset _prog=C:\\py\\python.exe\r\n"%_prog%" "%~dp0\\say.py" %*\r\n`), null);
+    assert.equal(behindLauncher(`@echo off\r\n"%_prog%" "%~dp0\\say.mjs" %*\r\n`), null);
+    assert.equal(behindLauncher(`@echo off\r\nset HOME=D:\\x\r\n"%~dp0\\hermes.exe" %*\r\n`), null);
   });
   await t("the owner's own command is split into its words, or left to a shell", () => {
     const env = { Home2: "C:\\Program Files (x86)\\H" };
@@ -97,7 +101,34 @@ try {
       assert.ok(!fs.existsSync(mark), `ran: ${text}`);
     }
   });
+  await t("a command that gives the text to a program as code is refused, and says so", () => {
+    const o = { platform: "win32", env: {}, cwd: dir };
+    const no = (line, name) => assert.match(startCommand(line, "hello", o).why ?? "it started", name, line);
+    for (const line of ["powershell {input}", "powershell -NoProfile -Command {input}", `powershell -c "hermes -z '{input}'"`, "pwsh.exe -nop -Command hermes -z {input}", `"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" hermes -z {input}`, "powershell -File {input}", "powershell -Command x.ps1 -File {input}", "powershell x | more & echo {input}"]) no(line, /PowerShell/);
+    for (const line of [`bash -c "hermes -z '{input}'"`, `bash -lc "hermes {input}"`, "sh -c {input}", "wsl hermes -z {input}", `"C:\\Program Files\\Git\\bin\\bash.exe" -c "x {input}" | more`, "ssh kitchen hermes -z {input}"]) no(line, /shell/);
+    for (const line of [`python -c "print('{input}')"`, "py -3 -c {input}", "node -e {input}", `node --eval "say('{input}')"`, "node -pe {input}", "ruby -e {input}", "node -e {input} | more"]) no(line, /as a program to run/);
+    for (const line of [`tool "say {input}" | more`, `tool --x="a {input}" > o.txt`]) no(line, /command line/);
+    assert.match(startCommand(`bash -c 'x {input}'`, "hello", { ...o, platform: "linux" }).why, /shell/);
+    // a word of its own behind the code stays a word
+    for (const words of [["bash", "-c", 'tool -z "$1"', "_", "{input}"], ["powershell", "-NoProfile", "-File", "x.ps1", "{input}"], ["python", "-c", "import sys", "{input}"], ["python", "say.py", "{input}"], ["node", "say.mjs", "-e", "x", "{input}"], ["wsl", "-e", "tool", "{input}"], ["bash", "x.sh", "{input}"], ["hermes", "-c", "{input}"], ["tool", "no text"]]) assert.equal(readsAsCode(words), null, words.join(" "));
+  });
   if (win) {
+    await t("a cmd /c in front is left out: the program behind it is started itself", async () => {
+      const node = `"${process.execPath}"`;
+      for (const text of texts) {
+        for (const line of [`cmd /c ${node} say.mjs -z {input}`, `cmd.exe /d /s /c ${node} say.mjs -z "{input}"`]) {
+          const s = startCommand(line, text, { cwd: dir });
+          assert.ok(!s.verbatim && !s.shell && /node\.exe$/i.test(s.file), JSON.stringify(s));
+          assert.deepEqual(JSON.parse((await run(s)).out), ["-z", text], text);
+        }
+      }
+      const one = startCommand(`cmd /c "tool -z {input}"`, texts[1], { env: { APPDATA: dir }, cwd: dir });
+      assert.deepEqual(one.args?.slice(-2), ["-z", texts[1]], JSON.stringify(one));
+      assert.match(startCommand("cmd {input}", "x", { cwd: dir }).why, /as a program to run/);
+      assert.match(startCommand("cmd /c {input}", "x", { cwd: dir }).why, /as a program to run/);
+      assert.match(startCommand(`cmd /c "powershell hermes {input}"`, "x", { cwd: dir }).why, /PowerShell/);
+      assert.ok(!fs.existsSync(mark));
+    });
     await t("so does it through npm's launcher, without cmd.exe in between", async () => {
       const env = { ...process.env, Path: at("npm"), PATH: undefined, APPDATA: dir };
       delete env.PATH;
@@ -129,6 +160,8 @@ try {
       fs.writeFileSync(at("Ann Lee", "tool.cmd"), `@"${process.execPath}" "%~dp0..\\say.mjs" %*\r\n`);
       const s = startCommand(`${at("Ann Lee", "tool.cmd")} -z {input}`, "hello there");
       assert.deepEqual(JSON.parse((await run(s)).out), ["-z", "hello there"]);
+      fs.copyFileSync(at("Ann Lee", "tool.cmd"), at("Ann Lee", "bash.cmd"));
+      assert.match(startCommand(`${at("Ann Lee", "bash.cmd")} -c {input}`, "hello there").why, /a shell/);
     });
   }
   await t("a command without {input} runs as the owner wrote it; the words go to its input", () => {

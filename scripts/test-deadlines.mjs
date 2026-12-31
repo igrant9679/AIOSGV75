@@ -43,6 +43,65 @@ test("the time a question names is read from its words, in its own zone", () => 
   is("Choose the shop by 5 January, and the sign before 11 AM tomorrow.", at(31, 11));
   is("It was due by 29 December.", undefined);
 });
+test("a day behind the time is that day, however it is written", () => {
+  const is = (text, want, said = T) => assert.equal(D.deadlineOf(text, said), want, text);
+  const fri = (h, m = 0) => at(1, h, m, 0, 2027);
+  is("I need your answer by 5 PM your time on Friday.", fri(17));
+  is("I need your answer by 5 PM local time on Friday.", fri(17));
+  is("I need your answer by 5 PM (your time) on Friday.", fri(17));
+  is("I need your answer by 5 PM on Fri.", fri(17));
+  is("I need your answer by Fri, 1 January at 5 PM.", fri(17));
+  is("I need your answer by Thurs noon.", at(31, 12));
+  is("I need your answer by 5 PM ET (2 PM PT) on 31 December.", ny(31, 17));
+  is("I need your answer by 5 PM ET / 2 PM PT on 31 December.", ny(31, 17));
+  is("I need your answer by 17:00 ET (23:00 CET) on 31 December.", ny(31, 17));
+  is("I need your answer by 5 PM Eastern Time on 31 December.", ny(31, 17));
+  is("I need your answer by 5 PM Eastern Standard Time on 31 December.", ny(31, 17));
+  is("I need your answer by 5 PM (31 December).", at(31, 17));
+  is("I need your answer by 5 PM on 1/5.", at(5, 17, 0, 0, 2027));
+  is("I need your answer by 1/5/2027.", at(6, 0, 0, 0, 2027));
+  is("I need your answer by 5 PM on 1/5/27.", at(5, 17, 0, 0, 2027));
+  is("I need your answer by 9 AM so the letters go out on Friday.", at(31, 9));
+  is("I need your answer by 9 AM, the letters go out next Friday.", at(31, 9));
+});
+test("another day that isn't understood is never taken for today", () => {
+  for (const text of ["by 5 PM next Friday", "by 5 PM next week", "by 5 PM the day after tomorrow", "by 5 PM on the 5th", "by 5 PM in two days", "by 5 PM on the first Monday", "by Friday next week", "by 5 PM on Friday next week", "by Friday after next", "by 9 PM on 13/14"])
+    assert.equal(D.deadlineOf(`I need your answer ${text}.`, T), undefined, text);
+});
+test("a part of the day gives way to a clock time, and a night has an end", () => {
+  const is = (text, want, said = T) => assert.equal(D.deadlineOf(text, said), want, text);
+  is("I need it before tomorrow morning at 8 AM.", at(31, 8));
+  is("I need it by tomorrow morning.", at(31, 9));
+  is("I need it by tomorrow night.", at(31, 21));
+  is("I need it by Friday evening at 7:30 PM.", at(1, 19, 30, 0, 2027));
+  is("I need it by 1 AM tonight.", at(31, 1));
+  is("I need it by 1 AM tonight.", at(31, 1), at(31, 0, 30));
+  is("I need it by 11 PM tonight.", at(30, 23));
+  is("I need it by tonight.", at(31, 0));
+});
+test("words like every, each and weekly count only for what they are about", () => {
+  const is = (text, want) => assert.equal(D.deadlineOf(text, T), want, text);
+  is("Please look at each photo before 9 AM.", at(31, 9));
+  is("Approve the weekly report before 5 PM tomorrow.", at(31, 17));
+  is("I need your answer by 9 AM: the report runs every day.", at(31, 9));
+  is("I need your answer by 9 AM, the report runs every day.", at(31, 9));
+  is("The report is made by 9 AM, every day.", undefined);
+  is("The report is made by 9 AM every weekday.", undefined);
+  is("The weekly report goes out by Friday.", undefined);
+  is("It is renewed every year by 31 December.", undefined);
+  is("Every Friday it closes at 9 PM.", undefined);
+});
+test("a question about a time isn't one that must be answered by it", () => {
+  for (const text of ["Shall I move the meeting to before 3 PM on Friday?", "May I tell the client that we deliver by Friday?", "May I write that it is ready by 5 PM tomorrow?", "Is the shop open until 5 PM tomorrow?", "Does the offer close on Friday?", "Will the parcel be there by Friday?", "Should the reminder go out before 9 AM tomorrow?", "Should it be done by Friday?", "Do you need it before Friday?"])
+    assert.equal(D.deadlineOf(text, T), undefined, text);
+  const is = (text, want) => assert.equal(D.deadlineOf(text, T), want, text);
+  is("Shall I book it before 9 AM on 31 December?", at(31, 9));
+  is("Is it OK to send this before 9 AM tomorrow?", at(31, 9));
+  is("Can you open the link before 9 AM tomorrow?", at(31, 9));
+  is("Will you open the link before 9 AM tomorrow?", at(31, 9));
+  is("Is the hall booked? I need your answer before 9 AM tomorrow.", at(31, 9));
+  is("May I tell them that we come, and can you let me know before 9 AM tomorrow?", at(31, 9));
+});
 test("what isn't a time to answer by is left alone", () => {
   for (const text of [
     "May I rewrite the old letters? This is needed before either campaign starts.",
