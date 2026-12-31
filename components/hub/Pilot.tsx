@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
-import { isBlocked, isOn, isSparing, openAsks, pilotDone, pilotHow, pilotNow, pilotSaid, pilotStory, quietSay, sentSay, type PilotView, type Sent } from "@/lib/autopilotViewRules";
+import { isBlocked, isOn, isSparing, isStuck, openAsks, pilotDone, pilotHow, pilotNow, pilotSaid, pilotStory, quietSay, sentSay, SHUT, type PilotView, type Sent } from "@/lib/autopilotViewRules";
 import type { BoardItem } from "@/lib/board";
 import { YES_SURE } from "@/lib/needsYouRules";
 import type { Going } from "@/lib/keepGoingRules";
@@ -212,6 +212,11 @@ function Buttons({ p, both, onDone }: { p: PilotView; both?: boolean; onDone: (m
           {busy === "go" ? "…" : blocked ? "Go on" : spares ? "Go on, use the rest" : "Go on now"}
         </Btn>
       )}
+      {isStuck(p) && p.stuck!.shut && (
+        <Btn small kind="primary" disabled={busy !== null} onClick={() => void press("shut", { action: "shut" })}>
+          {busy === "shut" ? "Closing…" : SHUT}
+        </Btn>
+      )}
       {isSparing(p) && (
         <Btn small disabled={busy !== null} onClick={() => void press("rest", { action: "rest" })}>
           {busy === "rest" ? "…" : "Let it rest"}
@@ -237,7 +242,7 @@ export function PilotCard({ item, canAct, onDone }: { item: BoardItem; canAct: b
   const [busy, setBusy] = useState(false);
   // rule 301: one of its questions, by itself; the run's own buttons stand on the card in the list
   const part = item.part;
-  const why = part ? part.why : isSparing(p) ? pilotNow(p, now) : blocked && !p.forMe.some((x) => x.text === p.rest?.why) ? p.rest?.why : null;
+  const why = part ? part.why : isSparing(p) || isStuck(p) ? pilotNow(p, now) : blocked && !p.forMe.some((x) => x.text === p.rest?.why) ? p.rest?.why : null;
   const goWith = async (text: string) => {
     setBusy(true);
     const r = await tell(p, { action: "go", text });
@@ -270,7 +275,7 @@ export function PilotCard({ item, canAct, onDone }: { item: BoardItem; canAct: b
       {why && <p className="mt-2 whitespace-pre-wrap break-words text-[14px] leading-relaxed text-ink">{why}</p>}
       {canAct && <Kept p={p} alone={Boolean(part)} onSettled={(text) => onDone({ text })} onDone={onDone} />}
       {canAct && blocked && !openAsks(p).length && <Box hint="Tell it what to do next…" busy={busy} onSend={(t) => void goWith(t)} />}
-      {(blocked || isSparing(p)) && !part && <Story p={p} />}
+      {(blocked || isSparing(p) || isStuck(p)) && !part && <Story p={p} />}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {canAct && !part && <Buttons p={p} onDone={onDone} />}
         {item.href && (

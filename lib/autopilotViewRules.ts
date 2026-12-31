@@ -23,6 +23,8 @@ export interface PilotView {
   endedAt?: number;
   why?: string;
   rest?: { kind: string; why: string; at: number; until?: number; fine?: boolean };
+  /** rule 305: its next message waits for a window that takes none; `shut`: the owner may close that window from here */
+  stuck?: { since: number; why: string; shut?: true };
   /** what it is doing this moment */
   now?: string;
   last?: { at: number; text: string };
@@ -65,6 +67,9 @@ export const openAsks = (p: Pick<PilotView, "forMe">): PilotView["forMe"] => p.f
 export const isOn = (p: Pick<PilotView, "state">): boolean => p.state === "running" || p.state === "held";
 /** it can't go on before the owner does something */
 export const isBlocked = (p: PilotView): boolean => isOn(p) && p.rest?.kind === "you" && !under(p.sent) && !p.forMe.some((x) => under(x.sent) && x.sent!.what === "answer");
+/** Rule 305: it stands still, and nothing but the owner ends that. */
+export const SHUT = "Close that window";
+export const isStuck = (p: PilotView): boolean => p.state === "running" && !p.rest && Boolean(p.stuck) && !under(p.sent);
 const HOUR = 3_600_000;
 /** It rests to leave the owner their part of the plan, for longer than a night: they may rather have it go on (rule 278). */
 export const isSparing = (p: PilotView): boolean => isOn(p) && p.rest?.kind === "plan" && !p.rest.fine && !under(p.sent) && (p.rest.until ?? 0) - p.rest.at > 12 * HOUR;
@@ -184,6 +189,7 @@ export function pilotNow(p: PilotView, now: number): string {
   if (!isOn(p)) return p.why ?? "";
   if (p.rest) return p.rest.until && p.rest.until > now ? `${full(p.rest.why)} It goes on at ${clock(p.rest.until, now)}.` : p.rest.why;
   if (p.state === "held") return "Held: the fleet is paused.";
+  if (p.stuck) return p.stuck.why;
   return p.now ?? (p.last ? `Last: ${p.last.text}` : "Starting.");
 }
 
@@ -218,6 +224,7 @@ export function cleanPilots(raw: unknown, host: string, label: string): PilotVie
   for (const r of raw.slice(0, 40)) {
     const p = r as Partial<PilotView> | null;
     if (!p || !/^ap-[a-z0-9]{4,30}$/.test(String(p.id ?? "")) || !["running", "held", "done", "stopped", "needs-you"].includes(String(p.state))) continue;
+    const stuck = p.stuck && typeof p.stuck === "object" && num(p.stuck.since) && str(p.stuck.why, 600) ? { since: num(p.stuck.since), why: str(p.stuck.why, 600), ...(p.stuck.shut === true ? { shut: true as const } : {}) } : undefined;
     const rest = p.rest && typeof p.rest === "object" ? { kind: str(p.rest.kind, 20), why: str(p.rest.why, 400), at: num(p.rest.at), ...(num(p.rest.until) ? { until: num(p.rest.until) } : {}), ...(p.rest.fine === true ? { fine: true } : {}) } : undefined;
     out.push({
       id: p.id!,
@@ -237,6 +244,7 @@ export function cleanPilots(raw: unknown, host: string, label: string): PilotVie
       ...(num(p.endedAt) ? { endedAt: num(p.endedAt) } : {}),
       ...(str(p.why, 400) ? { why: str(p.why, 400) } : {}),
       ...(rest ? { rest } : {}),
+      ...(stuck ? { stuck } : {}),
       ...(str(p.now, 300) ? { now: str(p.now, 300) } : {}),
       ...(p.last && str(p.last.text, 400) ? { last: { at: num(p.last.at), text: str(p.last.text, 400) } } : {}),
       did: (Array.isArray(p.did) ? p.did : []).slice(-40).flatMap((d) => (d && str(d.text, 240) ? [{ turn: num(d.turn), at: num(d.at), text: str(d.text, 240), ...(Array.isArray(d.steps) && d.steps.length ? { steps: d.steps.slice(0, 12).map((x) => str(x, 160)).filter(Boolean) } : {}) }] : [])),
@@ -277,20 +285,22 @@ export function pilotItems(pilots: PilotView[], now: number) {
     if (isOn(p)) {
       const blocked = isBlocked(p);
       const sparing = isSparing(p);
-      const card = blocked || sparing;
+      const stuck = isStuck(p);
+      const card = blocked || sparing || stuck;
+      const from = p.rest?.at ?? p.stuck?.since ?? 0;
       // whether it still runs isn't known while its machine says nothing (rule 297)
       if (!card) out.push({ ...base, id: `pilot:${p.host}:${p.id}`, kindLabel: "On Autopilot", detail: `${[quietSay(p, now), sentSay(p.sent, p.label, now), full(pilotNow(p, now))].filter(Boolean).join(" ")} ${pilotHow(p, now).replace(/^./, (c) => c.toUpperCase())}`, state: quiet ? ("pending" as const) : ("running" as const), at: p.startedAt, actions: under(p.sent) ? [] : [stop], pilot: p });
       if (card || (asks.length && !(under(p.sent) && p.sent!.what === "stop")))
         out.push({
           ...base,
-          id: `pilot-ask:${p.host}:${p.id}${card ? `:${p.rest!.at}` : ""}`,
-          about: `pilot-ask:${p.host}:${p.id}${blocked ? ":stands" : sparing ? ":spares" : ""}`,
-          kindLabel: blocked ? "Autopilot waits for you" : sparing ? "Autopilot is resting" : quiet ? "Kept for you" : "Kept for you, it goes on meanwhile",
-          detail: blocked ? p.rest!.why : sparing ? pilotNow(p, now) : asks.map((x) => x.text).join(" · ").slice(0, 600),
+          id: `pilot-ask:${p.host}:${p.id}${card ? `:${from}` : ""}`,
+          about: `pilot-ask:${p.host}:${p.id}${blocked ? ":stands" : sparing ? ":spares" : stuck ? ":stuck" : ""}`,
+          kindLabel: blocked ? "Autopilot waits for you" : stuck ? "Autopilot stands still" : sparing ? "Autopilot is resting" : quiet ? "Kept for you" : "Kept for you, it goes on meanwhile",
+          detail: blocked ? p.rest!.why : stuck ? p.stuck!.why : sparing ? pilotNow(p, now) : asks.map((x) => x.text).join(" · ").slice(0, 600),
           state: "waiting" as const,
-          at: card ? p.rest!.at : Math.max(...asks.map((x) => x.at)),
+          at: card ? from : Math.max(...asks.map((x) => x.at)),
           ...(card ? {} : { told: true }),
-          actions: blocked ? [post("Go on", { action: "go", ...at }, "It goes on now.", "primary"), stop] : sparing ? [post("Go on, use the rest", { action: "go", ...at }, "It goes on now and uses the rest of your plan.", "primary"), post("Let it rest", { action: "rest", ...at }, "It rests until the plan resets.")] : [],
+          actions: blocked ? [post("Go on", { action: "go", ...at }, "It goes on now.", "primary"), stop] : stuck ? [...(p.stuck!.shut ? [post(SHUT, { action: "shut", ...at }, "That window is closed. It goes on now.", "primary")] : []), stop] : sparing ? [post("Go on, use the rest", { action: "go", ...at }, "It goes on now and uses the rest of your plan.", "primary"), post("Let it rest", { action: "rest", ...at }, "It rests until the plan resets.")] : [],
           pilot: p,
         });
     } else if (p.state === "done" && now - (p.endedAt ?? 0) < DAY) {
@@ -310,7 +320,7 @@ export interface AskPart {
 /**
  * Rule 301: one at a time, every question a run keeps is a card of its own (15 of them stood on two cards, each counted as
  * one). They stay together, in the run's own order; what has to be answered within a day (`soonMs`) says so by itself. A
- * run that rests to spare the plan keeps its own card for that choice. An id doesn't change when the run goes on again.
+ * run that rests to spare the plan, or stands still (rule 305), keeps its own card for that. An id doesn't change when the run goes on again.
  */
 export function askByAsk<T extends { id: string; at?: number; due?: number; soon?: boolean; pilot?: PilotView; part?: AskPart }>(items: T[], now: number, soonMs: number): T[] {
   return items.flatMap((i) => {
@@ -320,7 +330,7 @@ export function askByAsk<T extends { id: string; at?: number; due?: number; soon
     const first = Math.min(...asks.map((q) => q.at));
     const why = isBlocked(p) && p.rest?.why && !p.forMe.some((x) => x.text === p.rest!.why) ? p.rest.why : undefined;
     const each = asks.map((q, k): T => ({ ...i, id: `pilot-ask:${p.host}:${p.id}#${q.id}`, at: first + k, due: q.due, soon: q.due !== undefined && q.due - now < soonMs, pilot: { ...p, forMe: [q] }, part: { of: i.id, n: asks.length, ...(why ? { why } : {}) } }));
-    return isSparing(p) ? [{ ...i, due: undefined, soon: undefined, pilot: { ...p, forMe: [] } }, ...each] : each;
+    return isSparing(p) || isStuck(p) ? [{ ...i, due: undefined, soon: undefined, pilot: { ...p, forMe: [] } }, ...each] : each;
   });
 }
 
@@ -335,6 +345,6 @@ export function pilotLines(pilots: PilotView[], now: number): string[] {
     const asks = openAsks(p);
     const n = asks.length;
     const soon = asks.filter((x) => x.due !== undefined && x.due > now && x.due - now < 36 * HOUR); // rule 299
-    return `"${p.title}" on ${p.label}: ${pilotHow(p, now)}.${isQuiet(p, now) ? ` ${quietSay(p, now)}` : ""}${p.rest ? ` ${pilotNow(p, now)}` : ""}${lately(p)}${n ? ` It keeps ${n} question${n === 1 ? "" : "s"} for the owner.${soon.map((x) => ` Needed by ${clock(x.due!, now)}: "${short(x.text.replace(/\s+/g, " "), 240)}"`).join("")}` : ""}`.trim();
+    return `"${p.title}" on ${p.label}: ${pilotHow(p, now)}.${isQuiet(p, now) ? ` ${quietSay(p, now)}` : ""}${p.rest || isStuck(p) ? ` ${pilotNow(p, now)}` : ""}${lately(p)}${n ? ` It keeps ${n} question${n === 1 ? "" : "s"} for the owner.${soon.map((x) => ` Needed by ${clock(x.due!, now)}: "${short(x.text.replace(/\s+/g, " "), 240)}"`).join("")}` : ""}`.trim();
   });
 }

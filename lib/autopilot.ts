@@ -36,6 +36,7 @@ import type { PilotView } from "./autopilotViewRules";
 import { readOn, rests } from "./growingFile";
 import { mustRead, readStored, replaceFile } from "./safeWrite";
 import { freshSoFar, SO_FAR_WANT, soFar, takeSoFar, writtenSince, type SoFar } from "./turnSoFarRules";
+import { standsStill, type Still } from "./waitLineRules";
 
 /**
  * Autopilot (rule 155): a coding session that carries on by itself until its goal is met. It runs on the machine
@@ -180,7 +181,7 @@ export async function autopilotView(folderIn: unknown): Promise<AutopilotView> {
 export const PILOT_CAN = ["until", "keep"];
 
 /** What a live run is doing this moment, in words, and since when when a turn is at work. */
-async function doing(run: AutopilotRun, jobs: import("./sessionActions").SessionJob[]): Promise<{ now?: string; since?: number }> {
+async function doing(run: AutopilotRun, jobs: Job[]): Promise<{ now?: string; since?: number }> {
   const j = run.lastJobId ? jobs.find((x) => x.id === run.lastJobId) : undefined;
   if (!j || run.rest) return {};
   if (j.status === "queued") return { now: j.waitReason ? `Waits for ${j.waitReason}` : "Waiting for the session to be free" };
@@ -189,6 +190,36 @@ async function doing(run: AutopilotRun, jobs: import("./sessionActions").Session
     return s.status === "running" ? { now: (s as { step?: string }).step ?? "Working in its open window", since: turnStart(j) } : {};
   }
   return j.status === "running" ? { now: `Turn ${run.turns} is running${j.progress?.steps?.length ? `: ${j.progress.steps.slice(-1)[0]}` : ""}`, since: turnStart(j) } : {};
+}
+
+type Job = import("./sessionActions").SessionJob;
+/** Rule 305: its next message waits for a window that takes none, and has for a while. `lastAt`: when something last happened in the session. */
+const stillOf = (r: AutopilotRun, jobs: Job[], label: string, lastAt: number | undefined): Still | undefined => {
+  const here = jobs.filter((x) => !x.host || x.host === os.hostname());
+  const j = r.state === "running" && !r.rest && r.lastJobId ? here.find((x) => x.id === r.lastJobId && x.status === "queued") : undefined;
+  return j && standsStill(j, here, { label, lastAt, now: Date.now() });
+};
+
+/**
+ * Rule 305: the owner closes that window, from any page. Judged again here, where it is open: only while the run still waits for it, and
+ * nothing runs, is asked or was done in it in the last ten minutes. It ends that session's own process, as rule 118 does; the
+ * conversation is kept on disk.
+ */
+async function shutFor(id: unknown): Promise<{ reply: string }> {
+  const r = (await readRuns()).find((x) => x.id === id);
+  if (!r || !live(r)) throw Object.assign(new Error("Autopilot has stopped there."), { status: 409 });
+  const sid = r.key?.startsWith("claude:") ? r.key.slice("claude:".length) : "";
+  const [{ listJobs, killTree, lineMoves }, { liveClaudeProcesses }, { isIdleStatus }] = await Promise.all([import("./sessionActions"), import("./sessions"), import("./claudeLoadRules")]);
+  const p = (await liveClaudeProcesses()).get(sid);
+  if (!p) return { reply: "That window is closed already. It goes on within a minute." };
+  if (!stillOf(r, await listJobs(), "", p.updatedAt)?.shut || !isIdleStatus(p.status)) throw Object.assign(new Error("Something was just done in that window, so it stays open. Close it there, or try again in a few minutes."), { status: 409 });
+  killTree(p.pid);
+  await mutate((all) => {
+    const x = all.find((y) => y.id === id);
+    if (x) note(x, "You closed its window, so that it can go on.");
+  });
+  await lineMoves().catch(() => {});
+  return { reply: "That window is closed. It goes on now." };
 }
 
 /** as a page shows it: without the whole texts, and not at all when there is nothing to tell yet */
@@ -250,6 +281,7 @@ export async function pilotsHere(): Promise<PilotView[]> {
         ...(r.endedAt ? { endedAt: r.endedAt } : {}),
         ...(r.why ? { why: r.why } : {}),
         ...(r.rest ? { rest: r.rest } : {}),
+        ...((s) => (s ? { stuck: s } : {}))(stillOf(r, jobs, label, snap?.sessions.find((s) => s.key === r.key)?.updatedAt)),
         ...(now ? { now } : {}),
         ...(sofar ? { sofar } : {}),
         ...(r.last ? { last: r.last } : {}),
@@ -393,6 +425,7 @@ export async function autopilotStop(folderIn: unknown, opts: { now?: boolean; id
 
 /** Rule 276: the owner says go on (it rests, or it asked), with a word on what to do if they like, answers something kept for them, or leaves it. */
 export async function autopilotTell(b: { id?: unknown; what?: unknown; item?: unknown; text?: unknown }): Promise<{ reply: string }> {
+  if (b.what === "shut") return shutFor(b.id);
   const text = typeof b.text === "string" ? b.text.trim().slice(0, 4000) : "";
   const at = (await readRuns()).find((x) => x.id === b.id);
   // rule 293: a session that can read while it works has this at its next step

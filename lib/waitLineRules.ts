@@ -36,3 +36,39 @@ export function sessionHolds(status: string | undefined, j: { forkAsked?: boolea
   if (j.forkAsked) return status === "running";
   return !listening;
 }
+
+/** What a message that waits for a window says; `standsStill` reads it back, also from a list made a moment ago. */
+export const windowWait = (status: string): string => `the session to close (it is ${status === "idle" ? "open" : status} now)`;
+const WINDOW_WAIT = /^the session to close \(it is (open|waiting) now\)$/;
+
+/** A window nobody touched for this long isn't about to be closed by itself. */
+export const STILL_MS = 10 * 60_000;
+export interface Still {
+  /** the moment it was clear that it stands still: this is also what its card is known by */
+  since: number;
+  why: string;
+  /** the owner may close that window from here: nothing runs in it and nothing is asked in it */
+  shut?: true;
+}
+
+/**
+ * Rule 305: does an Autopilot run stand still because its message `j` waits for a window that takes none? Not while a turn runs in
+ * that session, and not for a plan's limit: both end by themselves. `lastAt`: when something last happened in the session.
+ */
+export function standsStill(j: InLine & { waitReason?: string }, jobs: (InLine & { waitReason?: string })[], o: { label: string; lastAt?: number; now: number }): Still | undefined {
+  // whoever stands at the head of the line knows what holds it up
+  let head = j;
+  for (let i = 0; i < 50; i++) {
+    const next = jobs.find((x) => (x.status === "queued" || x.status === "running") && goesBefore(x, head));
+    if (!next) break;
+    if (next.status === "running") return undefined;
+    head = next;
+  }
+  const at = head.status === "queued" ? WINDOW_WAIT.exec(head.waitReason ?? "")?.[1] : undefined;
+  const since = Math.max(j.createdAt, o.lastAt ?? 0) + STILL_MS;
+  if (!at || since > o.now) return undefined;
+  const first = head.id === j.id ? "" : " An earlier message to this session goes first.";
+  return at === "waiting"
+    ? { since, why: `It can't go on: the session is open in a window on ${o.label}, and something is asked there. Answer it there, or close that window. Then it goes on by itself.${first}` }
+    : { since, shut: true, why: `It can't go on: the session is open in a window on ${o.label} that takes no messages from Daedalus. Once that window is closed, it goes on by itself. The conversation is kept; words typed there and not sent are lost.${first}` };
+}

@@ -17,6 +17,7 @@ export const maxDuration = 240;
  * POST { action: "answer", host, id, item, text }       answer something it kept for the owner: it goes along with its next message
  * POST { action: "leave", host, id, item }              take that off the list without an answer
  *   Any of these for a machine that doesn't answer is kept and brought there when it does: { said, kept: true } (rule 297)
+ * POST { action: "shut", host, id }                     its next message waits for a window that takes none: close that window there (rule 305). Never kept for later
  * POST { action: "unsend", host, id, item? }            take back what was kept and hasn't gone there yet
  * A run with a goal of its own (30 turns / 4 hours, its own branch) is started from the Workbench: POST /api/code { op: "autopilot-start" }.
  */
@@ -46,9 +47,9 @@ export async function POST(req: Request) {
     }
     if (typeof b.id !== "string" || !RUN_RE.test(b.id) || (b.host !== undefined && typeof b.host !== "string")) return Response.json({ error: "host and id required" }, { status: 400 });
     const what = (["stop", "go", "answer", "leave", "rest"] as const).find((x) => x === b.action);
-    if (!what && b.action !== "unsend") return Response.json({ error: "unknown action" }, { status: 400 });
+    if (!what && b.action !== "unsend" && b.action !== "shut") return Response.json({ error: "unknown action" }, { status: 400 });
     const of = { host: (b.host as string) || os.hostname(), id: b.id, ...(typeof b.item === "string" ? { item: b.item } : {}) };
-    const r = what ? await fleet.tellPilot({ ...of, what, ...(typeof b.text === "string" ? { text: b.text } : {}), ...(b.now === true ? { now: true } : {}) }) : await fleet.untellPilot(of);
+    const r = b.action === "shut" ? await fleet.shutWindow(of) : what ? await fleet.tellPilot({ ...of, what, ...(typeof b.text === "string" ? { text: b.text } : {}), ...(b.now === true ? { now: true } : {}) }) : await fleet.untellPilot(of);
     dropBoard();
     return Response.json(r);
   } catch (e) {

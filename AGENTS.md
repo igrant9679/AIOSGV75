@@ -129,7 +129,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `asked.ts` + `askedRules.ts` (one session's question by itself, for whoever tapped its alert, or what became of it; rule 258),
   `oneByOneRules.ts` + `components/hub/OneByOne.tsx` (what waits, one card at a time; the offers of finished sessions; rule 262;
   each question an Autopilot run keeps: rule 301; its buttons, `quickAnswers` in needsYouRules.ts: rule 302),
-  `waitLineRules.ts` (which message to a session goes before which, and what an open window holds up; rule 304),
+  `waitLineRules.ts` (which message to a session goes before which, and what an open window holds up; rule 304;
+  when an Autopilot run stands still because of one; rule 305),
   `lostPageRules.ts` + `components/LostPage.tsx` + `app/not-found.tsx` (an address that isn't a page; rule 300),
   `needsYouRules.ts` (does a reply wait on the owner, what it offers, the words it names as buttons; rules 68, 263),
   `restarts.ts` + `restartRules.ts` (rule 131: why a machine was gone: restarts, crashes, sleep from its System log),
@@ -5206,6 +5207,17 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - A branch with "when it's free" waits for the reply being written now, so the copy has it, and for a plan at its limit. No more.
     - In the reply box, ticking **as a new branch** unticks **when it's free**; the owner may tick it again.
     Tests: scripts/test-wait-line.mjs.
+
+305. **An Autopilot run that stands still says so, and the owner ends it in one tap.** (2026-12-30. The run of rule 304 waited for hours
+    and its line under "On Autopilot" looked like any other.)
+    - `standsStill` (lib/waitLineRules.ts, pure): its next message has waited ten minutes for a window that takes none (no panel in it, rule
+      59), or stands behind a message that does. Not while a turn runs there, and not for a plan's limit: those end by themselves.
+      Ten minutes after the last thing that happened in the session, so nobody is rung while they work in that window.
+    - `stuck` on the run's view → a card of its own, "Autopilot stands still" (`isStuck`, lib/autopilotViewRules.ts); it rings.
+    - **Close that window** (`shutFor`, lib/autopilot.ts) is the owner's tap, never by itself (rule 118). It is judged again on the machine
+      that has the window, and refused when something was done or is asked there. Never kept for a machine that doesn't answer (rule
+      297): by the time it does, somebody may be at work in that window.
+    Tests: scripts/test-wait-line.mjs, scripts/test-autopilot-until.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

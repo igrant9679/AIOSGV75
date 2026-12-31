@@ -1,6 +1,6 @@
 // Rule 304: what a reply that waits its turn really waits for (lib/waitLineRules.ts).
 import assert from "node:assert/strict";
-import { goesBefore, inTalk, sessionHolds } from "../lib/waitLineRules.ts";
+import { goesBefore, inTalk, sessionHolds, standsStill, STILL_MS, windowWait } from "../lib/waitLineRules.ts";
 
 let n = 0;
 const ok = (name, fn) => {
@@ -56,6 +56,43 @@ ok("an open window holds a reply that it can't take, never a branch", () => {
 ok("a message without a session holds nothing up", () => {
   assert.equal(inTalk(j("a", 1), undefined), false);
   assert.equal(goesBefore({ id: "n", status: "running", createdAt: 1 }, { id: "m", status: "queued", createdAt: 2 }), false);
+});
+
+ok("rule 305: an Autopilot message that waits for a window stands still after ten minutes", () => {
+  const T = 1_000_000_000;
+  const o = { label: "Kitchen PC", now: T + STILL_MS };
+  const w = (s, more = {}) => j("p", T, { waitReason: windowWait(s), ...more });
+  const got = standsStill(w("idle"), [w("idle")], o);
+  assert.equal(got.since, T + STILL_MS);
+  assert.equal(got.shut, true);
+  assert.match(got.why, /open in a window on Kitchen PC/);
+  assert.equal(standsStill(w("idle"), [], { ...o, now: o.now - 1 }), undefined);
+  // somebody was at work in it a moment ago: ten minutes from then
+  assert.equal(standsStill(w("idle"), [], { ...o, lastAt: T + 60_000 }), undefined);
+  assert.equal(standsStill(w("idle"), [], { ...o, now: o.now + 60_000, lastAt: T + 60_000 }).since, T + 60_000 + STILL_MS);
+  // it asks something there: that answer is the owner's, the window isn't closed from here
+  const asks = standsStill(w("waiting"), [], o);
+  assert.equal(asks.shut, undefined);
+  assert.match(asks.why, /something is asked there/);
+  // these end by themselves
+  assert.equal(standsStill(w("running"), [], o), undefined);
+  assert.equal(standsStill(j("p", T, { waitReason: "Claude's limit to reset (6:10 PM)" }), [], o), undefined);
+  assert.equal(standsStill(j("p", T), [], o), undefined);
+  assert.equal(standsStill(w("idle", { status: "running" }), [], o), undefined);
+});
+
+ok("rule 305: behind an earlier message, what holds that one up counts", () => {
+  const T = 1_000_000_000;
+  const o = { label: "Kitchen PC", now: T + 2 * STILL_MS };
+  const mine = j("p", T + 5, { waitReason: "an earlier message to this session to go first" });
+  const first = j("a", T, { waitReason: windowWait("idle") });
+  const got = standsStill(mine, [mine, first], o);
+  assert.equal(got.shut, true);
+  assert.match(got.why, /earlier message to this session goes first/);
+  assert.equal(standsStill(mine, [mine, { ...first, status: "running", waitReason: undefined }], o), undefined);
+  assert.equal(standsStill(mine, [mine, { ...first, waitReason: "Claude's limit to reset" }], o), undefined);
+  // a branch is in nobody's way
+  assert.equal(standsStill(mine, [mine, { ...first, forkAsked: true }], o), undefined);
 });
 
 console.log(`${n} groups passed`);

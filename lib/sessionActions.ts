@@ -47,7 +47,7 @@ import { splitAcpId } from "./sessionTools";
 import { ANSWERED, answeredAlready, TOO_LATE } from "./liveReplyRules";
 import { STEP_LATER, STEP_SENT, stepRead } from "./midTurnRules";
 import { stepWords } from "./stepWords";
-import { goesBefore, sessionHolds } from "./waitLineRules";
+import { goesBefore, sessionHolds, windowWait } from "./waitLineRules";
 import { redactSecrets } from "./sessionDigest";
 import { goingOf } from "./keepGoingRules";
 import { handoffPrompt, isLimitError, nextSteps, type CarryEntry } from "./fallbackPlan";
@@ -1990,7 +1990,7 @@ async function waitReasons(jobs: SessionJob[]): Promise<Map<string, string>> {
     const takes = Boolean(s && s.status !== "ended") && !j.forkAsked && j.tool === "claude" && (await (await import("./sessionInbox")).listening(j.sessionId));
     if (takes) continue;
     if (s && sessionHolds(s.status, j, takes)) {
-      out.set(j.id, j.forkAsked ? "the reply it is writing now" : `the session to close (it is ${s.status === "idle" ? "open" : s.status} now)`);
+      out.set(j.id, j.forkAsked ? "the reply it is writing now" : windowWait(s.status));
       continue;
     }
     const meter = snap.subscriptions.find((m) => m.tool === j.tool && m.status === "limited");
@@ -2109,6 +2109,9 @@ async function pump(minAgeMs = 0): Promise<void> {
     pumping = false;
   }
 }
+
+/** What held a message up is out of the way: the line moves on now, not at the next look (rule 305). */
+export const lineMoves = (): Promise<void> => pump();
 
 // ─── stop ───
 
