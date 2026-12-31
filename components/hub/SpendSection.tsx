@@ -40,7 +40,7 @@ export default function SpendSection() {
           <SmallButton disabled={!!busy || lbRunning || !v?.mailboxes} onClick={() => void run("lb", { action: "look-back" }, () => "Started: it reads only mail that looks like money and moves nothing.")}>
             {lbRunning ? (lb?.startedAt ? "Reading 12 months…" : "Starting…") : "Look back 12 months"}
           </SmallButton>
-          <span className="text-[12px] text-ink-faint">{v?.payments ?? 0} payments seen in {v?.mailboxes ?? 0} mailboxes{lb?.finishedAt ? ` · last look-back ${ago(lb.finishedAt)}: ${lb.result ?? ""}` : ""}</span>
+          <span className="text-[12px] text-ink-faint">{`${v?.payments ?? 0} payment${v?.payments === 1 ? "" : "s"} seen in ${v?.mailboxes ?? 0} mailbox${v?.mailboxes === 1 ? "" : "es"}`}{lb?.finishedAt ? ` · last look-back ${ago(lb.finishedAt)}: ${lb.result ?? ""}` : ""}</span>
           {msg && <span className="text-[12px] text-ink">{msg}</span>}
         </div>
         {v && !v.error && !v.mailboxes && (

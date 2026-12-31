@@ -134,8 +134,10 @@ async function gitRemote(folder: string): Promise<string | null> {
 // ─── the view ───
 
 export async function testerView() {
-  const [{ autopilotRuns }, { listLogins, canStore }, s, batches] = await Promise.all([import("./autopilot"), import("./testerLogins"), readSettings(), readBatches()]);
-  const runs = await autopilotRuns();
+  const [{ autopilotRuns }, { listLogins, canStore }, { sessionsSnapshot }, s, batches] = await Promise.all([import("./autopilot"), import("./testerLogins"), import("./sessions"), readSettings(), readBatches()]);
+  const [runs, snap] = await Promise.all([autopilotRuns(), sessionsSnapshot().catch(() => null)]);
+  // a session that works in the home folder was called by that folder's name
+  const titles = new Map(runs.map((r) => [r.id, (r.key && snap?.sessions.find((x) => x.key === r.key)?.title) || path.basename(r.folder)]));
   const apps = new Map(await Promise.all(runs.map(async (r) => [r.id, await appOf(r.folder, s.apps)] as const)));
   const due = new Set(dueRuns(runs, batches, Date.now(), new Set(runs.filter((r) => canTry(r, apps.get(r.id) ?? null)).map((r) => r.id))).map((r) => r.id));
   const browser = (() => {
@@ -148,11 +150,11 @@ export async function testerView() {
     canStore: canStore(),
     browser: browser ? path.basename(browser) : null,
     running: busy(batches, s) ?? null,
-    batches: batches.slice(0, 20).map((b) => ({ ...b, line: batchLine(b) })),
+    batches: batches.slice(0, 20).map((b) => ({ ...b, title: titles.get(b.runId), line: batchLine(b) })),
     runs: runs
       .filter((r) => r.tests.length)
       .slice(0, 12)
-      .map((r) => ({ id: r.id, folder: r.folder, project: path.basename(r.folder), goal: r.goal.slice(0, 200), state: r.state, endedAt: r.endedAt, key: r.key, open: r.tests.filter((t) => t.status === "open").length, failed: r.tests.filter((t) => t.status === "failed").length, passed: r.tests.filter((t) => t.status === "passed").length, needsYou: r.tests.filter((t) => t.status === "needs-you").length, due: due.has(r.id), app: apps.get(r.id)?.name ?? null, goesOn: Boolean(r.until), canNow: canTry(r, apps.get(r.id) ?? null) })),
+      .map((r) => ({ id: r.id, folder: r.folder, project: path.basename(r.folder), title: titles.get(r.id), goal: r.goal.slice(0, 200), state: r.state, endedAt: r.endedAt, key: r.key, open: r.tests.filter((t) => t.status === "open").length, failed: r.tests.filter((t) => t.status === "failed").length, passed: r.tests.filter((t) => t.status === "passed").length, needsYou: r.tests.filter((t) => t.status === "needs-you").length, due: due.has(r.id), app: apps.get(r.id)?.name ?? null, goesOn: Boolean(r.until), canNow: canTry(r, apps.get(r.id) ?? null) })),
   };
 }
 
