@@ -3,7 +3,8 @@ import os from "os";
 import { getAgentDef } from "@/lib/agents-config";
 import { findCommandAgent } from "@/lib/registry";
 import { gatherContext, memoryBlock } from "@/lib/retrieval";
-import { cleanEnv } from "@/lib/runners";
+import { startCommand } from "@/lib/plainStart";
+import { cleanEnv, killTree } from "@/lib/runners";
 import { tellWhy } from "@/lib/tellWhy";
 
 export const dynamic = "force-dynamic";
@@ -11,8 +12,9 @@ export const dynamic = "force-dynamic";
 /**
  * Runs a registered companion agent. The command comes exclusively from the
  * server-side registry; the browser only picks an agent id and supplies the
- * message. If the template has an {input} placeholder the message is inlined
- * (quoted), otherwise it is piped to the process on stdin.
+ * message. If the template has an {input} placeholder the message is one of the
+ * program's arguments, whole and as it is (rule 314: never part of a command line
+ * a shell reads), otherwise it is piped to the process on stdin.
  */
 export const POST = tellWhy(async (request: Request) => {
   const body = (await request.json()) as { agentId?: string; input?: string; injectMemory?: boolean };
@@ -26,16 +28,16 @@ export const POST = tellWhy(async (request: Request) => {
   }
 
   const useStdin = !def.commandTemplate.includes("{input}");
-  const command = useStdin
-    ? def.commandTemplate
-    : def.commandTemplate.replace("{input}", JSON.stringify(input));
+  const [cwd, env] = [os.homedir(), cleanEnv()];
+  const s = startCommand(def.commandTemplate, input, { env, cwd });
+  if ("why" in s) return Response.json({ error: s.why }, { status: 400 });
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       // same environment the non-streaming runner gives these agents: no inherited
       // Claude session vars, no provider API keys (subscription only)
-      const child = spawn(command, [], { cwd: os.homedir(), shell: true, env: cleanEnv() });
+      const child = spawn(s.file, s.args, { cwd, env, shell: !!s.shell, windowsVerbatimArguments: !!s.verbatim, windowsHide: true });
 
       const send = (obj: Record<string, unknown>) =>
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
@@ -65,7 +67,7 @@ export const POST = tellWhy(async (request: Request) => {
       });
 
       request.signal.addEventListener("abort", () => {
-        child.kill();
+        killTree(child.pid);
         finish();
       });
 

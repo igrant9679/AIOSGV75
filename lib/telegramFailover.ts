@@ -2,6 +2,7 @@ import { spawn } from "child_process";
 import fs from "fs";
 import path from "path";
 import os from "os";
+import { howToStart } from "./plainStart";
 
 /**
  * Telegram failover (rule 47, step 5). Only ONE machine may poll the Telegram bot (two take each other's
@@ -53,10 +54,11 @@ function writeState(s: FailoverState) {
 
 function openclaw(args: string[]): Promise<{ ok: boolean; out: string }> {
   return new Promise((resolve) => {
-    // npm's global folder may not be on the server's PATH when OpenClaw was installed after it started
-    const npmShim = process.platform === "win32" && process.env.APPDATA ? path.join(process.env.APPDATA, "npm", "openclaw.cmd") : "";
-    const cmd = process.env.OPENCLAW_CMD || (npmShim && fs.existsSync(npmShim) ? `"${npmShim}"` : "openclaw");
-    const p = spawn(cmd, args, { shell: process.platform === "win32", windowsHide: true });
+    // the program alone: OPENCLAW_CMD is the whole line an agent message goes with (`openclaw agent … --message {input}`),
+    // so with it set, "gateway start" went to the agent as words instead of starting the gateway (rule 314)
+    const s = howToStart(process.env.OPENCLAW_BIN || "openclaw", args);
+    if ("why" in s) return resolve({ ok: false, out: s.why });
+    const p = spawn(s.file, s.args, { windowsVerbatimArguments: !!s.verbatim, windowsHide: true });
     let out = "";
     p.stdout?.on("data", (d) => (out += d));
     p.stderr?.on("data", (d) => (out += d));

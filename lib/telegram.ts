@@ -1,6 +1,7 @@
 import { spawn } from "child_process";
 import { mirrorNote, telegramPlan } from "./alertRouteRules";
 import { effectiveNetSettings } from "./netSettings";
+import { howToStart } from "./plainStart";
 
 /**
  * Telegram delivery to the owner. Two transports, in preference order:
@@ -95,12 +96,15 @@ async function sendViaBotApi(token: string, text: string): Promise<boolean> {
 }
 
 function sendViaOpenClaw(text: string): Promise<boolean> {
+  // rule 314: an alert holds other people's words (an email's subject, an error's title), so no shell may read it
+  const s = howToStart(process.env.OPENCLAW_BIN || "openclaw", ["message", "send", "--channel", "telegram", "--target", target(), "--message", text]);
+  if ("why" in s) {
+    lastError = `no bot token is set, and ${s.why.charAt(0).toLowerCase()}${s.why.slice(1)}`.slice(0, 160);
+    console.error(`[telegram] ${lastError} Set TELEGRAM_BOT_TOKEN to send without OpenClaw.`);
+    return Promise.resolve(false);
+  }
   return new Promise((resolve) => {
-    const child = spawn(
-      "openclaw",
-      ["message", "send", "--channel", "telegram", "--target", target(), "--message", JSON.stringify(text)],
-      { shell: true },
-    );
+    const child = spawn(s.file, s.args, { windowsVerbatimArguments: !!s.verbatim, windowsHide: true });
     const timer = setTimeout(() => {
       child.kill();
       lastError = "openclaw send timed out after 120 s";
