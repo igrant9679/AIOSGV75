@@ -33,6 +33,10 @@ const f = (code, more = {}) => ({ ...none, events, log: log(code), updateLog, ..
   assert.equal(s.length, 1, "the update's restart is not a stop");
   assert.deepEqual(s[0], { kind: "ended", last: T("2026-12-30T19:43:21"), back: T("2026-12-30T19:50:57"), at: T("2026-12-30T19:46:40"), code: "1", memPct: 91, rssMb: 495 });
   assert.equal(stopText(s[0], now), "stopped at 7:46 PM and was back at 7:50 PM: something outside ended it (another program, Task Manager or stop.cmd). The computer's memory was 91% full shortly before");
+  const later = (h) => stopText(s[0], now + h * 3_600_000).split(":").slice(0, 3).join(":");
+  assert.equal(later(24), "stopped yesterday at 7:46 PM and was back at 7:50 PM", "not “at yesterday 7:46 PM”");
+  assert.equal(later(72), "stopped on 30 Dec at 7:46 PM and was back at 7:50 PM");
+  assert.match(stopText({ ...s[0], back: s[0].back + 86_400_000 }, now + 72 * 3_600_000), /^stopped on 30 Dec at 7:46 PM and was back on 31 Dec at 7:50 PM:/, "another day is said");
   console.log("ok - a server ended from outside: when, how long, by what, and how full the memory was; the update isn't listed");
 }
 {
@@ -56,7 +60,26 @@ const f = (code, more = {}) => ({ ...none, events, log: log(code), updateLog, ..
   assert.equal(stopText(bash, now), "stopped at 7:46 PM and was back at 7:50 PM: a time limit or a “kill” in a coding session's Git Bash took it along (code 143). The computer's memory was 91% full shortly before");
   assert.match(serverSummary({ readAt: now, downs: [], stops: [bash] }, now).fix, /install-watchdog\.cmd/);
   assert.equal(kindOf({ code: 143, exit: 143 }), "left", "it said goodbye itself: nobody ended it");
-  assert.equal(stopsFrom(f(130), now)[0].kind, "closed");
+  // rule 315: started without a window, nobody pressed that Ctrl+C
+  const passed = stopsFrom(f(130), now)[0];
+  assert.equal(passed.kind, "closed");
+  assert.equal(passed.hidden, "key");
+  assert.match(stopText(passed, now), /another program's Ctrl\+C reached it/);
+  assert.match(serverSummary({ readAt: now, downs: [], stops: [passed] }, now).fix, /Ollama stops its own server this way/);
+  assert.match(stopText(stopsFrom(f(-1073741510), now)[0], now), /another program's Ctrl\+C/);
+  const signalled = (sig, code) => stopsFrom({ ...f(code), events: events.replace(/(\n)(2026-12-30 19:50:57 \[pid 300\] started)/, `$12026-12-30 19:46:40 [pid 200] received ${sig} after 13m\n2026-12-30 19:46:40 [pid 200] exit - code ${code} after 13m, rss 495MB\n$2`) }, now)[0];
+  const out = signalled("SIGHUP", 128);
+  assert.deepEqual([out.kind, out.hidden, out.code], ["closed", "window", "128"]);
+  assert.match(stopText(out, now), /Windows closed the hidden window it runs in/);
+  assert.match(serverSummary({ readAt: now, downs: [], stops: [out] }, now).fix, /signed out of Windows/);
+  // a Ctrl+Break ends it with 128 too, and is no sign-out
+  const brk = signalled("SIGBREAK", 128);
+  assert.deepEqual([brk.kind, brk.hidden], ["closed", "key"]);
+  assert.match(stopText(brk, now), /another program's Ctrl\+C reached it/);
+  const seen = stopsFrom({ ...f(130), log: log(130).replace(/19:33:20\.69/, "18:02:20.69") }, now)[0];
+  assert.equal(seen.hidden, undefined, "no line of server.cmd for that start: somebody had it in a window");
+  assert.match(stopText(seen, now), /its window was closed, or Ctrl\+C was pressed in it/);
+  assert.deepEqual(cleanPower({ readAt: now, downs: [], stops: [passed, out, { ...passed, hidden: "yes" }] }).stops.map((s) => s.hidden), ["key", "window", undefined], "it travels, and only as one of the two");
   assert.equal(stopsFrom(f(128), now)[0].kind, "left");
   assert.equal(kindOf({ code: 128, exit: 128, signal: "SIGHUP" }), "closed", "its window was closed: the app writes that down itself");
   console.log("ok - the exit code, a crash file and a crash report each say what it was");

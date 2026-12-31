@@ -25,7 +25,22 @@ export function launchLine(bin: string, args: string[]): string | null {
 }
 
 /**
- * The launcher (that cmd.exe) is done in a moment: it starts the program and exits. One still there after
+ * Rule 315: what `node -e` runs to start a daemon: <log file> <launchLine>. A program in between, because Windows gives a child a
+ * hidden console of its own only when it is handed no file (libuv leaves CREATE_NO_WINDOW out as soon as one of stdio is a
+ * handle, whatever windowsHide says). Handed the log directly, the daemon sat in the SERVER'S console, and whoever stopped it with a
+ * Ctrl+C stopped the server too: Ollama's own update does exactly that. This one is started with no files, opens the log itself,
+ * and what it starts shares ITS console.
+ */
+export const STARTER = [
+  `const { spawn } = require("node:child_process");`,
+  `const log = require("node:fs").openSync(process.argv[1], "a");`,
+  `const cmd = spawn("cmd.exe", ["/d", "/s", "/c", process.argv[2]], { stdio: ["ignore", log, log], windowsVerbatimArguments: true });`,
+  `cmd.on("error", () => process.exit(1));`,
+  `cmd.on("exit", (code) => process.exit(code ?? 1));`,
+].join("\n");
+
+/**
+ * The launcher (that starter, waiting for its cmd.exe) is done in a moment: it starts the program and exits. One still there after
  * `ms` is waiting behind a message box Windows put up ("Windows cannot find...", a blocked file), which may not
  * even be visible: started with no window, its box is hidden too, and it would wait for good (measured,
  * 2026-12-06). Ending the launcher takes the box with it. A program that DID start is not its concern: by

@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 315, day: "2026-12-31", title: "An Ollama update no longer stops Daedalus", say: "On a Windows PC, Ollama updating itself could stop Daedalus along with it, for up to five minutes, and Health said that somebody had closed its window. The two are kept apart now, and Health names the real reason.", href: "/fleet#wake-power-cuts" },
   { rule: 314, day: "2026-12-31", title: "A message can never run as a command", say: "What you write to Hermes or Talos now reaches them exactly as it is. Before, certain signs in a text could make Windows run a part of it. Hermes goals of more than one word start again too.", href: "/hermes" },
   { rule: 310, day: "2026-12-31", title: "Missed approvals of one session on one card", say: "A session that asked several times while you were away put a card in your Inbox for each step. Now it is one card that lists them all: untick what you don't want, press once, and the session is told once to carry on.", href: "/inbox" },
   { rule: 309, day: "2026-12-31", title: "Coding sessions hardly ever stop Daedalus by mistake", say: "On a Windows PC, a command that ran out of time in a coding session could end Daedalus along with it, though the two have nothing to do with each other. It happened on one of your computers. Daedalus now runs in a Windows task of its own, where that is far less likely. If it does happen, it is back within five minutes and says why.", href: "/fleet" },
