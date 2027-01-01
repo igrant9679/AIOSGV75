@@ -36,6 +36,11 @@ const said = (e: unknown, home: { label: string } | null) => homeError(e, home ?
  *        the email) / not (none of these): words or phrases, "in quotes" for the exact word; each a list, or text with
  *        commas; folder "Inbox/Clients" is a folder inside the inbox. Every condition that is given must fit, any word inside one will do; the first rule that fits counts
  * POST { action: "rule-try", rule, days? }   which mail in the inbox a rule would take; changes nothing
+ * POST { action: "rule-ideas", from? }   what suggestions for a rule are counted from (rule 328): that sender's and their
+ *        company's mail of the last half year in every folder, the inbox lately, your own addresses; headers only, kept nowhere.
+ *        lib/mailIdeaRules.ts turns it into folders, fields and whole rules
+ * POST { action: "rule-words", asked?, from?, subject? }   a rule written by Claude from the owner's own words, or ideas for one
+ *        email; an answer to look at ({ ideas: [{ title, why, rule, isNew? }], say }), nothing is saved
  * POST { action: "rule-run", id, days? }   use a saved rule on the mail already in the inbox (runs on; GET shows `ruleRun`)
  * POST { action: "rule-on", id, on } · { action: "rule-move", id, dir: "up"|"down"|"top" } · { action: "rule-remove", id }
  * POST { action: "rule-add", sender: address|"@domain", rule: "file"|"trash"|"leave", folder? }   the short form for one sender
@@ -129,6 +134,10 @@ export async function POST(req: Request) {
         return Response.json(await putRule(b.rule));
       case "rule-try":
         return Response.json({ tried: await tryRule(b.rule, typeof b.days === "number" ? b.days : undefined) });
+      case "rule-ideas":
+        return Response.json({ ideas: await (await import("@/lib/mailIdeas")).ruleIdeas(b.from) });
+      case "rule-words":
+        return Response.json(await (await import("@/lib/mailIdeas")).ruleWords({ asked: b.asked, from: b.from, subject: b.subject }));
       case "rule-run":
         return Response.json({ said: await runRule(String(b.id ?? ""), typeof b.days === "number" ? b.days : undefined) });
       case "rule-on":

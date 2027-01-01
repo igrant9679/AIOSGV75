@@ -13,9 +13,12 @@ import { briefParts, briefState, type PointMarks } from "@/lib/briefPointRules";
 import BriefPoints from "./BriefPoints";
 import { keptRound, startRound, type Round } from "@/lib/oneByOneRules";
 import { byNewest } from "@/lib/snoozeRules";
+import { glyphOf } from "@/lib/glyphRules";
 import { waitFilters, waitGroup, type WaitGroup } from "@/lib/waitGroups";
 import Markdown from "./Markdown";
 import Anchor from "./ui/Anchor";
+import Glyph from "./ui/Glyph";
+import Nothing from "./ui/Nothing";
 import { ago } from "./hub/common";
 import { NotifySent } from "./hub/NotifySent";
 import { qrPath } from "@/lib/qr";
@@ -767,7 +770,7 @@ export default function InboxSection() {
       {rows.map((i) =>
         i.draft && parseRef(i.draft) ? <DraftCard key={i.id} id={i.draft} item={i} canAct={canAct} onOpen={(o) => setReading((l) => [...l.filter((x) => x.id !== i.id), ...(o ? [i] : [])])} onDone={(m) => done(m, i.id)} /> : <Waiting key={i.pilot && i.id.startsWith("pilot-ask:") ? `pilot-ask:${i.pilot.host}:${i.pilot.id}` : i.id} item={i} canAct={canAct} owner={view.me.role === "owner"} onDone={(m) => done(m, i.id)} />,
       )}
-      {waiting.length === 0 && !view.checking && <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[13px] text-ink-dim">You&apos;re clear. Approvals, questions and permission requests from every machine show here as they come.</p>}
+      {waiting.length === 0 && !view.checking && <Nothing of={{ icon: "check", hue: "violet" }} seed="clear" className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[13px] text-ink-dim">You&apos;re clear. Approvals, questions and permission requests from every machine show here as they come.</Nothing>}
 
       {!kind && view.me.role === "owner" && <PilotsOn pilots={piloted} onDone={done} />}
 
@@ -786,6 +789,7 @@ export default function InboxSection() {
           {failed.map((i) => (
             <Card key={i.id} tone="rose">
               <div className="flex items-center gap-2 text-[11px] text-ink-faint">
+                <Glyph of={glyphOf(i)} />
                 <span>{i.kindLabel}</span>
                 <span className="min-w-0 flex-1 truncate">{i.machine}</span>
                 {i.at ? <span>{ago(i.at)}</span> : null}

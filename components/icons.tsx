@@ -340,3 +340,56 @@ export const IconBranch = (p: SVGProps<SVGSVGElement>) => (
     <path d="M6.5 8v8M17.5 10.5c0 3-3 4-6 4.3-2 .2-5 .7-5 1.2" />
   </svg>
 );
+
+export const IconEye = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+    <circle cx="12" cy="12" r="2.8" />
+  </svg>
+);
+
+export const IconCalendar = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+    <path d="M3.5 10h17M8 3v4M16 3v4M8 14h3" />
+  </svg>
+);
+
+export const IconCard = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <rect x="2.5" y="5" width="19" height="14" rx="2.5" />
+    <path d="M2.5 10h19M6.5 15h4" />
+  </svg>
+);
+
+export const IconFlask = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M9.5 3v6.2L4.4 18a2 2 0 0 0 1.7 3h11.8a2 2 0 0 0 1.7-3L14.5 9.2V3M8 3h8M7.2 14.5h9.6" />
+  </svg>
+);
+
+export const IconMegaphone = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M4 10v4a1.5 1.5 0 0 0 1.5 1.5H8L18 20V4L8 8.5H5.5A1.5 1.5 0 0 0 4 10ZM8.5 15.5l1 4.5h2.5l-1-3.6M21 10.2v3.6" />
+  </svg>
+);
+
+export const IconShield = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M12 3 4.5 5.8v5.4c0 4.6 3.1 8.1 7.5 9.8 4.4-1.7 7.5-5.2 7.5-9.8V5.8L12 3Z" />
+    <path d="m8.8 12 2.3 2.3 4.2-4.6" />
+  </svg>
+);
+
+export const IconKey = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <circle cx="8" cy="15.5" r="4.5" />
+    <path d="m11.3 12.3 8.2-8.2M16 7.6l2.8 2.8M13.5 10.1l1.8 1.8" />
+  </svg>
+);
+
+export const IconLoop = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M20 11.5A8 8 0 0 0 5.8 7M4 4v4.2h4.2M4 12.5A8 8 0 0 0 18.2 17M20 20v-4.2h-4.2" />
+  </svg>
+);

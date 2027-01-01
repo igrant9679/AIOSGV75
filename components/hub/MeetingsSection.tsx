@@ -3,7 +3,9 @@
 import { counted } from "@/lib/countWords";
 import Link from "next/link";
 import { useState } from "react";
+import { agentGlyph } from "@/lib/glyphRules";
 import Markdown from "../Markdown";
+import Nothing from "../ui/Nothing";
 import { SmallButton } from "./SessionPanel";
 import StandingWishes, { SayLink } from "./StandingWishes";
 import { agentInput, agentNumber, ago, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
@@ -111,7 +113,8 @@ export default function MeetingsSection() {
         <>
           <div className="panel flex flex-col p-0">
             <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Coming up (next 36 hours)</p>
-            {!next.length && <p className="px-4 py-3 text-[13px] text-ink-faint">No meetings.</p>}
+            {!v && <p className="px-4 py-3 text-[13px] text-ink-faint">Looking…</p>}
+            {v && !v.error && !next.length && <Nothing of={agentGlyph("meetings")} seed="no meetings" className="px-4 py-3 text-[13px] text-ink-faint">No meetings.</Nothing>}
             {next.map((e) => (
               <div key={e.key} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-2 text-[13px] last:border-b-0">
                 <span className="w-full shrink-0 text-[12px] text-ink-faint sm:w-32">{when(e.start)}</span>

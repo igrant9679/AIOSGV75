@@ -45,6 +45,8 @@ type View = {
   /** a Yes may name another folder there (rule 253) */
   otherFolder?: boolean;
   suggest?: SuggestView;
+  /** that machine counts suggestions for a rule (rule 328) */
+  ideas?: boolean;
   activity?: Activity[];
   reports?: { at: number; text: string }[];
   signIn?: { label: string; again?: boolean; userCode: string; url: string; expiresAt: number } | null;
@@ -85,9 +87,27 @@ export default function MailSection() {
   const clearSeed = useCallback(() => setSeed(null), []);
   const lists = useMailFolders(post, tab === "settings");
   const makeRule = (from: string, subject: string, folder?: string) => {
-    setSeed({ from: addr(from), subject, folder });
+    setSeed({ from, subject, folder });
     setTab("rules");
   };
+
+  // "Make a rule" on one of the Inbox's cards: the address names the email by its id, and it is looked up here
+  const wanted = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!v?.pending || v.error) return;
+    if (wanted.current === undefined) {
+      const q = new URLSearchParams(window.location.search);
+      wanted.current = q.get("email");
+      if (!wanted.current) return;
+      q.delete("email");
+      window.history.replaceState(null, "", `${window.location.pathname}?${q}`);
+      const id = wanted.current;
+      const waits = v.pending?.find((x) => x.id === id);
+      const m = waits ?? [...(v.looks ?? []), ...(v.important ?? []), ...(v.followups ?? [])].find((x) => x.id === id);
+      if (m) setSeed({ from: m.from, subject: m.subject, folder: waits?.action.folder });
+      else setMsg("That email isn't in the list any more. Press New rule and choose who it is from.");
+    }
+  }, [v]);
 
   const look = useParts<View>("/api/mail", "the email agent");
   const load = useCallback(() => void look().then(setV), [look]);
@@ -195,7 +215,8 @@ export default function MailSection() {
         </div>
       )}
 
-      {tab === "today" && (
+      {tab === "today" && !v && <p className="px-1 text-[13px] text-ink-faint">Looking at your mail…</p>}
+      {tab === "today" && v && !(v.error && !v.accounts) && (
         <>
           <MailTroubles list={v?.troubles ?? []} open={() => setTab("settings")} />
           <div className="panel flex flex-col p-0" style={v?.important?.length ? { borderColor: "var(--ac-rose)" } : undefined}>
@@ -223,6 +244,7 @@ export default function MailSection() {
                     </SmallButton>
                   )}
                   {x.levelup && <span className="text-[11px] text-ink-faint">in LevelUp</span>}
+                  <SmallButton title="Make a rule by sender, subject, recipient or words" onClick={() => makeRule(x.from, x.subject)}>Make a rule</SmallButton>
                   <SmallButton onClick={() => void run(`ix${x.id}`, { action: "important", id: x.id, status: "dismissed" }, () => "Dismissed.")}>Dismiss</SmallButton>
                 </div>
               ))
@@ -309,6 +331,7 @@ export default function MailSection() {
                           Add to LevelUp
                         </SmallButton>
                       )}
+                      <SmallButton title="Make a rule by sender, subject, recipient or words" onClick={() => makeRule(f.from, f.subject)}>Make a rule</SmallButton>
                       <SmallButton onClick={() => void run(`x${f.id}`, { action: "followup", id: f.id, status: "dismissed" }, () => "Dismissed.")}>Dismiss</SmallButton>
                     </div>
                   ))
@@ -374,7 +397,7 @@ export default function MailSection() {
         </div>
       )}
 
-      {tab === "rules" && s && <MailRulesTab rules={s.rules} accounts={v?.accounts ?? []} ruleRun={v?.ruleRun} suggest={v?.suggest} seed={seed} clearSeed={clearSeed} post={post} reload={load} say={setMsg} />}
+      {tab === "rules" && s && <MailRulesTab able={v?.ideas} rules={s.rules} accounts={v?.accounts ?? []} ruleRun={v?.ruleRun} suggest={v?.suggest} seed={seed} clearSeed={clearSeed} post={post} reload={load} say={setMsg} />}
 
       {tab === "cleanout" && <CleanoutTab v={v} busy={busy} run={run} cleanAcc={cleanAcc || v?.accounts?.[0]?.id || ""} setCleanAcc={(id) => (setCleanAcc(id), setTicked(new Set()))} cleanDays={cleanDays} setCleanDays={setCleanDays} ticked={ticked} setTicked={setTicked} name={name} />}
 

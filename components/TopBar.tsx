@@ -9,6 +9,7 @@ import { useMission } from "./store";
 import { APPEARANCE_EVENT } from "@/lib/appearance";
 import { metaForPath } from "@/lib/accents";
 import { MeBadge } from "./hub/PeoplePanel";
+import { usePastHeader } from "./usePastHeader";
 
 /**
  * The Studio frame's top bar (Appearance → Frame → Studio): the page's title, one search box that opens the
@@ -39,6 +40,7 @@ export default function TopBar() {
     }
     window.dispatchEvent(new Event(APPEARANCE_EVENT));
   };
+  const past = usePastHeader(pathname);
   const engines: { name: string; ok: boolean; why?: string }[] = [
     { name: "Claude", ok: Boolean(system?.claudeVersion) && !system?.claudeSignedOut, ...(system?.claudeSignedOut ? { why: "signed out here" } : {}) },
     ...agents.filter((a) => ["codex", "hermes", "openclaw"].includes(a.id)).map((a) => ({ name: a.name, ok: a.available })),
@@ -46,7 +48,7 @@ export default function TopBar() {
   // "3 of 3 ready" is what everyone expects: said only when it isn't so, by name
   const missing = system ? engines.filter((e) => !e.ok) : [];
   return (
-    <div className="studio-only studio-bar">
+    <div className="studio-only studio-bar" data-past={past ? "" : undefined}>
       <h1 className="studio-bar-title">{meta.title}</h1>
       <MeBadge />
       <span className="flex-1" />

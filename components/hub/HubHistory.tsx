@@ -112,7 +112,7 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
         </span>
         <select value={from} onChange={(e) => setFrom(e.target.value as typeof from)} aria-label="Asked from" title="Where it was asked" className="h-8 rounded-lg border border-line bg-transparent px-2 text-[12px] text-ink">
           {([["", "Without Claude’s"], ["any", "Asked anywhere"], ["hub", "In the Hub"], ["telegram", "On Telegram"], ["jarvis", "To JARVIS"], ["connector", "Through Claude"], ["hermes", "Through Hermes"]] as const).map(([v, l]) => (
-            <option key={v || "any"} value={v} style={{ background: "var(--color-panel)" }}>
+            <option key={v || "mine"} value={v} style={{ background: "var(--color-panel)" }}>
               {l}
             </option>
           ))}

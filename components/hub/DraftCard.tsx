@@ -7,8 +7,10 @@ import { readAnswer } from "@/lib/apiAnswer";
 import type { BoardAction, BoardItem } from "@/lib/board";
 import { DECLINE_CHOICES, yesBody, yesProblem, type DraftCall, type DraftView } from "@/lib/draftRules";
 import { cleanSay, hasChip, SAY_CHIPS, SAY_MAX, withChip, wordDiff } from "@/lib/draftRewriteRules";
+import { glyphOf } from "@/lib/glyphRules";
 import { textToHtml } from "@/lib/teamsUpdatesRules";
 import { Btn, Card, post } from "../InboxParts";
+import Glyph from "../ui/Glyph";
 import { SnoozeButton } from "./SnoozeButton";
 import { ago } from "./common";
 
@@ -100,6 +102,7 @@ export function DraftCard({ id, item, startOpen, canAct, onDone, onClose, onOpen
   return (
     <Card tone="amber">
       <div className="flex items-center gap-2 text-[11px]">
+        <Glyph of={item ? glyphOf(item) : { icon: "megaphone", hue: "indigo" }} />
         <span className="rounded-md px-1.5 py-0.5 font-medium" style={{ background: ACCENTS.amber.soft, color: ACCENTS.amber.base }}>{item?.kindLabel ?? "For your Yes"}</span>
         <span className="flex-1" />
         {(item?.at ?? d?.at) ? <span className="shrink-0 text-ink-faint">{ago(item?.at ?? d!.at)}</span> : null}

@@ -2,7 +2,8 @@ import { randomBytes } from "crypto";
 import fsp from "fs/promises";
 import path from "path";
 import { connectedAccounts, graphToken, imapFor, readSettings, saveSettings, type Activity, type MailAccount, type MailSettings } from "./mailAgent";
-import { allSince, folderTree, wellKnownFolders } from "./mailGraph";
+import { allSince, folderTree, wellKnownFolders, type GraphMessage } from "./mailGraph";
+import type { Imap } from "./mailImap";
 import { MAX_RULES, MAX_TERMS, doText, whenText, type MailRule } from "./mailFilterRules";
 import { DEFAULT_FOLDERS, shownFolder } from "./mailRules";
 import { readStored, replaceFile } from "./safeWrite";
@@ -210,7 +211,7 @@ async function look(accounts: MailAccount[]): Promise<void> {
   }
 }
 
-type Found = HabitMail & { messageId?: string };
+export type Found = HabitMail & { messageId?: string };
 
 /** Without the mail the agent moved, and without the folders it sorts into: they say nothing about the owner. */
 async function withoutAgents(mails: Found[], st: HabitState): Promise<HabitMail[]> {
@@ -224,14 +225,14 @@ async function readPlaces(a: MailAccount, since: number): Promise<Found[]> {
   return a.provider === "microsoft" ? readOutlook(a, since) : readImap(a, since);
 }
 
-async function readOutlook(a: MailAccount, since: number): Promise<Found[]> {
-  const token = await graphToken(a);
+/** Where a folder's mail counts as lying, by the folder's id: "inbox", "archive", "trash", the owner's own folder, or null for what isn't their hand. */
+export async function outlookPlaces(token: string): Promise<(id: string) => string | null> {
   const known = await wellKnownFolders(token);
   const tree = await folderTree(token);
   const pathOf = new Map(tree.map((f) => [f.id, f.path]));
   const bin = tree.find((f) => known.get(f.id) === "deleteditems")?.path;
   const its = tree.filter((f) => !["inbox", "archive", "deleteditems"].includes(known.get(f.id) ?? "inbox")).map((f) => `${f.path}/`);
-  const placeOf = (id: string): string | null => {
+  return (id) => {
     const k = known.get(id);
     if (k === "inbox" || k === "archive") return k;
     if (k === "deleteditems") return "trash";
@@ -241,30 +242,39 @@ async function readOutlook(a: MailAccount, since: number): Promise<Found[]> {
     if (its.some((x) => p.startsWith(x))) return null;
     return bin && p.startsWith(`${bin}/`) ? "trash" : p;
   };
+}
+/** Microsoft's answer as one of the emails looked at here; null for a draft and for what no one filed. */
+export function outlookMail(account: string, m: GraphMessage & { isDraft?: boolean }, placeOf: (id: string) => string | null): Found | null {
+  const place = m.isDraft ? null : placeOf(m.parentFolderId ?? "");
   const line = (l?: { emailAddress?: { name?: string; address?: string } }[]) => (l ?? []).map((r) => r.emailAddress?.address ?? "").filter(Boolean);
-  return (await allSince(token, since, MOST)).flatMap((m) => {
-    const place = m.isDraft ? null : placeOf(m.parentFolderId ?? "");
-    return place === null ? [] : [{ account: a.id, from: `${m.from?.emailAddress?.name ?? ""} <${m.from?.emailAddress?.address ?? ""}>`, to: [...line(m.toRecipients), ...line(m.ccRecipients)].join(", "), subject: m.subject ?? "", date: Date.parse(m.receivedDateTime) || 0, read: m.isRead === true, place, messageId: m.internetMessageId }];
-  });
+  return place === null ? null : { account, from: `${m.from?.emailAddress?.name ?? ""} <${m.from?.emailAddress?.address ?? ""}>`, to: [...line(m.toRecipients), ...line(m.ccRecipients)].join(", "), subject: m.subject ?? "", date: Date.parse(m.receivedDateTime) || 0, read: m.isRead === true, place, messageId: m.internetMessageId };
+}
+async function readOutlook(a: MailAccount, since: number): Promise<Found[]> {
+  const token = await graphToken(a);
+  const placeOf = await outlookPlaces(token);
+  return (await allSince(token, since, MOST)).flatMap((m) => outlookMail(a.id, m, placeOf) ?? []);
 }
 
 const NOT_THEIRS = /^(sent|sent (mail|items|messages)|drafts|outbox|junk|junk e?-?mail|spam|notes|clutter|conversation history|sync issues|rss (feeds|subscriptions)|chats|starred|important|\[g(oogle )?mail\])$/i;
+/** The folders of an IMAP mailbox where the owner's mail lies, and what each counts as. A message with two labels is one message: the inbox counts first, then the deepest folder. */
+export async function imapPlacesOf(imap: Imap): Promise<{ name: string; place: string; rank: number }[]> {
+  const usual = await imap.trashFolder("Trash");
+  const list = (await imap.folders()).flatMap((f) => {
+    const has = (x: string) => f.flags.some((y) => y.toLowerCase() === `\\${x}`);
+    const leaf = f.name.replace(/^\[g(oogle )?mail\]\//i, "");
+    if (/^inbox$/i.test(f.name)) return [{ name: f.name, place: "inbox", rank: 0 }];
+    if (f.name === usual || f.name.startsWith(`${usual}/`)) return [{ name: f.name, place: "trash", rank: 2 }];
+    // Gmail keeps everything in "All Mail" too: what is nowhere else was archived
+    if (has("all") || has("archive") || /^(archive|all mail)$/i.test(leaf)) return has("noselect") ? [] : [{ name: f.name, place: "archive", rank: 3 }];
+    if (["noselect", "sent", "drafts", "junk", "flagged", "important"].some(has) || NOT_THEIRS.test(leaf) || leaf !== f.name) return [];
+    return [{ name: f.name, place: shownFolder(f.name), rank: 1 }];
+  });
+  return list.sort((x, y) => x.rank - y.rank || y.name.split("/").length - x.name.split("/").length || x.name.localeCompare(y.name));
+}
 async function readImap(a: MailAccount, since: number): Promise<Found[]> {
   const imap = await imapFor(a);
   try {
-    const usual = await imap.trashFolder("Trash");
-    const list = (await imap.folders()).flatMap((f) => {
-      const has = (x: string) => f.flags.some((y) => y.toLowerCase() === `\\${x}`);
-      const leaf = f.name.replace(/^\[g(oogle )?mail\]\//i, "");
-      if (/^inbox$/i.test(f.name)) return [{ name: f.name, place: "inbox", rank: 0 }];
-      if (f.name === usual || f.name.startsWith(`${usual}/`)) return [{ name: f.name, place: "trash", rank: 2 }];
-      // Gmail keeps everything in "All Mail" too: what is nowhere else was archived
-      if (has("all") || has("archive") || /^(archive|all mail)$/i.test(leaf)) return has("noselect") ? [] : [{ name: f.name, place: "archive", rank: 3 }];
-      if (["noselect", "sent", "drafts", "junk", "flagged", "important"].some(has) || NOT_THEIRS.test(leaf) || leaf !== f.name) return [];
-      return [{ name: f.name, place: shownFolder(f.name), rank: 1 }];
-    });
-    // a message with two labels is one message: the inbox counts first, then the deepest folder
-    list.sort((x, y) => x.rank - y.rank || y.name.split("/").length - x.name.split("/").length || x.name.localeCompare(y.name));
+    const list = await imapPlacesOf(imap);
     const out: Found[] = [];
     const seen = new Set<string>();
     for (const f of list.slice(0, 120)) {

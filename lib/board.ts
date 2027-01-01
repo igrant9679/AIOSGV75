@@ -75,6 +75,8 @@ export interface BoardItem {
   href?: string;
   /** what the card's link says when it leads to the button that settles it (default "Open") */
   hrefLabel?: string;
+  /** rule 328: another place it leads to: "Make a rule" for an email */
+  also?: { label: string; href: string };
   /** rule 247: words drafted to go out in the owner's name: the Inbox's card opens the whole draft (lib/draftRules.ts) */
   draft?: string;
   actions?: BoardAction[];

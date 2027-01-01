@@ -3,6 +3,7 @@
 import { counted } from "@/lib/countWords";
 import { useEffect, useState } from "react";
 import { causeAndFix, namedApp, placeKey, readHandoff, withApp } from "@/lib/incidentRules";
+import Nothing from "../ui/Nothing";
 import { SmallButton } from "./SessionPanel";
 import StandingWishes, { SayLink } from "./StandingWishes";
 import { agentInput, agentNumber, ago, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
@@ -328,7 +329,8 @@ export default function IncidentsSection() {
         {v?.error && <p className="text-[12px]" style={ROSE}>{v.error}</p>}
       </div>
 
-      {live.length ? live.map(card) : <p className="text-[13px] text-ink-faint">No open incidents.</p>}
+      {!v && <p className="text-[13px] text-ink-faint">Looking…</p>}
+      {live.length ? live.map(card) : v && !v.error && <Nothing of={{ icon: "check", hue: "violet" }} seed="no incidents" className="text-[13px] text-ink-faint">No open incidents.</Nothing>}
       {done.length > 0 && (
         <div className="flex flex-col gap-2">
           <SmallButton onClick={() => setShowClosed(!showClosed)}>{showClosed ? "Hide" : "Show"} closed and muted ({done.length})</SmallButton>

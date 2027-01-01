@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { agentGlyph } from "@/lib/glyphRules";
 import Markdown from "../Markdown";
+import Glyph from "../ui/Glyph";
 import { useAgentApi } from "./useAgentApi";
 
 /** Rule 148: the owner's built-in agents as agents (Agents page): status, what waits on you, on/off, Run now, Ask. */
@@ -31,7 +33,7 @@ function Card({ a, busy, run, reload }: { a: Agent; busy: string | null; run: Re
   return (
     <div className="panel flex flex-col gap-2 p-4" style={{ opacity: a.on ? 1 : 0.6 }}>
       <div className="flex items-center gap-2">
-        <span className="text-xl">{a.icon}</span>
+        <Glyph of={agentGlyph(a.id)} size="lg" calm={<span className="text-xl">{a.icon}</span>} />
         <span className="min-w-0 flex-1">
           <b className="block truncate text-[14px] text-ink">{a.name}</b>
           <span className="block truncate text-[11px] text-ink-faint">{a.status}</span>
@@ -53,7 +55,7 @@ function Card({ a, busy, run, reload }: { a: Agent; busy: string | null; run: Re
         </div>
       )}
       {said && <p className="text-[12px] text-ink">{said}</p>}
-      <div className="flex flex-wrap items-center gap-2 pt-1">
+      <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
         <input
           value={q}
           disabled={!a.on}

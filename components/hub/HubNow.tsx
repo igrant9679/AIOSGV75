@@ -5,6 +5,8 @@ import type { Board, BoardItem } from "@/lib/board";
 import { askHref } from "@/lib/inboxRules";
 import { dueSay } from "@/lib/deadlineRules";
 import { byNewest } from "@/lib/snoozeRules";
+import { glyphOf } from "@/lib/glyphRules";
+import Glyph from "../ui/Glyph";
 import CardLink from "./CardLink";
 import { ago } from "./common";
 
@@ -17,7 +19,7 @@ const FEW = 5;
 function Line({ item, href, waits }: { item: BoardItem; href: string; waits?: boolean }) {
   return (
     <CardLink href={href} className="hub-line">
-      <span aria-hidden className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: waits ? "var(--ac-amber)" : "var(--ac-lime)" }} />
+      <Glyph of={glyphOf(item)} dot={waits ? "amber" : "lime"} calm={<span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: waits ? "var(--ac-amber)" : "var(--ac-lime)" }} />} />
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 break-words text-[13px] leading-5 text-ink">{item.title}</span>
         {waits && item.soon && item.due && <span className="block text-[12px]" style={{ color: "var(--ac-amber)" }}>{dueSay(item.due, Date.now())}</span>}

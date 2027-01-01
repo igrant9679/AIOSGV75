@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { groupPending, type PendingGroup } from "@/lib/mailRules";
+import Nothing from "../ui/Nothing";
 import FolderPicker, { useMailFolders, type FolderLists } from "./FolderPicker";
 import { SmallButton } from "./SessionPanel";
 
@@ -263,7 +264,7 @@ export function MailPending({ list, busy, run, name, makeRule, post, reload, say
           ))}
       </div>
       {!list.length ? (
-        <p className="px-4 py-3 text-[13px] text-ink-faint">Nothing waits for you.</p>
+        <Nothing of={{ icon: "check", hue: "violet" }} seed="no email waits" className="px-4 py-3 text-[13px] text-ink-faint">Nothing waits for you.</Nothing>
       ) : (
         <>
           {groups.map(group)}

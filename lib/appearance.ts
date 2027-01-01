@@ -43,7 +43,8 @@ export type AppearanceKey =
   | "footer"
   | "motion"
   | "startPage"
-  | "shell";
+  | "shell"
+  | "graphics";
 
 export type Appearance = Record<AppearanceKey, string>;
 
@@ -80,6 +81,17 @@ export const APPEARANCE_OPTIONS: AppearanceOption[] = [
       { value: "neutral", label: "Neutral gray" },
       { value: "warm", label: "Warm" },
       { value: "max", label: "Pure black / white" },
+    ],
+  },
+  {
+    key: "graphics",
+    attr: "graphics",
+    group: "Look",
+    label: "Graphics",
+    hint: "Vivid: a drawn header on every page, your fleet as a picture on the Hub, a night-blue menu, cards with depth. Calm: plain pages without them. Shown in the Studio frame.",
+    choices: [
+      { value: "vivid", label: "Vivid" },
+      { value: "calm", label: "Calm" },
     ],
   },
   {
@@ -337,9 +349,13 @@ const DECK_BASE: Appearance = {
   motion: "full",
   startPage: "/",
   shell: "deck",
+  graphics: "calm",
 };
 
-/** The default since look version 3: Studio (clean, violet, slim top bar, compact menu). */
+/**
+ * The default since look version 3: Studio (clean, violet, slim top bar, compact menu), drawn vividly since rule 329. A
+ * browser that saved its look before that has no word on graphics, and gets the default: no new version is needed.
+ */
 export const APPEARANCE_DEFAULTS: Appearance = {
   ...DECK_BASE,
   palette: "iris",
@@ -355,6 +371,7 @@ export const APPEARANCE_DEFAULTS: Appearance = {
   width: "wide",
   footer: "hide",
   shell: "studio",
+  graphics: "vivid",
 };
 
 export interface AppearancePreset {
@@ -367,7 +384,8 @@ export interface AppearancePreset {
 
 /** One-click looks. Anything a preset doesn't name falls back to the default. */
 export const APPEARANCE_PRESETS: AppearancePreset[] = [
-  { id: "default", name: "Studio", blurb: "Clean and calm: violet on white or near-black, a slim top bar, a compact menu (the default).", values: {} },
+  { id: "default", name: "Studio", blurb: "A drawn header on every page, a night-blue menu, violet on white or near-black (the default).", values: {} },
+  { id: "studio-calm", name: "Studio, calm", blurb: "The same without the drawings: plain pages, a slim top bar, a compact menu.", values: { graphics: "calm" } },
   { id: "mission", name: "MissionCommand", blurb: "Teal, maroon and gold on light grey, Plus Jakarta Sans, the header band.", theme: "light", values: { ...DECK_BASE } },
   {
     id: "neon",

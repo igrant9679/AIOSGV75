@@ -3,6 +3,7 @@
 import { counted } from "@/lib/countWords";
 import { useState } from "react";
 import type { QueueThread, ForumPost, Triage, CommunityItem } from "@/lib/communityRules";
+import Nothing from "../ui/Nothing";
 import { agentInput, ago, ROSE, useAgentApi, when } from "./useAgentApi";
 import CommunityPosting, { type Posting } from "./CommunityPosting";
 
@@ -105,7 +106,8 @@ export default function CommunitySection() {
           <span className="flex-1" />
           <label className="flex items-center gap-1 text-[11px] text-ink-faint"><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> show shipped and declined</label>
         </div>
-        {!threads.length && <p className="text-[12px] text-ink-faint">{v?.feedMissing ? "Nothing to show until the plugin is updated." : "No open problems or bugs."}</p>}
+        {!v && <p className="text-[12px] text-ink-faint">Looking…</p>}
+        {v && !v.error && !threads.length && <Nothing of={{ icon: "chat", hue: "pink" }} seed="empty queue" className="text-[12px] text-ink-faint">{v.feedMissing ? "Nothing to show until the plugin is updated." : "No open problems or bugs."}</Nothing>}
         {threads.map((t) => (
           <div key={t.id} className="flex flex-col gap-1 border-t border-line pt-2 first:border-t-0 first:pt-0">
             <div className="flex flex-wrap items-baseline gap-2">

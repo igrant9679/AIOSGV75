@@ -20,6 +20,11 @@ export const MENU_GROUPS: MenuGroup[] = [
   { id: "setup", label: "Settings & help", hrefs: ["/connections", "/settings", "/appearance", "/modules", "/guide"] },
 ];
 
+/** Pages no menu lists, because another page leads to them. */
+const INSIDE: Record<string, string[]> = { agents: ["/meetings", "/pulse", "/sites", "/spend", "/teams-updates", "/tester", "/watch"], fleet: ["/selftest", "/watcher"] };
+/** The group a page stands in; an agent's own page or chat belongs to the agents, an unknown address to none ("today"). */
+export const groupOf = (path: string): string => MENU_GROUPS.find((g) => g.hrefs.includes(path))?.id ?? Object.keys(INSIDE).find((g) => INSIDE[g].includes(path)) ?? (path.startsWith("/agent/") ? "agents" : "today");
+
 /** The one group the old menu had where today, work and machines are now. */
 const OLD = "brain";
 

@@ -284,12 +284,12 @@ export default function OverviewSection() {
             </GlowTile>
 
             <div
-              className="relative flex items-center gap-3 overflow-hidden rounded-xl border border-line p-3"
+              className="relative flex flex-wrap items-center gap-x-3 gap-y-1 overflow-hidden rounded-xl border border-line p-3"
               style={{ background: `radial-gradient(130px 80px at 100% 0%, ${integrityAccent.soft}, transparent 70%)` }}
             >
               <RingGauge value={respondersUp} total={respondersTotal} color={integrityAccent.base} />
               <div className="min-w-0">
-                <p className="panel-title">Integrity</p>
+                <p className="panel-title whitespace-nowrap">Integrity</p>
                 <p className="mt-1 font-mono text-lg font-bold" style={{ color: integrityAccent.base }}>
                   {respondersUp}
                   <span className="text-ink-faint">/</span>

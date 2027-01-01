@@ -222,3 +222,13 @@ t("an important email that asks something is one card with both (rule 271)", () 
   assert.equal(it[0].detail, "Asked of you: Sam: fix it today, by today · An interview tomorrow");
   assert.deepEqual(it[0].actions.map((a) => a.body.id), ["i1", "f1", "i1"], "LevelUp gets the ask, which has the day");
 });
+
+t("rule 328: an email's card leads to a rule for it, by its id alone", () => {
+  const p = (id) => ({ id, at: NOW, from: '"Nina" <nina@fernhill.example>', subject: "Roses & co", why: "w" });
+  const one = R.agentItems({ mail: { pending: [p("p/1")], asked: [], important: [{ ...p("i1") }] } }, NOW);
+  assert.deepEqual(one.map((x) => x.also), [{ label: "Make a rule", href: "/mail?tab=rules&email=p%2F1" }, { label: "Make a rule", href: "/mail?tab=rules&email=i1" }]);
+  assert.ok(one.every((x) => !/fernhill|Roses/.test(x.also.href)), "no address and no subject in an address line");
+  assert.equal(R.agentItems({ mail: { pending: [p("p1"), p("p2")], asked: [] } }, NOW)[0].also, undefined, "two emails are not one rule");
+  const asked = R.agentItems({ mail: { pending: [], asked: [{ id: "f1", at: NOW, from: "x@y.example", text: "send it" }] } }, NOW);
+  assert.match(asked[0].also.href, /email=f1$/);
+});

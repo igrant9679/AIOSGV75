@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "./mail-ideas.css";
+@import "./vivid.css";
 
 /* Theme tokens: dark is the default; [data-theme="light"] overrides. */
 :root {
@@ -233,15 +235,17 @@ body {
   animation: logo-shimmer 9s linear infinite;
 }
 .logo-orbit {
-  animation: radar-sweep 18s linear infinite;
+  /* in steps of 2 degrees, ten a second: it looks the same, and an open page doesn't draw itself 60 times a second for it
+     (measured 31 Dec without a graphics card: 18% of a core as it was, 3% now) */
+  animation: radar-sweep 18s steps(180) infinite;
   transform-origin: center;
 }
 .logo-orbit-rev {
-  animation: radar-sweep 11s linear infinite reverse;
+  animation: radar-sweep 11s steps(110) infinite reverse;
   transform-origin: center;
 }
 .logo-core {
-  animation: core-pulse 2.6s ease-in-out infinite;
+  animation: core-pulse 2.6s steps(13) infinite;
 }
 @keyframes logo-shimmer {
   from { background-position: 0% 50%; }

@@ -7,6 +7,8 @@ import { DueBy } from "./hub/DueBy";
 import type { Board, BoardAction, BoardItem, BoardState } from "@/lib/board";
 import { TrackRequest } from "./hub/RequestTrail";
 import { ACCENTS } from "@/lib/accents";
+import { glyphOf } from "@/lib/glyphRules";
+import Glyph from "./ui/Glyph";
 import { byNewest, untilSay } from "@/lib/snoozeRules";
 
 /**
@@ -223,7 +225,8 @@ function Card({ item, act, busy }: { item: BoardItem; act: (i: BoardItem, a: Boa
   return (
     <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-panel p-2.5" style={item.state === "waiting" ? { borderColor: ACCENTS.amber.border } : undefined}>
       <p className="flex items-center gap-1.5 text-[11px] text-ink-faint">
-        <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: colorOf(item.state) }} />
+        <Glyph of={glyphOf(item)} size="sm" />
+        <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: colorOf(item.state) }} />
         {item.kindLabel}
         {item.area ? ` · ${item.area}` : ""}
       </p>

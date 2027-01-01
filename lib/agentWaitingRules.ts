@@ -24,6 +24,8 @@ export interface AgentItem {
   href: string;
   /** what the link says when it leads to the place where it is answered (default "Open") */
   hrefLabel?: string;
+  /** rule 328: another place it leads to ("Make a rule" for an email), by the item's id: never an address or a subject */
+  also?: { label: string; href: string };
   /** rule 247: words drafted to go out in the owner's name ("update:<run>", "pulse:<id>", "meeting:<key>",
    *  "watch:<change>", "note:<incident>"; lib/draftRules.ts): the card opens the whole draft, and only there is its Yes.
    *  Never a button here that sends it: three of these used to send an email of which only the subject was shown. */
@@ -33,6 +35,9 @@ export interface AgentItem {
   actions: AgentAction[];
   told: true;
 }
+
+/** the rule form, open for the email with this id */
+export const ruleFrom = (id: string) => ({ label: "Make a rule", href: `/mail?tab=rules&email=${encodeURIComponent(id)}` });
 
 export interface AgentFacts {
   mail?: {
@@ -91,6 +96,7 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       detail: pend.slice(0, 3).map((p) => `${nameOf(p.from)}: ${p.subject.slice(0, 60)} (${p.why.slice(0, 60)})`).join(" · "),
       at: newest.at,
       href: "/mail",
+      ...(pend.length === 1 ? { also: ruleFrom(newest.id) } : {}),
       actions:
         pend.length === 1
           ? [
@@ -124,6 +130,7 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       detail: `${l[0].why.slice(0, 160)}${l.length > 1 ? `${l[0].why ? " · " : ""}and ${l.length - 1} more from there` : ""}` || undefined,
       at: l[0].at,
       href: "/mail",
+      also: ruleFrom(l[0].id),
       actions: [
         { label: "Done", style: "primary", method: "POST", path: "/api/mail", body: { action: "look-done", ids: l.map((x) => x.id).slice(0, 100) }, said: "Off the list. The email stays in your inbox." },
         { label: "Tell me next time", method: "POST", path: "/api/mail", body: { action: "look-tell", id: l[0].id } },
@@ -138,6 +145,7 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       detail: (x.ask ? `Asked of you: ${x.ask.text.slice(0, 160)}${x.ask.by ? `, by ${x.ask.by}` : ""}${x.why ? ` · ${x.why.slice(0, 160)}` : ""}` : x.why.slice(0, 160)) || undefined,
       at: x.at,
       href: "/mail",
+      also: ruleFrom(x.id),
       actions: [
         { label: "Done", style: "primary", method: "POST", path: "/api/mail", body: { action: "important", id: x.id, status: "done" } },
         ...(f.mail?.levelup && !x.levelup ? [{ label: "Add to LevelUp", method: "POST" as const, path: "/api/mail", body: x.ask ? { action: "to-levelup", what: "followup", id: x.ask.id } : { action: "to-levelup", what: "important", id: x.id } }] : []),
@@ -169,6 +177,7 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       detail: `From ${nameOf(a.from)}${a.by ? `, by ${a.by}` : ""}`,
       at: a.at,
       href: "/mail",
+      also: ruleFrom(a.id),
       actions: [
         { label: "Done", style: "primary", method: "POST", path: "/api/mail", body: { action: "followup", id: a.id, status: "done" } },
         ...(f.mail?.levelup && !a.levelup ? [{ label: "Add to LevelUp", method: "POST" as const, path: "/api/mail", body: { action: "to-levelup", what: "followup", id: a.id } }] : []),

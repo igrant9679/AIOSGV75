@@ -17,7 +17,8 @@ const boxOf = (x: unknown): FolderBox[] => (Array.isArray(x) ? (x as FolderBox[]
 /** Every mailbox's folders, read when something on the page first needs them. */
 export function useMailFolders(post: Post, wanted: boolean): FolderLists {
   const [got, setGot] = useState<{ boxes: FolderBox[]; extra: string[] } | null>(null);
-  const [loading, setLoading] = useState(false);
+  // wanted from the start: on its way already, not "no folders"
+  const [loading, setLoading] = useState(wanted);
   const [error, setError] = useState<string | null>(null);
   const asked = useRef(false);
   const read = useCallback(

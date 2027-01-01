@@ -50,6 +50,8 @@ function measure() {
     if (!b.width || !b.height || b.right <= W + 2 || b.left >= W || s.position === "fixed" || s.visibility === "hidden" || s.opacity === "0") continue;
     if (e.parentElement && found.some((f) => f.e.contains(e))) continue;
     const how = heldBy(e);
+    // a drawing nobody reads, held by its frame: cut off on purpose (rule 329)
+    if (how && how !== "auto" && e.closest('svg[aria-hidden="true"]')) continue;
     if (how !== "auto" && how !== "scroll") found.push({ e, text: `${how ? "cut off" : "too wide"}: ${e.tagName.toLowerCase()} ${Math.round(b.left)}–${Math.round(b.right)} "${String(e.className.baseVal ?? e.className).slice(0, 60)}"` });
   }
   const say = found.map((f) => f.text).slice(0, 5);

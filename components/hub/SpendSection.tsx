@@ -2,6 +2,8 @@
 
 import { counted } from "@/lib/countWords";
 import Link from "next/link";
+import { agentGlyph } from "@/lib/glyphRules";
+import Nothing from "../ui/Nothing";
 import { SmallButton } from "./SessionPanel";
 import { ago, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
 
@@ -67,9 +69,10 @@ export default function SpendSection() {
       <div className="panel flex flex-col p-0">
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-2.5">
           <p className="text-sm font-semibold text-ink">Subscriptions</p>
-          <p className="text-[12px] text-ink-dim">About {fmt(v?.perMonth ?? {})} a month (not counting ones marked to cancel)</p>
+          <p className="text-[12px] text-ink-dim" hidden={!v}>About {fmt(v?.perMonth ?? {})} a month (not counting ones marked to cancel)</p>
         </div>
-        {!v?.subscriptions?.length && <p className="px-4 py-3 text-[13px] text-ink-faint">None found yet. Repeating charges show here once a merchant has billed you twice, or once with a receipt that says it renews.</p>}
+        {!v && <p className="px-4 py-3 text-[13px] text-ink-faint">Looking…</p>}
+        {v && !v.error && !v.subscriptions?.length && <Nothing of={agentGlyph("spend")} seed="no charges" className="px-4 py-3 text-[13px] text-ink-faint">None found yet. Repeating charges show here once a merchant has billed you twice, or once with a receipt that says it renews.</Nothing>}
         {v?.subscriptions?.map((s) => (
           <div key={s.key} className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2 text-[13px] last:border-b-0">
             <div className="min-w-0 flex-1">

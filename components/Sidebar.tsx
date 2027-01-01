@@ -90,6 +90,11 @@ const PAGES: NavItem[] = [
   { href: "/modules", label: "Modules", sub: "Switch features on or off", accent: "cyan", icon: IconToggles },
   { href: "/guide", label: "Guide", sub: "Searchable manual", accent: "magenta", icon: IconHelp },
 ];
+/** A page's own icon, for its header (rule 329). */
+export function PageIcon({ path }: { path: string }) {
+  const Icon = PAGES.find((p) => p.href === path)?.icon ?? (path.startsWith("/agent/") ? IconAgent : IconSpark);
+  return <Icon />;
+}
 const pagesOf = (hrefs: string[]) => hrefs.map((h) => PAGES.find((p) => p.href === h)).filter((p): p is NavItem => Boolean(p));
 
 /** The menu's groups, for Appearance → Menu (labels and links only; agents added in Settings join "agents"). */
@@ -255,7 +260,7 @@ export default function Sidebar() {
         const list = guest ? [...shownItems].sort((x, y) => WORK_PAGES.indexOf(x.href) - WORK_PAGES.indexOf(y.href)) : shownItems;
         if (!list.length && (gid !== "agents" || guest || !showAll)) return null;
         return (
-          <div key={gid} className="contents">
+          <div key={gid} className="contents" data-hue={gid}>
             <span className={`sb-section panel-title px-2 pb-2 ${gi === 0 ? "pt-1" : "pt-4"}`}>{guest ? (gid === "setup" ? "Help" : groupLabel[gid]) : menu?.groupLabels?.[gid] || groupLabel[gid]}</span>
             {list.map((item) => renderItem(item))}
             {gid === "agents" && showAll && (

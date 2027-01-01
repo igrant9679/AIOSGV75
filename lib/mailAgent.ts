@@ -1973,6 +1973,8 @@ export async function mailView() {
     ruleRun: await ruleRunView(),
     /** a Yes may name another folder (rule 253): a page only offers it when the machine that does it knows how */
     otherFolder: true,
+    /** rule 328: this machine can say what to offer while a rule is made */
+    ideas: true,
     activity: st.activity.slice(0, 300).map((x) => ({ ...x, canPutBack: canPutBack(x) })),
     reports: st.reports.slice(0, 7),
     signIn: st.signIn ? { label: st.signIn.label, again: !!st.signIn.again, userCode: st.signIn.userCode, url: st.signIn.url, expiresAt: st.signIn.expiresAt } : null,

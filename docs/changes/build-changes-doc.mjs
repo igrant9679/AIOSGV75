@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.31",
+  version: "6.32",
 };
 
 const SUMMARY = [
@@ -47,6 +47,22 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Mail rules that suggest themselves, and a livelier look (31 Dec)",
+    intro: "You asked for a more intelligent \"Make a rule\", with folders to create and words for the fields, and for an app that is more interesting to look at (rules 328 and 329). Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "The rule is filled in for you", date: "31 Dec", what: "**Make a rule** on an email looks where that sender's mail lies now, and how you name your folders, and fills the form in. Under **Ready to use** are other whole rules: everyone at that company, only that subject, keep it in the inbox and tell me." },
+      { name: "Folders to create", date: "31 Dec", what: "**Make a new one** offers folders that don't exist yet, named the way you name yours: a person beside your other people, a company beside your other vendors. The folder is made the first time an email goes there. **Folders you have** stands above it, each with the reason." },
+      { name: "Words for each field", date: "31 Dec", what: "Under From, Subject, Sent to, Mentions and But not stand words that fit, with how many emails have them. One press puts one in." },
+      { name: "Say it in your own words", date: "31 Dec", what: "\"Put invoices from the garden shop in a folder of their own\", then **Write the rule**. Claude writes it into the form; it goes to Trash only when you say so, and nothing is saved until you press **Save rule**." },
+      { name: "See it before you save it", date: "31 Dec", what: "Beside the form stands which emails of the last 30 days the rule would take, and it changes as you type. **Save, and move the … in the inbox** does it for those too, after one question; each can be put back for 30 days." },
+      { name: "From the Inbox as well", date: "31 Dec", what: "An email's card in the Inbox has **Make a rule** now, and **+ New rule** can start from someone who writes often." },
+      { name: "A drawn header on every page", date: "31 Dec", what: "Night-blue, with a labyrinth that no other page has. The menu is night-blue too, and each card, on the Board, in the Inbox and among the agents, has a small picture that says what it is." },
+      { name: "Your fleet as a picture", date: "31 Dec", what: "The Hub opens with a greeting, four figures (waiting on you, running now, done in the last day, machines on) and your machines around Daedalus: which are on, and which are at work." },
+      { name: "Calm when you want it", date: "31 Dec", what: "**Appearance → Look → Graphics** has Vivid and Calm; Calm is the look from before. The choice stays in that browser." },
+      { name: "An open page costs less", date: "31 Dec", what: "The turning emblem made an open page draw itself 60 times a second. It turns in small steps now and looks the same: 3% of one processor core instead of 18%, measured in a browser without a graphics card." },
+    ],
+  },
   {
     title: "Fewer questions from Autopilot, and taps that hold during an update (31 Dec)",
     intro: "Taken from what your two Autopilot sessions really asked: five of one session's twelve questions were of the same kind, and the lists of things to try had grown to 68 and 200 lines that nobody had tried (rules 325 and 326). The third part is the error you met while a machine updated (rule 327). Built, tested and put live on your word on 31 December (c238537).",
@@ -2074,6 +2090,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.32: mail rules that suggest themselves, with folders to create (rule 328), and the vivid look (rule 329)." },
   { date: "31 Dec 2026", change: "6.31: an answer that holds for every question like it (rule 325), a short list of things to try (rule 326), and taps that go through while a machine updates (rule 327)." },
   { date: "31 Dec 2026", change: "6.30: a scheduled run that can't be done at its time is written elsewhere or waits (rule 323), and the Overview agrees with the Inbox (rule 324)." },
   { date: "31 Dec 2026", change: "6.29: a page that couldn't read something says so instead of looking empty (rule 322). Released fa92cdb." },

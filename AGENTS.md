@@ -93,6 +93,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `buildShare.ts` + `buildShareRules.ts` (rules 124, 240: a machine takes the finished build from one that runs it already),
   `rollout.ts` + `rolloutRules.ts` (rule 128: Update all as a staged rollout, the biggest machine first),
   `mailFilterRules.ts` (the owner's own rules for their mail: sender, recipient, subject, words; rule 243; what stays, what is listed and what is told: `mailRules.ts`, rule 244),
+  `mailIdeas.ts` + `mailIdeaRules.ts` (what a mail rule could be: whole rules, words for its fields, folders to make; rule 328; the form is
+  `components/hub/MailRuleForm.tsx` + `MailIdeas.tsx` + `useRuleIdeas.ts`, its styles app/mail-ideas.css),
   `mailFolderRules.ts` (every mailbox's folders to pick one from: which are offered, found, or new; rule 253),
   `mailHabits.ts` + `mailHabitRules.ts` (rules suggested from how the owner sorts their mail: the weekly look, and the counting; rule 245; many senders taken as one rule, rule 246),
   `drafts.ts` + `draftRules.ts` (words that go out in the owner's name: read whole, then Yes / Change it / No, in the Inbox's `DraftCard`; rule 247),
@@ -134,6 +136,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `menuGroups.ts` (the menu's groups, the number beside the Inbox) + `components/useWaiting.ts` (one shared count of what
   waits), `pageJumpRules.ts` + `components/PageJump.tsx` ("On this page"), `waitGroups.ts` (the Inbox's filter),
   `components/hub/HubNow.tsx` (what waits and runs, on the Hub), `components/ui/Choices.tsx` (one of a few); rule 260,
+  `glyphRules.ts` + `components/ui/Glyph.tsx` (a card's picture), `labyrinthRules.ts` + `components/ui/Labyrinth.tsx` (a page's drawing),
+  `fleetPictureRules.ts` + `components/hub/HubHero.tsx` (the fleet on the Hub), `components/ui/Nothing.tsx` (an empty place), app/vivid.css; rule 329,
   `asked.ts` + `askedRules.ts` (one session's question by itself, for whoever tapped its alert, or what became of it; rule 258),
   `oneByOneRules.ts` + `components/hub/OneByOne.tsx` (what waits, one card at a time; the offers of finished sessions; rule 262;
   each question an Autopilot run keeps: rule 301; its buttons, `quickAnswers` in needsYouRules.ts: rule 302; what the session would choose, `adviceIn` in autopilotRules.ts: rule 306;
@@ -5795,6 +5799,31 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       and `inWords` (lib/versionWatchRules.ts) does it for the Inbox's own taps.
     - The version that starts an update is the old one: a change here helps from the update after the one that brings it.
     Tests: scripts/test-held-code.mjs, scripts/test-version-watch.mjs.
+328. **A mail rule is suggested, not typed.** (2026-12-31, the owner: make "Make a rule" more intelligent, suggest folders to be created, suggest
+    what to put in the fields.) The form (components/hub/MailRuleForm.tsx, MailIdeas.tsx) starts from an email or a frequent sender and offers:
+    whole rules (**Ready to use**), words for each field, and folders, theirs (**Folders you have**) and new ones (**Make a new one**). Made from
+    an email, the likeliest rule to file it stands in the form already, and the page says that it filled it in. Nothing is saved without Save.
+    - lib/mailIdeaRules.ts (pure) does the thinking. A new folder is named the way the owner names theirs: among people's folders like "JSmith"
+      it is "NOtten", beside the vendors it is the company's name. A person is never proposed for a folder where only their company's invoices
+      lie. `@gmail.com` and its like are never a sender (`SHARED_DOMAINS`, always through `siteOf`).
+    - lib/mailIdeas.ts reads on the agents' home only: HEADERS of that sender's and their company's mail in every folder (180 days) and of the inbox
+      (30 days), held in memory for minutes, never written down, nothing moved. A home that can't yet says nothing of `ideas` (rule 25): the form then
+      suggests from the names and folders, and never claims that there was no mail. After 7 s it does the same and doesn't wait.
+    - Claude (`claudeNoTools`, the email model) adds two or three ideas once per email the form is opened from, and writes rules from the owner's own
+      words. What others wrote is fenced as data; to Trash only when the owner's words say so; quietly nothing when Claude is out.
+    - The link on an Inbox card (`also`, `ruleFrom`) carries the email's id only: an address or a subject never stands in an address line.
+    Tests: scripts/test-mail-ideas.mjs, scripts/test-rule-ideas.mjs (stand-in Microsoft and IMAP servers), scripts/test-agent-waiting.mjs.
+329. **The vivid look.** (2026-12-31, the owner: more graphically interesting, more visually impressive.) In the Studio frame,
+    `data-graphics="vivid"` (Appearance → Graphics, the default; `calm` is the look from before) gives each page a night-blue header with a labyrinth of
+    its own, the Hub a picture of the fleet, a night-blue menu, a picture on every card, and a drawing where a list is empty. All of it is in
+    app/vivid.css, under that attribute; `.vivid-only` / `.calm-only` mark what only one of them shows.
+    - It is decoration: what a picture says stands in words next to it, `aria-hidden`, and none of its colours means something (amber, red and
+      green keep their meaning, rule 260). A new kind of card, agent or page outside the menu needs a picture in lib/glyphRules.ts (the test says so).
+    - A place that overrides `--tone-*` must write `--color-*` again: those are computed on :root, and the words come out dark on dark.
+    - `Nothing` (components/ui/Nothing.tsx) only for what was asked and came back empty; until then "Looking…" (rule 322).
+    - What turns for ever turns in steps: the emblem redrew the page 60 times a second (18% of a core without a graphics card, 3% in steps of 2°).
+      Anything else moves a few times and stands still; none of it moves with Animation reduced or off.
+    Tests: scripts/test-labyrinth.mjs, scripts/test-fleet-picture.mjs, scripts/test-glyphs.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

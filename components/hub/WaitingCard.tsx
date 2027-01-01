@@ -8,11 +8,13 @@ import { endOf, endsAsking, saysMore, settledSay, type Words } from "@/lib/asked
 import type { BoardAction, BoardItem } from "@/lib/board";
 import { firstTicks, forTicked, ticksOf } from "@/lib/missedRules";
 import { goingLabel, saysNo, sentLine, withGoing, type GoingPick } from "@/lib/keepGoingRules";
+import { glyphOf } from "@/lib/glyphRules";
 import { ASK_LABEL } from "@/lib/needsYouRules";
 import { leftSaid } from "@/lib/promptCardRules";
 import { appendSpoken } from "@/lib/voiceRules";
 import Markdown from "../Markdown";
 import MicButton from "../MicButton";
+import Glyph from "../ui/Glyph";
 import { Btn, Card, FullWords, post } from "../InboxParts";
 import CardLink from "./CardLink";
 import { ago } from "./common";
@@ -194,6 +196,7 @@ function Asked({ item, canAct, owner, onDone, view, onClose, slim }: { item: Boa
   return (
     <Card tone={offer ? undefined : "amber"}>
       <div className="flex items-center gap-2 text-[11px]">
+        <Glyph of={glyphOf(item)} />
         <span className={`rounded-md font-medium ${offer ? "text-ink-dim" : "px-1.5 py-0.5"}`} style={offer ? undefined : { background: ACCENTS.amber.soft, color: ACCENTS.amber.base }}>
           {item.kindLabel}
         </span>
@@ -310,6 +313,11 @@ function Asked({ item, canAct, owner, onDone, view, onClose, slim }: { item: Boa
         {item.href && (
           <CardLink href={item.href} className={item.hrefLabel ? "flex min-h-[44px] items-center rounded-xl border px-4 text-[14px] font-medium" : "flex min-h-[36px] items-center rounded-xl border border-line px-3 text-[12px] text-ink-dim"} style={item.hrefLabel ? { borderColor: ACCENTS.violet.border, background: ACCENTS.violet.soft, color: ACCENTS.violet.base } : undefined}>
             {item.hrefLabel ?? "Open"}
+          </CardLink>
+        )}
+        {owner && item.also && (
+          <CardLink href={item.also.href} className="flex min-h-[36px] items-center rounded-xl border border-line px-3 text-[12px] text-ink-dim">
+            {item.also.label}
           </CardLink>
         )}
         {owner && <SnoozeButton item={item} disabled={busy !== null} onDone={onDone} />}

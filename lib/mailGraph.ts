@@ -316,6 +316,33 @@ export async function allSince(token: string, since: number, max: number): Promi
   return out.slice(0, max);
 }
 
+const BRIEF = "receivedDateTime,subject,from,toRecipients,ccRecipients,isRead,isDraft,parentFolderId";
+type Brief = GraphMessage & { isDraft?: boolean };
+async function briefPages(token: string, url: string | undefined, max: number): Promise<Brief[]> {
+  const out: Brief[] = [];
+  while (url && out.length < max) {
+    const j: { value?: Brief[]; "@odata.nextLink"?: string } = await g(token, url);
+    out.push(...(j.value ?? []));
+    url = j["@odata.nextLink"];
+  }
+  return out.slice(0, max);
+}
+/** Rule 328: who wrote to the inbox since a time, to whom and about what (no text), newest first. */
+export const inboxBriefs = (token: string, since: number, max: number) => briefPages(token, `/me/mailFolders/inbox/messages?$select=${BRIEF}&$filter=receivedDateTime ge ${new Date(since).toISOString()}&$orderby=receivedDateTime desc&$top=200`, max);
+/**
+ * Rule 328: the mail from any of these (addresses, domains) in every folder (no text). Microsoft's search looks for
+ * words, so the caller checks each sender; `address` is asked for by itself when the search refuses or misses it.
+ */
+export async function fromAnywhere(token: string, who: string[], address: string, max: number): Promise<Brief[]> {
+  const words = who.map((w) => `from:${w.replace(/["'\\\s]/g, "")}`).join(" OR ");
+  const found = await briefPages(token, `/me/messages?$search=${encodeURIComponent(`"${words}"`)}&$select=${BRIEF}&$top=100`, max).catch((e: { graphStatus?: number }) => {
+    if (e.graphStatus !== 400 && e.graphStatus !== 501) throw e;
+    return [] as Brief[];
+  });
+  if (!/.@./.test(address) || found.some((m) => m.from?.emailAddress?.address?.toLowerCase() === address)) return found;
+  return [...found, ...(await briefPages(token, `/me/messages?$select=${BRIEF}&$filter=from/emailAddress/address eq '${encodeURIComponent(address.replace(/'/g, "''"))}'&$top=100`, max))];
+}
+
 /** "deleteditems" is the mailbox's own Deleted Items: recoverable, never a permanent delete. */
 export const trash = (token: string, id: string) => moveTo(token, id, "deleteditems");
 

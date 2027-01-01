@@ -3,12 +3,20 @@
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import { metaForPath } from "@/lib/accents";
+import { pageGlyph } from "@/lib/glyphRules";
+import { groupOf } from "@/lib/menuGroups";
+import { PageIcon } from "../Sidebar";
+import { GlyphPicture } from "./Glyph";
+import Labyrinth from "./Labyrinth";
 
 /**
  * Slim page-identity strip rendered above every page's content: accent title,
  * tagline, and a scanning hairline in the page's color. Keyed on pathname so
  * it re-animates on navigation. Colors resolve through --page-accent (set by
  * DeckFrame), so dynamic /agent/<id> pages get their registry accent too.
+ *
+ * Rule 329: in the Studio frame with vivid graphics it is a night-blue header with the page's icon, name and line, and a
+ * labyrinth of its own, in the colours of the menu group the page belongs to (app/vivid.css).
  */
 const ACCENT = "var(--page-accent, var(--ac-cyan))";
 const GLOW = "color-mix(in srgb, var(--page-accent, var(--ac-cyan)) 55%, transparent)";
@@ -16,6 +24,7 @@ const GLOW = "color-mix(in srgb, var(--page-accent, var(--ac-cyan)) 55%, transpa
 export default function PageHero() {
   const pathname = usePathname();
   const meta = metaForPath(pathname);
+  const own = pageGlyph(pathname);
   return (
     <motion.div
       key={pathname}
@@ -23,7 +32,19 @@ export default function PageHero() {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
       className={`page-hero relative mb-4 overflow-hidden px-1 ${pathname === "/" ? "hero-hidden" : ""}`}
+      data-hue={groupOf(pathname)}
     >
+      <div data-page-header className="vivid-only hero-night">
+        <span aria-hidden className="hero-icon">
+          {own ? <GlyphPicture of={own} /> : <PageIcon path={pathname} />}
+        </span>
+        <span className="hero-words">
+          {/* the page's heading is the bar's h1: this is the same words, drawn */}
+          <span aria-hidden className="hero-title">{meta.title}</span>
+          <span className="hero-line-say">{meta.tagline}</span>
+        </span>
+        <Labyrinth seed={pathname} className="hero-lab" />
+      </div>
       {/* MissionCommand look only: orbit lines and a soft dot field in the page's color, behind the text */}
       <svg aria-hidden className="hero-art pointer-events-none absolute inset-y-0 right-0 hidden h-full w-[46%]" viewBox="0 0 400 80" preserveAspectRatio="xMaxYMid slice">
         <defs>
@@ -48,7 +69,7 @@ export default function PageHero() {
           <circle cx="273" cy="62" r="2.6" fill="currentColor" opacity="0.6" />
         </g>
       </svg>
-      <div className="relative flex items-baseline justify-between gap-3">
+      <div className="calm-only relative flex items-baseline justify-between gap-3">
         <div className="flex min-w-0 items-baseline gap-3">
           <h2 className="label-caps shrink-0 font-display text-xl font-bold tracking-[0.12em]" style={{ color: ACCENT }}>
             {meta.title}

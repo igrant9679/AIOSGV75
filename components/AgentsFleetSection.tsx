@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import BuiltinAgents from "./hub/BuiltinAgents";
 import Markdown from "./Markdown";
+import { hueOf } from "@/lib/glyphRules";
+import { GlyphOf } from "./ui/Glyph";
 import { scheduleText, type FleetAgent, type AgentSchedule, type AgentTool } from "@/lib/fleetAgentRules";
 
 /** /agents (rule 50): the owner's own standing agents — make one, run it, schedule it, see how it went. */
@@ -254,7 +256,7 @@ export default function AgentsFleetSection() {
             return (
               <div key={a.id} className="panel flex flex-col gap-2 p-4" style={{ opacity: a.enabled ? 1 : 0.6 }}>
                 <div className="flex items-center gap-2">
-                  <span className="text-xl">{a.icon}</span>
+                  <GlyphOf hue={hueOf(a.name)} size="lg" calm={<span className="text-xl">{a.icon}</span>}>{a.icon}</GlyphOf>
                   <span className="min-w-0 flex-1">
                     <b className="block truncate text-[14px] text-ink">{a.name}</b>
                     <span className="block truncate text-[11px] text-ink-faint">{TOOL_NAME[a.tool]}{a.tool === "hermes" && a.bot ? ` · ${a.bot}` : ""} · {machine} · {a.access === "edit" ? "may change files" : "answer only"} · {scheduleText(a.schedule)}</span>
@@ -296,7 +298,10 @@ export default function AgentsFleetSection() {
         <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
           {(view?.templates ?? []).map((t) => (
             <div key={t.name} className="flex flex-col gap-1.5 rounded-xl border border-line p-3">
-              <p className="text-[13px] font-semibold text-ink">{t.icon} {t.name}</p>
+              <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+                <GlyphOf hue={hueOf(t.name)} calm={`${t.icon} `}>{t.icon}</GlyphOf>
+                {t.name}
+              </p>
               <p className="line-clamp-3 text-[12px] leading-5 text-ink-dim">{t.task}</p>
               <p className="text-[11px] text-ink-faint">{TOOL_NAME[t.tool]} · {scheduleText(t.schedule)}</p>
               <button type="button" className={`${ghost} self-end`} onClick={() => { setDraft({ ...EMPTY, ...t }); window.scrollTo({ top: 0, behavior: "smooth" }); }}>+ Add</button>

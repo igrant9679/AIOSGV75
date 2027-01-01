@@ -16,6 +16,7 @@ import { isEmbeddingModel } from "@/lib/modelKind";
 import MicButton from "./MicButton";
 import { appendSpoken } from "@/lib/voiceRules";
 import HubHistory from "./hub/HubHistory";
+import HubHero from "./hub/HubHero";
 import HubNow from "./hub/HubNow";
 import type { HubEntry } from "@/lib/hubHistoryRules";
 import { doorPrompt, type FrontDoor } from "@/lib/frontDoorRules";
@@ -447,7 +448,8 @@ export default function HubSection() {
   const first = (net?.ownerName || "").split(" ")[0];
   return (
     <div className="hub-grid">
-      <h2 className="hub-hello text-[17px] font-semibold tracking-tight text-ink">Welcome back{first ? `, ${first}` : ""}</h2>
+      <h2 className="calm-only hub-hello text-[17px] font-semibold tracking-tight text-ink">Welcome back{first ? `, ${first}` : ""}</h2>
+      <HubHero board={board} name={first} />
 
       <div className="hub-ask panel flex min-w-0 flex-col gap-3 p-4">
         <p className="text-[15px] font-semibold text-ink">Ask <Product /></p>

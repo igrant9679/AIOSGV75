@@ -4,11 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
 import { answerSay, canStand, isBlocked, isGone, isOn, isSparing, isStuck, openAsks, pilotDone, pilotHow, pilotNow, pilotSaid, pilotStory, quietSay, sentSay, SHUT, type PilotView, type Sent } from "@/lib/autopilotViewRules";
 import type { BoardItem } from "@/lib/board";
+import { glyphOf } from "@/lib/glyphRules";
 import { sureWords, twoTaps } from "@/lib/needsYouRules";
 import type { Going } from "@/lib/keepGoingRules";
 import { appendSpoken } from "@/lib/voiceRules";
 import MicButton from "../MicButton";
 import { Btn, Card, post } from "../InboxParts";
+import Glyph from "../ui/Glyph";
 import CardLink from "./CardLink";
 import { ago } from "./common";
 import { DueBy } from "./DueBy";
@@ -466,6 +468,7 @@ export function PilotCard({ item, canAct, onDone }: { item: BoardItem; canAct: b
   return (
     <Card tone="amber">
       <div className="flex items-center gap-2 text-[11px]">
+        <Glyph of={glyphOf(item)} />
         <span className="rounded-md px-1.5 py-0.5 font-medium" style={{ background: ACCENTS.amber.soft, color: ACCENTS.amber.base }}>
           {item.kindLabel}
         </span>

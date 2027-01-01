@@ -64,6 +64,7 @@ function DeckFrame({ children }: { children: ReactNode }) {
         <div className="page-tint pointer-events-none fixed inset-0" />
         <div className="grid-bg pointer-events-none fixed inset-0" />
       </div>
+      <div aria-hidden className="vivid-only aurora pointer-events-none fixed inset-0" />
 
       <CommandPalette />
       <ShortcutsOverlay />

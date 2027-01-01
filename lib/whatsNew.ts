@@ -17,6 +17,8 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 329, day: "2026-12-31", title: "A livelier look", say: "Every page has a drawn header of its own, the Hub shows your machines as a picture, the menu is night-blue, and each card has a picture that says what it is. Appearance, then Graphics, switches it to Calm, the plain look from before.", href: "/appearance" },
+  { rule: 328, day: "2026-12-31", title: "Make a rule suggests the whole rule", say: "Press Make a rule on an email and the form is filled in from where that sender’s mail lies now. It offers whole rules, words for each field, and new folders named the way you name yours, and shows which emails it would take. You can also just say what you want. Nothing is saved until you press Save rule.", href: "/mail?tab=rules" },
   { rule: 327, day: "2026-12-31", title: "Taps keep working during an update", say: "In the last minutes of an update, a tap could end in “Cannot find module” although nothing was wrong with it. Now Daedalus loads all of its own code before the files are replaced, so what you press goes through. It helps from the next update after this one.", href: "/fleet" },
   { rule: 326, day: "2026-12-31", title: "A short list of things to try", say: "What to try had grown to dozens of lines. Now the session tries what it can by itself, and the list holds what is left: what only a person can do on top, then what didn’t work.", href: "/inbox" },
   { rule: 325, day: "2026-12-31", title: "Say yes once for every question like it", say: "Under a yes or no question from Autopilot you can tick that your answer holds for every question like it. Your standing answers on its card shows what it did by each one, and Ask me again ends it.", href: "/inbox" },
