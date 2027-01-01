@@ -20,11 +20,11 @@ export interface Asked {
   at: number;
 }
 
-async function ask(n: BuildNotice, token: string): Promise<BuildSays | null> {
+async function ask(n: BuildNotice, token: string, at: number): Promise<BuildSays | null> {
   const repo = `/repos/${n.repo}`;
   const { sha } = await rest<{ sha: string }>(`${repo}/commits/${n.sha}`, token);
   const { workflow_runs } = await rest<{ workflow_runs: Run[] }>(`${repo}/actions/runs?head_sha=${sha}&per_page=50`, token);
-  const failed = runOf(n, workflow_runs ?? []);
+  const failed = runOf(n, workflow_runs ?? [], at);
   if (!failed) return null;
   if (passedOnRerun(failed)) return buildSays(failed, [], []);
   let later: Run[] = [];
@@ -60,17 +60,20 @@ export async function askBuilds(open: Asked[]): Promise<Map<string, BuildSays>> 
       const token = tokens.get(login);
       if (!token) continue;
       try {
-        const says = await ask(n, token);
+        const says = await ask(n, token, x.at);
         if (says) out.set(x.id, says);
+        wait(x);
         break;
       } catch (e) {
         const status = e instanceof GitHubError ? e.status : undefined;
-        if (status === 403 || status === 429) {
-          for (const d of due) if (!out.has(d.x.id)) wait(d.x, REFUSED); // too many questions, or not allowed: not again and again
+        if (status === 429 || (e instanceof GitHubError && e.tooMany)) {
+          for (const d of due) if (!out.has(d.x.id)) wait(d.x, REFUSED); // too many questions: GitHub is left alone
           return out;
         }
+        // this account may not look there (a company's own sign-in): another one may, and the other notices are asked about all the same
+        if (status === 403) wait(x, REFUSED);
         if (status === undefined || status >= 500) break; // no internet, or GitHub has trouble: asked again in its turn
-        // 401, 404, 422: this account doesn't see it
+        // 401, 403, 404, 422: this account doesn't see it
       }
     }
   }
