@@ -119,7 +119,7 @@ export default function TeamPanel({ hub }: { hub: HubSnapshot | null }) {
           </SmallButton>
         </div>
 
-        {editing && <MemberForm hub={hub} initial={editing} onClose={() => setEditing(null)} onSaved={load} />}
+        {editing && <MemberForm key={editing.id ?? "new"} hub={hub} initial={editing} onClose={() => setEditing(null)} onSaved={load} />}
 
         {/* channel */}
         <div ref={box} className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto rounded-lg bg-white/[0.02] p-2">
