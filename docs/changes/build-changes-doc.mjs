@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Mail rules that suggest themselves, and a livelier look (31 Dec)",
-    intro: "You asked for a more intelligent \"Make a rule\", with folders to create and words for the fields, and for an app that is more interesting to look at (rules 328 and 329). Built and tested on 31 December, not released yet.",
+    intro: "You asked for a more intelligent \"Make a rule\", with folders to create and words for the fields, and for an app that is more interesting to look at (rules 328 and 329). Built, tested and put live by Autopilot on 31 December (1214741).",
     items: [
       { name: "The rule is filled in for you", date: "31 Dec", what: "**Make a rule** on an email looks where that sender's mail lies now, and how you name your folders, and fills the form in. Under **Ready to use** are other whole rules: everyone at that company, only that subject, keep it in the inbox and tell me." },
       { name: "Folders to create", date: "31 Dec", what: "**Make a new one** offers folders that don't exist yet, named the way you name yours: a person beside your other people, a company beside your other vendors. The folder is made the first time an email goes there. **Folders you have** stands above it, each with the reason." },
