@@ -6422,15 +6422,21 @@ manual is `/guide` (source: `lib/guideContent.ts`).
 365. **A command nobody described is said in plain words too, PowerShell included.** (2027-01-01. Rule 288 took the steps into a folder and the
     settings off a command and showed the rest as typed. That was enough for Claude, which describes nearly every command; Codex describes none, and on
     Windows it writes PowerShell. On one computer 564 of 1,886 Codex steps read like "Running $p='C:…'; Add-Type @'; using System…", now 143 do.)
-    - `commandWords` (lib/stepWords.ts) cuts the line into its commands (`cut`, which knows quotes, brackets, `@'…'@` and `<<EOF`), says what each does
-      (`partOf`) and names what matters most: what RUNS, else a program written on the spot, else what is changed, searched, read, looked at.
+    - `commandWords` (lib/stepWords.ts) cuts the line into its commands (`cut`, which knows quotes, brackets, notes, `@'…'@`, `<<EOF` and a single `&`),
+      says what each does (`partsOf`, `ownParts`) and names what matters most: what RUNS, else a program written on the spot, else what is changed,
+      searched, read, looked at. A line it can't read for certain keeps its own words (`partsOf` gives null).
     - Never say less than it does: a command that only looks counts as one only while every stage after its `|` merely shows, and nothing goes into a
       file. `Get-ChildItem *.tmp | Remove-Item` stays as it is written, and what is deleted or moved beside a program that runs stays in the line.
+      An outside reading found eight ways past that on the same day, all closed: what follows `bash -c "…"` (`givenTo` opens every shell, `partsOf` reads
+      on); a lone `&`; what stands in `$(…)`, backticks or `<(…)` and runs first (`hidden`); a note or a here-document before the real command; a file
+      written in a later stage; and PowerShell's blocks. Those are asked the safe way round (`tellsOnly`): each word that stands where a command can stand,
+      and each thing asked of an object, has to be on a list, so `% { $_.Delete() }` is never a look. A new harmless word goes on the list, never the reverse.
     - A script goes by its own name ("Running sourdough.py 1 merge"), without what starts it, where its words go, and the last "| Select-Object -Last 20".
     - The shell's own loops and conditions say what stands in them; one that only asks again and again is "Waiting for something".
     - Where nothing can be told (a lone `cd`, a `case`) the old words stay (`bareCommand`). The exact call is still one press or one
       hover away, and a permission request still shows the command itself (rule 284).
-    Tests: scripts/test-step-words.mjs. Before changing these words, compare old and new on real steps of Codex (`/api/hub/sessions?thread=`).
+    Tests: scripts/test-step-words.mjs. Before changing these words, compare old and new on real steps of Codex (`/api/hub/sessions?thread=`) and on
+    Claude's commands in the transcripts (1,886 and 10,767 of them for these repairs).
 
 ## Dev cycle (production server auto-starts at login)
 

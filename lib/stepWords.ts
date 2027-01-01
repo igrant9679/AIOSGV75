@@ -40,7 +40,7 @@ function shortPaths(s: string): string {
 /** What a command does when nobody described it: without the steps into a folder and the settings that lead it in. */
 function bareCommand(v: unknown): string {
   const raw = Array.isArray(v) ? v.join(" ") : typeof v === "string" ? v : "";
-  let s = flat(raw.trim().replace(/;?\s*\n+/g, "; "));
+  let s = flat(raw.trim().slice(0, 8_000).replace(/;?\s*\n+/g, "; "));
   s = s.replace(/^(?:bash|sh|zsh|powershell(?:\.exe)?|pwsh|cmd(?:\.exe)?)\s+(?:-\w+\s+|\/\w\s+)*(?=["'\w])/i, "").replace(/^(["'])(.*)\1$/, "$2");
   for (let i = 0; i < 6; i++) {
     const t = s.replace(/^(?:cd|export|set|Set-Location)\s[^;&|]*(?:&&|;)\s*/i, "").replace(/^\w+=(?:["'$][^;&]*|[^\s;&|"']+)\s*(?:&&|;)\s*/, "").replace(/^#[^;]*;\s*/, "").replace(/^\w+=(?:"[^"]*"|'[^']*'|[^\s"']+)\s+(?=[\w./])/, "");
@@ -56,27 +56,109 @@ function bareCommand(v: unknown): string {
  * Rule 365: a command line in plain words. 651 of 1,886 steps of one computer's Codex sessions read "Running $p='C:…'; Add-Type @'; using
  * System…": Codex gives its commands no description, and on Windows they are PowerShell. What only reads, searches or looks is said as
  * that, a program written on the spot is called one, and everything else keeps its own words, without what leads it in. Never said as
- * reading: a line that also changes something (`… | Remove-Item`, `> beds.md`).
+ * reading: a line that also changes something (`… | Remove-Item`, `> beds.md`, `bash -c "rm -rf dist" && ls`, `R=$(npm publish); ls`).
  */
-type Word = { t: string; at: number; q: boolean };
+type Word = { t: string; at: number; to: number; q: boolean };
 const TEXT_HERE = "\u0001"; // stands where a command had a text written out in it: @'…'@
-/** Cut where one command ends and the next begins; `pipes`: where one hands on to the next. What a here-document holds is left out. */
-function cut(text: string, pipes = false): string[] {
+
+/** A text that begins with "<<EOF", and the word that ends what follows it. */
+const hereWord = (text: string, i: number): { word: string; long: number } | null => {
+  const m = text[i] === "<" && text[i + 1] === "<" ? /^<<-?\s*(?:\\|["'])?([A-Za-z_][\w.-]*)["']?/.exec(text.slice(i, i + 80)) : null;
+  return m ? { word: m[1], long: m[0].length } : null;
+};
+/** Where the texts that begin below this line's end are over: the last sign of the word that ends the last one. */
+function pastHeres(text: string, line: number, words: string[]): number {
+  let at = line;
+  for (const w of words) {
+    const end = new RegExp(`\\n[ \\t]*${w.replace(/[.-]/g, "\\$&")}[ \\t]*(?=\\r?\\n|\\)|$)`).exec(text.slice(at));
+    if (!end) return text.length;
+    at += end.index + end[0].length;
+  }
+  return at;
+}
+/** PowerShell: "C:\shop\" ends at its last sign; \" within a text that goes to another program doesn't. */
+const ends = (text: string, i: number): boolean => text[i + 1] === '"' && /[\s;|&)]/.test(text[i + 2] ?? " ");
+const noteStarts = (text: string, i: number): boolean => text[i] === "#" && (i === 0 || /[\s;&|(]/.test(text[i - 1]));
+/** Where the bracket that was opened just before `from` is closed again; the text's length when it never is. */
+function closes(text: string, from: number, ps = false): number {
+  const open: string[] = ["("];
+  let heres: string[] = [];
+  for (let i = from; i < text.length; i++) {
+    const c = text[i];
+    const inText = open[open.length - 1] === '"';
+    if (c === "\\" && (inText ? /["\\$`]/ : /["'()\\$`;&|]/).test(text[i + 1] ?? "")) {
+      if (ps && inText && ends(text, i)) continue;
+      i++;
+      continue;
+    }
+    if (c === "$" && text[i + 1] === "(") {
+      open.push("(");
+      i++;
+      continue;
+    }
+    if (c === '"') {
+      if (inText) open.pop();
+      else open.push('"');
+      continue;
+    }
+    if (inText) continue;
+    if (c === "'") {
+      const to = text.indexOf("'", i + 1);
+      if (to < 0) return text.length;
+      i = to;
+    } else if (c === "(") open.push("(");
+    else if (c === ")") {
+      open.pop();
+      if (!open.length) return i;
+    } else if (noteStarts(text, i)) {
+      const line = text.indexOf("\n", i);
+      if (line < 0) return text.length;
+      i = line - 1;
+    } else if (c === "<" && text.startsWith("<<<", i)) i += 2;
+    else if (c === "<") {
+      const here = hereWord(text, i);
+      if (here) {
+        heres.push(here.word);
+        i += here.long - 1;
+      }
+    } else if (c === "\n" && heres.length) {
+      i = pastHeres(text, i, heres) - 1;
+      heres = [];
+    }
+  }
+  return text.length;
+}
+/**
+ * Cut where one command ends and the next begins; `pipes`: where one hands on to the next. Notes, and what a here-document holds, are
+ * left out. `open`: it never came out of a bracket or a quote, so it may have been read wrongly.
+ */
+function cut(text: string, pipes: boolean, ps: boolean, open?: { yes?: boolean }): string[] {
   const all: string[] = [];
   let now = "";
   let quote = "";
   let depth = 0;
+  let ink = ""; // the last sign of this command that isn't a space
+  let heres: string[] = [];
   const end = () => {
     if (now.trim()) all.push(now.trim());
     now = "";
+    ink = "";
   };
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     const next = text[i + 1] ?? "";
+    if (c === "$" && next === "(" && quote !== "'") {
+      const to = closes(text, i + 2, ps);
+      if (to >= text.length && open) open.yes = true;
+      now += text.slice(i, to + 1);
+      ink = ")";
+      i = to;
+      continue;
+    }
     if (quote) {
       now += c;
       if (c === quote) quote = "";
-      else if (quote === '"' && ((c === "`" && next) || (c === "\\" && next === '"' && /[^\s;|&)]/.test(text[i + 2] ?? "")))) {
+      else if (quote === '"' && next && (ps ? c === "`" || (c === "\\" && next === '"' && !ends(text, i)) : c === "\\")) {
         now += next;
         i++;
       }
@@ -85,59 +167,95 @@ function cut(text: string, pipes = false): string[] {
     if (c === "@" && (next === "'" || next === '"')) {
       const to = text.indexOf(`\n${next}@`, i);
       now += TEXT_HERE;
+      ink = TEXT_HERE;
       i = to < 0 ? text.length : to + 2;
       continue;
     }
-    const here = c === "<" && next === "<" ? /^<<-?\s*["']?(\w+)["']?/.exec(text.slice(i, i + 60)) : null;
-    if (here) {
-      const line = text.indexOf("\n", i);
-      const last = line < 0 ? null : new RegExp(`\\n\\s*${here[1]}(?=\\r?\\n|$)`).exec(text.slice(line));
-      now += `<<${here[1]}${text.slice(i + here[0].length, line < 0 ? text.length : line)}`;
-      i = last ? line + last.index + last[0].length - 1 : text.length;
+    if (c === "<" && text.startsWith("<<<", i)) {
+      now += " <<< ";
+      ink = "<";
+      i += 2;
       continue;
     }
-    if (c === "#" && !now.trim()) {
+    const here = c === "<" ? hereWord(text, i) : null;
+    if (here) {
+      heres.push(here.word);
+      now += `<<${here.word.replace(/\W/g, "")}`;
+      ink = "x";
+      i += here.long - 1;
+      continue;
+    }
+    if (c === "<" && next === "#") {
+      const to = text.indexOf("#>", i + 2);
+      i = to < 0 ? text.length : to + 1;
+      continue;
+    }
+    if (noteStarts(text, i)) {
       const line = text.indexOf("\n", i);
-      i = line < 0 ? text.length : line;
+      i = line < 0 ? text.length : line - 1;
+      continue;
+    }
+    if (c === "\n" && heres.length) {
+      i = pastHeres(text, i, heres) - 1; // and then the line's end, as any other
+      heres = [];
+      if (depth === 0 && !pipes && !/[|&,]/.test(ink)) end();
+      else now += " ";
       continue;
     }
     if (c === "'" || c === '"') quote = c;
-    if ((c === "\\" && /[;'"&|\r\n]/.test(next)) || (c === "`" && /[\r\n]/.test(next))) {
+    if ((c === "\\" && /[;'"&|()\r\n]/.test(next)) || (c === "`" && /[\r\n]/.test(next))) {
       now += /[\r\n]/.test(next) ? " " : c + next;
+      if (/\S/.test(next)) ink = next === "&" || next === "|" ? "x" : next;
       i += next === "\r" && text[i + 2] === "\n" ? 2 : 1;
       continue;
     }
     if (/[({[]/.test(c)) depth++;
     if (/[)}\]]/.test(c)) depth = Math.max(0, depth - 1);
     if (depth === 0) {
-      if (pipes ? c === "|" : c === ";" || (c === "\n" && !/[|&,]\s*$/.test(now)) || (c === "&" && next === "&") || (c === "|" && next === "|")) {
-        if (c === next && /[&|]/.test(c)) i++;
+      // one "&" lets a command run on beside the next; not in ">&2", "&> oven.log", nor PowerShell's "& $tool"
+      const beside = c === "&" && next !== "&" && next !== ">" && !/[<>]/.test(text[i - 1] ?? "") && !!ink && !/[|({=,&]/.test(ink);
+      if (pipes ? c === "|" && ink !== ">" : c === ";" || beside || (c === "\n" && !/[|&,]/.test(ink)) || (c === "&" && next === "&") || (c === "|" && next === "|")) {
+        if ((c === next && /[&|]/.test(c)) || (pipes && next === "&")) i++; // "|&" hands on its errors too
         end();
         continue;
       }
     }
     now += c;
+    if (/\S/.test(c)) ink = c;
   }
+  if (open && (quote || depth)) open.yes = true;
   end();
   return all;
 }
-/** The words of one command, without their quotes, and where each begins. What stands in brackets, "$(git log -1)", is one word. */
-function wordsOf(s: string): Word[] {
+/** The words of one command, without their quotes, and where each begins and ends. What stands in brackets, "$(git log -1)", is one word. */
+function wordsOf(s: string, ps: boolean): Word[] {
   const all: Word[] = [];
   let word: Word | null = null;
   let quote = "";
   let depth = 0;
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
-    if (!quote && c === "(") depth++;
-    if (!quote && c === ")") depth = Math.max(0, depth - 1);
+    const opens = quote !== "'" && s[i + 1] === "(" && (c === "$" || (!quote && /[<>]/.test(c)));
+    if (!opens && !quote && c === "(" && s[i - 1] !== "\\") depth++;
+    if (!quote && c === ")" && s[i - 1] !== "\\") depth = Math.max(0, depth - 1);
     if (!quote && !depth && /\s/.test(c)) {
       word = null;
       continue;
     }
-    if (!word) all.push((word = { t: "", at: i, q: c === "'" || c === '"' }));
-    if (quote ? c === quote : c === "'" || c === '"') quote = quote ? "" : c;
+    // "hens>oven.log": where its words go stands by itself
+    if (!opens && !quote && !depth && word && (c === ">" || c === "<") && !/^[\d&*]?[<>]{0,2}$/.test(word.t)) word = null;
+    if (!word) all.push((word = { t: "", at: i, to: i, q: c === "'" || c === '"' }));
+    if (opens) {
+      const to = Math.min(closes(s, i + 2, ps), s.length - 1);
+      word.t += s.slice(i, to + 1);
+      word.to = to + 1;
+      i = to;
+      continue;
+    }
+    if (!ps && c === "\\" && quote !== "'" && (quote ? /["\\$`]/ : /["']/).test(s[i + 1] ?? "")) word.t += s[++i]; // \" is a sign of its text
+    else if (quote ? c === quote : c === "'" || c === '"') quote = quote ? "" : c;
     else word.t += c;
+    word.to = i + 1;
   }
   return all;
 }
@@ -145,9 +263,108 @@ function wordsOf(s: string): Word[] {
 const programOf = (t: string): string => (t.split(/[\\/]/).pop() ?? "").replace(/\.(?:exe|cmd|bat)$/i, "").toLowerCase();
 
 const ONLY_SHOWS = /^(?:select-object|select|sort-object|sort|where-object|where|\?|measure-object|measure|format-\w+|fl|ft|out-string|out-null|out-host|convertto-\w+|convertfrom-\w+|head|tail|wc|uniq|cat|group-object|get-unique|select-string|sls|grep|egrep|rg|findstr|cut|tr|more|less|nl|column|jq|foreach-object|foreach|%)$/;
-/** What in a block would make it more than a look. */
-const CHANGES = /\b(?:remove|set|new|move|copy|rename|add|clear|start|stop|invoke|out|write|export|import|expand|compress|restart|register|unregister)-(?!output|host|string|null)\w|\b(?:rm|del|mv|cp|git|npm|npx|node|python|ffmpeg)\b|(?:^|[\s{;(])&|::(?:write|delete|move|copy|create|append|open)|[^-=\d*]>/i;
 const TAKES = /^-{1,2}(?:tail|head|totalcount|first|last|skip|encoding|delimiter|readcount|erroraction|ea|filter|include|exclude|depth|context|destination|itemtype|name|value|property|attributes|glob|type|iglob|max-count|max-depth|after-context|before-context)$/i;
+const SEARCHES = /^(?:select-string|sls|rg|grep|egrep|findstr)$/;
+const SAVES = /^(?:set-content|out-file|add-content|tee-object|tee|export-csv)$/;
+const SHELL = /^(?:bash|sh|zsh|dash|powershell|pwsh|cmd)$/;
+
+/** Is this PowerShell? A "`" there is no command, and what stands in plain brackets is carried out. */
+const POWERSHELL = /(?:^|[\s;|({=&"'])(?:get|set|new|remove|copy|move|rename|add|clear|start|stop|write|read|out|select|where|foreach|sort|measure|format|group|test|join|split|resolve|import|export|convertto|convertfrom|invoke|compare|push|pop)-[a-z]{3,}|\$(?:_|null|true|false|env:\w+)(?!\w)|(?:^|[;\n])\s*\$\w+\s*=|\|\s*[%?]\s*\{/i;
+
+/** PowerShell's words that only tell something, and its own little words. */
+const PS_TELLS = /^(?:get-\w+|gc|gci|gi|gp|ls|dir|cat|type|echo|write-(?:output|host|warning|error|verbose|information)|test-\w+|join-path|split-path|resolve-path|convert-path|ffprobe|compare-object|new-timespan|if|elseif|else|foreach|for|while|switch|default|return|continue|break|exit|throw|try|catch|finally|param|in|begin|process|end|true|false|null)$/i;
+/** What may be asked of a thing without changing one. */
+const PS_ASKS = /^(?:trim|trimstart|trimend|split|replace|tostring|tolower|toupper|tolowerinvariant|toupperinvariant|substring|indexof|lastindexof|contains|startswith|endswith|padleft|padright|match|matches|ismatch|join|format|concat|equals|compareto|gettype|getenumerator|round|floor|ceiling|max|min|abs|getfilename|getfilenamewithoutextension|getextension|getdirectoryname|getfullpath|getrelativepath|combine|exists|readalltext|readalllines|readallbytes|readlines|parse|tryparse|getstring|getbytes|isnullorempty|isnullorwhitespace|toshortdatestring|touniversaltime|tolocaltime|adddays|addhours|addminutes)$/i;
+const PS_MEMBER = /^(?:\w*name|\w*path|\w*id|line|length|value|values|key|keys|matches|extension|directory|message|version|source|count|trim|tostring|tolower|toupper)$/i;
+/**
+ * Does a piece of PowerShell only tell something? Asked the safe way round: everything that stands where a command can stand has to be on
+ * a list, and so does everything that is asked of a thing ("$_.Kill()"); nothing of a thing is set, and nothing goes into a file.
+ */
+function tellsOnly(code: string): boolean {
+  let t = "";
+  const inner: string[] = [];
+  for (let i = 0; i < code.length; i++) {
+    const c = code[i];
+    if (c === "`") i++;
+    else if (c === "'") {
+      const to = code.indexOf("'", i + 1);
+      i = to < 0 ? code.length : to;
+      t += "''";
+    } else if (c === '"') {
+      let j = i + 1;
+      for (; j < code.length && code[j] !== '"'; j++) {
+        if (code[j] === "`") j++;
+        else if (code[j] === "$" && code[j + 1] === "(") {
+          const to = closes(code, j + 2, true);
+          inner.push(code.slice(j + 2, to));
+          j = to;
+        }
+      }
+      i = j;
+      t += '""';
+    } else t += c;
+  }
+  t = [t, ...inner.map((x) => (x.includes('"') ? (tellsOnly(x) ? "" : ">") : x))].join("\n;");
+  t = t.replace(/[\d*]?>{1,2}\s*(?:\$null\b|&\d)/gi, " ");
+  if (/>|(?:[\w\])]\.\w+|\])\s*(?:[-+*/]|\?\?)?=(?!=)|\.\w+\s*(?:\+\+|--)/.test(t)) return false;
+  for (const m of t.matchAll(/(?:\.|::)(\w+)\(/g)) if (!PS_ASKS.test(m[1])) return false;
+  // after a "=" only where it gives a name its value: not in "ffprobe -show_entries stream=codec_name"
+  for (const m of t.matchAll(/(?:^|[;|&{}(\n]|(?<=(?:\$[\w:.]+|[{;\n]\s*\w+)\s{0,9}[-+*/?]{0,2})=|\b(?:return|throw|exit|in|else)(?=\s))\s*([^\s;|&{}()=]+)(?=\s*(=(?!=))?)|(?:^|[;|{}(\n=,])\s*([&.])\s/g)) {
+    if (m[3]) return false; // "& $tool"
+    const w = m[1];
+    if (m[2] && /^\w+$/.test(w)) continue; // a name in a list: @{Name='beds'}
+    if (/^(?:[$['"@!+,:\-\u0001]|\d[\d.,+*/%-]*(?:[kmgt]b)?(?:(?:\.\.|,)\S*)?$|[?%]$)/i.test(w) || ONLY_SHOWS.test(w.toLowerCase()) || PS_TELLS.test(w)) continue;
+    return false;
+  }
+  return true;
+}
+
+/** What `sed` is told: which files it reads, and whether it only shows them. */
+function sedOf(rest: Word[]): { quiet: boolean; shows: boolean; files: string[] } {
+  const scripts: string[] = [];
+  const files: Word[] = [];
+  let quiet = false;
+  let shows = true;
+  for (let i = 0; i < rest.length; i++) {
+    const { t, q } = rest[i];
+    if (q || !/^-./.test(t)) files.push(rest[i]);
+    else if (/^--(?:in-place|file)/.test(t) || /^-[nErsuz]*[if]/.test(t)) shows = false;
+    else {
+      if (/^-[Ersuz]*n|^--(?:quiet|silent)$/.test(t)) quiet = true;
+      if (/^-[nErsuz]*e$|^--expression$/.test(t)) scripts.push(rest[++i]?.t ?? "");
+      else if (/^--expression=/.test(t)) scripts.push(t.slice(13));
+    }
+  }
+  if (!scripts.length) scripts.push(files.shift()?.t ?? "");
+  // its "w hens.md" writes, its "e" runs
+  if (scripts.some((x) => /(?:^|[\s;{}/|,#\d$])[gpIiMm\d]*[wWe](?:\s|$)/.test(x))) shows = false;
+  return { quiet, shows, files: namesIn(files) };
+}
+/** What `xargs` hands its words to: "xargs -n 1 grep rhubarb" → "grep". */
+function handedOn(words: Word[]): Word | undefined {
+  let i = 1;
+  while (i < words.length && /^-/.test(words[i].t)) i += /^-[InPdLsE]$/.test(words[i].t) ? 2 : 1;
+  return words[i];
+}
+/** Does what comes after a "|" merely show what it is given? Where it puts it, "> beds.md", is asked apart. */
+function stageShows(stage: string, ps: boolean): boolean {
+  const x = stage.replace(/^[%?](?=\{)/, "$& "); // "gci|%{$_.Name}"
+  const words = wordsOf(x, ps);
+  const p = programOf(words[0]?.t ?? "");
+  const rest = words.slice(1);
+  if (p === "xargs") {
+    const given = handedOn(words);
+    return !!given && (/^(?:ls|stat|file|basename|dirname|echo|du)$/.test(programOf(given.t)) || stageShows(x.slice(given.at), ps));
+  }
+  if (p === "sed") return sedOf(rest).shows;
+  if (p === "awk" || p === "gawk") return !rest.some((w) => /system\s*\(|print[^;}]*>|\|\s*(?:["&]|getline)|["']\s*\|/.test(w.t) || (!w.q && /^-(?:i|f|-)/.test(w.t)));
+  if (!ONLY_SHOWS.test(p)) return false;
+  if (p === "sort" && rest.some((w) => !w.q && /^-[bdfghinrsuVMR]{0,4}o|^--output/.test(w.t))) return false;
+  if (p === "uniq" && namesIn(rest).length > 1) return false;
+  if (/^rg$/.test(p) && rest.some((w) => /^--pre(?:=|$)/.test(w.t))) return false;
+  if (/^(?:foreach-object|foreach|%)$/.test(p) && !/\{/.test(x)) return rest.every((w) => PS_MEMBER.test(w.t) || /^-(?:membername|process)$/i.test(w.t));
+  return /^(?:foreach-object|foreach|%|where-object|where|\?)$/.test(p) || (ps && /[{(]/.test(x)) ? tellsOnly(x) : true;
+}
 
 type Part =
   | { how: "nothing" } // it only leads in: a folder, a value, a word on the screen
@@ -157,21 +374,31 @@ type Part =
   | { how: "change"; says: string; text: string } // `text`: what stands beside a program that runs; a file written for it goes without saying
   | { how: "program"; python: boolean }
   | { how: "run"; text: string };
+const LOOKS = /^(?:nothing|read|search|look)$/;
 
 /** The names a command is given: no switches, nothing that is worked out only when it runs. */
 function namesIn(words: Word[], takes: RegExp = TAKES): string[] {
   const names: string[] = [];
+  let plain = false; // after "--" a name may begin with a "-"
   for (let i = 0; i < words.length; i++) {
     const { t, q } = words[i];
-    if (!q && /^(?:\d|\*)?>/.test(t)) {
-      if (/>$/.test(t)) i++;
+    if (!q && /^[\d*&]?>/.test(t)) {
+      if (/[>|]$/.test(t)) i++;
       continue;
     }
-    if (!q && /^-/.test(t)) {
-      if (takes.test(t)) i++;
+    if (!q && /^<</.test(t)) {
+      if (t === "<<<") i++;
       continue;
     }
-    if (/^<</.test(t)) continue;
+    if (!q && /^<(?!\()/.test(t)) {
+      if (t.length > 1) names.push(t.slice(1));
+      continue;
+    }
+    if (!q && !plain && /^-/.test(t)) {
+      if (t === "--") plain = true;
+      else if (takes.test(t)) i++;
+      continue;
+    }
     names.push(...(q ? [t] : t.split(",")).filter(Boolean));
   }
   return names;
@@ -187,137 +414,294 @@ function named(names: string[], other: string): string {
 /** The file its output goes into: "> beds.md". */
 function goesInto(words: Word[]): string {
   for (let i = 0; i < words.length; i++) {
-    const m = words[i].q ? null : /^[1*]?>{1,2}(.*)$/.exec(words[i].t);
+    const m = words[i].q ? null : /^[1*&]?>{1,2}\|?(.*)$/.exec(words[i].t);
     const to = m ? m[1] || words[i + 1]?.t || "" : "";
-    if (to && !/^(?:&\d|\$null|nul|\/dev\/null)$/i.test(to)) return to;
+    if (to && !/^(?:&\d?|\$null|nul|\/dev\/(?:null|stderr|stdout|tty))$/i.test(to)) return to;
   }
   return "";
 }
 
 /** What a search looks for: `-e`, `-Pattern`, or its first word. */
-function soughtIn(rest: Word[]): string {
-  const at = rest.findIndex((w) => !w.q && /^(?:-e|-pattern|--regexp)$/i.test(w.t));
-  return (at >= 0 ? rest[at + 1]?.t : namesIn(rest, /^-(?:[gtTABCmf]|-glob|-iglob|-type|-max-count|-max-depth|-context|path|literalpath|include|exclude|context|encoding|erroraction|ea)$/i)[0]) ?? "";
+function soughtIn(program: string, rest: Word[]): string {
+  if (/^(?:select-string|sls)$/.test(program)) {
+    const at = rest.findIndex((w) => !w.q && /^-pattern$/i.test(w.t));
+    return (at >= 0 ? rest[at + 1]?.t : namesIn(rest, /^-(?:path|literalpath|include|exclude|context|encoding|erroraction|ea)$/i)[0]) ?? "";
+  }
+  if (program === "findstr") {
+    const words = rest.find((w) => /^\/c:/i.test(w.t));
+    return words ? words.t.slice(3) : (namesIn(rest.filter((w) => !/^\/\w/.test(w.t)))[0] ?? "");
+  }
+  const at = rest.findIndex((w) => !w.q && /^(?:-[a-zA-Z]*e|--regexp)$/.test(w.t));
+  if (at >= 0) return rest[at + 1]?.t ?? "";
+  const given = rest.find((w) => /^--regexp=/.test(w.t));
+  if (given) return given.t.slice(9);
+  if (rest.some((w) => !w.q && /^(?:-[a-zA-Z]*f|--file(?:=.*)?)$/.test(w.t))) return ""; // it stands in a file
+  return namesIn(rest, program === "rg" ? /^-(?:[a-zA-Z]*[gtTABCmjMd]|-glob|-iglob|-type|-type-not|-max-count|-max-depth|-context|-after-context|-before-context)$/ : /^-(?:[a-zA-Z]*[ABCmd]|-max-count|-context|-after-context|-before-context|-include|-exclude|-exclude-dir)$/)[0] ?? "";
 }
-const SEARCHES = /^(?:select-string|sls|rg|grep|egrep|findstr)$/;
 
-function partOf(whole: string): Part {
+/** Programs that only tell something, though their steps keep their own words. */
+const TELLS = /^(?:cygpath|date|seq|basename|dirname|realpath|readlink|hostname|whoami|uname|id|nproc|expr|bc|jq|tr|cut|printenv|mktemp|ffprobe|ssh-agent|diff|cmp|comm|file|md5sum|sha\d+sum|cksum|(?:node|npm|python\d?|py|git|pnpm|yarn) (?:-v|--version)|npm (?:root|prefix|view|ls|config get)|git (?:-C \S+ )?(?:rev-parse|log|show|diff|status|ls-files|ls-tree|ls-remote|describe|config --get|remote get-url|remote -v|merge-base|rev-list|cat-file|symbolic-ref|name-rev|shortlog|blame|grep|branch (?:--show-current|--list|-a|-r|-v+)))(?=\s|$)/i;
+function askingOnly(x: string): boolean {
+  if (TELLS.test(x)) return true;
+  const asks = x.replace(/\s-[a-zA-Z]*o\s*(?:\/dev\/null|nul|\$null)\b/gi, " ").replace(/\s-X\s*GET\b/g, " ");
+  return /^curl(?:\.exe)?\s/i.test(x) && !/\s-[a-zA-Z]*[XdFToOK]|\s--(?:request|data|form|upload|output|remote|json|config)/.test(asks);
+}
+/** What stands in brackets in a command and is carried out first: $(…), `…`, <(…), in PowerShell also (…). */
+function insides(s: string, ps: boolean): string[] {
+  const all: string[] = [];
+  let inText = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === "`") {
+      const to = ps ? i + 1 : s.indexOf("`", i + 1);
+      if (!ps) all.push(s.slice(i + 1, to < 0 ? s.length : to));
+      i = to < 0 ? s.length : to;
+    } else if (c === "\\" && !ps) i++;
+    else if (c === "'" && !inText) {
+      const to = s.indexOf("'", i + 1);
+      i = to < 0 ? s.length : to;
+    } else if (c === '"') inText = !inText;
+    else {
+      const opens = s[i + 1] === "(" && (c === "$" || (!inText && /[<>]/.test(c))) ? 2 : ps && !inText && c === "(" ? 1 : 0;
+      if (!opens) continue;
+      const to = closes(s, i + opens, ps);
+      const inner = s.slice(i + opens, to);
+      if (!ps && inner[0] === "(") all.push(...insides(inner, ps)); // $((3 + 4)) is a sum
+      else all.push(inner);
+      i = to;
+    }
+  }
+  return all.filter((x) => x.trim());
+}
+
+const DEEPEST = 5;
+/** What a command line does, command by command; null = it can't be read for certain. */
+function partsOf(line: string, depth: number): Part[] | null {
+  if (depth > DEEPEST) return null;
+  const open: { yes?: boolean } = {};
+  const ps = POWERSHELL.test(line.replace(/"(?:[^"\\`]|[\\`][^])*"|'[^']*'/g, '""')); // a text may speak of a "new-tab"
+  const pieces = cut(line, false, ps, open);
+  if (open.yes || pieces.some((p) => /^(?:case|select)\s+(?!\()/.test(p))) return null;
+  const mine = new Set([...line.matchAll(/\bfunction\s+([\w-]+)|(?:^|[;\n])\s*([\w-]+)\s*\(\s*\)\s*\{/gi)].map((m) => (m[1] ?? m[2]).toLowerCase())); // what the program itself names
+  return pieces.flatMap((p): Part[] => (mine.has(programOf(wordsOf(p.slice(0, 80), ps)[0]?.t ?? "")) ? [{ how: "program", python: false }] : pieceParts(p, ps, depth)));
+}
+
+/** One command: what it does itself, and whether what it has carried out first, "$(npm publish)", is more than a look. */
+function pieceParts(whole: string, ps: boolean, depth: number): Part[] {
+  const parts = ownParts(whole, ps, depth);
+  if (parts.some((p) => p.how === "run" || p.how === "program")) return parts;
+  const more = hidden(whole, ps, depth);
+  return more === "run" ? [{ how: "run", text: whole }] : more === "program" ? [{ how: "program", python: false }] : parts;
+}
+/** What stands in a command's brackets: "" = it only tells something, a program written there, or something that runs. */
+function hidden(whole: string, ps: boolean, depth: number): "" | "program" | "run" {
+  let worst: "" | "program" | "run" = "";
+  for (const x of insides(whole, ps)) {
+    if (ps && tellsOnly(x)) continue;
+    const open: { yes?: boolean } = {};
+    const inner = cut(x, false, ps, open);
+    if (open.yes || depth >= DEEPEST) return "run";
+    for (const one of inner) {
+      const does = pieceParts(one, ps, depth + 1);
+      if (does.every((p) => LOOKS.test(p.how))) continue;
+      const stages = cut(one, true, ps);
+      if (!stages.some((y) => goesInto(wordsOf(y, ps))) && stages.every((y, i) => (i === 0 && askingOnly(y)) || stageShows(y, ps)) && !hidden(one, ps, depth + 1)) continue;
+      if (does.some((p) => p.how !== "program" && !LOOKS.test(p.how))) return "run";
+      worst = "program";
+    }
+  }
+  return worst;
+}
+
+/** What a shell is given to carry out, `bash -lc "…"`; "" = a file, or nothing that can be told. */
+function givenTo(program: string, words: Word[], head: string): string {
+  const text = (i: number): string => {
+    const w = words[i];
+    if (!w) return "";
+    const raw = head.slice(w.at, w.to);
+    const all = /^"(?:[^"\\]|\\[^])*"$/.test(raw) ? raw.slice(1, -1).replace(/\\(["\\$`])/g, "$1") : /^'[^']*'$/.test(raw) ? raw.slice(1, -1) : "";
+    return all && (program !== "powershell" && program !== "pwsh" && program !== "cmd" ? true : i === words.length - 1 || /^[\d*&]?>/.test(words[i + 1].t)) ? all : head.slice(w.at);
+  };
+  for (let i = 0; i < words.length; i++) {
+    const { t, q } = words[i];
+    if (program === "cmd") {
+      if (/^\/{1,2}[ck]$/i.test(t)) return text(i + 1);
+      if (!/^\/{1,2}\w/.test(t)) return "";
+    } else if (program === "powershell" || program === "pwsh") {
+      if (!q && /^-(?:c|command|cwa|commandwithargs)$/i.test(t)) return text(i + 1);
+      if (!q && /^-(?:f|file|e|ec|en\w*)$/i.test(t)) return "";
+      if (!q && /^-(?:ex\w*|ep|w|wi\w*|v|version|inputformat|outputformat|workingdirectory|wd|settingsfile|configurationname)$/i.test(t)) i++;
+      else if (q || !/^-/.test(t)) return /\.ps1$/i.test(t) || t.startsWith("<<") || t === "-" ? "" : text(i);
+    } else {
+      if (!q && /^-[a-zA-Z]*c[a-zA-Z]*$/.test(t)) return text(i + 1);
+      if (!q && /^-[a-zA-Z]*[oO]$/.test(t)) i++;
+      else if (q || !/^[-+]/.test(t)) return "";
+    }
+  }
+  return "";
+}
+
+function ownParts(whole: string, ps: boolean, depth: number): Part[] {
   // the shell's own "for … do … done" and "if … then … fi": what stands in them counts
   const inner = /^(?:while|until|if|elif)\s+(?!\()([^]*)$/.exec(whole)?.[1] ?? /^(?:do|then|else)\s+(?![({])([^]*)$/.exec(whole)?.[1];
   const piece = (inner ?? whole).replace(/^!\s+/, "");
-  if (/^(?:for\s+\w+\s+in\b|(?:done|fi)\b|(?:do|then|else)$|\[\[?\s|(?:test|read|:)(?:\s|$))/.test(piece)) return { how: "nothing" };
-  if (/^[\w-]+\s*\(\s*\)\s*\{/.test(piece)) return { how: "program", python: false };
-  // PowerShell's "&" before a program and its brackets around the first command say nothing
-  const s = piece.replace(/^[&.]\s+/, "").replace(/^\(([^()]+)\)(?:\.\w+)*(?=\s|$)/, "$1").trim();
-  const stages = cut(s, true);
+  const writing = (names: string[]): Part => ({ how: "change", says: `Writing ${named(names, "a file")}`, text: "" });
+  const written = (ws: Word[]): Part => writing(namesIn(ws, /^-(?:encoding|value|width|append|inputobject)$/i).slice(0, 1));
+  if (/^(?:for\s+\w+\s+in\b|(?:done|fi)\b|(?:do|then|else)$|\[\[?\s|(?:test|read|:|true)(?:\s|$)|[\d*&]?>)/.test(piece)) {
+    const on = cut(piece, true, ps);
+    const to = on.map((x) => goesInto(wordsOf(x, ps))).filter(Boolean).pop();
+    const end = on.length > 1 ? wordsOf(on[on.length - 1], ps) : [];
+    if (SAVES.test(programOf(end[0]?.t ?? "")) && on.slice(1, -1).every((x) => stageShows(x, ps))) return [written(end.slice(1))];
+    return [!on.slice(1).every((x) => stageShows(x, ps)) ? { how: "run", text: piece } : to ? writing([to]) : { how: "nothing" }]; // "done | xargs rm"
+  }
+  if (/^[\w-]+\s*\(\s*\)\s*\{/.test(piece)) return [{ how: "program", python: false }];
+  // PowerShell's "&" before a program says nothing
+  const s = piece.replace(/^[&.]\s+/, "").trim();
+  const stages = cut(s, true, ps);
   const head = stages[0] ?? "";
-  let words = wordsOf(head);
-  const lastWords = wordsOf(stages[stages.length - 1] ?? "");
+  let words = wordsOf(head, ps);
+  const lastWords = wordsOf(stages[stages.length - 1] ?? "", ps);
   const last = stages.length > 1 ? programOf(lastWords[0]?.t ?? "") : "";
   const python = (t: string) => /^(?:python[\d.]*|py|pypy\d*)$/.test(programOf(t));
-  const saves = /^(?:set-content|out-file|add-content|tee-object|tee|export-csv)$/;
-  const written = (ws: Word[]): Part => ({ how: "change", says: `Writing ${named(namesIn(ws, /^-(?:encoding|value|width|append|inputobject)$/i).slice(0, 1), "a file")}`, text: "" });
+  const saves = SAVES.test(last) && stages.slice(1, -1).every((x) => stageShows(x, ps));
+  const shows = stages.slice(1).every((x) => stageShows(x, ps));
+  const into = stages.map((x) => goesInto(wordsOf(x, ps))).filter(Boolean).pop() ?? "";
+  const asItStands: Part[] = [{ how: "run", text: s }];
+  /** What stands in a shell or in brackets of its own, and where its words go from there. */
+  const wrapped = (parts: Part[] | null): Part[] => {
+    if (!parts || !(shows || saves)) return asItStands;
+    if (!parts.every((p) => LOOKS.test(p.how))) return parts;
+    return saves ? [written(lastWords.slice(1))] : into ? [writing([into])] : parts;
+  };
 
   // a text written out in the command itself: a program, or a file's new words
-  if (head.startsWith(TEXT_HERE)) return saves.test(last) ? written(lastWords.slice(1)) : { how: "program", python: stages.slice(1).some((x) => python(wordsOf(x.replace(/^&\s*/, ""))[0]?.t ?? "")) };
-  if (/^\(/.test(head) && saves.test(last)) return written(lastWords.slice(1)); // (Get-Content beds.md -Raw).Replace(…) | Set-Content beds.md
-  if (/^(?:'[^']*'|"[^"]*")$/.test(s)) return { how: "nothing" }; // PowerShell prints a text that stands alone
+  if (head.startsWith(TEXT_HERE)) {
+    if (saves) return [written(lastWords.slice(1))];
+    const by = stages.slice(1).map((x) => wordsOf(x.replace(/^&\s*/, ""), ps)[0]?.t ?? "");
+    if (by.some(python)) return [{ how: "program", python: true }];
+    return by.length && !shows && !by.some((t) => /^(?:node|deno|bun|tsx)$/.test(programOf(t)) || SHELL.test(programOf(t))) ? asItStands : [{ how: "program", python: false }];
+  }
+  if (/^\(/.test(head)) {
+    const to = closes(head, 1, ps);
+    if (to >= head.length) return asItStands;
+    const after = head.slice(to + 1);
+    const asked = after.replace(/[\d*&]?>{1,2}\|?\s*\S*/g, " "); // ".Length", "-replace 'a', 'b'"
+    return wrapped(asked.trim() && !tellsOnly(`$x${asked}`) ? null : partsOf(head.slice(1, to), depth + 1));
+  }
+  if (/^(?:'[^']*'|"[^"]*")$/.test(head)) {
+    // PowerShell prints a text that stands alone; a program's address is that program
+    if (saves) return [written(lastWords.slice(1))];
+    if (shows && !/\.(?:exe|cmd|bat|sh|ps1)["']$/i.test(head)) return [into ? writing([into]) : { how: "nothing" }];
+  }
   const value = /^\$(?:env:|global:|script:)?\w+\s*=\s*([^]*)$/i.exec(s);
   if (value) {
     const v = value[1].trim();
     const known = /^(?:'[^']*'|"[^"]*"|[\w.:\\/-]+|\$[\w.]+|@\([\w\s,.'":\\/-]*\)|\(?(?:Join-Path|Resolve-Path|Split-Path|Get-Date|Get-Location)\b[^;|]*)$/i.test(v);
-    return known ? { how: "nothing" } : { how: "program", python: false };
+    return [known ? { how: "nothing" } : { how: "program", python: false }];
   }
-  if (/^(?:\$[\w.:]+$|\$ErrorActionPreference|\$ProgressPreference|\[Console\]::\w+\s*=|exit\b)/i.test(s)) return { how: "nothing" };
-  if (/^if\s*\(\s*(?:-not\s*|!\s*)?\$(?:LASTEXITCODE\b|\?)/i.test(s) && !CHANGES.test(s)) return { how: "nothing" }; // only leaves when it went wrong
-  if (/^(?:[$[@{(]|(?:foreach|if|while|for|switch|elseif)\s*\(|(?:function|filter|param|try|catch|else|class)\b)/i.test(s)) return { how: "program", python: false };
+  if (ps && /^\$[\w.:]+$/.test(s)) return [{ how: "nothing" }]; // tells its value; a shell would carry it out
+  if (/^(?:\$ErrorActionPreference|\$ProgressPreference|\[Console\]::\w+\s*=|exit\b)/i.test(s)) return [{ how: "nothing" }];
+  if (/^if\s*\(\s*(?:-not\s*|!\s*)?\$(?:LASTEXITCODE\b|\?)/i.test(s) && tellsOnly(s)) return [{ how: "nothing" }]; // only leaves when it went wrong
+  if (/^(?:[$[@{]|(?:foreach|if|while|for|switch|elseif)\s*\(|(?:function|filter|param|try|catch|else|class)\b)/i.test(s)) return [{ how: "program", python: false }];
   // NAME=value before a command
   while (words.length && !words[0].q && /^\w+=/.test(words[0].t)) words = words.slice(1);
-  if (!words.length) return { how: "nothing" };
+  if (!words.length) return [{ how: "nothing" }];
 
   const program = programOf(words[0].t);
-  const rest = words.slice(1);
-  const into = goesInto(rest);
-  const shows = stages.slice(1).every((x) => {
-    const p = programOf(wordsOf(x)[0]?.t ?? "");
-    return (ONLY_SHOWS.test(p) || (/^(?:sed|awk)$/.test(p) && !/\s-i/.test(x))) && !(/^(?:foreach-object|foreach|%|where-object|where|\?)$/.test(p) && CHANGES.test(x.slice(1)));
-  });
-  const onlyLooks = shows && !into && !/\$\(/.test(head);
+  // cmd's "/q" and "/s" are no names
+  const cmds = /^(?:del|erase|rd|copy|xcopy|robocopy|findstr)$/.test(program) ? /^\/{1,2}[a-z]{1,7}(?::\S*)?$/i : /^(?:rmdir|move|ren|dir|type|tree|more|md|mkdir)$/.test(program) ? /^\/{1,2}[a-z](?::\S*)?$/i : null;
+  const all = words.slice(1);
+  const rest = cmds && program !== "findstr" ? all.filter((w) => !cmds.test(w.t)) : all;
+
+  if (SHELL.test(program)) {
+    const given = givenTo(program, rest, head);
+    if (given) return wrapped(partsOf(given, depth + 1));
+  }
   const gives = /^(?:echo|printf|write-output|write-host|cat|type|get-content|gc)$/.test(program);
-  if (gives && into) return { how: "change", says: `Writing ${named([into], "a file")}`, text: "" };
-  if (gives && saves.test(last)) return written(lastWords.slice(1));
-  if (saves.test(program)) return written(rest);
+  if (gives && saves) return [written(lastWords.slice(1))];
+  if (SAVES.test(program) && shows) return [written(rest)];
+  const leads =
+    /^(?:cd|chdir|set-location|push-location|pop-location|pushd|popd|export|set|unset|echo|printf|write-output|write-host|start-sleep|sleep|clear|chcp|setlocal|get-location|pwd|get-date|date|break|continue|return|wait|shift|throw)$/.test(program) ||
+    (/^(?:source|\.)$/.test(program) && /(?:^|[\\/])(?:activate(?:\.\w+)?|\.env[\w.]*|\.(?:bash|zsh)?rc|\.(?:bash_)?profile|nvm\.sh)$/i.test(rest[0]?.t ?? "")) ||
+    (/^activate(?:\.\w+)?$/.test(program) && !rest.length) ||
+    (program === "import-module" && !rest.some((w) => /[\\/]|\.psm?1$/i.test(w.t))); // one of the folder's own is a program
+  const findOnly = program === "find" && !/\s-(?:delete|exec|ok|fprint|fls)/.test(head);
+  const looks = gives || leads || findOnly || SEARCHES.test(program) || /^(?:head|tail|less|more|nl|wc|get-childitem|gci|ls|dir|tree|get-item|gi|test-path|resolve-path|stat|du|df|get-itemproperty|get-filehash|get-command|gcm|where|which|get-psdrive|get-volume|nvidia-smi|get-process|tasklist|get-nettcpconnection|netstat|ps)$/.test(program);
+  const sed = program === "sed" ? sedOf(rest) : null;
+  if (shows && into && (looks || (sed?.quiet && sed.shows))) return [writing([into])];
+  if (saves && looks) return [written(lastWords.slice(1))];
+  if (leads && shows) return [{ how: "nothing" }];
+  if (program === "add-type") return [/^-a/i.test(rest[0]?.t ?? "") ? { how: "nothing" } : { how: "program", python: false }];
 
-  if (/^(?:cd|chdir|set-location|push-location|pop-location|pushd|popd|export|set|unset|source|echo|printf|write-output|write-host|start-sleep|sleep|true|clear|chcp|import-module|setlocal|get-location|pwd|get-date|break|continue|return|wait|shift|throw)$/.test(program) && shows) return { how: "nothing" };
-  if (program === "add-type") return /^-a/i.test(rest[0]?.t ?? "") ? { how: "nothing" } : { how: "program", python: false };
-
-  if (onlyLooks) {
-    const sift = stages.slice(1).map(wordsOf).find((ws) => SEARCHES.test(programOf(ws[0]?.t ?? "")));
-    if (sift && /^(?:get-content|gc|cat|type|get-childitem|gci|ls|dir|find)$/.test(program)) return { how: "search", what: soughtIn(sift.slice(1)) };
-    if (/^(?:get-content|gc|cat|type|head|tail|less|more|nl|wc)$/.test(program)) return { how: "read", files: namesIn(rest, /^(?:head|tail)$/.test(program) ? /^-[nc]$/ : TAKES) };
-    if (program === "sed" && rest[0]?.t === "-n") return { how: "read", files: namesIn(rest.slice(2)) };
-    if (SEARCHES.test(program)) {
-      if (rest.some((w) => w.t === "--files")) return { how: "look", says: "Looking through the files" };
-      return { how: "search", what: soughtIn(rest) };
+  if (shows && !into) {
+    const sift = stages
+      .slice(1)
+      .map((x) => wordsOf(x, ps))
+      .map((ws) => (programOf(ws[0]?.t ?? "") === "xargs" ? ws.slice(ws.indexOf(handedOn(ws) ?? ws[0])) : ws))
+      .find((ws) => SEARCHES.test(programOf(ws[0]?.t ?? "")));
+    if (sift && (findOnly || /^(?:get-content|gc|cat|type|get-childitem|gci|ls|dir)$/.test(program))) return [{ how: "search", what: soughtIn(programOf(sift[0].t), sift.slice(1)) }];
+    if (/^(?:get-content|gc|cat|type|head|tail|less|more|nl|wc)$/.test(program)) {
+      const files = namesIn(rest, /^(?:head|tail)$/.test(program) ? /^-[nc]$/ : TAKES);
+      return [!files.length && rest.some((w) => !w.q && /^<</.test(w.t)) ? { how: "nothing" } : { how: "read", files }];
     }
-    if (/^(?:get-childitem|gci|ls|dir|tree|get-item|gi|test-path|resolve-path|stat|du|get-itemproperty|get-filehash)$/.test(program) || (program === "find" && !/\s-(?:delete|exec|ok|fprint)/.test(head))) return { how: "look", says: "Looking through the files" };
-    if (/^(?:get-command|gcm|where|which)$/.test(program) || (program === "command" && rest[0]?.t === "-v")) return { how: "look", says: "Looking which programs there are" };
-    if (/^(?:get-psdrive|get-volume|df)$/.test(program)) return { how: "look", says: "Looking how much room there is" };
-    if (program === "nvidia-smi") return { how: "look", says: "Looking at the graphics card" };
-    if (/^(?:get-process|tasklist|get-nettcpconnection|netstat|ps)$/.test(program)) return { how: "look", says: "Looking at what is running" };
+    if (sed?.quiet && sed.shows) return [{ how: "read", files: sed.files }];
+    if (SEARCHES.test(program) && !rest.some((w) => /^--pre(?:=|$)/.test(w.t))) {
+      if (rest.some((w) => w.t === "--files")) return [{ how: "look", says: "Looking through the files" }];
+      return [{ how: "search", what: soughtIn(program, rest) }];
+    }
+    if (findOnly || /^(?:get-childitem|gci|ls|dir|tree|get-item|gi|test-path|resolve-path|stat|du|get-itemproperty|get-filehash)$/.test(program)) return [{ how: "look", says: "Looking through the files" }];
+    if (/^(?:get-command|gcm|where|which)$/.test(program) || (program === "command" && rest[0]?.t === "-v")) return [{ how: "look", says: "Looking which programs there are" }];
+    if (/^(?:get-psdrive|get-volume|df)$/.test(program)) return [{ how: "look", says: "Looking how much room there is" }];
+    if (program === "nvidia-smi") return [{ how: "look", says: "Looking at the graphics card" }];
+    if (/^(?:get-process|tasklist|get-nettcpconnection|netstat|ps)$/.test(program)) return [{ how: "look", says: "Looking at what is running" }];
   }
-  const does = /^(?:copy-item|cp|copy|robocopy|xcopy)$/.test(program) ? "Copying" : /^(?:move-item|mv|move|rename-item|ren)$/.test(program) ? "Moving" : /^(?:remove-item|rm|del|erase|rmdir|rd)$/.test(program) ? "Deleting" : "";
-  if (does && stages.length === 1) {
-    const names = namesIn(rest);
-    const to = does !== "Deleting" && names.length > 1 && !rest.some((w) => /^-destination$/i.test(w.t)) ? names.slice(0, -1) : names;
-    return { how: "change", says: `${does} ${named(to, "files")}`, text: s };
+  const does = /^(?:copy-item|cpi|cp|copy|robocopy|xcopy)$/.test(program) ? "Copying" : /^(?:move-item|mi|mv|move|rename-item|rni|ren)$/.test(program) ? "Moving" : /^(?:remove-item|ri|rm|del|erase|rmdir|rd)$/.test(program) ? "Deleting" : "";
+  if (does && stages.length === 1 && !all.some((w) => /^\/(?:mir|purge|mov|move)$/i.test(w.t))) {
+    const first = rest.some((w) => !w.q && /^(?:-t|--target-directory(?:=.*)?|-destination)$/i.test(w.t)); // where to was said first
+    const names = namesIn(rest, first ? /^(?:-t|--target-directory|-destination|-filter|-include|-exclude|-erroraction|-ea)$/i : TAKES);
+    const to = does !== "Deleting" && names.length > 1 && !first ? names.slice(0, -1) : names;
+    return [{ how: "change", says: `${does} ${named(to, "files")}`, text: s }];
   }
-  if (/^(?:mkdir|md)$/.test(program) || (program === "new-item" && /\bdirectory\b/i.test(head))) return { how: "look", says: "Making a folder" };
-  if (program === "new-item" && stages.length === 1) return written(rest.filter((w) => !/^(?:-itemtype|file)$/i.test(w.t)));
+  if (/^(?:mkdir|md)$/.test(program) || (program === "new-item" && /\bdirectory\b/i.test(head))) return shows && !into ? [{ how: "look", says: "Making a folder" }] : asItStands;
+  if (program === "new-item" && stages.length === 1) return [written(rest.filter((w) => !/^(?:-itemtype|file)$/i.test(w.t)))];
 
   // what runs, by its own name: without what starts it, where its words go and what merely shows them
-  const runIt = (text: string): Part => ({ how: "run", text: [into ? text.replace(/\s+[\d*]?>{1,2}\s*[\w.:\\/-]+$/, "") : text.trim(), ...(shows ? [] : stages.slice(1))].join(" | ") });
-  const runs = /^(?:node|deno|bun|tsx|bash|sh|zsh|pwsh|powershell)$/.test(program);
+  const runIt = (text: string): Part[] => [{ how: "run", text: [into ? text.replace(/\s+[\d*&]?>{1,2}\s*[\w.:\\/-]+$/, "") : text.trim(), ...(shows ? [] : stages.slice(1))].join(" | ") }];
+  const runs = /^(?:node|deno|bun|tsx)$/.test(program) || SHELL.test(program);
   if ((python(words[0].t) || runs) && !/\s(?:--check\b|-n\s)/.test(head)) {
     let i = 0;
-    while (i < rest.length && !rest[i].q && /^-./.test(rest[i].t) && !/^-(?:c|e|p|m|-eval|-print)$/.test(rest[i].t)) i += /^(?:-r|--import|--require|--loader|-X|-W|-ExecutionPolicy)$/i.test(rest[i].t) ? 2 : 1;
+    while (i < rest.length && !rest[i].q && /^-./.test(rest[i].t) && !/^-(?:c|e|p|m|-eval|-print)$/.test(rest[i].t)) i += /^(?:-r|--import|--require|--loader|-X|-W|-ExecutionPolicy|-ep)$/i.test(rest[i].t) ? 2 : 1;
     const t = rest[i]?.t ?? "";
-    if (/^-(?:c|e|p|-eval|-print)?$/.test(t)) return { how: "program", python: !runs };
+    if (/^-(?:c|e|p|-eval|-print)?$/.test(t)) return [{ how: "program", python: !runs }];
     const script = t === "-m" ? rest[i + 1] : /\.\w{1,4}$/.test(t) ? rest[i] : undefined;
     if (script && plainName(fileOf(script.t))) {
       const after = rest[rest.indexOf(script) + 1];
       return runIt(`${fileOf(script.t)} ${after ? head.slice(after.at) : ""}`);
     }
   }
-  const first = words[0].at;
   const from = words[1] ? head.slice(words[1].at) : "";
-  return runIt(/\.(?:exe|cmd)$/i.test(words[0].t) ? `${programOf(words[0].t)} ${from}` : head.slice(first));
+  return runIt(/\.(?:exe|cmd)$/i.test(words[0].t) ? `${programOf(words[0].t)} ${from}` : head.slice(words[0].at));
 }
 
 /** One command line in words; "" = nothing there that says something. */
 function commandWords(v: unknown): string {
-  const raw = (Array.isArray(v) ? v.join(" ") : typeof v === "string" ? v : "").trim().slice(0, 8_000);
-  const inner = raw.replace(/^(?:bash|sh|zsh|(?:\S*[\\/])?powershell(?:\.exe)?|(?:\S*[\\/])?pwsh(?:\.exe)?|cmd(?:\.exe)?)\s+(?:-\w+\s+(?:bypass\s+)?|\/\w\s+)*(?:-\w*c|-command|\/[ck])\s+/i, "");
-  const line = inner !== raw && /^(["'])[^]*\1$/.test(inner) ? inner.slice(1, -1) : inner;
-  // "(cd shop && npm test)": a shell of its own for a few commands
-  const pieces = cut(line).flatMap((p) => {
-    const own = p[0] === "(" && p.endsWith(")") ? cut(p.slice(1, -1)) : [];
-    return own.length > 1 ? own : [p];
-  });
+  const list = Array.isArray(v) ? v.map(String) : null;
+  // ["bash", "-lc", "npm test"]: what the shell is given is one text, without quotes around it
+  const at = list && SHELL.test(programOf(list[0] ?? "")) ? list.findIndex((x, i) => i > 0 && /^(?:-[a-z]*c|-command|\/[ck])$/i.test(x)) : -1;
+  const line = (list ? (at > 0 ? list.slice(at + 1) : list).join(" ") : typeof v === "string" ? v : "").trim();
   const old = () => {
     const c = bareCommand(v);
     return c ? `Running ${c}` : "";
   };
-  if (pieces.some((p) => /^(?:case|select)\s+(?!\()/.test(p))) return old();
-  const mine = new Set([...line.matchAll(/\bfunction\s+([\w-]+)|(?:^|[;\n])\s*([\w-]+)\s*\(\s*\)\s*\{/gi)].map((m) => (m[1] ?? m[2]).toLowerCase())); // what the program itself names
-  const parts = pieces.map((p): Part => (mine.has(programOf(wordsOf(p.slice(0, 80))[0]?.t ?? "")) ? { how: "program", python: false } : partOf(p)));
+  const parts = line.length > 60_000 ? null : partsOf(line, 0);
+  if (!parts) return old();
   const of = <K extends Part["how"]>(how: K) => parts.filter((p): p is Extract<Part, { how: K }> => p.how === how);
   const run = of("run");
   const changes = of("change");
   const program = of("program");
   if (run.length) {
     const text = parts.flatMap((p) => (p.how === "run" || p.how === "change" ? [p.text] : [])).filter(Boolean).join("; ");
-    return `Running ${clip(shortPaths(flat(text.replaceAll(TEXT_HERE, "…").replace(/\s*-?\s*<<\w+/g, " (a short script)").replace(/\s*\d>(?:&\d|\$null|\/dev\/null)/gi, ""))), 80)}`;
+    return `Running ${clip(shortPaths(flat(text.slice(0, 4_000).replaceAll(TEXT_HERE, "…").replace(/\s*-?\s*<<\w+/g, " (a short script)").replace(/\s*\d>(?:&\d|\$null|\/dev\/null)/gi, ""))), 80)}`;
   }
   if (program.length) return program.some((p) => p.python) ? "Running a small Python program" : "Running a small program of its own";
   if (changes.length) {

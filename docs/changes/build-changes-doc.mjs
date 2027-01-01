@@ -52,7 +52,7 @@ const SECTIONS = [
     intro: "Codex describes none of its commands, so nearly a third of its steps stood in Daedalus as raw PowerShell (rule 365). Built and tested on 1 January, not released yet.",
     items: [
       { name: "What it reads, searches or runs", date: "1 Jan", what: "A step now says “Reading beds.md and 2 more”, “Searching the files for …”, “Running sourdough.py 1 merge” or “Running a small Python program”. On one computer 564 of 1,886 Codex steps showed the command as typed; now 143 do, mostly short ones such as “Running npm test”." },
-      { name: "Nothing is made to look harmless", date: "1 Jan", what: "A line that also deletes, moves or writes something is never called reading or looking. The exact command is still one press away, and a permission request shows the command itself, as before." },
+      { name: "Nothing is made to look harmless", date: "1 Jan", what: "A line that also deletes, moves or writes something says so. A second reading found eight ways past that, such as a deletion inside another command's brackets; they are closed, and the new words were compared with the old on 12,653 real commands. The exact command is still one press away, and a permission request shows the command itself, as before." },
     ],
   },
   {
