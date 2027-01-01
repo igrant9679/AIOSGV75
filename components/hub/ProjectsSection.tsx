@@ -513,6 +513,7 @@ export default function ProjectsSection() {
               {composing && currentFolder && folderSession && (
                 <div className="pt-3">
                   <NewSessionPanel
+                    key={`${folderSession.host}|${currentFolder}`}
                     project={current.name}
                     folder={currentFolder}
                     host={folderSession.host}

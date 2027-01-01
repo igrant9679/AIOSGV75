@@ -71,6 +71,9 @@ export function leftAgo(at: number, now: number): string {
   return `${Math.round(m / 1440)} days ago`;
 }
 
+/** What stays in a box once `sent` has gone: nothing, or what was written on while it was being sent (to another machine that takes seconds). */
+export const afterSent = (sent: string) => (now: string): string => (now === sent ? "" : now.startsWith(sent) ? now.slice(sent.length).trimStart() : now);
+
 /** Does this key send? On a phone the return key only ever starts a new line (there is no Shift to hold), and while a word is being put
  *  together (Japanese, a dictation) it ends the word. Ctrl or Cmd with Enter sends everywhere. `enter`: what Enter alone does at a computer. */
 export function sendsNow(k: { key: string; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; composing?: boolean }, o: { enter: "send" | "line"; touch: boolean }): boolean {
