@@ -63,11 +63,44 @@ assert.deepEqual([at(1, 23, 59), at(2, 0, 5), at(4, 8, 30), at(8, 9), at(2, 9)].
 assert.equal(S.atWorkText({ running: { at: at(1, 10) } }, at(1, 10, 4)), "at work now, for 4 min");
 assert.equal(S.atWorkText({ running: { at: at(1, 10) } }, at(1, 10)), "at work now, for 1 min");
 assert.equal(S.atWorkText({}, at(1, 10)), null);
+assert.equal(S.atWorkText({ running: { at: at(1, 10) } }, at(1, 13)), null, "a mark that a restart left behind isn't a run");
+assert.deepEqual(
+  [at(1, 11), at(1, 9), at(1, 9, 59) + 30_000].map((t) => R.nextSays(t, at(1, 10))).concat(R.nextSays(new Date(2026, 11, 30, 8).getTime(), at(1, 10))),
+  ["Next today at 11:00 AM", "Due since 9:00 AM", "Next today at 9:59 AM", "Due since Wednesday, Dec 30, 8:00 AM"],
+);
+// whose clock: only where the two show another time
+assert.deepEqual(
+  [R.otherClock("America/New_York", at(1, 10), "Europe/Amsterdam"), R.otherClock("America/Toronto", at(1, 10), "America/New_York"), R.otherClock(undefined, at(1, 10)), R.otherClock("Nowhere/At_All", at(1, 10), "UTC"), R.otherClock("America/New_York", 0, "UTC")],
+  ["New York time", null, null, null, null],
+);
+
+// ─── what would change nothing is refused, not answered with "ok" ───
+assert.match(R.pointless(was, { weekday: 5 }), /once a week has a day/);
+assert.match(R.pointless({ freq: "hourly", time: "00:00" }, { time: "09:00" }), /every hour has no time/);
+assert.match(R.pointless(was, { freq: "hourly", time: "09:00" }), /every hour has no time/);
+for (const c of [{ time: "09:00" }, { freq: "weekly", weekday: 5 }, { freq: "hourly" }, { prompt: "x" }]) assert.equal(R.pointless(was, c), null);
+
+// ─── one look that didn't reach the master takes nothing off the page ───
+const main = { host: "m", label: "Office PC" };
+const good = S.shownSchedules({ schedules: [], home: { runsHere: false, master: main }, there: { schedules: [{ id: "a" }], zone: "America/New_York" } });
+const lost = S.shownSchedules({ schedules: [], home: { runsHere: false, master: main }, there: { error: "It didn't answer." } });
+const nobody = S.shownSchedules({ schedules: [], home: { runsHere: false, master: null } });
+let again = S.shownAgain(good, lost);
+assert.deepEqual([again.list, again.zone, again.error], [[{ id: "a" }], "America/New_York", "It didn't answer."]);
+assert.match(again.note, /when it was last read\.$/);
+assert.equal(S.shownAgain(again, lost).note, again.note, "said once, however often it fails");
+assert.equal(S.shownAgain(good, nobody).list.length, 1);
+assert.deepEqual(S.shownAgain(lost, lost).list, []);
+assert.deepEqual(S.shownAgain(again, { ...good, list: [] }).list, [], "read again: what it says counts");
+assert.deepEqual(S.shownAgain(good, S.shownSchedules({ schedules: [], home: { runsHere: false, master: { host: "n", label: "N" } }, there: { error: "x" } })).list, [], "another machine's list isn't this one's");
 
 // ─── another machine is shown the whole text, and told when it isn't the whole ───
 const shown = (prompt) => S.cleanRemoteSchedules({ schedules: [{ id: "a", prompt }] })[0];
 assert.deepEqual([shown("x".repeat(9_000)).prompt.length, shown("x".repeat(9_000)).cut], [9_000, undefined]);
 assert.deepEqual([shown("x".repeat(50_000)).prompt.length, shown("x".repeat(50_000)).cut], [40_000, true]);
+
+const copy = (prompt) => S.cleanRemoteSchedules({ schedules: [{ id: "a", prompt }] }, { full: true })[0];
+assert.deepEqual([copy("x".repeat(50_000)).prompt.length, copy("x".repeat(50_000)).cut], [50_000, undefined], "the backup runs the whole text");
 
 // ─── the real list: what it was stays, and its next run is worked out again ───
 const L = await lib("schedules");
@@ -93,4 +126,29 @@ await L.changeSchedule("sch-1", { time: "09:00" });
 [s] = get();
 assert.deepEqual([s.owed.slot, s.owed.until === s.nextRun], [6, true]);
 assert.equal(await L.changeSchedule("sch-9", { time: "09:00" }), null);
+// it says until when it waits: that moved too
+put({ enabled: true, owed: { slot: 6, since: 1, tries: 1, kind: "signin", next: 0, until: Date.now() + 40 * 86_400_000 }, lastStatus: "waits: old words" });
+await L.changeSchedule("sch-1", { time: "09:00" });
+[s] = get();
+assert.match(s.lastStatus, /^waits: Claude is signed out\. .* until 9 AM( on \w+)?\.$/);
+// two people at once: the answer says how it stands, not what one of them saw
+put({ time: "18:00" });
+assert.deepEqual((({ freq, time }) => ({ freq, time }))(await L.changeSchedule("sch-1", { freq: "weekdays" })), { freq: "weekdays", time: "18:00" });
+put();
+await assert.rejects(L.changeSchedule("sch-1", { weekday: 5 }), (e) => e.status === 400 && /once a week/.test(e.message));
+assert.deepEqual(get()[0], one, "refused: nothing was written");
+
+// ─── when it runs next ───
+const nx = (o, from) => new Date(L.computeNextRun({ freq: "daily", time: "08:00", ...o }, from)).toString().slice(0, 21);
+assert.equal(nx({}, at(1, 7)), "Fri Jan 01 2027 08:00");
+assert.equal(nx({}, at(1, 8)), "Sat Jan 02 2027 08:00");
+assert.equal(nx({ freq: "weekdays" }, at(1, 9)), "Mon Jan 04 2027 08:00");
+assert.equal(nx({ freq: "weekdays" }, at(3, 7)), "Mon Jan 04 2027 08:00");
+assert.equal(nx({ freq: "weekly", weekday: 5 }, at(1, 7)), "Fri Jan 01 2027 08:00");
+assert.equal(nx({ freq: "weekly", weekday: 5 }, at(1, 8)), "Fri Jan 08 2027 08:00");
+assert.equal(nx({ freq: "weekly" }, at(1, 8)), "Mon Jan 04 2027 08:00");
+// the clocks go forward on 14 March 2027: 2:30 doesn't exist that night, and is 2:30 again the next
+const gap = L.computeNextRun({ freq: "daily", time: "02:30" }, new Date(2027, 2, 13, 12).getTime());
+assert.equal(new Date(gap).toString().slice(0, 21), "Sun Mar 14 2027 03:30");
+assert.equal(nx({ time: "02:30" }, gap), "Mon Mar 15 2027 02:30");
 console.log("schedule change: ok");

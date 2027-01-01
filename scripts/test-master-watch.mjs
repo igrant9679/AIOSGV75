@@ -121,6 +121,9 @@ console.log("ok - the backup's copy runs exactly what the master runs");
   assert.equal(handBack([a, b], [a, b, c], base).list.length, 2);
   // the primary's own extra schedule (made before the takeover copy) is kept
   assert.equal(handBack([a, b, c, { id: "e", title: "E" }], [a, b, c], base).list.length, 4);
+  // a text that came shortened doesn't go over the whole one; its new time does
+  const cut = handBack([b], [{ ...b, time: "09:30", prompt: "half", cut: true }], baseHashes([b])).list[0];
+  assert.deepEqual([cut.time, cut.prompt, cut.cut], ["09:30", b.prompt, undefined]);
   assert.match(handBackText(r, "WINAI5"), /^Took back from WINAI5 .*added New one; changed Ops; deleted Monday\.$/);
   assert.match(handBackText({ added: [], edited: [], removed: [] }, "WINAI5"), /^Nothing to take back/);
   console.log("ok - the primary takes back what changed while the backup was in charge");

@@ -11,9 +11,9 @@ import RemoveButton from "./ui/RemoveButton";
 import WeekAhead from "./hub/WeekAhead";
 import StatusOrb from "./ui/StatusOrb";
 import RingGauge from "./ui/RingGauge";
-import { nextWords, whenWords, type ScheduleChange } from "@/lib/scheduleChangeRules";
+import { nextWords, otherClock, whenWords, type Freq, type ScheduleChange, type Timing } from "@/lib/scheduleChangeRules";
 import ScheduleForm from "./hub/ScheduleForm";
-import { atWorkText, lastRunFailed, lastRunText, runWaits, shownSchedules, type SchedulesAnswer, type ShownSchedules } from "@/lib/scheduleRules";
+import { atWorkText, lastRunFailed, lastRunText, runWaits, shownAgain, shownSchedules, type SchedulesAnswer, type ShownSchedules } from "@/lib/scheduleRules";
 
 const accentVar = (a: Accent): CSSProperties => ({ "--page-accent": ACCENTS[a].base }) as CSSProperties;
 
@@ -90,12 +90,15 @@ export default function ScheduleSection() {
   const here = storedView && view.stored.length > 0;
   const schedules = here ? view.stored : view.list;
   const sendTo = here ? undefined : view.on?.host;
+  /** whose time the cards and the form give, when it isn't the reader's own */
+  const clock = otherClock(here ? view.storedZone : view.zone, now);
 
   const load = useCallback(async () => {
     try {
       const [s, w] = await Promise.all([fetch("/api/schedules"), fetch("/api/watchers")]);
       if (s.ok) {
-        setView(shownSchedules((await s.json()) as SchedulesAnswer<Schedule>));
+        const answer = shownSchedules((await s.json()) as SchedulesAnswer<Schedule>);
+        setView((was) => shownAgain(was, answer));
         setLoaded(true);
       }
       if (w.ok) setWatchers(((await w.json()) as { watchers: Watcher[] }).watchers ?? []);
@@ -116,6 +119,7 @@ export default function ScheduleSection() {
   }, [load]);
 
   const patch = async (id: string, body: Record<string, unknown>) => {
+    setSaved(null); // what it said of the next run may not hold any more
     try {
       const r = await fetch("/api/schedules", {
         method: "PATCH",
@@ -138,16 +142,26 @@ export default function ScheduleSection() {
     load();
   };
 
-  /** rule 359: the one being changed, and what came of the last change, said on its card */
-  const [changing, setChanging] = useState<string | null>(null);
+  /** rule 359: the one being changed, and how often it ran then: it stays in its place while somebody writes in it, whatever others change; and
+   *  what came of the last change, said on its card for a minute */
+  const [changing, setChanging] = useState<{ id: string; freq: Freq } | null>(null);
   const [saved, setSaved] = useState<{ id: string; says: string } | null>(null);
+  useEffect(() => {
+    if (!saved) return;
+    const t = setTimeout(() => setSaved(null), 60_000);
+    return () => clearTimeout(t);
+  }, [saved]);
   const change = async (s: Schedule, c: ScheduleChange): Promise<string | null> => {
     try {
       const r = await fetch("/api/schedules", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: s.id, change: c, ...(sendTo ? { host: sendTo } : {}) }) });
-      const j = (await r.json().catch(() => ({}))) as { error?: string; nextRun?: number };
+      const j = (await r.json().catch(() => ({}))) as { error?: string; nextRun?: number } & Partial<Timing>;
       if (!r.ok) return j.error ?? "That didn't work.";
       const timed = c.freq !== undefined || c.time !== undefined || c.weekday !== undefined;
-      setSaved({ id: s.id, says: `Saved.${timed ? ` ${whenWords({ ...s, ...c })}` : ""}${timed && s.enabled && !here && j.nextRun ? `, next ${nextWords(j.nextRun, Date.now())}` : ""}${timed ? "." : ""}` });
+      // as it stands there now, which somebody else may have had a hand in
+      const is: Timing = { freq: j.freq ?? c.freq ?? s.freq, time: j.time ?? c.time ?? s.time, weekday: j.weekday ?? c.weekday ?? s.weekday };
+      const when = `${whenWords(is)}${clock && is.freq !== "hourly" ? `, ${clock}` : ""}`;
+      const next = s.enabled && !here && j.nextRun ? `, next ${nextWords(j.nextRun, Date.now())}${clock ? " in your time" : ""}` : "";
+      setSaved({ id: s.id, says: timed ? `Saved. ${when}${next}.` : "Saved." });
       setChanging(null);
       await load();
       backTo(s.id); // it may stand in another group now
@@ -166,8 +180,9 @@ export default function ScheduleSection() {
     const id = /^#change-(.+)$/.exec(window.location.hash)?.[1];
     if (!id || !wanted) return;
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
-    if (!wanted.some((s) => s.id === id)) return;
-    setChanging(id);
+    const s = wanted.find((x) => x.id === id);
+    if (!s) return;
+    setChanging({ id, freq: s.freq });
     requestAnimationFrame(() => document.getElementById(`schedule-${id}`)?.scrollIntoView({ block: "center" }));
   }, [wanted]);
 
@@ -218,6 +233,9 @@ export default function ScheduleSection() {
           <WeekAhead list={schedules} now={now} accentOf={(s) => FREQ_ACCENT[s.freq]} span={(s) => FREQ_MS[s.freq]} rel={rel} />
         </Panel>
       )}
+      {clock && schedules.some((s) => s.freq !== "hourly") && (
+        <p className="text-[12px] leading-5 text-ink-dim">The times on the cards are {clock}, where these run. The week ahead, and what runs next, are in your own time.</p>
+      )}
       {loaded && !schedules.length && !view.note && (
         <Nothing of={{ icon: "clock", hue: "cyan" }} seed="no schedules" className="text-center text-[13px] text-ink-faint">
           Nothing runs by itself yet. Set one up on <Link href="/missions" className="underline">Missions</Link>, with “On a schedule”.
@@ -225,7 +243,7 @@ export default function ScheduleSection() {
       )}
 
       {groups.map((g, gi) => {
-        const list = schedules.filter((s) => s.freq === g.key);
+        const list = schedules.filter((s) => (changing?.id === s.id ? changing.freq : s.freq) === g.key);
         if (list.length === 0) return null;
         const gc = ACCENTS[FREQ_ACCENT[g.key]];
         return (
@@ -247,7 +265,7 @@ export default function ScheduleSection() {
                   <div
                     key={s.id}
                     id={`schedule-${s.id}`}
-                    className={`rounded-xl border border-line p-3 transition-colors hover:border-line-bright ${changing === s.id ? "sm:col-span-full" : ""}`}
+                    className={`rounded-xl border border-line p-3 transition-colors hover:border-line-bright ${changing?.id === s.id ? "sm:col-span-full" : ""}`}
                     style={{
                       borderLeft: `3px solid ${c.base}`,
                       background: `radial-gradient(150px 70px at 100% 0%, ${c.soft}, transparent 75%)`,
@@ -296,18 +314,19 @@ export default function ScheduleSection() {
                         </button>
                       </p>
                     )}
-                    {changing !== s.id && <p className="line-clamp-2 pt-0.5 text-[11px] leading-4 text-ink-faint">{s.prompt}</p>}
-                    {s.running ? (
+                    {changing?.id !== s.id && <p className="line-clamp-2 pt-0.5 text-[11px] leading-4 text-ink-faint">{s.prompt}</p>}
+                    {atWorkText(s, now) ? (
                       <p className="pt-1 font-mono text-[10px] text-neon-lime">{atWorkText(s, now)}</p>
                     ) : runWaits(s) ? (
                       <p className="pt-1 font-mono text-[10px] text-neon-amber">{lastRunText(s, now)}</p>
                     ) : s.lastRun ? (
                       <p className={`pt-1 font-mono text-[10px] ${lastRunFailed(s) ? "text-neon-rose" : "text-ink-faint"}`}>last run: {lastRunText(s, now)}</p>
                     ) : null}
-                    <p role="status" className={saved?.id === s.id && changing !== s.id ? "pt-1 text-[12px] text-neon-lime" : "sr-only"}>{saved?.id === s.id && changing !== s.id ? saved.says : ""}</p>
-                    {changing === s.id ? (
+                    <p role="status" className={saved?.id === s.id && changing?.id !== s.id ? "pt-1 text-[12px] text-neon-lime" : "sr-only"}>{saved?.id === s.id && changing?.id !== s.id ? saved.says : ""}</p>
+                    {changing?.id === s.id ? (
                       <ScheduleForm
                         s={s}
+                        clock={clock}
                         save={(ch) => change(s, ch)}
                         close={() => {
                           setChanging(null);
@@ -320,14 +339,14 @@ export default function ScheduleSection() {
                           {s.deliver === "telegram" ? "to Telegram" : "to the vault"} · {!s.enabled ? "off" : here ? "not running here" : rel(s.nextRun, now)}
                         </span>
                         <span className="flex flex-wrap items-center gap-1">
-                          <CardButton says="Run now" of={s.title} disabled={!!s.running} press={() => void patch(s.id, { runNow: true })} />
+                          <CardButton says="Run now" of={s.title} disabled={!!atWorkText(s, now)} press={() => void patch(s.id, { runNow: true })} />
                           <CardButton
                             id={`change-${s.id}`}
                             says="Change"
                             of={s.title}
                             press={() => {
                               setSaved(null);
-                              setChanging(s.id);
+                              setChanging({ id: s.id, freq: s.freq });
                             }}
                           />
                           <CardButton says={s.enabled ? "Switch off" : "Switch on"} of={s.title} press={() => void patch(s.id, { enabled: !s.enabled })} />

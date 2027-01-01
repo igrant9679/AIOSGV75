@@ -60,6 +60,14 @@ export function changed(was: Timing & { deliver: string; prompt: string }, now: 
   };
 }
 
+/** What would change nothing, and why: a day for one that runs every day, a time for one that runs every hour. The form never asks for it; whoever writes their own request might. */
+export function pointless(was: Timing, c: ScheduleChange): string | null {
+  const freq = c.freq ?? was.freq;
+  if (c.weekday !== undefined && freq !== "weekly") return "Only a schedule that runs once a week has a day. Give freq weekly with it.";
+  if (c.time !== undefined && freq === "hourly") return "A schedule that runs every hour has no time. Give how often with it: daily, weekdays or weekly.";
+  return null;
+}
+
 /** Does this change when it runs? Then its next run is worked out again. */
 export const retimes = (was: Timing, c: ScheduleChange): boolean => (c.freq ?? was.freq) !== was.freq || (c.time ?? was.time) !== was.time || (c.weekday ?? was.weekday) !== was.weekday;
 
@@ -77,4 +85,23 @@ export function nextWords(next: number, now: number): string {
   const days = Math.round((midnight(next) - midnight(now)) / 86_400_000);
   const day = days <= 0 ? "today" : days === 1 ? "tomorrow" : days < 7 ? `on ${DAYS[d.getDay()]}` : `on ${d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}`;
   return `${day} at ${at}`;
+}
+
+/** "Next today at 9:00 AM"; its time has been and it hasn't run yet (everything is on hold, the machine was off): "Due since Wednesday…" says more than "next today" */
+export const nextSays = (next: number, now: number): string => {
+  if (next > now - 60_000) return `Next ${nextWords(next, now)}`;
+  const d = new Date(next);
+  const day = d.toDateString() === new Date(now).toDateString() ? "" : `${d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}, `;
+  return `Due since ${day}${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
+};
+
+/** "New York time", when the clock of the machine that runs them shows another time than the reader's; null when both say the same. */
+export function otherClock(zone: string | undefined, now: number, mine = Intl.DateTimeFormat().resolvedOptions().timeZone): string | null {
+  if (!zone || zone === mine || !now) return null;
+  try {
+    const at = (timeZone: string) => new Intl.DateTimeFormat("en-US", { timeZone, dateStyle: "short", timeStyle: "short" }).format(now);
+    return at(zone) === at(mine) ? null : `${zone.split("/").pop()!.replace(/_/g, " ")} time`;
+  } catch {
+    return null; // a name this browser doesn't know
+  }
 }

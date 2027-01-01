@@ -41,30 +41,34 @@ export function nameThere(host: string, id: string): string {
   return s && typeof s.title === "string" && s.title ? `"${s.title.slice(0, 60)}"` : id;
 }
 
-type There = { schedules: Record<string, unknown>[] } | { error: string };
+type There = { schedules: Record<string, unknown>[]; /** whose clock its times are */ zone?: string } | { error: string };
 // A read of another machine, kept for a moment: three pages and the attention list ask every 10-15 seconds.
 // Not data/*.json (rule 1): each part of the app keeps its own copy and each expires. A failure is kept for less.
 const seen = new Map<string, { at: number; value: There }>();
 const FRESH_MS = 30_000;
 const FAILED_MS = 12_000;
+/** goes up with every change sent: a read that was on its way already brings the list from before it, and isn't kept */
+let sent = 0;
 
 /** The master's schedules, read from the master. Never throws: the answer is the list or the reason. */
 export async function schedulesThere(host: string, opts: { fresh?: boolean } = {}): Promise<There> {
   const had = seen.get(host);
   if (had && !opts.fresh && Date.now() - had.at < ("error" in had.value ? FAILED_MS : FRESH_MS)) return had.value;
+  const before = sent;
   const peer = await import("./peer");
   let value: There;
   try {
     // local=1: that machine's own list and nothing else, whatever it thinks of who the master is
     const raw = await peer.peerFetch<unknown>(host, `/peer/talos-get?path=${encodeURIComponent("/api/schedules?local=1")}`, { timeoutMs: 12_000 });
     const list = cleanRemoteSchedules(raw);
-    value = list ? { schedules: list } : { error: "It answered with something that isn't a list of schedules." };
+    const zone = (raw as { zone?: unknown }).zone;
+    value = list ? { schedules: list, ...(typeof zone === "string" && /^[\w+/-]{1,60}$/.test(zone) ? { zone } : {}) } : { error: "It answered with something that isn't a list of schedules." };
   } catch (e) {
     const { midUpdateError } = await import("./versionWatchRules");
     const m = (e as Error).message;
     value = { error: e instanceof peer.PeerUnavailable ? await peer.explainUnreachable(host, m).catch(() => m) : (midUpdateError(m) ?? m).slice(0, 300) };
   }
-  seen.set(host, { at: Date.now(), value });
+  if (sent === before) seen.set(host, { at: Date.now(), value });
   return value;
 }
 
@@ -85,11 +89,11 @@ export async function changeScheduleThere(host: string, method: "POST" | "PATCH"
   // the same id on both ends, as a Talos card has, so Fleet → Remote actions can pair them
   await logRemote({ id: `talos-${id}`, dir: "out", host, hostLabel: home.master.label, from: me.host, fromLabel: me.label, kind: "talos", via: "lan", what, outcome: "sent" }).catch(() => {});
   try {
-    const r = await peerFetch<unknown>(host, "/peer/talos-call", { body: { id, method, path: apiPath, body, summary: what }, timeoutMs: 60_000, force: true });
-    seen.delete(host);
-    return r;
+    return await peerFetch<unknown>(host, "/peer/talos-call", { body: { id, method, path: apiPath, body, summary: what }, timeoutMs: 60_000, force: true }).finally(() => {
+      sent++;
+      seen.delete(host);
+    });
   } catch (e) {
-    seen.delete(host);
     if (e instanceof PeerUnavailable) throw Object.assign(new Error(`Nothing was changed: ${await explainUnreachable(host, (e as Error).message).catch(() => (e as Error).message)}`), { status: 502 });
     throw e;
   }

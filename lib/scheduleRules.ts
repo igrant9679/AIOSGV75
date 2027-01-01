@@ -16,8 +16,10 @@ export interface ScheduleHome {
 export interface SchedulesAnswer<T> {
   schedules?: T[];
   home?: ScheduleHome;
+  /** whose clock the times of `schedules` are: "America/New_York" */
+  zone?: string;
   /** the master's list, read from it; or why it couldn't be read */
-  there?: { schedules?: T[]; error?: string };
+  there?: { schedules?: T[]; error?: string; zone?: string };
 }
 
 export interface ShownSchedules<T> {
@@ -31,6 +33,9 @@ export interface ShownSchedules<T> {
   note: string | null;
   /** the master's list could not be read */
   error?: string;
+  /** whose clock the times of `list` are, and of `stored` */
+  zone?: string;
+  storedZone?: string;
 }
 
 const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
@@ -40,17 +45,29 @@ export function shownSchedules<T>(a: SchedulesAnswer<T> | null | undefined): Sho
   const local = Array.isArray(a?.schedules) ? a.schedules : [];
   const home = a?.home;
   // an answer without `home` is a machine on an older version, or this machine running its own: the local list
-  if (!home || home.runsHere) return { list: local, on: null, stored: [], note: null };
+  if (!home || home.runsHere) return { list: local, on: null, stored: [], note: null, ...(a?.zone ? { zone: a.zone } : {}) };
+  const storedZone = a?.zone ? { storedZone: a.zone } : {};
   const kept = local.length ? ` This machine also keeps ${many(local.length, "schedule")} of its own, which ${local.length === 1 ? "does" : "do"} not run while it isn't the master.` : "";
   if (!home.master) {
-    return { list: [], on: null, stored: local, note: `No machine is the master right now, so no schedule runs anywhere until one takes over (Settings → Machine Group & Roles).${kept}` };
+    return { ...storedZone, list: [], on: null, stored: local, note: `No machine is the master right now, so no schedule runs anywhere until one takes over (Settings → Machine Group & Roles).${kept}` };
   }
   const there = a?.there;
   if (!there || !Array.isArray(there.schedules)) {
     const why = there?.error ? ` ${there.error}` : "";
-    return { list: [], on: home.master, stored: local, note: `Schedules run on ${home.master.label}, the master, and its list can't be read from here right now.${why}${kept}`, error: there?.error || "no answer" };
+    return { ...storedZone, list: [], on: home.master, stored: local, note: `Schedules run on ${home.master.label}, the master, and its list can't be read from here right now.${why}${kept}`, error: there?.error || "no answer" };
   }
-  return { list: there.schedules, on: home.master, stored: local, note: `Schedules run on ${home.master.label}, the master. This is its list; what you change here is changed there.${kept}` };
+  return { ...storedZone, ...(there.zone ? { zone: there.zone } : {}), list: there.schedules, on: home.master, stored: local, note: `Schedules run on ${home.master.label}, the master. This is its list; what you change here is changed there.${kept}` };
+}
+
+/**
+ * What a page shows when it has looked again. One look that didn't reach the master emptied the page, and with it went whatever somebody
+ * was writing in a schedule's form: the list that was there stays, and the note says from when it is.
+ */
+export function shownAgain<T>(was: ShownSchedules<T>, now: ShownSchedules<T>): ShownSchedules<T> {
+  const unread = !!now.error || (!now.on && !!now.note);
+  if (!unread || !was.list.length || (now.on && was.on && now.on.host !== was.on.host)) return now;
+  const says = " Below is what it was when it was last read.";
+  return { ...now, list: was.list, ...(was.zone ? { zone: was.zone } : {}), note: now.note && !now.note.endsWith(says) ? now.note + says : now.note };
 }
 
 export interface RunState {
@@ -90,8 +107,10 @@ export function scheduleFailures(local: RunState[], home: ScheduleHome, there?: 
 /** A run that couldn't be done at its time and still will be (rule 323): its status begins so (`waitsText`, lib/owedRunRules.ts). */
 export const runWaits = (s: Pick<RunState, "enabled" | "lastStatus">): boolean => !!s.enabled && !!s.lastStatus && s.lastStatus.startsWith("waits: ");
 
+/** longer than any run takes: the mark was left behind by a restart */
+const STILL = 2 * 3_600_000;
 /** "at work now, for 4 min": a run on its way (rule 359) */
-export const atWorkText = (s: { running?: { at: number } }, now: number): string | null => (s.running ? `at work now, for ${Math.max(1, Math.round((now - s.running.at) / 60_000))} min` : null);
+export const atWorkText = (s: { running?: { at: number } }, now: number): string | null => (s.running && now - s.running.at < STILL ? `at work now, for ${Math.max(1, Math.round((now - s.running.at) / 60_000))} min` : null);
 
 /** For Health: what waits, and for what. Null when nothing does. */
 export function waitingText(list: Pick<RunState, "title" | "enabled" | "lastStatus">[]): string | null {
@@ -133,6 +152,8 @@ export function cleanRemoteSchedules(raw: unknown, opts: { full?: boolean } = {}
   if (!list) return null;
   const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+  // a page is shown so much; the backup's copy, which runs and is handed back, is the whole text
+  const most = opts.full ? 400_000 : 40_000;
   return list
     .filter((s): s is Record<string, unknown> => !!s && typeof s === "object")
     .slice(0, 200)
@@ -140,9 +161,9 @@ export function cleanRemoteSchedules(raw: unknown, opts: { full?: boolean } = {}
       id: str(s.id, 60),
       title: str(s.title, 160),
       // a backup's copy (rule 95) must run exactly what the master runs
-      prompt: str(s.prompt, 40_000),
+      prompt: str(s.prompt, most),
       // what was cut must not be saved over the whole (rule 359)
-      ...(typeof s.prompt === "string" && s.prompt.length > 40_000 ? { cut: true } : {}),
+      ...(typeof s.prompt === "string" && s.prompt.length > most ? { cut: true } : {}),
       ...(opts.full && typeof s.synthesizerId === "string" ? { synthesizerId: s.synthesizerId.slice(0, 80) } : {}),
       ...(opts.full && num(s.createdAt) !== undefined ? { createdAt: num(s.createdAt) } : {}),
       strategy: str(s.strategy, 20),

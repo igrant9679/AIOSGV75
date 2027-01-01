@@ -6279,8 +6279,12 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       next run is worked out again only when the time changed; a run that still waits for its turn (rule 323) never waits past the new one. What can't be read is refused
       (`cleanChange`, lib/scheduleChangeRules.ts, pure), never made to fit. It asks the owner when Hermes wants it (not routine: lib/routineRules.ts).
     - components/hub/ScheduleForm.tsx sends only what differs from how the schedule stood when the form opened (`changed`), so a change made elsewhere meanwhile isn't undone.
+      The answer says how the schedule stands now, and the page says that, not what it had on its screen. What would change nothing (a day for one that runs every day) is refused
+      (`pointless`), and so is a change sent together with a name or a switch: an "ok" that did nothing misleads whoever wrote the request.
+    - A look that didn't reach the master leaves the list as it was last read (`shownAgain`), and the card with the open form stays in its group: what is being written stays.
+    - Times are those of the machine that runs them (`zone` in the answer); a reader whose clock shows another time is told whose they are (`otherClock`).
     - On another machine the page shows the master's list (rule 91), with each text whole up to 40,000 characters; a longer one comes with `cut` and can't be changed there, or
-      the cut text would be saved over the whole. A master from before this rule answers "nothing to do": said as what it is, an older version.
+      the cut text would be saved over the whole. The backup's own copy (rule 95) is the whole text, and one that came shortened is never taken back over it. A master from before this rule answers "nothing to do": said as what it is, an older version.
     - /schedule#change-<id> opens the form of that schedule (the link on Missions). The bins there and on Missions ask first (`RemoveButton`, rule 348).
     - Switched off is an empty ring, not a red dot; red is for what went wrong. A run on its way says so, and **Run now** waits until it is over.
     Tests: scripts/test-schedule-change.mjs, test-schedule-home.mjs, test-master-watch.mjs.

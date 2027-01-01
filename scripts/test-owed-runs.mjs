@@ -81,6 +81,8 @@ assert.deepEqual(step({ running: { by: "7.7", at: at(8), slot: at(8) } }), { do:
 assert.deepEqual(step({ running: { by: "7.7", at: at(8), slot: at(8) }, lastRun: at(8, 30) }), { do: "clear", what: "running" });
 assert.deepEqual(step({ running: { by: "7.7", at: at(8) } }), { do: "clear", what: "running" }, "Run now isn't repeated by itself");
 assert.deepEqual(step({ running: { by: "1.1", at: at(8), slot: at(8) } }, at(11)), { do: "clear", what: "running" }, "its mark was left behind");
+assert.deepEqual(step({ enabled: false, running: { by: "7.7", at: at(8) } }), { do: "clear", what: "running" }, "switched off: a restart's mark goes all the same");
+assert.equal(step({ enabled: false, running: { by: "1.1", at: at(8, 59) } }), null, "Run now on one that is switched off");
 
 for (const kind of ["signin", "limit", "moment", "cut"]) {
   const o = R.putOff({ ...base, kind, where: "WIN-07" });
