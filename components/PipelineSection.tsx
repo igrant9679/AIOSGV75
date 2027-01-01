@@ -11,6 +11,7 @@ import { celebrate } from "./ui/Celebration";
 import Markdown from "./Markdown";
 import MicButton from "./MicButton";
 import RemoveButton from "./ui/RemoveButton";
+import { takeAway } from "@/lib/askFor";
 import { useMission } from "./store";
 import WriteBox from "@/components/ui/WriteBox";
 import { useWords } from "@/components/ui/useWords";
@@ -78,9 +79,10 @@ export default function PipelineSection() {
     load();
   };
   const del = async (id: string) => {
-    await fetch(`/api/pipeline?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-    if (detail?.id === id) setDetail(null);
+    const why = await takeAway(`/api/pipeline?id=${encodeURIComponent(id)}`);
+    if (!why && detail?.id === id) setDetail(null);
     load();
+    return why;
   };
 
   return (
@@ -195,15 +197,8 @@ export default function PipelineSection() {
                         >
                           Approve
                         </button>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            act(item.id, "reject");
-                          }}
-                          className="cursor-pointer rounded-md border border-line px-2 py-1 text-[10px] text-ink-faint hover:text-neon-rose"
-                        >
-                          ⊘
-                        </button>
+                        {/* turned down, it stands in no column any more */}
+                        <RemoveButton words verb="Discard" look="rounded-md border border-line px-2 py-1 text-[10px] text-ink-faint hover:text-neon-rose" what={`“${item.title}”`} onRemove={() => act(item.id, "reject")} />
                       </div>
                     )}
                     {item.stage === "shipped" && (

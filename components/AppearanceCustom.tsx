@@ -210,9 +210,7 @@ export default function AppearanceCustom() {
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] leading-5 text-ink-faint">
         These win over the preset.
         {customCount > 0 && (
-          <button type="button" className={`small-btn ${btn}`} onClick={resetAll}>
-            Clear custom look · {customCount}
-          </button>
+          <RemoveButton words={`Clear custom look · ${customCount}`} verb="Clear" ask="Clear colors, fonts and all?" look={`small-btn ${btn}`} what="your custom look" onRemove={resetAll} />
         )}
       </p>
       {/* what a press answered, whichever part it was made in, stays in view (rule 352) */}

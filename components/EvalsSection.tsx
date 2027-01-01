@@ -10,6 +10,7 @@ import StatusOrb from "./ui/StatusOrb";
 import EmptyState from "./ui/EmptyState";
 import { useMission } from "./store";
 import RemoveButton from "./ui/RemoveButton";
+import { takeAway } from "@/lib/askFor";
 import { IconPlus, IconCheck } from "./icons";
 
 const inputCls =
@@ -232,7 +233,7 @@ export default function EvalsSection() {
                 <div className="flex items-center gap-2">
                   <StatusOrb accent="violet" pulsing={false} size={6} />
                   <p className="min-w-0 flex-1 truncate text-xs font-semibold text-ink">{c.name}</p>
-                  <RemoveButton always size={12} what={`the test case ${c.name}`} onRemove={() => fetch(`/api/evals?caseId=${c.id}`, { method: "DELETE" }).then(poll)} />
+                  <RemoveButton always size={12} what={`the test case ${c.name}`} onRemove={() => takeAway(`/api/evals?caseId=${c.id}`).then((why) => (void poll(), why))} />
                 </div>
                 <p className="mt-1 line-clamp-2 font-mono text-[9.5px] leading-4 text-ink-faint">{c.prompt}</p>
               </div>

@@ -26,6 +26,7 @@ import PartGroup from "./ui/PartGroup";
 import { addedSays, modelsSays } from "@/lib/settingsSaysRules";
 import SetupLeftPanel from "./SetupLeft";
 import RemoveButton from "./ui/RemoveButton";
+import { takeAway } from "@/lib/askFor";
 
 const ACCENT_CHOICES: Accent[] = ["cyan", "magenta", "amber", "lime", "violet", "rose"];
 
@@ -183,9 +184,10 @@ export default function SettingsSection() {
   };
 
   const remove = async (kind: string, id: string) => {
-    await fetch(`/api/registry?kind=${kind}&id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    const why = await takeAway(`/api/registry?kind=${kind}&id=${encodeURIComponent(id)}`);
     await refreshRegistry();
-    addEvent("SETTINGS", `Removed ${kind}: ${id}`, "rose");
+    if (!why) addEvent("SETTINGS", `Removed ${kind}: ${id}`, "rose");
+    return why;
   };
 
   const openEdit = (l: (typeof registry.llms)[number]) => {
@@ -531,8 +533,9 @@ export default function SettingsSection() {
                   verb="Remove"
                   what={`MCP server ${s.name}`}
                   onRemove={async () => {
-                    await fetch(`/api/mcp?name=${encodeURIComponent(s.name)}`, { method: "DELETE" });
-                    loadMcp();
+                    const why = await takeAway(`/api/mcp?name=${encodeURIComponent(s.name)}`);
+                    void loadMcp();
+                    return why;
                   }}
                 />
               </div>

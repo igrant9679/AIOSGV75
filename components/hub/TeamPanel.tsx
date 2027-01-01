@@ -187,7 +187,7 @@ export default function TeamPanel({ hub }: { hub: HubSnapshot | null }) {
             ))}
             <span className="flex-1" />
             {count > 0 && (
-              <RemoveButton words verb="Clear" what="the finished messages" onRemove={() => post({ action: "clear" }).then(load)} title="Clear finished messages from the channel (the teammates' sessions are kept)" />
+              <RemoveButton words verb="Clear" what="the finished messages" onRemove={() => post({ action: "clear" }).then((r) => (void load(), r.error))} title="Clear finished messages from the channel (the teammates' sessions are kept)" />
             )}
             <span className="text-ink-faint">Ctrl+Enter</span>
             <button
@@ -304,7 +304,12 @@ function MemberForm({ hub, initial, onClose, onSaved }: { hub: HubSnapshot | nul
                 New session
               </SmallButton>
             )}
-            <RemoveButton words verb="Remove" what={`${initial.name || "the teammate"} from the team`} onRemove={() => post({ action: "remove", id: initial.id }).then(onSaved).then(onClose)} title="Remove from the team (its sessions are kept)" />
+            <RemoveButton words verb="Remove" what={`${initial.name || "the teammate"} from the team`} onRemove={async () => {
+                const { error } = await post({ action: "remove", id: initial.id });
+                if (error) return error;
+                onSaved();
+                onClose();
+              }} title="Remove from the team (its sessions are kept)" />
           </>
         )}
       </div>

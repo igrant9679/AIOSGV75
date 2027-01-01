@@ -23,6 +23,9 @@ export async function askFor<T>(url: string, init?: RequestInit, patience = PATI
   }
 }
 
+/** Takes something away, and gives back why that didn't work, in the server's words; nothing when it is gone. For RemoveButton (rule 360). */
+export const takeAway = async (url: string): Promise<string | undefined> => (await askFor(url, { method: "DELETE" })).why;
+
 /** For what a page asks only once: again after 5, 10, 20… and then every 60 seconds, until there is an answer. Gives back how to stop. */
 export function untilAnswered(ask: () => Promise<boolean>): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;

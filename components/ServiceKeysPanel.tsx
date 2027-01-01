@@ -8,6 +8,7 @@ import { IconCheck } from "./icons";
 import { useMission } from "./store";
 import { connectedSays } from "@/lib/settingsSaysRules";
 import RemoveButton from "./ui/RemoveButton";
+import { takeAway } from "@/lib/askFor";
 
 interface ServiceStatus {
   id: string;
@@ -76,9 +77,10 @@ export default function ServiceKeysPanel() {
   const clear = async (id: string, label: string) => {
     setSaving(id);
     try {
-      await fetch(`/api/services?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-      addEvent("SETTINGS", `${label} key removed`, "rose");
+      const why = await takeAway(`/api/services?id=${encodeURIComponent(id)}`);
+      if (!why) addEvent("SETTINGS", `${label} key removed`, "rose");
       await load();
+      return why;
     } finally {
       setSaving(null);
     }

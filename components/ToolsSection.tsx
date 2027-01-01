@@ -216,7 +216,7 @@ export default function ToolsSection() {
                 <span className="block truncate text-[12px] font-semibold text-ink">{r.toolName}</span>
                 <span className="block truncate text-[11px] text-ink-faint">{r.status === "running" ? "running…" : r.status === "failed" ? "didn't finish" : new Date(r.at).toLocaleDateString()} · {r.input}</span>
               </button>
-              <RemoveButton always size={12} what={`the result “${r.toolName}”`} onRemove={async () => { await post({ action: "delete-result", id: r.id }); load(); }} />
+              <RemoveButton always size={12} what={`the result “${r.toolName}”`} onRemove={async () => { const gone = (await post({ action: "delete-result", id: r.id })) as { error?: string }; load(); return gone.error; }} />
             </div>
           )} />
         </div>

@@ -8,6 +8,7 @@ import Panel from "./ui/Panel";
 import StatusOrb from "./ui/StatusOrb";
 import EmptyState from "./ui/EmptyState";
 import RemoveButton from "./ui/RemoveButton";
+import { takeAway } from "@/lib/askFor";
 import { IconStudio, IconSpark, IconMic, IconRocket } from "./icons";
 import { useMission } from "./store";
 import { ofNet } from "@/lib/pageNet";
@@ -167,8 +168,9 @@ export default function StudioSection() {
   };
 
   const remove = async (id: string) => {
-    await fetch(`/api/studio?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-    setItems((xs) => xs.filter((x) => x.id !== id));
+    const why = await takeAway(`/api/studio?id=${encodeURIComponent(id)}`);
+    if (!why) setItems((xs) => xs.filter((x) => x.id !== id));
+    return why;
   };
 
   const tabItems = items.filter((x) => x.kind === tab);

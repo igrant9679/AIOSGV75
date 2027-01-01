@@ -6,6 +6,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import Panel from "./ui/Panel";
 import StatusOrb from "./ui/StatusOrb";
+import RemoveButton from "./ui/RemoveButton";
 import { IconRocket, IconSpark, IconCheck } from "./icons";
 import { useMission } from "./store";
 
@@ -259,13 +260,16 @@ export default function ImportSection() {
                   {running ? "Distilling…" : `Distill ${everything ? fmtNum(unprocessed) : fmtNum(Math.min(max, unprocessed))}`}
                 </motion.button>
                 {sum.processed > 0 && (
-                  <button
-                    onClick={() => call("reset")}
+                  <RemoveButton
+                    words="Reset processed"
+                    verb="Reset"
+                    ask="Forget what is distilled?"
+                    look="h-10 rounded-lg border border-line px-3 text-xs text-ink-faint transition-colors hover:bg-white/[0.06]"
+                    what="the list of conversations already distilled"
+                    title="They count as new again, and distilling them again uses the writer once more"
                     disabled={busy !== null || running}
-                    className="h-10 cursor-pointer rounded-lg border border-line px-3 text-xs text-ink-faint transition-colors hover:bg-white/[0.06] disabled:opacity-40"
-                  >
-                    Reset processed
-                  </button>
+                    onRemove={() => call("reset")}
+                  />
                 )}
               </div>
               {everything && unprocessed > 0 && (

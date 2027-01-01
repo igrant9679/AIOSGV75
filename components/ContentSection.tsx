@@ -10,6 +10,7 @@ import StatusOrb from "./ui/StatusOrb";
 import EmptyState from "./ui/EmptyState";
 import RingGauge from "./ui/RingGauge";
 import RemoveButton from "./ui/RemoveButton";
+import { takeAway } from "@/lib/askFor";
 import { IconRocket, IconCheck, IconSpark, IconStudio } from "./icons";
 import { useMission } from "./store";
 import { ofNet } from "@/lib/pageNet";
@@ -172,8 +173,9 @@ export default function ContentSection() {
   };
 
   const remove = async (id: string) => {
-    await fetch(`/api/content?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-    setItems((xs) => xs.filter((x) => x.id !== id));
+    const why = await takeAway(`/api/content?id=${encodeURIComponent(id)}`);
+    if (!why) setItems((xs) => xs.filter((x) => x.id !== id));
+    return why;
   };
 
   const downloadMd = (item: ContentItem) => {

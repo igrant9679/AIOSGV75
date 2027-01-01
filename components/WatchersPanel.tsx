@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import type { Watcher, WatcherType } from "@/lib/watchers";
 import { watchWords } from "@/lib/watchWords";
 import RemoveButton from "./ui/RemoveButton";
+import { takeAway } from "@/lib/askFor";
 import Panel from "./ui/Panel";
 import StatusOrb from "./ui/StatusOrb";
 import { useMission } from "./store";
@@ -93,7 +94,7 @@ export default function WatchersPanel({ delay = 0.1 }: { delay?: number }) {
               >
                 {w.enabled ? "ON" : "OFF"}
               </button>
-              <RemoveButton what={`the watcher ${w.name}`} size={12} onRemove={() => fetch(`/api/watchers?id=${w.id}`, { method: "DELETE" }).then(poll)} />
+              <RemoveButton what={`the watcher ${w.name}`} size={12} onRemove={() => takeAway(`/api/watchers?id=${w.id}`).then((why) => (void poll(), why))} />
             </div>
             <p className="mt-1 font-mono text-[9.5px] leading-4 text-ink-faint">
               {watchWords(w.type)}

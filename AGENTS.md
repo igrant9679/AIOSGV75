@@ -6287,14 +6287,17 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     Tests: scripts/test-schedule-change.mjs, test-schedule-home.mjs, test-master-watch.mjs.
 
 360. **Nothing that is kept goes at one press.** (2027-01-01: one tap on a small ✕ deleted a schedule for good; looking for the same elsewhere found 34 more: articles, test cases,
-    models and agents in Settings, stored keys, publishing connections, a whole chat, teammates, passkeys, test accounts, and "retire a machine", which can't rejoin by itself.)
+    models and agents in Settings, stored keys, publishing connections, a whole chat, teammates, passkeys, test accounts, and "retire a machine", which can't rejoin by itself.
+    An independent look found four more that the first check didn't see, and that ten of them said nothing when the server refused.)
     - Whatever deletes, removes, clears, discards, disconnects or retires is components/ui/RemoveButton.tsx: the first press turns it into a red question (`ask`, or "<verb>?"), the
-      second does it, a second one within 400 ms doesn't count (a double tap answers nothing), and after 4 seconds, or when it loses the focus, it is the bin again. Props: `verb`,
-      `words` (the verb as a button instead of a bin, in the `look` of its neighbours), `always` (the bin doesn't stand back until the mouse is there), `ask` where the verb alone says too little.
+      second does it, a second one within 400 ms doesn't count (a double tap answers nothing, nor does Enter held down), and after 4 seconds, or when it loses the focus, it is the bin again. Props: `verb`,
+      `words` (the verb, or the words given, as a button instead of a bin, in the `look` of its neighbours), `always` (the bin doesn't stand back until the mouse is there), `ask` where the verb alone says too little.
       `what` says what goes, for whoever hears it: name the thing, never "this one".
+    - What couldn't be taken away is said: `onRemove` gives back the reason (a DELETE through `takeAway`, lib/askFor.ts), and the button shows it at the foot of the screen for ten
+      seconds. A bare fetch that only looked the list up again left the row standing without a word; two pages took it out of the list although it was still there.
     - confirm() is fine where more has to be said than a button holds (what stays, what can't be brought back); so is a question that opens in the row with its own two buttons.
-    - scripts/test-asks-first.mjs reads every onClick, and every function one calls: a DELETE or an action named remove / delete / forget / discard / retire / clear … without a question
-      is refused. What only stops something, or is undone by the same switch, goes in its KNOWN list with the reason. A row of a form that isn't saved yet may go at one press.
+    - scripts/test-asks-first.mjs reads every onClick, every function one calls, step after step, and every press handed to a component of ours (`onRemove={…}`): a DELETE, an action named
+      remove / delete / forget / discard / retire / clear / reset / reject …, or a list saved without one of its entries, without a question, is refused; so is a bare DELETE fetch. What only stops something, or is undone by the same switch, goes in its KNOWN list with the reason. A row of a form that isn't saved yet may go at one press.
     - The bin's picture (`IconTrash` in a button) is drawn by RemoveButton alone. On or off in a small list is components/ui/OnOff.tsx: a green orb or an empty ring, never a red dot.
     - lib/watchers.ts `removeWatcher` reads with `mustRead` (rule 316): a list that couldn't be read is not written back short.
     Test: scripts/test-asks-first.mjs.

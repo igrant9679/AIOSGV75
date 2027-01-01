@@ -141,9 +141,9 @@ export default function WatcherSection() {
               <p className="font-mono text-[10px] tracking-[0.14em] text-ink-faint">KEYWORDS · {config.keywords.length} <span className="normal-case tracking-normal">(boost matching titles)</span></p>
               <div className="flex flex-wrap gap-1.5">
                 {config.keywords.map((k) => (
-                  <span key={k} className="flex items-center gap-1.5 rounded-full border border-line px-2.5 py-1 font-mono text-[10px] text-ink-dim">
+                  <span key={k} className="flex items-center gap-0.5 rounded-full border border-line pl-2.5 pr-1 font-mono text-[10px] text-ink-dim">
                     {k}
-                    <button onClick={() => removeKeyword(k)} aria-label={`Remove ${k}`} className="cursor-pointer text-ink-faint hover:text-neon-rose">✕</button>
+                    <RemoveButton always size={11} verb="Remove" what={`the keyword ${k}`} onRemove={() => removeKeyword(k)} />
                   </span>
                 ))}
               </div>

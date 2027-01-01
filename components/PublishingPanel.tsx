@@ -8,6 +8,7 @@ import { IconCheck } from "./icons";
 import { useMission } from "./store";
 import { connectedSays } from "@/lib/settingsSaysRules";
 import RemoveButton from "./ui/RemoveButton";
+import { takeAway } from "@/lib/askFor";
 
 interface TargetStatus {
   configured: boolean;
@@ -41,7 +42,7 @@ function SaveRow({
   clearLabel,
 }: {
   onSave: () => void;
-  onClear: () => void;
+  onClear: () => unknown;
   canSave: boolean;
   stored: boolean;
   saving: boolean;
@@ -130,9 +131,10 @@ export default function PublishingPanel() {
   const clear = async (target: "wordpress" | "ghost" | "webflow", label: string) => {
     setSaving(true);
     try {
-      await fetch(`/api/publish?target=${target}`, { method: "DELETE" });
-      addEvent("SETTINGS", `${label} connection removed`, "rose");
+      const why = await takeAway(`/api/publish?target=${target}`);
+      if (!why) addEvent("SETTINGS", `${label} connection removed`, "rose");
       await load();
+      return why;
     } finally {
       setSaving(false);
     }

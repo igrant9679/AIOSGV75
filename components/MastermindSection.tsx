@@ -10,6 +10,7 @@ import Panel from "./ui/Panel";
 import StatusOrb from "./ui/StatusOrb";
 import EmptyState from "./ui/EmptyState";
 import RemoveButton from "./ui/RemoveButton";
+import { takeAway } from "@/lib/askFor";
 import Avatar from "./Avatar";
 import Markdown from "./Markdown";
 import MicButton from "./MicButton";
@@ -279,7 +280,8 @@ export default function MastermindSection() {
                   what={`“${c.title}”`}
                   size={12}
                   onRemove={async () => {
-                    await fetch(`/api/mastermind?id=${encodeURIComponent(c.id)}`, { method: "DELETE" });
+                    const why = await takeAway(`/api/mastermind?id=${encodeURIComponent(c.id)}`);
+                    if (why) return why;
                     if (active?.id === c.id) setActive(null);
                     loadChats();
                   }}

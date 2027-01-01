@@ -10,6 +10,7 @@ import NumberTicker from "./ui/NumberTicker";
 import StatusOrb from "./ui/StatusOrb";
 import EmptyState from "./ui/EmptyState";
 import RemoveButton from "./ui/RemoveButton";
+import { takeAway } from "@/lib/askFor";
 import MicButton from "./MicButton";
 import { useMission } from "./store";
 import { ofNet } from "@/lib/pageNet";
@@ -180,8 +181,9 @@ export default function BuildsSection() {
                     what={`“${b.title}”`}
                     size={12}
                     onRemove={async () => {
-                      await fetch(`/api/builds?id=${encodeURIComponent(b.id)}`, { method: "DELETE" });
-                      load();
+                      const why = await takeAway(`/api/builds?id=${encodeURIComponent(b.id)}`);
+                      void load();
+                      return why;
                     }}
                   />
                 </span>
