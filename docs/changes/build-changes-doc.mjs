@@ -57,6 +57,8 @@ const SECTIONS = [
       { name: "Pictures in a session's words", date: "1 Jan", what: "Codex often ends with a picture of what it made, and Daedalus showed an empty frame. The picture now stands there, and pressing it opens it in the Workbench." },
       { name: "Pictures from the web wait for a press", date: "1 Jan", what: "A picture with a web address in an assistant's words used to load by itself. Such words can come from someone else's email or page, and loading tells that website you read them. It is now a link. Your own articles under Content still show their pictures." },
       { name: "It waits for you", date: "1 Jan", what: "A long clip is sent only as fast as it is watched. In the test a paused clip of 40 MB stopped after 8." },
+      { name: "Everything else stays quick", date: "1 Jan", what: "A second look found that a clip playing on your phone made every other answer of that machine wait up to six seconds on a line of 10 Mbit/s. Now it waits under half a second, and a clip you leave at once is no longer sent to the end." },
+      { name: "The corrected picture", date: "1 Jan", what: "When a session fixed a picture and showed it again, the page still showed the old one. Each place now asks for the file as it is, and a clip or download never mixes an old file with a new one. A player that couldn't load has **Try again**." },
       { name: "Repaired: PowerShell's own logs", date: "1 Jan", what: "A text that Windows PowerShell saves (in UTF-16) was said to be no text. It is now read like any other, and a PDF is no longer shown as a page of signs." },
     ],
   },

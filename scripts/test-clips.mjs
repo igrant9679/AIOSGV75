@@ -66,10 +66,16 @@ await test("what a browser can play or show, by how a file begins", () => {
     [bytes([0x1a, 0x45, 0xdf, 0xa3], "....B....matroska...."), "video video/x-matroska"],
     [bytes("OggS", Buffer.alloc(24), "OpusHead....."), "audio audio/ogg"],
     [bytes("OggS", Buffer.alloc(24), "\x80theora....."), "video video/ogg"],
-    [bytes("RIFF....WAVEfmt "), "audio audio/wav"],
+    [bytes("RIFF", [36, 1, 0, 0], "WAVEfmt "), "audio audio/wav"],
     [bytes("RIFF....WEBPVP8 "), "picture image/webp"],
     [bytes("RIFF....AVI LIST"), null],
-    [bytes("fLaC...."), "audio audio/flac"],
+    [bytes("fLaC", [0, 0, 0, 34]), "audio audio/flac"],
+    // words about a sound are no sound
+    [bytes("ID3 tags explained\n"), null],
+    [bytes("ID3,name,price\n"), null],
+    [bytes("The ftyp box comes first"), null],
+    [bytes("OggS is how a page begins"), null],
+    [bytes("fLaC, the sign"), null],
     [bytes("ID3", [4, 0, 0]), "audio audio/mpeg"],
     [bytes([0xff, 0xfb, 0x90, 0x64]), "audio audio/mpeg"],
     [bytes([0x89], "PNG\r\n\x1a\n"), "picture image/png"],
@@ -83,6 +89,16 @@ await test("what a browser can play or show, by how a file begins", () => {
     [bytes("%PD"), null],
     [Buffer.alloc(0), null],
   ]) assert.equal(kind(b), is, b.toString("latin1").slice(0, 24));
+});
+
+await test("which state of a file somebody has, and the same picture once more", () => {
+  const state = R.stateOf({ at: 1_800_000_000_123, size: 4096 });
+  assert.match(state, /^"[0-9a-z]+-[0-9a-z]+"$/);
+  for (const said of [state, `W/${state}`, `"x", ${state}`]) assert.ok(R.hasState(said, state), said);
+  for (const said of [null, undefined, "", '"x"', state.slice(1, -1)]) assert.ok(!R.hasState(said, state), String(said));
+  assert.notEqual(state, R.stateOf({ at: 1_800_000_000_123, size: 4097 }));
+  assert.notEqual(state, R.stateOf({ at: 1_800_000_000_124, size: 4096 }));
+  assert.deepEqual([1, 2, 3].map((n) => R.againAt("/api/code/raw?path=a.png", n)), ["/api/code/raw?path=a.png", "/api/code/raw?path=a.png&n=2", "/api/code/raw?path=a.png&n=3"]);
 });
 
 await test("the part a browser asks for", () => {
@@ -163,6 +179,23 @@ for (const host of [undefined, "PC2"]) {
     assert.deepEqual([past.status, past.h("content-range"), past.body.length], [416, `bytes */${size}`, 0]);
   });
 }
+
+await test("a player that jumps, and a download that goes on, never get the rest of another file", async () => {
+  put("clips/short.mp4", bytes([0, 0, 0, 0x20], "ftypisom", "first version"));
+  const one = await get("clips/short.mp4", { range: "bytes=0-9" });
+  const [state, when] = [one.h("etag"), one.h("last-modified")];
+  for (const ifRange of [state, when]) assert.deepEqual([(await get("clips/short.mp4", { range: "bytes=12-", ifRange })).status, (await get("clips/short.mp4", { range: "bytes=12-", ifRange })).body.toString()], [206, "first version"]);
+  const kept = await get("clips/short.mp4", { ifNone: state });
+  assert.deepEqual([kept.status, kept.body.length, kept.h("etag")], [304, 0, state], "the browser has it already");
+  put("clips/short.mp4", bytes([0, 0, 0, 0x20], "ftypisom", "newer version"));
+  fs.utimesSync(path.join(shop, "clips/short.mp4"), new Date(), new Date(Date.now() + 5_000));
+  for (const ifRange of [state, when]) {
+    const r = await get("clips/short.mp4", { range: "bytes=12-", ifRange });
+    assert.deepEqual([r.status, r.h("content-range"), r.body.subarray(12).toString()], [200, null, "newer version"], "all of the new one");
+  }
+  const now = await get("clips/short.mp4", { ifNone: state });
+  assert.deepEqual([now.status, now.body.subarray(12).toString()], [200, "newer version"]);
+});
 
 await test("anything else is only saved, never run as a page of Daedalus", async () => {
   for (const f of ["page.html", "till.zip"]) {

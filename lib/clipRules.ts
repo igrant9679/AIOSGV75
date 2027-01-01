@@ -17,12 +17,14 @@ export function mediaOf(head: Uint8Array): Media | null {
   const picture = pictureType(head);
   if (picture) return { kind: "picture", type: picture };
   const says = (at: number, words: string) => [...words].every((c, i) => head[at + i] === c.charCodeAt(0));
+  // "ID3 tags explained" is a text about a sound, not a sound: these five all have a byte 0 near the beginning, and no text has one
+  const signed = (at: number, words: string) => says(at, words) && head.subarray(0, 64).includes(0);
   const holds = (words: string, within: number) => {
     for (let i = 0; i < Math.min(within, head.length - words.length); i++) if (says(i, words)) return true;
     return false;
   };
   if (says(0, "%PDF-")) return { kind: "pdf", type: "application/pdf" };
-  if (says(4, "ftyp")) {
+  if (signed(4, "ftyp")) {
     if (says(8, "M4A ") || says(8, "M4B ")) return { kind: "audio", type: "audio/mp4" };
     if (says(8, "avif")) return { kind: "picture", type: "image/avif" };
     // an iPhone's photo: most browsers can't show it
@@ -31,11 +33,11 @@ export function mediaOf(head: Uint8Array): Media | null {
     return { kind: "video", type: "video/mp4" };
   }
   if (head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) return { kind: "video", type: holds("webm", 80) ? "video/webm" : "video/x-matroska" };
-  if (says(0, "OggS")) return holds("theora", 200) ? { kind: "video", type: "video/ogg" } : { kind: "audio", type: "audio/ogg" };
-  if (says(0, "RIFF") && says(8, "WAVE")) return { kind: "audio", type: "audio/wav" };
-  if (says(0, "fLaC")) return { kind: "audio", type: "audio/flac" };
+  if (signed(0, "OggS")) return holds("theora", 200) ? { kind: "video", type: "video/ogg" } : { kind: "audio", type: "audio/ogg" };
+  if (signed(0, "RIFF") && says(8, "WAVE")) return { kind: "audio", type: "audio/wav" };
+  if (signed(0, "fLaC")) return { kind: "audio", type: "audio/flac" };
   // the sign an MP3 without a title begins with; a text file in UTF-16 begins with FF FE, which is not one
-  if (says(0, "ID3") || (head[0] === 0xff && [0xfb, 0xfa, 0xf3, 0xf2].includes(head[1]) && head[2] >> 4 !== 15 && ((head[2] >> 2) & 3) !== 3)) return { kind: "audio", type: "audio/mpeg" };
+  if (signed(0, "ID3") || (head[0] === 0xff && [0xfb, 0xfa, 0xf3, 0xf2].includes(head[1]) && head[2] >> 4 !== 15 && ((head[2] >> 2) & 3) !== 3)) return { kind: "audio", type: "audio/mpeg" };
   return null;
 }
 
@@ -51,6 +53,13 @@ export function partAsked(range: string | null | undefined, size: number): { fro
   if (from >= size) return "none";
   return to < from ? null : { from, to: Math.min(to, size - 1) };
 }
+
+/**
+ * Which state of a file an answer holds. A player that jumps, and a download that goes on after a break, say which one they have (`If-Range`): after a
+ * change they get all of the new file, never the rest of another one. `If-None-Match`: the browser has it already.
+ */
+export const stateOf = (f: { at: number; size: number }): string => `"${f.at.toString(36)}-${f.size.toString(36)}"`;
+export const hasState = (said: string | null | undefined, state: string): boolean => (said ?? "").split(",").some((x) => x.trim().replace(/^W\//, "") === state);
 
 /** The name a file is saved under: as it is, and once more in plain letters for an old browser. */
 export function savedAs(name: string): string {
@@ -69,6 +78,12 @@ export function textOf(buf: Uint8Array): string | null {
 /** The address a browser plays, shows or saves a file from. `at`: when the file was last changed, where that is known: then the browser may keep it. */
 export const rawHref = (w: { host?: string; folder: string; path: string; at?: number; save?: boolean }): string =>
   `/api/code/raw?${new URLSearchParams({ folder: w.folder, path: w.path, ...(w.host ? { host: w.host } : {}), ...(w.at ? { v: String(w.at) } : {}), ...(w.save ? { save: "1" } : {}) })}`;
+
+/**
+ * The same address once more, as one of its own: a browser that shows a picture anywhere on a page uses it again for the same address without asking,
+ * however often the file was written since. The first one keeps the plain address.
+ */
+export const againAt = (address: string, nth: number): string => (nth > 1 ? `${address}&n=${nth}` : address);
 
 /** A file whose name says that a browser can show it in the middle of a text. (Whether it really is one, `mediaOf` says.) */
 export const namesPicture = (file: string): boolean => /\.(?:png|jpe?g|gif|webp|avif)$/i.test(file);

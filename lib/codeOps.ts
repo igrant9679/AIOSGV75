@@ -469,7 +469,7 @@ export async function codeFile(folderIn: unknown, rel: unknown): Promise<{ path:
 }
 
 /** The most that is read of a file at once for whoever plays, shows or saves it. */
-export const MAX_PIECE = 1024 * 1024;
+export const MAX_PIECE = 256 * 1024;
 export interface Piece {
   path: string;
   size: number;

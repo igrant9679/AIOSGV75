@@ -1,4 +1,4 @@
-import { partAsked, savedAs } from "./clipRules";
+import { hasState, partAsked, savedAs, stateOf } from "./clipRules";
 import { codeCall } from "./codeApi";
 import { MAX_PIECE, type Piece } from "./codeOps";
 
@@ -7,7 +7,7 @@ import { MAX_PIECE, type Piece } from "./codeOps";
  * (a clip is played in parts). It is read a piece at a time, and only as fast as the browser takes it: a clip of 2 GB never stands in memory, and
  * one that nobody goes on watching isn't read any further.
  */
-export async function rawFile(w: { folder: unknown; path: unknown; host?: string }, o: { range?: string | null; save?: boolean; v?: string | null } = {}): Promise<Response> {
+export async function rawFile(w: { folder: unknown; path: unknown; host?: string }, o: { range?: string | null; ifRange?: string | null; ifNone?: string | null; save?: boolean; v?: string | null } = {}): Promise<Response> {
   const ask = async (from: number, length: number): Promise<Piece> => {
     try {
       return (await codeCall(w.host, "piece", { folder: w.folder, path: w.path, from, length })) as Piece;
@@ -20,9 +20,12 @@ export async function rawFile(w: { folder: unknown; path: unknown; host?: string
   // the size is only known with the first answer, so that one already brings the beginning of what is asked for
   const said = /^bytes=(\d{1,15})-(\d{0,15})$/.exec((o.range ?? "").trim());
   const start = said ? Number(said[1]) : 0;
-  const first = await ask(start, said?.[2] ? Math.min(MAX_PIECE, Math.max(0, Number(said[2]) - start + 1)) : MAX_PIECE);
+  const first = await ask(start, o.ifNone ? 0 : said?.[2] ? Math.min(MAX_PIECE, Math.max(0, Number(said[2]) - start + 1)) : MAX_PIECE);
   const { size, at, media } = first;
-  const part = partAsked(o.range, size);
+  const state = stateOf(first);
+  // the rest of a file is only the rest while it is the same file (an address with the time says it in another way: both are heard)
+  const same = !o.ifRange || o.ifRange.trim() === state || o.ifRange.trim() === new Date(at).toUTCString();
+  const part = same ? partAsked(o.range, size) : null;
   const name = first.path.split("/").pop() || "file";
   const shown = media && !o.save;
   const headers: Record<string, string> = {
@@ -30,16 +33,19 @@ export async function rawFile(w: { folder: unknown; path: unknown; host?: string
     "Content-Type": shown ? media.type : "application/octet-stream",
     "Content-Disposition": shown ? savedAs(name).replace(/^attachment/, "inline") : savedAs(name),
     "Accept-Ranges": "bytes",
+    ETag: state,
+    "Last-Modified": new Date(at).toUTCString(),
     "Cache-Control": o.v === String(at) ? "private, max-age=86400" : "private, no-cache",
     "X-Content-Type-Options": "nosniff",
     "Cross-Origin-Resource-Policy": "same-origin",
   };
+  if (hasState(o.ifNone, state)) return new Response(null, { status: 304, headers });
   if (part === "none") return new Response(null, { status: 416, headers: { ...headers, "Content-Range": `bytes */${size}` } });
   const [from, to] = part ? [part.from, part.to] : [0, size - 1];
   const answer = { status: part ? 206 : 200, headers: { ...headers, "Content-Length": String(to - from + 1), ...(part ? { "Content-Range": `bytes ${from}-${to}/${size}` } : {}) } };
   if (!size) return new Response(null, answer);
   let next = from;
-  let have: Piece | null = first.from === from ? first : null;
+  let have: Piece | null = first.from === from && first.data ? first : null;
   const body = new ReadableStream<Uint8Array>(
     {
       async pull(c) {

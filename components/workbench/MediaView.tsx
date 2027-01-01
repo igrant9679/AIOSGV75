@@ -11,8 +11,9 @@ export function MediaView({ media, src, name, size }: { media: Media; src: strin
   const [failed, setFailed] = useState(false);
   const no = () => setFailed(true);
   const said = failed && (
-    <p className="px-3 pt-3 text-xs leading-5 text-ink-dim">
-      {media.kind === "picture" ? "The picture couldn’t be loaded." : "This browser can’t play it, or the machine stopped answering."} Download it to open it with its own program.
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 pt-3 text-xs leading-5 text-ink-dim">
+      <span>{media.kind === "picture" ? "The picture couldn’t be loaded." : "This browser can’t play it, or the machine stopped answering."} Download it to open it with its own program.</span>
+      <Again onPress={() => setFailed(false)} />
     </p>
   );
   if (media.kind === "pdf") return <PdfView src={src} name={name} size={size} />;
@@ -44,12 +45,19 @@ export function MediaView({ media, src, name, size }: { media: Media; src: strin
   );
 }
 
+const Again = ({ onPress }: { onPress: () => void }) => (
+  <button type="button" onClick={onPress} className="cursor-pointer rounded-md border border-line px-3 py-2 text-[12px] text-ink-dim hover:text-ink">
+    Try again
+  </button>
+);
+
 /** A wide page shows a PDF in place; a phone opens it by itself, for its browser shows a page inside a page only in part. */
 function PdfView({ src, name, size }: { src: string; name: string; size: number }) {
   const [inside, setInside] = useState(false);
   const [asked, setAsked] = useState(size <= PDF_AT_ONCE);
   const [page, setPage] = useState<string | null>(null);
   const [err, setErr] = useState(false);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     setInside(window.matchMedia("(min-width: 768px)").matches && navigator.pdfViewerEnabled !== false);
   }, []);
@@ -70,7 +78,7 @@ function PdfView({ src, name, size }: { src: string; name: string; size: number 
       stop.abort();
       if (made) URL.revokeObjectURL(made);
     };
-  }, [inside, asked, src]);
+  }, [inside, asked, src, tries]);
   return (
     <>
       <p className="flex flex-wrap items-center gap-2 px-3 pt-3 text-xs text-ink-dim">
@@ -82,7 +90,7 @@ function PdfView({ src, name, size }: { src: string; name: string; size: number 
             Show it here
           </button>
         )}
-        {inside && asked && !page && (err ? "It couldn’t be shown here." : "Loading…")}
+        {inside && asked && !page && (err ? <><span>It couldn’t be shown here.</span><Again onPress={() => (setErr(false), setTries(tries + 1))} /></> : "Loading…")}
       </p>
       {page && <iframe src={page} title={name} className="mt-3 block h-[70vh] w-full border-0 border-t border-line" />}
     </>

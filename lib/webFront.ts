@@ -417,10 +417,36 @@ function session(c: FrontConfig): Promise<string> {
   });
 }
 
+/**
+ * Rule 366: all answers leave this house one after the other, and a clip is as fast as the line. So it only adds a piece while no more than this waits
+ * to leave: everything else then goes out between two pieces, under half a second later on a line of 10 Mbit/s (with 4 MB waiting: six seconds).
+ */
+const CLIP_WAITS = 96_000;
+const CLIP_PIECE = 48_000;
+interface Line {
+  /** answers the browser can't take more of just now */
+  held: Set<string>;
+  /** bytes that still wait to leave this machine */
+  waiting: () => number;
+}
+
 /** Carry out one request from the front against this machine's own server, and stream the answer back. */
-async function relay(c: FrontConfig, m: Frame, send: (f: Frame) => void, live: Map<string, AbortController>, line: { /** answers the browser can't take more of just now */ held: Set<string>; /** bytes that still wait to leave this machine */ waiting: () => number }): Promise<void> {
+async function relay(c: FrontConfig, m: Frame, send: (f: Frame) => void, live: Map<string, AbortController>, line: Line): Promise<void> {
   const id = String(m.id ?? "");
   const method = String(m.method ?? "GET").toUpperCase();
+  const ctl = new AbortController();
+  // Known from its first moment: whoever lets go at once, or while this machine is busy, says so only once, and a clip nobody waits for any more would
+  // leave the house whole. A change (POST …) is different: it is carried out even when its page has been left.
+  if (method === "GET" || method === "HEAD") live.set(id, ctl);
+  try {
+    await carryOut(c, m, send, live, line, { id, method, ctl });
+  } finally {
+    live.delete(id);
+    line.held.delete(id);
+  }
+}
+
+async function carryOut(c: FrontConfig, m: Frame, send: (f: Frame) => void, live: Map<string, AbortController>, line: Line, { id, method, ctl }: { id: string; method: string; ctl: AbortController }): Promise<void> {
   const rawPath = String(m.path ?? "");
   const bodyB64 = typeof m.body === "string" ? m.body : "";
   const body = bodyB64 ? Buffer.from(bodyB64, "base64") : undefined;
@@ -466,12 +492,12 @@ async function relay(c: FrontConfig, m: Frame, send: (f: Frame) => void, live: M
     await logRemote({ id: `web-${id}`, dir: "in", host: os.hostname(), from: "web-front", fromLabel: viaConnector ? "Claude (connector, through the web front)" : env ? `Web front (network "${env}", managed from another network)` : who ? `Web front (${who.name})` : "Web front", kind: "web", what: describeRequest(method, rawPath, parsed), outcome: deny ? "refused" : "accepted", reason: deny ?? undefined });
   }
   if (deny) return refuse(403, deny);
-  const ctl = new AbortController();
   live.set(id, ctl);
   try {
+    if (ctl.signal.aborted) return;
     const target = new URL(rawPath, `http://127.0.0.1:${process.env.PORT || 3000}`);
     if (target.hostname !== "127.0.0.1") return refuse(400, "bad address");
-    const r = await fetch(target, { method, headers: { ...(ctype ? { "content-type": ctype } : {}), accept: typeof m.accept === "string" ? m.accept : "*/*", ...(typeof m.range === "string" && method === "GET" && /^bytes=[\d-]{2,40}$/.test(m.range) ? { range: m.range } : {}), "x-mc-web-front": "1", ...(viaConnector ? { "x-mc-connector": "1", "x-mc-origin": "talos" } : {}), ...(who ? { "x-mc-person": who.id } : {}), ...(typeof m.authAt === "number" && !who && !envIdOfKey(c.key) ? { "x-mc-front-auth-at": String(Math.floor(m.authAt)) } : {}) }, body: changing ? body : undefined, signal: ctl.signal });
+    const r = await fetch(target, { method, headers: { ...(ctype ? { "content-type": ctype } : {}), accept: typeof m.accept === "string" ? m.accept : "*/*", ...(typeof m.range === "string" && method === "GET" && /^bytes=[\d-]{2,40}$/.test(m.range) ? { range: m.range } : {}), ...(typeof m.ifr === "string" && method === "GET" ? { "if-range": m.ifr.slice(0, 200) } : {}), ...(typeof m.ifn === "string" && method === "GET" ? { "if-none-match": m.ifn.slice(0, 500) } : {}), "x-mc-web-front": "1", ...(viaConnector ? { "x-mc-connector": "1", "x-mc-origin": "talos" } : {}), ...(who ? { "x-mc-person": who.id } : {}), ...(typeof m.authAt === "number" && !who && !envIdOfKey(c.key) ? { "x-mc-front-auth-at": String(Math.floor(m.authAt)) } : {}) }, body: changing ? body : undefined, signal: ctl.signal });
     const headers: Record<string, string> = {};
     for (const h of ["content-type", "cache-control", "content-disposition"]) {
       const v = r.headers.get(h);
@@ -480,7 +506,7 @@ async function relay(c: FrontConfig, m: Frame, send: (f: Frame) => void, live: M
     // rule 366: a clip or another file is asked for in parts, and is sent no faster than the browser takes it
     const inParts = r.headers.get("accept-ranges") === "bytes" && !r.headers.get("content-encoding");
     if (inParts)
-      for (const h of ["accept-ranges", "content-range", "content-length"]) {
+      for (const h of ["accept-ranges", "content-range", "content-length", "etag", "last-modified"]) {
         const v = r.headers.get(h);
         if (v) headers[h] = v;
       }
@@ -499,19 +525,25 @@ async function relay(c: FrontConfig, m: Frame, send: (f: Frame) => void, live: M
       await done;
     } else if (r.body) {
       const reader = r.body.getReader();
+      const may = async () => {
+        while (!ctl.signal.aborted && (line.held.has(id) || line.waiting() > CLIP_WAITS)) await new Promise((ok) => setTimeout(ok, line.held.has(id) ? 40 : 5));
+      };
       for (;;) {
-        while (inParts && !ctl.signal.aborted && (line.held.has(id) || line.waiting() > 4_000_000)) await new Promise((ok) => setTimeout(ok, 40));
+        if (inParts) await may();
         const { done, value } = await reader.read();
         if (done) break;
-        pass(value);
+        if (!inParts) pass(value);
+        else
+          for (let i = 0; i < value.length; i += CLIP_PIECE) {
+            await may();
+            if (ctl.signal.aborted) return;
+            pass(value.subarray(i, i + CLIP_PIECE));
+          }
       }
     }
     send({ t: "end", id });
   } catch (e) {
     if (!ctl.signal.aborted) send({ t: "err", id, message: (e as Error).message.slice(0, 200) });
-  } finally {
-    live.delete(id);
-    line.held.delete(id);
   }
 }
 

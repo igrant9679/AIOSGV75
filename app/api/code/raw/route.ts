@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   // whoever reads Daedalus for the owner takes an answer whole, as words: a clip would only fill this server's memory
   if (req.headers.get("x-mc-origin") === "talos") return Response.json({ error: "This gives a browser the file itself. Read /api/code?op=file instead." }, { status: 400 });
   try {
-    return await rawFile({ folder: q.get("folder"), path: q.get("path"), host: host || undefined }, { range: req.headers.get("range"), save: q.get("save") === "1", v: q.get("v") });
+    return await rawFile({ folder: q.get("folder"), path: q.get("path"), host: host || undefined }, { range: req.headers.get("range"), ifRange: req.headers.get("if-range"), ifNone: req.headers.get("if-none-match"), save: q.get("save") === "1", v: q.get("v") });
   } catch (e) {
     const off = e instanceof PeerUnavailable;
     return Response.json({ error: off ? `That machine can't be reached right now (${(e as Error).message}).` : (e as Error).message }, { status: off ? 503 : ((e as { status?: number }).status ?? 400) });

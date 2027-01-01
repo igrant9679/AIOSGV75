@@ -3,6 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
@@ -43,7 +44,8 @@ const app = http.createServer((q, r) => {
   if (q.url === "/api/clip" || q.url === "/api/clip-breaks") {
     const m = /^bytes=(\d+)-(\d*)$/.exec(q.headers.range ?? "");
     const [from, to] = m ? [Number(m[1]), m[2] ? Number(m[2]) : CLIP - 1] : [0, CLIP - 1];
-    r.writeHead(m ? 206 : 200, { "content-type": "video/mp4", "accept-ranges": "bytes", "content-length": to - from + 1, ...(m ? { "content-range": `bytes ${from}-${to}/${CLIP}` } : {}) });
+    if (q.headers["if-none-match"] === '"a-1"') return void r.writeHead(304, { "accept-ranges": "bytes", etag: '"a-1"' }).end();
+    r.writeHead(m ? 206 : 200, { "content-type": "video/mp4", "accept-ranges": "bytes", etag: '"a-1"', "last-modified": `asked ${q.headers["if-range"] ?? "without"}`, "content-length": to - from + 1, ...(m ? { "content-range": `bytes ${from}-${to}/${CLIP}` } : {}) });
     let at = from;
     const more = () => {
       if (q.url === "/api/clip-breaks" && at > 2_000_000) return void r.destroy();
@@ -77,16 +79,32 @@ front.stderr.on("data", (d) => (log += d));
 process.on("exit", () => front.kill());
 for (let i = 0; i < 80 && !log.includes("listening"); i++) await sleep(100);
 
-// what travels between the machine and the front
+// what travels between the machine and the front; `most`: how much stood in line to leave, at its longest
 let wire = 0;
+let most = 0;
+let machine = null;
 const RealWS = globalThis.WebSocket;
 globalThis.WebSocket = class extends RealWS {
   send(x) {
     wire += String(x).length;
     super.send(x);
+    machine = this;
+    most = Math.max(most, this.bufferedAmount);
   }
 };
-fs.writeFileSync("data/web-front.json", JSON.stringify({ url: `http://127.0.0.1:${PORT}`, key: KEY, mode: "full", passkeys: [] }));
+// the line out of the house: as fast as it goes, or `slow` bytes a second
+let slow = 0;
+const lineOut = net.createServer((a) => {
+  const b = net.connect(PORT, "127.0.0.1");
+  for (const [x, y] of [[a, b], [b, a]]) x.setNoDelay(true).on("error", () => y.destroy()).on("close", () => y.destroy());
+  b.pipe(a);
+  a.on("data", (d) => {
+    b.write(d);
+    if (slow) a.pause(), setTimeout(() => a.resume(), (d.length / slow) * 1000);
+  });
+});
+await new Promise((r) => lineOut.listen(0, "127.0.0.1", r));
+fs.writeFileSync("data/web-front.json", JSON.stringify({ url: `http://127.0.0.1:${lineOut.address().port}`, key: KEY, mode: "full", passkeys: [] }));
 const wf = await import(new URL(`file:///${path.join(ROOT, "lib", "webFront.ts").replace(/\\/g, "/")}`).href);
 wf.startWebFront();
 for (let i = 0; i < 80 && !wf.frontLinked(); i++) await sleep(100);
@@ -166,5 +184,39 @@ assert.equal(await taken(await part("/api/clip-breaks")), null, "a clip that bre
 assert.ok(wf.frontLinked());
 assert.equal((await get("/api/words")).body.toString(), "just words");
 console.log(`ok  a clip in parts, whole, paused after ${Math.round(paused / 1048576)} of 40 MB, and broken off`);
+
+// what a player or a download has already, and what it gets when the file is another one
+const ask = (headers) => new Promise((ok) => http.get(`http://127.0.0.1:${PORT}/api/clip`, { headers: { cookie, ...headers } }, (r) => ok(r)));
+const has = await ask({ "if-none-match": '"a-1"' });
+assert.deepEqual([has.statusCode, has.headers.etag, (await taken(has)).length], [304, '"a-1"', 0]);
+const on = await ask({ range: "bytes=5-6", "if-range": '"b-2"' });
+assert.deepEqual([on.headers.etag, on.headers["last-modified"]], ['"a-1"', 'asked "b-2"'], "the machine hears which one they have");
+await taken(on);
+console.log("ok  which state of a file somebody has travels both ways");
+
+// let go at once: both words reach a busy machine together, and the front says it only once
+given = 0;
+for (const t of ["req", "abort"]) machine.onmessage({ data: JSON.stringify({ t, id: "gone-at-once", method: "GET", path: "/api/clip" }) });
+await sleep(700);
+assert.ok(given < 2_000_000, `${Math.round(given / 1048576)} MB of a clip read for nobody`);
+
+// a clip fills the line it has; everything else still goes out between its pieces
+slow = 1_250_000; // 10 Mbit/s
+most = 0;
+const long = await part("/api/clip");
+long.on("error", () => {});
+long.resume();
+await sleep(2_500);
+const waits = [];
+for (let i = 0; i < 4; i++) {
+  const t = Date.now();
+  assert.equal((await get("/api/words")).body.toString(), "just words");
+  waits.push(Date.now() - t);
+}
+assert.ok(most < 300_000, `${most} bytes stood in line to leave this machine`);
+assert.ok(Math.min(...waits) < 1_500, `another answer took ${waits.join(", ")} ms beside a clip`);
+long.destroy();
+slow = 0;
+console.log(`ok  let go at once; and beside a clip on a slow line another answer takes ${Math.round(waits.reduce((a, b) => a + b) / waits.length)} ms (${Math.round(most / 1024)} KB in line)`);
 console.log("front relay: all tests pass");
 process.exit(0);

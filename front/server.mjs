@@ -366,7 +366,7 @@ wss.on("connection", (ws) => {
       // rule 366: a clip or another file, in the part the browser asked for; its length is known, so a player can jump in it
       if (m.headers && m.headers["accept-ranges"] === "bytes") {
         p.parts = true;
-        for (const h of ["accept-ranges", "content-range", "content-length"]) if (typeof m.headers[h] === "string") headers[h] = m.headers[h];
+        for (const h of ["accept-ranges", "content-range", "content-length", "etag", "last-modified"]) if (typeof m.headers[h] === "string") headers[h] = m.headers[h];
       }
       // Rule 258: lists and threads are text of up to a megabyte and shrink to about a tenth; the host sends what it is given.
       // Rule 266: a machine that was told `gz` packs them itself, so they leave its house small too; passed on as they are.
@@ -537,7 +537,7 @@ async function relay(req, res, url) {
         if (to.ws.readyState === 1) to.ws.send(JSON.stringify({ t: "abort", id }));
       }
     });
-    to.ws.send(JSON.stringify({ t: "req", id, method: req.method, path: url.pathname + url.search, ctype: req.headers["content-type"] || "", accept: req.headers.accept || "", ...(req.headers.range ? { range: String(req.headers.range) } : {}), ...(p.gzip ? { gz: 1 } : {}), body: body && body.length ? body.toString("base64") : "", ...(person ? { person } : {}), ...(sess?.authAt ? { authAt: sess.authAt } : {}) }));
+    to.ws.send(JSON.stringify({ t: "req", id, method: req.method, path: url.pathname + url.search, ctype: req.headers["content-type"] || "", accept: req.headers.accept || "", ...(req.headers.range ? { range: String(req.headers.range) } : {}), ...(req.headers["if-range"] ? { ifr: String(req.headers["if-range"]) } : {}), ...(req.headers["if-none-match"] ? { ifn: String(req.headers["if-none-match"]) } : {}), ...(p.gzip ? { gz: 1 } : {}), body: body && body.length ? body.toString("base64") : "", ...(person ? { person } : {}), ...(sess?.authAt ? { authAt: sess.authAt } : {}) }));
   };
   send(m);
 }
