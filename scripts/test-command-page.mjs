@@ -54,6 +54,13 @@ const says = (x, text, bad = false) => assert.deepEqual([x.text, Boolean(x.bad)]
   assert.deepEqual([s.fresh.map((x) => x.id), s.before.map((x) => x.id)], [["new", "long"], ["old", "lost"]], "one still at work stays, however old");
   assert.equal(r.firstWords("Water the garden\nand the rest"), "Water the garden");
   assert.equal(r.firstWords("one two three four", 9), "one two…");
+  // "Running now" counts a Hermes session too: what has no row of its own stands below, and nothing stands twice
+  const it = (id, source, status, host = "OFFICE") => ({ id, source, status, host });
+  const items = [it("m1", "mission", "running"), it("m2", "mission", "done"), it("claude:1", "claude", "running"), it("claude:2", "claude", "running"), it("hermes:1", "hermes", "running"), it("hermes:2", "hermes", "idle"), it("claude:3", "claude", "waiting", "ATTIC"), it("claude:1", "claude", "done", "KITCHEN")];
+  const live = { live: [{ key: "claude:1", host: "OFFICE" }], machines: [{ host: "OFFICE" }, { host: "KITCHEN" }] };
+  const isSession = (i) => i.source !== "mission";
+  assert.deepEqual(r.alsoUnderWay(items, isSession, live).map((i) => i.id), ["m1", "hermes:1", "claude:3"], "claude:2 has just ended; the attic sent no list");
+  assert.deepEqual(r.alsoUnderWay(items, isSession, null).map((i) => i.id), ["m1"], "nothing is said of a session before the list is here");
   console.log("ok - sessions: who waits first; a task sent more than a day ago is a line");
 }
 {
@@ -72,6 +79,8 @@ const says = (x, text, bad = false) => assert.deepEqual([x.text, Boolean(x.bad)]
   says(r.teamSays([], []), "No teammates yet");
   says(r.teamSays([{ id: "1", name: "Ada" }, { id: "2", name: "Linus" }], []), "2 teammates: Ada and Linus");
   says(r.teamSays([{ id: "1", name: "Ada" }, { id: "2", name: "Linus" }], [{ to: "2", status: "working" }, { to: "1", status: "done" }]), "Linus is at work");
+  says(r.teamSays([{ id: "1", name: "Ada" }, { id: "2", name: "Linus" }], [{ to: "1", status: "waiting" }]), "Ada has a message waiting");
+  says(r.teamSays([{ id: "1", name: "Ada" }, { id: "2", name: "Linus" }], [{ to: "2", status: "working" }, { to: "2", status: "waiting" }, { to: "1", status: "waiting" }]), "Linus is at work, Ada has a message waiting");
   says(r.pauseSays({ paused: false }, when), "Nothing is held");
   says(r.pauseSays({ paused: true, until: NOW }, when), "Paused until Tue 3:00 PM", true);
   says(r.pauseSays({ paused: true }, when), "Paused until you resume", true);
@@ -88,6 +97,7 @@ const says = (x, text, bad = false) => assert.deepEqual([x.text, Boolean(x.bad)]
   assert.doesNotMatch(page, /title="Live now"|MeterRow/, "the open sessions and the plans stand here once");
   assert.match(page, /useGotDone\(\)/, "what got done is the Hub's figure (rule 345)");
   assert.match(live, /runsSent\(/);
+  assert.match(health, /m\.online && m\.report\)\.length\} of/, "a machine that is off doesn't report, however old its last report is");
   assert.doesNotMatch(health, /title=\{tip\}/, "what is wrong on another machine is not only in a mouse tip");
   for (const [file, part] of [["FleetPause", "Fleet pause"], ["PlanRings", "How full your plans are"], ["TeamPanel", "Team"], ["Charts", "New sessions by machine"]]) {
     const src = fs.readFileSync(`components/hub/${file}.tsx`, "utf8");

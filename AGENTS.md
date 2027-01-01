@@ -6164,7 +6164,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       machine is told once, above (`everywhere`). Something only some of them share is each one's own. Installs that are optional stay behind one line.
     - The daily self-test names the machine that failed, and when the reason is that Claude isn't signed in there, the fix leads to the sign-in
       (`whoFailed` in lib/selfTestRules.ts), not to another page that has to be searched.
-    - Live sessions: who waits first, then who may be stuck, then who works; an idle one is two lines. What is under way and isn't a session stands below.
+    - Live sessions: who waits first, then who may be stuck, then who works; an idle one is two lines. What is under way and has no row there stands below
+      (`alsoUnderWay`): a mission, and a session whose steps can't be read (Hermes, ACP) or whose machine sent no list; "Running now" counts them.
     - Run somewhere: the chosen machine with its reasons, the others behind "Choose another machine"; a task sent more than a day ago is a line that
       opens (`runsSent`), one that still runs stays whole.
     - "Done, last day" is the Hub's own figure (rule 345) and "Fullest plan" goes by login (`usePlans`), not by what this machine's tools say.
