@@ -35,6 +35,13 @@ export default function GlowTile({
       {children && <div className="mt-2 flex h-4 items-center">{children}</div>}
     </>
   );
+  // a place on this page: the browser's own link, so the part hears of it and opens (rule 296)
+  if (href?.startsWith("#"))
+    return (
+      <a href={href} {...box}>
+        {inside}
+      </a>
+    );
   return href ? (
     <Link href={href} {...box}>
       {inside}

@@ -11,6 +11,7 @@ import { ago } from "./common";
 import { SmallButton, parseToolChoice, toolChoices } from "./SessionPanel";
 import WriteBox from "@/components/ui/WriteBox";
 import { afterSent } from "@/lib/keptWords";
+import { teamSays } from "@/lib/commandSaysRules";
 import { useWords } from "@/components/ui/useWords";
 
 interface Progress {
@@ -85,7 +86,7 @@ export default function TeamPanel({ hub }: { hub: HubSnapshot | null }) {
   };
 
   return (
-    <Panel title="Team" right={members.length ? <span className="font-mono text-[10px] text-ink-faint">{members.length} teammates</span> : undefined}>
+    <Panel title="Team" says={view ? teamSays(view.members, view.messages) : { text: err ? "Couldn't be read" : "Looking…" }} right={members.length ? <span className="font-mono text-[10px] text-ink-faint">{members.length} teammates</span> : undefined}>
       <div className="flex flex-col gap-3 p-4">
         <p className="text-[10px] leading-4 text-ink-faint">
           Named AI teammates, each with a role, a tool, a machine and a project folder, each working in a real session of its own. Write <b>@Name</b> to give one a task; a teammate whose reply ends with a line like <code>@Linus: review session.ts</code> hands work on. Messages wait until a teammate is free, a teammate whose plan hits its limit carries on with the next tool (same role), and a chain of hand-offs stops after 6 without you. Hand-offs are held while the fleet is paused.

@@ -1,12 +1,12 @@
 /* Rule 331: what the fleet did (components/FleetWork.tsx). Tokens only, so every theme has it. The eight colours are for
    the machines and nothing else, in this order: it was checked for colour-blind eyes on light and dark grounds. */
+.fleet-work, .machine-colours { --m1: #257de0; --m2: #f47230; --m3: #00b894; --m4: #f2a600; --m5: #ee7fac; --m6: #008a17; --m7: #6a4ce2; --m8: #ec4647; }
 .fleet-work {
-  --m1: #257de0; --m2: #f47230; --m3: #00b894; --m4: #f2a600; --m5: #ee7fac; --m6: #008a17; --m7: #6a4ce2; --m8: #ec4647;
   --one: var(--ac-violet);
   display: flex; flex-direction: column; gap: 1.25rem; padding: 1rem 1.25rem 1.25rem;
   transition: opacity 0.2s ease;
 }
-:root:not([data-theme="light"]) .fleet-work { --m1: #338ced; --m2: #e76624; --m3: #00a888; --m4: #d28e05; --m5: #e24d8b; --m6: #0aac23; --m7: #9887ef; --m8: #eb6263; }
+:root:not([data-theme="light"]) :is(.fleet-work, .machine-colours) { --m1: #338ced; --m2: #e76624; --m3: #00a888; --m4: #d28e05; --m5: #e24d8b; --m6: #0aac23; --m7: #9887ef; --m8: #eb6263; }
 .fleet-work[data-waits="1"] { opacity: 0.55; }
 
 .fw-wait { min-height: 30rem; }

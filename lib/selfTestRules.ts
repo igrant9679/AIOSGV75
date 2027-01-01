@@ -380,8 +380,22 @@ export function historyAdd(history: SelfTestFile["history"], run: SelfTestRun): 
   return [...history.filter((h) => h.id !== run.id), { id: run.id, at: run.startedAt, ok: !failed.length, failed, ...(run.healed ? { healed: true } : {}) }].slice(-HISTORY_KEEP);
 }
 
+/** A machine's Claude isn't signed in: by far the most common reason, and the one that needs the owner. */
+const SIGNED_OUT = /failed to authenticate|oauth session expired|not logged in|\/login/i;
+
+/** Rule 353: which machines failed, and what to do about it. "1 of 4 failed: Orchestration" stood on all six machines and sent the owner looking for the one it was. */
+function whoFailed(run: SelfTestRun): { text: string; fix?: string } {
+  const bad = run.parts.filter((p) => p.state === "failed").map((p) => ({ title: PARTS.find((x) => x.id === p.id)?.title ?? p.id, lines: p.machines.filter((m) => m.ok === false) }));
+  const names = (l: { label: string }[]) => (l.length > 3 ? `${l.slice(0, 2).map((m) => m.label).join(", ")} and ${l.length - 2} more` : l.map((m) => m.label).join(" and "));
+  const text = bad.map((p) => `${p.title}${p.lines.length ? ` (${names(p.lines)})` : ""}`).join(", ");
+  const all = bad.flatMap((p) => p.lines);
+  const out = [...new Map(all.filter((m) => SIGNED_OUT.test(m.detail ?? "")).map((m) => [m.host, m])).values()];
+  if (!all.length || all.some((m) => !out.some((o) => o.host === m.host))) return { text: `${text}.` };
+  return { text: `${text}. Claude isn't signed in there.`, fix: `Settings → Models & settings → Claude & Codex: Sign in again, for ${names(out)}.` };
+}
+
 /** One line for Health and the Fleet page. */
-export function summaryLine(f: SelfTestFile, now: number): { level: "ok" | "info" | "warn"; text: string } {
+export function summaryLine(f: SelfTestFile, now: number): { level: "ok" | "info" | "warn"; text: string; fix?: string } {
   if (!f.settings.on) return { level: "info", text: "Switched off." };
   const r = f.last;
   if (!r) return { level: "info", text: f.current ? "The first run is under way." : `Not run yet. It runs each day after ${hourText(f.settings.hour)} on the master.` };
@@ -389,7 +403,10 @@ export function summaryLine(f: SelfTestFile, now: number): { level: "ok" | "info
   const when = new Date(r.startedAt).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
   const old = now - r.startedAt > 36 * 3600e3;
   if (failed.length && r.healing && !r.healing.done) return { level: "info", text: `${failed.length} of ${PARTS.length} failed on ${when}; self-healing is trying to fix it before telling you.` };
-  if (failed.length) return { level: "warn", text: `${failed.length} of ${PARTS.length} failed on ${when}: ${failed.map((id) => PARTS.find((p) => p.id === id)?.title ?? id).join(", ")}.` };
+  if (failed.length) {
+    const who = whoFailed(r);
+    return { level: "warn", text: `${failed.length} of ${PARTS.length} failed on ${when}: ${who.text}`, ...(who.fix ? { fix: who.fix } : {}) };
+  }
   if (r.healed && !old) return { level: "ok", text: `All passed on ${when} after self-healing fixed ${(r.healing?.steps ?? []).filter((s) => s.state === "healed").length || "a"} problem(s).` };
   if (old) return { level: "warn", text: `It last ran ${Math.round((now - r.startedAt) / 3600e3)} hours ago (${when}) and passed; it should run every day.` };
   const skipped = r.parts.filter((p) => p.state === "skipped").length;

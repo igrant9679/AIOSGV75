@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Panel from "../ui/Panel";
 import type { HubSnapshot } from "@/lib/activity";
+import { machineSeries, newSessionsSay } from "@/lib/commandSaysRules";
 import { isShort } from "@/lib/workHoursRules";
 import { SHORT_HELP, shortWords } from "./ShortRuns";
 
@@ -11,8 +12,8 @@ import { SHORT_HELP, shortWords } from "./ShortRuns";
  *   ActivityChart  new sessions per day, stacked by machine (Command)
  *   Sparkbars      a tiny week-by-week bar strip (project rows)
  *   MiniBars       7-day bars inside a KPI tile
- * Series colors are --series-1..4 (validated for colorblind separation in both
- * themes, see globals.css); a machine keeps its color whatever is filtered.
+ * The machines have the eight colors kept for them (--m1..--m8, app/fleet-work.css, rule 331); a machine keeps its
+ * color whatever is filtered, and one with nothing to show isn't named (rule 353).
  */
 
 const DAY = 86_400_000;
@@ -30,13 +31,13 @@ function barPath(x: number, y: number, w: number, h: number, r: number): string 
   return `M${x},${y + h} V${y + rr} Q${x},${y} ${x + rr},${y} H${x + w - rr} Q${x + w},${y} ${x + w},${y + rr} V${y + h} Z`;
 }
 
-function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
-  const ref = useRef<T | null>(null);
+/** Its width from the moment it is drawn: the box of a folded part comes long after the page (rule 353; the chart stayed empty). */
+function useWidth<T extends HTMLElement>(): [React.RefCallback<T>, number] {
   const [w, setW] = useState(0);
-  useEffect(() => {
-    if (!ref.current) return;
+  const ref = useCallback((el: T | null) => {
+    if (!el) return;
     const ro = new ResizeObserver((e) => setW(Math.floor(e[0].contentRect.width)));
-    ro.observe(ref.current);
+    ro.observe(el);
     return () => ro.disconnect();
   }, []);
   return [ref, w];
@@ -56,10 +57,7 @@ export function ActivityChart({ hub, days = 14 }: { hub: HubSnapshot | null; day
     // machines in a fixed order (this one first, then by name) so each keeps its color
     const labelOf = new Map<string, string>([[hub.host, "This machine"], ...hub.machines.map((m) => [m.host, m.label] as [string, string])]);
     const hosts = [...new Set(hub.sessions.map((s) => s.host))].sort((a, b) => (a === hub.host ? -1 : b === hub.host ? 1 : (labelOf.get(a) ?? a).localeCompare(labelOf.get(b) ?? b)));
-    const series = hosts.slice(0, 4).map((h, i) => ({ key: h, label: labelOf.get(h) ?? h, color: `var(--series-${i + 1})` }));
-    if (hosts.length > 4) series.push({ key: "__other", label: "Other machines", color: "var(--series-other)" });
-    const slotOf = (h: string) => (hosts.indexOf(h) < 4 ? h : "__other");
-    const cols = Array.from({ length: days }, (_, i) => ({ t: first + i * DAY, counts: Object.fromEntries(series.map((s) => [s.key, 0])) as Record<string, number> }));
+    const found: { host: string; day: number }[] = [];
     let short = 0;
     for (const s of hub.sessions) {
       if (s.indexing || !s.startedAt || s.startedAt < first) continue;
@@ -68,8 +66,15 @@ export function ActivityChart({ hub, days = 14 }: { hub: HubSnapshot | null; day
         continue;
       }
       const i = Math.floor((startOfDay(s.startedAt) - first) / DAY);
-      if (i >= 0 && i < days) cols[i].counts[slotOf(s.host)]++;
+      if (i >= 0 && i < days) found.push({ host: s.host, day: i });
     }
+    const each: Record<string, number> = {};
+    for (const f of found) each[f.host] = (each[f.host] ?? 0) + 1;
+    const { named, rest } = machineSeries(hosts, each);
+    const series = named.map((n) => ({ key: n.host, label: labelOf.get(n.host) ?? n.host, color: `var(--m${n.slot})` }));
+    if (rest.length) series.push({ key: "__other", label: "Other machines", color: "var(--series-other)" });
+    const cols = Array.from({ length: days }, (_, i) => ({ t: first + i * DAY, counts: Object.fromEntries(series.map((s) => [s.key, 0])) as Record<string, number> }));
+    for (const f of found) cols[f.day].counts[rest.includes(f.host) ? "__other" : f.host]++;
     const totals = Object.fromEntries(series.map((s) => [s.key, cols.reduce((n, c) => n + c.counts[s.key], 0)]));
     const max = Math.max(1, ...cols.map((c) => Object.values(c.counts).reduce((a, b) => a + b, 0)));
     return { series, cols, totals, max, short };
@@ -88,13 +93,14 @@ export function ActivityChart({ hub, days = 14 }: { hub: HubSnapshot | null; day
   return (
     <Panel
       title={`New sessions by machine · last ${days} days`}
+      says={data ? newSessionsSay(data.series.map((s) => ({ label: s.label, n: data.totals[s.key] })), days) : { text: "Looking…" }}
       right={
         <button type="button" onClick={() => setTable((v) => !v)} className="cursor-pointer rounded-md border border-line px-2 py-0.5 font-mono text-[10px] text-ink-dim hover:bg-white/[0.06]">
           {table ? "Chart" : "Table"}
         </button>
       }
     >
-      <div className="flex flex-col gap-3 p-4">
+      <div className="machine-colours flex flex-col gap-3 p-4">
         {/* legend: always present for 2+ machines, with each machine's total */}
         {data && data.series.length > 1 && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-ink-dim">
@@ -105,7 +111,7 @@ export function ActivityChart({ hub, days = 14 }: { hub: HubSnapshot | null; day
               </span>
             ))}
             <span className="text-ink-faint" title={data.short ? SHORT_HELP : undefined}>
-              · {total} in all{data.short ? `, without ${shortWords(data.short)}` : ""}
+              {total} in all{data.short ? `, without ${shortWords(data.short)}` : ""}
             </span>
           </div>
         )}

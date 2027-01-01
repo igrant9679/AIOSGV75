@@ -695,7 +695,7 @@ async function checkSelfTest(): Promise<HealthCheck | null> {
   const { summaryLine } = await import("./selfTestRules");
   const f = readSelfTest();
   const s = summaryLine(f, Date.now());
-  return { id: "self-test", label: "Daily self-test", level: s.level, detail: s.text, ...(s.level === "warn" ? { fix: "Open Fleet → Daily self-test to see which machine and why.", impact: "One of the four things Daedalus is for (sending work to every machine, shared memory, context, reporting) did not work on at least one machine." } : {}) };
+  return { id: "self-test", label: "Daily self-test", level: s.level, detail: s.text, ...(s.level === "warn" ? { fix: s.fix ?? "Open Fleet → Daily self-test to see why.", impact: "One of the four things Daedalus is for (sending work to every machine, shared memory, context, reporting) did not work on at least one machine." } : {}) };
 }
 
 /** Rule 173: what self-healing fixed or couldn't fix in the last day (the same answer on every machine). Never above warn: it tells the owner itself. */

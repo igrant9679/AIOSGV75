@@ -50,7 +50,7 @@ const PAGES: NavItem[] = [
   { href: "/github", label: "GitHub", sub: "Repos · changes · waiting on you", accent: "lime", icon: IconBranch },
   { href: "/levelup", label: "LevelUp", sub: "Hand-offs from your planner", accent: "violet", icon: IconTarget },
   { href: "/tools", label: "Tools", sub: "Skills as short forms", accent: "violet", icon: IconWrench },
-  { href: "/command", label: "Command", sub: "What needs you", accent: "cyan", icon: IconGrid },
+  { href: "/command", label: "Command", sub: "Health and live sessions", accent: "cyan", icon: IconGrid },
   { href: "/timeline", label: "Timeline", sub: "Every AI action", accent: "violet", icon: IconClock },
   { href: "/agents", label: "Agents", sub: "Your standing agents", accent: "violet", icon: IconAgent },
   { href: "/mail", label: "Email", sub: "Mailboxes · filed · report emails", accent: "cyan", icon: IconMail },

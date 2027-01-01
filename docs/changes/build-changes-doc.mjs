@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.55",
+  version: "6.56",
 };
 
 const SUMMARY = [
@@ -47,6 +47,18 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Command says what is wrong, and where (1 Jan)",
+    intro: "Command is the page that answers whether everything is well. On a phone it was ten screens tall: the open sessions stood there twice, and answers from six days ago in full. What was wrong on your other machines was only a number (rule 353). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "The other machines tell you what is wrong", date: "1 Jan", what: "Each machine that has something of its own is a line with the name of the problem; press it to read the details and the fix. Before, it said \"2 issues\", and the reasons showed only under a mouse." },
+      { name: "The self-test names the machine", date: "1 Jan", what: "On 1 January it said \"1 of 4 failed: Orchestration\" on all six machines and sent you looking. It now names the one that failed, and when Claude isn't signed in there it tells you to sign in again, and where." },
+      { name: "Each open session once", date: "1 Jan", what: "\"Live now\" and \"Live sessions\" were the same list twice. There is one now: those that wait come first, and one that rests is two lines." },
+      { name: "Run somewhere, without the old answers", date: "1 Jan", what: "The machine it would choose stands there with the reasons, the others are a press away. A task sent more than a day ago is one line that opens." },
+      { name: "The rest is a line each", date: "1 Jan", what: "Fleet pause, your plans, the Team, new sessions by machine and the latest across everything say how they stand and open when pressed. The numbers on top now include what got done in the last day, the same as on the Hub, and how full your fullest plan is." },
+      { name: "The chart names the right machines", date: "1 Jan", what: "\"New sessions by machine\" listed two machines that had none and put the busy ones together as \"Other machines\". It now names each machine that had sessions, each in a colour of its own." },
+    ],
+  },
   {
     title: "Settings says how things stand (1 Jan)",
     intro: "On a phone the Settings page was fourteen screens tall, with every form standing open, and what needed you was somewhere in between. It is now two screens: a search field, then one line for each part (rule 352). Built and tested on 1 January, not released yet.",
@@ -2329,6 +2341,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.56: Command shows each thing once, and what is wrong on each other machine with its fix; the self-test names the machine that failed (rule 353)." },
   { date: "1 Jan 2027", change: "6.55: Settings opens with a search field and one line per part that says how it stands; forms open when wanted (rule 352)." },
   { date: "1 Jan 2027", change: "6.54: GitHub, Conversations and Timeline show a screenful at a time; repositories as rows, readable titles, sessions that open from Timeline (rule 351)." },
   { date: "1 Jan 2027", change: "6.53: a shorter Inbox on a phone: settings and the alert list folded into a line, three questions first, seldom used buttons behind more (rule 350)." },

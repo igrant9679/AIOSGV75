@@ -11,8 +11,12 @@ import { ACCENTS } from "@/lib/accents";
 import type { LiveSession } from "@/lib/sessionLive";
 import type { EventsView, NeedsItem } from "@/lib/sessionEvents";
 import type { Candidate } from "@/lib/dispatch";
-import type { HubSnapshot } from "@/lib/activity";
-import { ago, fmtTokens, SourcePill } from "./common";
+import type { ActivityItem, HubSnapshot } from "@/lib/activity";
+import { firstWords, liveOrder, runsSent, wayHere } from "@/lib/commandSaysRules";
+import { ownerWords } from "@/lib/frontDoorRules";
+import type { SessionJob } from "@/lib/sessionActions";
+import FewFirst from "../ui/FewFirst";
+import { ago, fmtTokens, SourcePill, StatusDot } from "./common";
 import { useParts } from "./useParts";
 import { JobBubble, SmallButton, parseToolChoice, sessionsPost, toolChoices, useSessionJobs } from "./SessionPanel";
 import { SESSION_TOOL_IDS, isSessionTool, toolLabel, type SessionTool } from "@/lib/sessionTools";
@@ -81,61 +85,89 @@ function StopButton({ l, onDone }: { l: LiveSession; onDone: () => void }) {
   );
 }
 
-export function LiveSessionsPanel() {
+/** One open session. An idle one is two lines: what it did last stands on its own page. */
+function LiveRow({ l, now, reload }: { l: LiveSession; now: number; reload: () => void }) {
+  const warn = l.status === "waiting" ? ACCENTS.amber : l.stuck || l.looping ? ACCENTS.rose : l.status === "running" ? ACCENTS.cyan : null;
+  const idle = !warn;
+  return (
+    <div className="flex flex-col gap-1.5 rounded-xl border border-line px-3 py-2.5" style={warn ? { borderLeft: `3px solid ${warn.base}` } : undefined}>
+      <div className="flex items-start gap-2">
+        <span className="min-w-0 flex-1">
+          <Link href={sessionHref(l.key)} className="block truncate text-xs font-semibold text-ink hover:underline">
+            {l.title}
+          </Link>
+          <span className="block truncate font-mono text-[10px] text-ink-faint">
+            {idle ? `quiet for ${ago(l.lastActivity)} · ` : ""}
+            {l.hostLabel} · {l.project}
+            {!idle && l.since ? ` · this turn ${dur(now - l.since)}` : ""}
+            {!idle && l.turnTokens ? ` · ${fmtTokens(l.turnTokens)} tokens` : ""}
+          </span>
+        </span>
+        <SourcePill source={l.tool} />
+      </div>
+      {!idle && (
+        <div className="flex items-center gap-2">
+          <p className="min-w-0 flex-1 truncate font-mono text-[10.5px]" style={{ color: warn.base }} title={l.call ?? l.step}>
+            {l.step}
+          </p>
+          <span className="max-w-full shrink-0">
+            <StopButton l={l} onDone={reload} />
+          </span>
+        </div>
+      )}
+      {(l.stuck || l.looping) && (
+        <p className="text-[11px] font-semibold" style={{ color: ACCENTS.rose.base }}>
+          ⚠ {l.stuck ? `Stuck? ${l.stuck}.` : ""} {l.looping ? `Looping? ${l.looping}.` : ""}
+        </p>
+      )}
+      {!idle && l.lastText && <p className="line-clamp-2 text-[11px] leading-4 text-ink-faint">{l.lastText}</p>}
+    </div>
+  );
+}
+
+/** `also`: what is under way and isn't a session (a mission). Rule 353: one list; "Live now" beside it showed the same sessions again. */
+export function LiveSessionsPanel({ also = [] }: { also?: ActivityItem[] }) {
   const { data, error, reload } = usePoll<{ live: LiveSession[]; machines: { host: string; label: string; via: string; at: number }[] }>("/api/hub/live", 10_000, "live sessions");
-  const live = data?.live ?? [];
+  const live = liveOrder(data?.live ?? []);
   const now = Date.now();
+  const way = data ? wayHere(data.machines) : "";
   return (
     <Panel
-      title={`Live sessions · ${live.length}`}
+      title={data ? `Live sessions · ${live.length}` : "Live sessions"}
       right={
-        <span className="font-mono text-[10px] text-ink-faint" title="How each machine's live state reaches this one">
-          {data?.machines.map((m) => `${m.label} ${m.via === "self" ? "(here)" : m.via === "lan" ? "· LAN" : "· OneDrive"}`).join(" · ")}
+        <span className="flex min-w-0 items-center gap-3 font-mono text-[10px] text-ink-faint">
+          {way && <span className="hidden truncate sm:inline">{way}</span>}
+          <Link href="/timeline" className="shrink-0 hover:text-ink">
+            Timeline →
+          </Link>
         </span>
       }
     >
-      <div className="grid gap-2 p-4 lg:grid-cols-2">
+      <div className="grid items-start gap-2 p-4 lg:grid-cols-2">
         {error && <p className="text-[11px] text-ink-faint">{error}</p>}
-        {data && live.length === 0 && (
+        {!data && !error && <p className="text-[12px] text-ink-faint">Looking…</p>}
+        {data && live.length + also.length === 0 && (
           <div className="lg:col-span-2">
             <EmptyState accent="cyan" title="No open sessions" hint="Sessions open in the Claude app, a terminal or Codex on any machine show up here, with what they're doing right now." compact />
           </div>
         )}
-        {live.map((l) => {
-          const warn = l.status === "waiting" ? ACCENTS.amber : l.stuck || l.looping ? ACCENTS.rose : l.status === "running" ? ACCENTS.cyan : null;
-          return (
-            <div key={`${l.host}|${l.key}`} className="flex flex-col gap-1.5 rounded-xl border border-line px-3 py-2.5" style={warn ? { borderLeft: `3px solid ${warn.base}` } : undefined}>
-              <div className="flex items-start gap-2">
-                <span className="min-w-0 flex-1">
-                  <Link href={sessionHref(l.key)} className="block truncate text-xs font-semibold text-ink hover:underline">
-                    {l.title}
-                  </Link>
-                  <span className="block truncate font-mono text-[10px] text-ink-faint">
-                    {l.hostLabel} · {l.project}
-                    {l.since ? ` · this turn ${dur(now - l.since)}` : ""}
-                    {l.turnTokens ? ` · ${fmtTokens(l.turnTokens)} tokens` : ""} · active {ago(l.lastActivity)} ago
-                  </span>
-                </span>
-                <SourcePill source={l.tool} />
-              </div>
-              <p className="truncate font-mono text-[10.5px]" style={{ color: warn?.base ?? "var(--color-ink-dim)" }} title={l.call ?? l.step}>
-                {l.step}
-              </p>
-              {(l.stuck || l.looping) && (
-                <p className="text-[11px] font-semibold" style={{ color: ACCENTS.rose.base }}>
-                  ⚠ {l.stuck ? `Stuck? ${l.stuck}.` : ""} {l.looping ? `Looping? ${l.looping}.` : ""}
-                </p>
-              )}
-              {l.lastText && <p className="line-clamp-2 text-[11px] leading-4 text-ink-faint">{l.lastText}</p>}
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                <Link href={sessionHref(l.key)} className="rounded-md border border-line px-2 py-1 font-mono text-[10px] text-ink-dim hover:bg-white/[0.06]">
-                  Open
+        <FewFirst of={live} few={6} step={12} className="self-start lg:col-span-2" draw={(l) => <LiveRow key={`${l.host}|${l.key}`} l={l} now={now} reload={reload} />} />
+        {also.map((i) => (
+          <div key={i.id} className="flex items-center gap-2 rounded-xl border border-line px-3 py-2.5">
+            <StatusDot status={i.status} />
+            <span className="min-w-0 flex-1">
+              {i.href ? (
+                <Link href={i.href} className="block truncate text-xs font-semibold text-ink hover:underline">
+                  {i.title}
                 </Link>
-                {l.status !== "idle" && <StopButton l={l} onDone={reload} />}
-              </div>
-            </div>
-          );
-        })}
+              ) : (
+                <span className="block truncate text-xs font-semibold text-ink">{i.title}</span>
+              )}
+              <span className="block truncate font-mono text-[10px] text-ink-faint">{[i.project, i.host].filter(Boolean).join(" · ")}</span>
+            </span>
+            <SourcePill source={i.source} />
+          </div>
+        ))}
       </div>
     </Panel>
   );
@@ -180,6 +212,26 @@ export function useSessionAlerts(): { items: AlertItem[]; dismiss: (ids: string[
 
 // ─── run somewhere ───
 
+/** A task sent more than a day ago: one line that opens (rule 353). */
+function SentBefore({ job, knownKeys }: { job: SessionJob; knownKeys: Set<string> }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-[40px] w-full cursor-pointer items-center gap-2 text-left">
+        <span aria-hidden className={`inline-block w-3 shrink-0 text-ink-faint transition-transform ${open ? "rotate-90" : ""}`}>›</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-xs text-ink">{firstWords(ownerWords(job.prompt ?? "")) || job.title || "A task"}</span>
+          <span className="block truncate font-mono text-[10px] text-ink-faint">
+            {ago(job.createdAt)} ago · {job.hostLabel}
+            {job.status === "error" || job.status === "expired" ? " · didn't finish" : ""}
+          </span>
+        </span>
+      </button>
+      {open && <JobBubble job={job} onOpenSession={(k) => (window.location.href = sessionHref(k))} knownKeys={knownKeys} />}
+    </div>
+  );
+}
+
 export function RunSomewherePanel({ hub }: { hub: HubSnapshot | null }) {
   const product = useProductName(); // this network's product name
   const [prompt, setPrompt, cameBack] = useWords("run-somewhere");
@@ -189,6 +241,7 @@ export function RunSomewherePanel({ hub }: { hub: HubSnapshot | null }) {
   const [access, setAccess] = useState<"answer" | "edit">("answer");
   const [ranked, setRanked] = useState<Candidate[] | null>(null);
   const [pick, setPick] = useState<string>("");
+  const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const { jobs, reloadJobs } = useSessionJobs();
@@ -239,7 +292,8 @@ export function RunSomewherePanel({ hub }: { hub: HubSnapshot | null }) {
       reloadJobs();
     }
   };
-  const mine = jobs.filter((j) => j.dispatch && !j.requestedBy).slice(0, 4);
+  const sent = runsSent(jobs.filter((j) => j.dispatch && !j.requestedBy), Date.now());
+  const knownKeys = new Set(hub?.sessions.map((s) => s.key));
 
   return (
     <Panel title="Run somewhere">
@@ -294,7 +348,18 @@ export function RunSomewherePanel({ hub }: { hub: HubSnapshot | null }) {
         </div>
         <div className="flex flex-col gap-1">
           {ranked === null && <p className="font-mono text-[10px] text-ink-faint">Checking machines…</p>}
-          {ranked?.map((c) => (
+          {chosen && !choosing && (
+            <p className="text-[12px] leading-[1.5]">
+              <span className="font-semibold text-ink">{chosen.label}</span>
+              <span className="text-ink-faint"> · {chosen.reasons.join(" · ")} </span>
+              {ranked!.length > 1 && (
+                <button type="button" onClick={() => setChoosing(true)} className="min-h-[32px] cursor-pointer text-ink-dim underline underline-offset-2 hover:text-ink">
+                  Choose another machine
+                </button>
+              )}
+            </p>
+          )}
+          {(choosing || !chosen) && ranked?.map((c) => (
             <label key={c.host} className={`flex cursor-pointer items-start gap-2 rounded-lg px-2 py-1 text-[11px] ${c.ok ? "" : "opacity-50"}`} style={pick === c.host ? { background: "color-mix(in srgb, var(--page-accent) 10%, transparent)" } : undefined}>
               <input type="radio" name="run-somewhere" disabled={!c.ok} checked={pick === c.host} onChange={() => setPick(c.host)} className="mt-0.5" />
               <span className="min-w-0">
@@ -309,9 +374,15 @@ export function RunSomewherePanel({ hub }: { hub: HubSnapshot | null }) {
             {err}
           </p>
         )}
-        {mine.map((j) => (
-          <JobBubble key={j.id} job={j} onOpenSession={(k) => (window.location.href = sessionHref(k))} knownKeys={new Set(hub?.sessions.map((s) => s.key))} />
+        {sent.fresh.map((j) => (
+          <JobBubble key={j.id} job={j} onOpenSession={(k) => (window.location.href = sessionHref(k))} knownKeys={knownKeys} />
         ))}
+        {sent.before.length > 0 && (
+          <div className="flex flex-col border-t border-line pt-2">
+            <p className="text-[12px] text-ink-faint">Sent before</p>
+            <FewFirst of={sent.before} few={2} step={10} draw={(j) => <SentBefore key={j.id} job={j} knownKeys={knownKeys} />} />
+          </div>
+        )}
       </div>
     </Panel>
   );

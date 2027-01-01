@@ -16,7 +16,7 @@ const p = (href: string, label: string, accent: Accent, hint: string): PageItem 
 
 export const FIND_PAGES: PageItem[] = [
   p("/overview", "Overview", "cyan", "fleet & vitals"),
-  p("/command", "Command", "cyan", "second brain · what needs you"),
+  p("/command", "Command", "cyan", "health · live sessions · run somewhere"),
   p("/timeline", "Timeline", "violet", "every AI action, one stream"),
   p("/projects", "Projects", "magenta", "brain by project"),
   p("/fleet", "Fleet", "lime", "machines × subscriptions"),

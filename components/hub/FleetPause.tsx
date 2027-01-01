@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Panel from "../ui/Panel";
 import { ACCENTS } from "@/lib/accents";
+import { pauseSays } from "@/lib/commandSaysRules";
 import { ago } from "./common";
 
 interface PauseState {
@@ -77,10 +78,10 @@ export function FleetPauseBar() {
 export function FleetPausePanel() {
   const { state, busy, set } = usePause(30_000);
   const [reason, setReason] = useState("");
-  if (!state) return null;
+  if (!state) return <Panel title="Fleet pause" says={{ text: "Looking…" }}>{null}</Panel>;
   const btn = "cursor-pointer rounded-md border px-2.5 py-1 font-mono text-[11px] transition-colors hover:bg-white/[0.06] disabled:opacity-50";
   return (
-    <Panel title="Fleet pause" delay={0.02}>
+    <Panel title="Fleet pause" says={pauseSays(state, when)}>
       <div className="flex flex-col gap-2 p-4">
         {state.paused ? (
           <div className="flex flex-wrap items-center gap-2">

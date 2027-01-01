@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { accountUsage, usedByReset, windowGone, windowMinutes, windowWords, type AccountUsage } from "@/lib/accountUsage";
+import type { HubSnapshot } from "@/lib/activity";
 import { counted } from "@/lib/countWords";
+import { accountsSay } from "@/lib/fleetSaysRules";
 import Panel from "../ui/Panel";
 import { SOURCE_META, ago, until, useHub } from "./common";
 
@@ -20,8 +22,7 @@ const toolName = (a: AccountUsage) => (a.tool === "codex" ? "ChatGPT" : SOURCE_M
 /** The tool and the plan, as far as the login's own name doesn't say them already ("Claude Max 20x"). */
 const planWords = (a: AccountUsage) => [toolName(a), a.plan].filter((w) => w && !a.label.toLowerCase().includes(w.toLowerCase())).join(" · ");
 
-export default function PlanRings({ delay = 0 }: { delay?: number }) {
-  const { hub, error } = useHub(60_000);
+export function usePlans(hub: HubSnapshot | null): { all: AccountUsage[] | null; now: number } {
   // the clock of the browser, not of the day the page was built (rule 337)
   const [now, setNow] = useState(0);
   useEffect(() => {
@@ -36,6 +37,12 @@ export default function PlanRings({ delay = 0 }: { delay?: number }) {
         : null,
     [hub, now],
   );
+  return { all, now };
+}
+
+export default function PlanRings({ delay = 0 }: { delay?: number }) {
+  const { hub, error } = useHub(60_000);
+  const { all, now } = usePlans(hub);
   const rings = (all ?? []).filter(told);
   const silent = new Map<string, Set<string>>();
   for (const a of all ?? []) {
@@ -45,7 +52,7 @@ export default function PlanRings({ delay = 0 }: { delay?: number }) {
     silent.set(toolName(a), on);
   }
   return (
-    <Panel title="How full your plans are" delay={delay}>
+    <Panel title="How full your plans are" delay={delay} says={all ? accountsSay(all) : { text: error ? "Can't be said right now" : "Looking…" }}>
       <div className="flex flex-col gap-4 p-4 sm:p-5">
         {!all ? (
           <p className="text-[13px] text-ink-faint">{error ? `That can't be said right now: ${error}` : "Looking…"}</p>

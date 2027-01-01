@@ -205,6 +205,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `fleetSaysRules.ts` + `components/ui/folds.ts` (what each folded part of Fleet says about itself; rule 349), `FoldCard` in components/InboxParts.tsx (the Inbox's; rule 350),
   `githubViewRules.ts` (the order, names and words of the GitHub page), `components/ui/PhoneFold.tsx`, `FewFirst`'s `step` (long lists; rule 351),
   `settingsSaysRules.ts` + `components/settings/` + `components/ui/PartGroup.tsx` (Settings: what each part says, its rows, the field that finds a setting; rule 352),
+  `commandSaysRules.ts` (Command: what is wrong on the other machines, what its parts say; rule 353),
   `toolsLibrary.ts` + `toolRules.ts` (/tools), `modules.ts` + `moduleList.ts` (/modules, /levelup); rules 49–53,
   `codeOps.ts` + `codeApi.ts` + `codeChecks.ts` + `sessionLimits.ts` (the Workbench: diff, files, git, undo points, checks,
   limits; rules 80-83), `people.ts` (assistants: names and roles; rule 84), `terminal.ts` (rule 85),
@@ -6146,6 +6147,21 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       page, where a phone doesn't show it.
     - The User Profile goes by the day in the note itself (`noteDay`): the master writes it, so a machine's own last try, 63 days old, said nothing about it.
     Test: scripts/test-settings-page.mjs.
+353. **On Command each thing stands once, and what is wrong on another machine can be read there.** (2027-01-01. On a phone the page was 8,600 pixels
+    tall, now under 3,000: the open sessions stood there twice, answers from six days ago in full, and the other machines only as "2 issues" with the
+    reasons in a mouse tip.) The lines are written in lib/commandSaysRules.ts (pure).
+    - Health: the other machines with something of their own are rows that open to the check and its fix (`otherMachines`); what is the same on every
+      machine is told once, above (`everywhere`). Something only some of them share is each one's own. Installs that are optional stay behind one line.
+    - The daily self-test names the machine that failed, and when the reason is that Claude isn't signed in there, the fix leads to the sign-in
+      (`whoFailed` in lib/selfTestRules.ts), not to another page that has to be searched.
+    - Live sessions: who waits first, then who may be stuck, then who works; an idle one is two lines. What is under way and isn't a session stands below.
+    - Run somewhere: the chosen machine with its reasons, the others behind "Choose another machine"; a task sent more than a day ago is a line that
+      opens (`runsSent`), one that still runs stays whole.
+    - "Done, last day" is the Hub's own figure (rule 345) and "Fullest plan" goes by login (`usePlans`), not by what this machine's tools say.
+    - "New sessions by machine" names the machines that had some, in the machines' own colours (`machineSeries`; classes `.fleet-work` and
+      `.machine-colours` carry --m1..--m8), up to eight; a chart measures its width when it is drawn (`useWidth`), so it works in a part that opens later.
+    - A tile that leads to a place on the same page (`href="#…"`) is the browser's own link: one of Next's fires no `hashchange`, and the part stays shut.
+    Test: scripts/test-command-page.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

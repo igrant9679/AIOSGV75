@@ -132,7 +132,7 @@ const HELPER = "C:\\Users\\pat\\.claude-mem\\observer-sessions\\-21";
   for (const f of ["hub/SessionsSection.tsx", "hub/ProjectsSection.tsx", "hub/FleetSection.tsx", "hub/TimelineSection.tsx"]) assert.match(src(f), /<ShortRuns /, f);
   const command = src("hub/CommandSection.tsx");
   assert.match(command, /label="Waiting on you" value=\{inbox \?\? "—"\} href="\/inbox"/, "the Inbox's own number");
-  assert.match(command, /view\.needs\.length === 0 && inbox === 0/, "nothing waits only when the Inbox says so too");
+  assert.doesNotMatch(command, /nothing waits|all clear/i, "whether nothing waits is the Inbox's to say: Command shows its number and what is its own");
   ok("Sessions, Projects, Fleet, Timeline and Command");
 }
 console.log(`\n${n} checks passed`);

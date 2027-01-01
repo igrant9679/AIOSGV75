@@ -62,7 +62,7 @@ export const SETTING_PLACES: SettingPlace[] = [
   p("Which model answers Hub questions", "A quicker model for questions on the Hub and Telegram, while that Hermes keeps its own for coding.", "Settings → Models & settings → Hermes", "/settings#hermes", "model hub speed fast quick hydrogen neon gemini"),
   p("How hard Hermes thinks about Hub questions", "Quicker or more thorough answers on the Hub and Telegram; its other work keeps its own setting.", "Settings → Models & settings → Hermes", "/settings#hermes", "thinking effort reasoning speed slow fast hub medium high low"),
   p("Health", "What is wrong on each machine and how to fix it, and a message when a check starts failing.", "Command → Health", "/command#health", "check problem warning broken failing status alerts machines"),
-  p("Pause everything", "Hold all background work on every machine.", "Fleet", "/fleet", "stop hold autonomous"),
+  p("Pause everything", "Hold all background work on every machine.", "Command → Fleet pause", "/command#fleet-pause", "stop hold autonomous"),
   p("LAN and web front links", "Which machines reach each other directly, and the firewall rule.", "Fleet → Network", "/fleet#network", "lan firewall connection"),
   p("Models added with a key", "GLM, DeepSeek, Kimi and others; their keys stay on your machines.", "Settings → LLM Connections", "/settings#llm-connections", "api key provider glm deepseek", true),
   p("Network name, Telegram bot, vault", "This network's name, owner, Telegram bot and vault folder.", "Settings → This network", "/settings#this-network", "vault folder token name", true),

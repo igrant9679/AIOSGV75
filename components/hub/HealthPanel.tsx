@@ -1,11 +1,12 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { useProductName } from "../useNetSettings";
 import Panel from "../ui/Panel";
 import StatusOrb from "../ui/StatusOrb";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import type { HealthCheck, HealthLevel, HealthReport, MachineHealth } from "@/lib/health";
+import { everywhere, otherMachines, restSays, type MachineTrouble } from "@/lib/commandSaysRules";
+import { few } from "@/lib/fleetSaysRules";
 import { ago } from "./common";
 
 interface HealthView {
@@ -46,7 +47,7 @@ function Rich({ text }: { text: string }) {
   );
 }
 
-function CheckRow({ c, onAction, busy }: { c: HealthCheck; onAction?: (body: Record<string, unknown>) => void; busy?: boolean }) {
+function CheckRow({ c, onAction, busy, all }: { c: HealthCheck; onAction?: (body: Record<string, unknown>) => void; busy?: boolean; /** the same on every machine */ all?: boolean }) {
   const m = LEVEL[c.level];
   const tone = ACCENTS[m.accent];
   const problem = c.level === "fail" || c.level === "warn";
@@ -64,6 +65,7 @@ function CheckRow({ c, onAction, busy }: { c: HealthCheck; onAction?: (body: Rec
               {m.label.toUpperCase()}
             </span>
           )}
+          {all && <span className="text-[11px] font-normal text-ink-faint">the same on every machine</span>}
         </p>
         <p className="pt-0.5 text-[11px] leading-4 text-ink-dim">{c.detail}</p>
         {actionable && c.fix && (
@@ -97,13 +99,41 @@ function CheckRow({ c, onAction, busy }: { c: HealthCheck; onAction?: (body: Rec
   );
 }
 
+/** Rule 353: another machine with something of its own: what, and a press away how to put it right. It was a number whose reasons only a mouse could read. */
+function MachineRow({ t }: { t: MachineTrouble<HealthCheck> }) {
+  const [open, setOpen] = useState(false);
+  const tone = ACCENTS[t.checks[0].level === "fail" ? "rose" : "amber"];
+  return (
+    <div className="border-b border-line last:border-b-0">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-[44px] w-full cursor-pointer items-center gap-3 py-2 text-left">
+        <i aria-hidden className="h-[7px] w-[7px] shrink-0 rounded-full" style={{ background: tone.base }} />
+        <span className="min-w-0 flex-1">
+          <span className="block text-xs font-semibold text-ink">
+            {t.label}
+            {t.master && <span className="font-normal text-ink-faint"> · master</span>}
+            {t.asOf && <span className="font-normal text-ink-faint"> · as of {ago(t.asOf)} ago</span>}
+          </span>
+          {!open && <span className="line-clamp-2 text-[12px] leading-[1.45] text-ink-dim">{few(t.checks.map((c) => c.label))}</span>}
+        </span>
+        <span aria-hidden className={`shrink-0 text-[15px] text-ink-faint transition-transform ${open ? "rotate-90" : ""}`}>›</span>
+      </button>
+      {open && (
+        <div className="pb-1 pl-5">
+          {t.checks.map((c) => (
+            <CheckRow key={c.id} c={c} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * Health — the things that make Mission Control quietly stop working when
  * broken (CLI logins, schedules, vault, daemons, watchdog, machine group,
  * disk). Problems open the panel; all-clear collapses to one line.
  */
 export default function HealthPanel() {
-  const product = useProductName(); // this network's product name
   const [view, setView] = useState<HealthView | null>(null);
   const [busy, setBusy] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -152,7 +182,7 @@ export default function HealthPanel() {
   const problems = report.checks.filter((c) => c.level === "fail" || c.level === "warn");
   const fails = problems.filter((c) => c.level === "fail").length;
   const optional = report.checks.filter((c) => c.level === "info");
-  const otherTrouble = machines.filter((m) => !m.self && m.report && (m.report.worst === "fail" || m.report.worst === "warn"));
+  const others = otherMachines(machines, report.checks, Date.now());
   const shown = showAll ? report.checks : problems.sort((a, b) => (a.level === "fail" ? -1 : 0) - (b.level === "fail" ? -1 : 0));
   const headAccent: Accent = fails ? "rose" : problems.length ? "amber" : "lime";
   const self = machines.find((m) => m.self);
@@ -189,7 +219,7 @@ export default function HealthPanel() {
   );
 
   // All clear (here and on every machine that reports) → one quiet line.
-  if (problems.length === 0 && otherTrouble.length === 0 && !showAll && !showOptional) {
+  if (problems.length === 0 && others.trouble.length === 0 && !showAll && !showOptional) {
     return (
       <div className="panel flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
         <span className="flex flex-wrap items-center gap-2 text-xs text-ink-dim">
@@ -227,57 +257,39 @@ export default function HealthPanel() {
         <div className="flex flex-col rounded-xl border px-3" style={{ borderColor: ACCENTS[headAccent].border }}>
           {shown.length === 0 && <p className="py-2.5 text-[11px] text-ink-faint">No problems on this machine.</p>}
           {shown.map((c) => (
-            <CheckRow key={c.id} c={c} busy={busy} onAction={(b) => void post(b)} />
+            <CheckRow key={c.id} c={c} busy={busy} onAction={(b) => void post(b)} all={c.level !== "ok" && everywhere(c, machines)} />
           ))}
         </div>
 
-        {!showAll && optional.length > 0 && (
+        {machines.length > 1 && (others.trouble.length > 0 || restSays(others)) && (
           <div className="flex flex-col gap-1">
-            <p className="panel-title flex items-center justify-between">
-              <span>Optional installs</span>
-              {showOptional && problems.length === 0 && (
-                <button type="button" onClick={() => setShowOptional(false)} className="cursor-pointer font-mono text-[10px] normal-case tracking-normal text-ink-faint hover:text-ink">
-                  hide
-                </button>
-              )}
-            </p>
-            <div className="flex flex-col rounded-xl border px-3" style={{ borderColor: ACCENTS.violet.border }}>
-              {optional.map((c) => (
-                <CheckRow key={c.id} c={c} />
-              ))}
-            </div>
+            {others.trouble.length > 0 && (
+              <>
+                <p className="panel-title">On the other machines</p>
+                <div className="flex flex-col rounded-xl border border-line px-3">
+                  {others.trouble.map((t) => (
+                    <MachineRow key={t.host} t={t} />
+                  ))}
+                </div>
+              </>
+            )}
+            {restSays(others) && <p className="px-1 pt-1 text-[12px] text-ink-faint">{restSays(others)}</p>}
           </div>
         )}
 
-        {machines.length > 1 && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="panel-title pr-1">Machines</span>
-            {machines.map((m) => {
-              const lvl: HealthLevel | undefined = m.report?.worst;
-              const accent: Accent = !m.online ? "rose" : lvl ? LEVEL[lvl].accent : "cyan";
-              const stale = m.report && Date.now() - m.report.checkedAt > 30 * 60_000;
-              const bad = m.report?.checks.filter((c) => c.level === "fail" || c.level === "warn") ?? [];
-              const tip = !m.report
-                ? `No health report yet — this machine needs the newer ${product}`
-                : `${bad.length ? bad.map((c) => `${c.level === "fail" ? "✖" : "!"} ${c.label}`).join("\n") : "All checks passing"}\nchecked ${ago(m.report.checkedAt)} ago`;
-              return (
-                <span key={m.host} title={tip} className="inline-flex items-center gap-1.5 rounded-md border border-line px-2 py-1 font-mono text-[10px] text-ink-dim">
-                  <StatusOrb accent={accent} size={6} />
-                  {m.label}
-                  {m.self && <span className="text-ink-faint">(this)</span>}
-                  {m.isMaster && <span style={{ color: ACCENTS.amber.base }}>master</span>}
-                  {!m.online ? (
-                    <span className="text-ink-faint">offline</span>
-                  ) : !m.report ? (
-                    <span className="text-ink-faint">no report</span>
-                  ) : stale ? (
-                    <span className="text-ink-faint">stale</span>
-                  ) : bad.length ? (
-                    <span style={{ color: ACCENTS[accent].base }}>{bad.length} issue{bad.length === 1 ? "" : "s"}</span>
-                  ) : null}
-                </span>
-              );
-            })}
+        {!showAll && optional.length > 0 && (
+          <div className="flex flex-col gap-1">
+            <button type="button" aria-expanded={showOptional} onClick={() => setShowOptional(!showOptional)} className="flex min-h-[36px] cursor-pointer items-center gap-1.5 self-start text-left text-[12.5px]">
+              <span aria-hidden className={`inline-block w-3 text-ink-faint transition-transform ${showOptional ? "rotate-90" : ""}`}>›</span>
+              <span className="text-ink-dim">{optional.length === 1 ? "1 thing" : `${optional.length} things`} to know or add on {machineName}, when you like</span>
+            </button>
+            {showOptional && (
+              <div className="flex flex-col rounded-xl border px-3" style={{ borderColor: ACCENTS.violet.border }}>
+                {optional.map((c) => (
+                  <CheckRow key={c.id} c={c} />
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
