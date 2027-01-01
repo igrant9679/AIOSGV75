@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "New Codex, Gemini and ZCode sessions know what was done (1 Jan)",
-    intro: "You asked whether following these programs also builds on the shared memory. Their sessions go into it since rule 361; now a new one can start from it too (rule 362). Built and tested on 1 January, not released yet.",
+    intro: "You asked whether following these programs also builds on the shared memory. Their sessions go into it since rule 361; now a new one can start from it too (rule 362). Built, tested and put live by Autopilot on 1 January (14efc4d).",
     items: [
       { name: "Told at the start", date: "1 Jan", what: "A new session in Codex, Gemini CLI or ZCode gets a short text on what earlier sessions did in that project, whichever program they ran in. Claude Code's sessions have had this since rule 139." },
       { name: "Your switch", date: "1 Jan", what: "Off until you press it: Fleet → Session notes. It puts one line into each program's own settings file on every machine of the network, and takes it out again when you switch it off. Your own entries there stay as they are." },
