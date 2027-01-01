@@ -191,7 +191,7 @@ const SECTIONS = [
   },
   {
     title: "Sessions you run directly in Codex, Gemini and ZCode (1 Jan)",
-    intro: "You asked whether sessions you run yourself in ChatGPT's Codex, in Gemini and with GLM can be pulled in, and whether they add to the shared memory (rule 361). Built and tested on 1 January, not released yet.",
+    intro: "You asked whether sessions you run yourself in ChatGPT's Codex, in Gemini and with GLM can be pulled in, and whether they add to the shared memory (rule 361). Built, tested and put live by Autopilot on 1 January (ac700d1).",
     items: [
       { name: "In the list within a minute", date: "1 Jan", what: "With its folder, what it is doing in plain words, its steps and the pictures it looked at. The search finds them by what was said. Gemini CLI and ZCode are new; Codex was listed before, without most of this." },
       { name: "It tells you when it waits", date: "1 Jan", what: "A question, an offer or a finished turn comes to the Inbox and the phone like one of Claude Code's. What ended before this release isn't told." },
