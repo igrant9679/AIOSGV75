@@ -6,8 +6,10 @@ import FoldPanel from "../ui/FoldPanel";
 import FewFirst from "../ui/FewFirst";
 import HowItWorks from "@/components/ui/HowItWorks";
 import Markdown from "../Markdown";
+import { FilesOf, useFileLinks, useFilesOf } from "../ui/FileLinks";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import type { Run, RunStatus, RunTask, Tier } from "@/lib/runs";
+import type { HubSnapshot } from "@/lib/activity";
 import type { RecordRow } from "@/lib/runLessons";
 import { workerLabel } from "@/lib/sessionTools";
 import { useHub, HubError, Chip, ago } from "./common";
@@ -74,10 +76,13 @@ function pickText(p: NonNullable<RunTask["pick"]>): string {
   return `${name}${p.model ? ` (${p.model})` : ""}`;
 }
 
-function TaskRow({ t, runHost }: { t: RunTask; runHost: string }) {
+function TaskRow({ t, runHost, hub }: { t: RunTask; runHost: string; hub: HubSnapshot | null }) {
   const [open, setOpen] = useState(false);
   const s = TASK_STATE[t.status];
   const escalated = t.workTier !== t.tier;
+  // a task that went to another machine worked in a folder there
+  const there = useFilesOf(hub, { host: t.host ?? "", cwd: t.folder ?? "" });
+  const ofRun = useFileLinks();
   return (
     <div className="rounded-xl border border-line" style={{ borderLeft: `3px solid ${ACCENTS[s.accent].base}` }}>
       <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full cursor-pointer flex-wrap items-center gap-2 px-3 py-2 text-left" aria-expanded={open}>
@@ -159,7 +164,9 @@ function TaskRow({ t, runHost }: { t: RunTask; runHost: string }) {
           )}
           {t.result && (
             <div className="max-h-80 overflow-y-auto rounded-lg border border-line p-2.5 text-ink">
-              <Markdown>{t.result}</Markdown>
+              <FilesOf value={t.host && t.host !== runHost ? there : ofRun}>
+                <Markdown>{t.result}</Markdown>
+              </FilesOf>
             </div>
           )}
         </div>
@@ -168,7 +175,8 @@ function TaskRow({ t, runHost }: { t: RunTask; runHost: string }) {
   );
 }
 
-function RunCard({ run, host, reload }: { run: Run; host: string; reload: () => void }) {
+function RunCard({ run, host, hub, reload }: { run: Run; host: string; hub: HubSnapshot | null; reload: () => void }) {
+  const files = useFilesOf(hub, { host: run.host, cwd: run.folder === "~" ? "" : run.folder });
   const [open, setOpen] = useState(run.status !== "done" && run.status !== "stopped" && run.status !== "failed");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -217,9 +225,11 @@ function RunCard({ run, host, reload }: { run: Run; host: string; reload: () => 
           {run.error && <p className="text-[11px]" style={{ color: ACCENTS.rose.base }}>{run.error}</p>}
           {run.status === "planning" && <p className="text-[11px] text-ink-faint">The planner is breaking the brief into tasks. This usually takes under two minutes.</p>}
 
-          {run.tasks.map((t) => (
-            <TaskRow key={t.id} t={t} runHost={run.host} />
-          ))}
+          <FilesOf value={files}>
+            {run.tasks.map((t) => (
+              <TaskRow key={t.id} t={t} runHost={run.host} hub={hub} />
+            ))}
+          </FilesOf>
 
           {run.status === "awaiting_approval" && (
             <div className="flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2" style={{ borderColor: ACCENTS.rose.border, background: ACCENTS.rose.soft }}>
@@ -239,7 +249,9 @@ function RunCard({ run, host, reload }: { run: Run; host: string; reload: () => 
             <div className="rounded-xl border border-line p-3">
               <p className="panel-title pb-1.5">Delivery</p>
               <div className="max-h-[28rem] overflow-y-auto text-[12px] leading-5 text-ink">
-                <Markdown>{run.delivery}</Markdown>
+                <FilesOf value={files}>
+                  <Markdown>{run.delivery}</Markdown>
+                </FilesOf>
               </div>
             </div>
           )}
@@ -480,7 +492,7 @@ export default function RunsSection() {
         <Panel title={`In progress · ${active.length}`}>
           <div className="flex flex-col gap-2.5 p-4">
             {active.map((r) => (
-              <RunCard key={r.id} run={r} host={host} reload={load} />
+              <RunCard key={r.id} run={r} host={host} hub={hub} reload={load} />
             ))}
           </div>
         </Panel>
@@ -594,7 +606,7 @@ export default function RunsSection() {
       {finished.length > 0 && (
         <Panel title={`Finished · ${finished.length}`}>
           <div className="flex flex-col gap-2.5 p-4">
-            <FewFirst of={finished.slice(0, 20)} few={5} draw={(r) => <RunCard key={r.id} run={r} host={host} reload={load} />} />
+            <FewFirst of={finished.slice(0, 20)} few={5} draw={(r) => <RunCard key={r.id} run={r} host={host} hub={hub} reload={load} />} />
           </div>
         </Panel>
       )}

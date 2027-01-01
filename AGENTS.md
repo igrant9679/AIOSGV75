@@ -126,6 +126,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `directRules.ts` + `directTurns.ts` + `codexFile.ts` + `codexWindow.ts` + `geminiChats.ts` + `geminiChatRules.ts` + `zcodeSessions.ts` + `zcodeRules.ts` + `components/hub/Followed.tsx` (sessions run
   directly in Codex, Gemini CLI and ZCode; rule 361), `startMemory.ts` + `startMemoryRules.ts` (the line in those programs' settings that gives a new session the shared memory; rule 362),
   `plainAlertRules.ts` (what an alert says on a phone: no raw signs, cut at a word; rule 363),
+  `fileLinkRules.ts` + `components/ui/FileLinks.tsx` (a file named in a session's words opens in the Workbench, at its line; rule 364),
   `threadPartsRules.ts` (the session page's conversation: what is folded away is left out, and only its blocks that changed travel; rule 318),
   `runQuiet.ts` + `onPath.ts` + `computerName.ts` (another program is run, or looked for, without the server waiting for it; rule 295),
   `plainStart.ts` (a program that is given someone's words gets them exactly as they are, with no shell in between; rule 314),
@@ -6398,6 +6399,20 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - **Stop telling me about these** (`quietRule`, lib/mailFilterRules.ts) changes the owner's own rule, on their tap only: a rule with this one sender stops telling; one with more gets a copy for this address just above it, without "tell me". Where the mail goes stays the same.
     - `rolloutNote` keeps the release's short id: `updateIn` (lib/netAlertRules.ts) reads it to make one alert of two networks' updates.
     Tests: scripts/test-plain-alert.mjs; test-gmail-order.mjs part 14 (from the mailbox to the changed rule).
+
+364. **A file named in a session's words opens in the Workbench, at its line.** (2027-01-01. Coding sessions write the files they worked on as links:
+    `[cart.ts:12](src/cart.ts:12)`. To a browser that is an address on Daedalus, so such a link led back to the page it stood on, and since rule 361's
+    repairs it was plain text.)
+    - `fileAt` (lib/fileLinkRules.ts, pure) finds the place: from the session's own folder, then its project's, else the longest folder any session of
+      that machine works in. Never a home folder or a whole drive (the Workbench opens neither), and what names no file ("here", "url") stays text.
+    - Whose words they are, the page says: `<FilesOf value={useFilesOf(hub, session)}>` around a conversation or a run's result. components/Markdown.tsx
+      asks it about each link that is no web address; without it, or for a machine that lets no other one in, the link is plain text as before.
+    - The address is `/workbench?folder=&host=&session=&file=&line=12-20`. The session goes along only when it works in the same folder, because the
+      Workbench opens a named session's folder first. Inside the Workbench (`onFile` of SessionDetail) the file opens beside the conversation.
+    - The machine still decides: a file goes through /api/code like any other (inside the project only, files of keys hidden; rule 80).
+    - components/workbench/FilesView.tsx: only the LAST file asked for may answer (`asked`), and an answer about the project before this one is let go;
+      what was named may be a folder, which is then opened; a phone shows the list or the file, never one under the other.
+    Tests: scripts/test-file-links.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

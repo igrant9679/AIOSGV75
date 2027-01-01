@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 1 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 January 2027",
-  version: "6.66",
+  version: "6.67",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Press a file a session names, and read it (1 Jan)",
+    intro: "Sessions name the files they worked on, and pressing such a name led nowhere (rule 364). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "It opens at its line", date: "1 Jan", what: "In a session's conversation and in a project run's results, a file's name is a link to the Workbench. The file opens under **Files** with the named lines marked, and the folders above it are open in the list. In the Workbench itself it opens beside the conversation." },
+      { name: "What stays as it was", date: "1 Jan", what: "You read, you don't edit. Files that hold keys stay hidden, and a machine that lets no other one in shows none of its files. A name that belongs to no project folder is plain text." },
+      { name: "It says what is missing", date: "1 Jan", what: "A file that is no longer in the project is named with that message, and so is a line the file no longer has." },
+      { name: "Files on a phone", date: "1 Jan", what: "The Workbench showed a file below the whole list of files. A phone now shows one or the other, with **← Files** to go back." },
+      { name: "Repaired: an answer that came late", date: "1 Jan", what: "Picking a second file before a big one had arrived could show the big one in its place, and the same could happen with the list after changing the project. Only the last one asked for is shown now." },
+    ],
+  },
   {
     title: "Alerts that read like a sentence (1 Jan)",
     intro: "Alerts on the phone showed raw formatting signs, stopped in the middle of a word, or said “Important email” for one that only followed a rule (rule 363). Built and tested on 1 January, not released yet.",
@@ -2446,6 +2457,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.67: a file a session names opens in the Workbench, at its line (rule 364)." },
   { date: "1 Jan 2027", change: "6.66: alerts read like sentences, say what they are about, and one tap ends the ones a rule of yours causes (rule 363)." },
   { date: "1 Jan 2027", change: "6.65: a new Codex, Gemini CLI or ZCode session can be told what earlier sessions did in its project, behind a switch (rule 362)." },
   { date: "1 Jan 2027", change: "6.64: sessions run directly in Codex, Gemini CLI and ZCode are followed like Claude Code's, and noted in the shared memory (rule 361)." },

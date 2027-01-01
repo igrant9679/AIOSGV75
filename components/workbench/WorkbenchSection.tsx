@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
 import { counted } from "@/lib/countWords";
+import { lineWords, linesIn, type FileAt, type FileSpot } from "@/lib/fileLinkRules";
 import { benchPlaces, changesStand, firstPlace, isReview, latelyIn, nameIn, normFolder, placeName, saveStand, sessionStand, sessionsIn, type Stand } from "@/lib/workbenchRules";
 import Panel from "../ui/Panel";
 import { HubError, ago, useHub } from "../hub/common";
@@ -10,7 +11,7 @@ import { NewSessionPanel, SessionDetail, SmallButton, machineInfo, sessionsPost,
 import { DiffView } from "./DiffView";
 import { PreviewView, TerminalView } from "./TerminalView";
 import { useMe } from "../hub/PeoplePanel";
-import { FilesView } from "./FilesView";
+import { FilesView, type WantedFile } from "./FilesView";
 import { GitPanel } from "./GitPanel";
 import { ChecksPanel } from "./ChecksPanel";
 import { AutopilotPanel } from "./AutopilotPanel";
@@ -68,6 +69,10 @@ export default function WorkbenchSection() {
   const [discardAsk, setDiscardAsk] = useState<string | null>(null);
   const [checks, setChecks] = useState<ChecksView | null>(null);
   const fromUrl = useRef<{ folder?: string; host?: string; session?: string } | null>(null);
+  // a file named in the address or in the session's words (rule 364), and the one the Files tab shows, for the address
+  const [want, setWant] = useState<WantedFile | null>(null);
+  const [shown, setShown] = useState<FileSpot | null>(null);
+  const presses = useRef(0);
   // folders that turned out to be deleted (their sessions still list them), and whether the page chose the place itself
   const [gone, setGone] = useState<Set<string>>(() => new Set());
   const autoPick = useRef(false);
@@ -82,13 +87,23 @@ export default function WorkbenchSection() {
       .catch(() => {});
   }, []);
 
-  // /workbench?folder=&host=&session=
+  const showFile = useCallback((f: FileSpot) => {
+    const spot = { file: f.file, line: f.line, to: f.to };
+    setWant({ ...spot, n: ++presses.current });
+    setShown(spot);
+    setTab("files");
+    setView("work");
+  }, []);
+
+  // /workbench?folder=&host=&session=&file=&line=
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     fromUrl.current = { folder: q.get("folder") ?? undefined, host: q.get("host") ?? undefined, session: q.get("session") ?? undefined };
     if (fromUrl.current.session) setOpenKey(fromUrl.current.session);
+    const file = q.get("file");
+    if (file) showFile({ file, ...linesIn(q.get("line")) });
     loadProjects();
-  }, [loadProjects]);
+  }, [loadProjects, showFile]);
 
   // every project folder the fleet knows: where sessions ran, and projects made from Daedalus
   const places = useMemo(() => {
@@ -160,12 +175,25 @@ export default function WorkbenchSection() {
     setDiff(null);
     setChecks(null);
     setSendMsg(null);
+    setWant(null);
+    setShown(null);
     try {
       localStorage.setItem(PLACE_KEY, JSON.stringify({ host, folder }));
     } catch {
       /* private window */
     }
   };
+
+  /** A file pressed in the conversation: beside it where it is this project's, else in the project it belongs to. */
+  const openFile = (a: FileAt) => {
+    if (!place || a.host !== place.host || norm(a.folder) !== norm(place.folder)) pick(a.host, a.folder);
+    showFile(a);
+  };
+  const latest = useRef(openFile);
+  useEffect(() => {
+    latest.current = openFile;
+  });
+  const onFile = useCallback((a: FileAt) => latest.current(a), []);
 
   // this folder's sessions, newest first
   const { real, short, first: newest } = useMemo(() => (place && hub ? sessionsIn(hub.sessions, place) : { real: [], short: [], first: undefined }), [hub, place]);
@@ -184,8 +212,12 @@ export default function WorkbenchSection() {
     const q = new URLSearchParams({ folder: place.folder });
     if (!place.local) q.set("host", place.host);
     if (session) q.set("session", session.key);
+    if (tab === "files" && shown) {
+      q.set("file", shown.file);
+      if (shown.line) q.set("line", lineWords(shown));
+    }
     window.history.replaceState(null, "", `/workbench?${q}`);
-  }, [place, session]);
+  }, [place, session, tab, shown]);
 
   // the remove job settled: on success the project leaves the list and the page moves to the next one
   useEffect(() => {
@@ -535,6 +567,7 @@ export default function WorkbenchSection() {
                   <SessionDetail
                     key={session.key}
                     brief
+                    onFile={onFile}
                     s={session}
                     hub={hub}
                     jobs={jobs}
@@ -669,7 +702,7 @@ export default function WorkbenchSection() {
                   </p>
                 )}
                 {tab === "changes" && !status && !statusErr && <p className="py-6 text-center text-xs text-ink-faint">Reading the folder…</p>}
-                {tab === "files" && <FilesView place={place} changed={changedSet} refreshKey={sig} />}
+                {tab === "files" && <FilesView place={place} changed={changedSet} refreshKey={sig} want={want} onShow={setShown} />}
                 {(tab === "terminal" || tab === "preview") &&
                   (place.local ? (
                     tab === "terminal" ? <TerminalView place={place} owner={isOwner} /> : <div className="machine-only"><PreviewView place={place} owner={isOwner} /></div>

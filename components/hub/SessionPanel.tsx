@@ -4,6 +4,7 @@ import { counted } from "@/lib/countWords";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useProductName } from "../useNetSettings";
 import Markdown from "../Markdown";
+import { FilesOf, useFilesOf } from "../ui/FileLinks";
 import { LatestImageStrip } from "./ThreadImages";
 import { ThreadEntries, when, type TapAnswer } from "./ThreadEntries";
 import { useThread } from "./useThread";
@@ -21,6 +22,7 @@ export interface SendMore {
 import type { SessionSummary } from "@/lib/sessions";
 import type { SessionJob } from "@/lib/sessionActions";
 import type { HubSnapshot } from "@/lib/activity";
+import type { FileAt } from "@/lib/fileLinkRules";
 import { ACCENTS } from "@/lib/accents";
 import { ownerWords } from "@/lib/frontDoorRules";
 import { mergeList, sameSource } from "@/lib/deltaRules";
@@ -784,7 +786,10 @@ export function SessionDetail({
   onPrefilled,
   page,
   brief,
+  onFile,
 }: {
+  /** a file its words name was pressed: the Workbench shows it itself (rule 364) */
+  onFile?: (a: FileAt) => void;
   /** beside something else (the Workbench, rule 347): its name and how it stands, the conversation, one line to write in; the rest behind More */
   brief?: boolean;
   /** on its own page (rule 343): its way back, and what is said beside its state */
@@ -801,6 +806,7 @@ export function SessionDetail({
   onPrefilled?: () => void;
 }) {
   const m = machineInfo(hub, s.host);
+  const files = useFilesOf(hub, s, onFile);
   const me = useMe();
   const [msg, setMsg] = useState<string | null>(null);
   // an answer picked on a QUESTION row in the thread, put into the reply box
@@ -981,7 +987,7 @@ export function SessionDetail({
     </p>
   );
   const talk = (
-    <>
+    <FilesOf value={files}>
       <ThreadView s={s} t={t} page={Boolean(page)} brief={brief} local={m.local} level={m.level} machineLabel={m.label} onAnswer={setAnswer} onTap={s.tool === "claude" && (m.local || m.level !== "off") ? tapAnswer : undefined} />
       {now}
 
@@ -990,7 +996,7 @@ export function SessionDetail({
       {showJobs.map((j) => (
         <JobBubble key={j.id} job={j} onOpenSession={onOpenSession} knownKeys={knownKeys} />
       ))}
-    </>
+    </FilesOf>
   );
   const reply = (
       <Composer
