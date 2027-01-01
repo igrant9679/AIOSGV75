@@ -6105,6 +6105,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Remote actions had said "16 requests nobody sent": Email and Work wrote a change down only where it arrived (rule 35 wants both ends). Both write it now,
       and the doors where each end makes its own id are matched by kind, machine and time (`OWN_ID`, lib/remoteCheck.ts). A new door: send the id along, or
       add its prefix there.
+    - A check that writes (can the outputs folder be used?) gives its file a name of its own each time: two looks at once shared one, and the second said
+      "The folder can't be used". A page only shows what was found in the last ten minutes (`folderLook`), since the folder is synced.
     Tests: scripts/test-fleet-says.mjs (every part of the page has its line, every link into the page finds its part), scripts/test-remote-log.mjs.
 
 ## Dev cycle (production server auto-starts at login)

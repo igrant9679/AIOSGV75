@@ -54,6 +54,7 @@ const SECTIONS = [
       { name: "Your machines first", date: "1 Jan", what: "On a phone each machine is a card with a button for every plan it has: how much is used, how many sessions are open. At a desk it stays a table. Press one and its sessions appear below." },
       { name: "Everything else says how it stands", date: "1 Jan", what: "Versions, accounts, backups, the web front and the rest, twenty parts in all, are one line each, in four groups: 'All 6 up to date', 'Last copy 3 h ago', 'Connected'. Amber is only for what you can do something about. Press a line to open it; links from elsewhere open the right one by themselves." },
       { name: "No more requests that nobody sent", date: "1 Jan", what: "Remote actions warned about requests whose sender had no record of them. They came from the Email and Work pages, which wrote down what you do there only on the machine it arrived at. Both ends write them down now, so a warning there means something again." },
+      { name: "Project outputs said the folder can't be used", date: "1 Jan", what: "Now and then, when two pages looked at it at the same moment, though nothing was wrong with it. That is put right, and looking at the page no longer writes a small test file into your synced folder every time." },
       { name: "When the last release was", date: "1 Jan", what: "Versions said the next release waits until tomorrow, also on a day when a session on Autopilot puts several live. It says now when the last one was, and when another one may come." },
     ],
   },

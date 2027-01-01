@@ -39,3 +39,20 @@ assert.equal(clientInText("Get CommunityForce staff billable"), "CommunityForce"
 assert.equal(clientInText("Islands of the world"), null, "lsi inside a word doesn't count");
 console.log("ok - a title that names one client files under that client");
 console.log("5 tests passed");
+
+{
+  // rule 349: two pages looking at once said "The folder can't be used": both wrote and removed one file of the same name
+  const [{ registerHooks }, fsp, os] = await Promise.all([import("node:module"), import("node:fs/promises"), import("node:os")]);
+  registerHooks({ resolve: (s, c, next) => next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c) });
+  const { checkLocalFolder, folderLook } = await import("../lib/outputs.ts");
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "mc-outputs-"));
+  const all = await Promise.all(Array.from({ length: 40 }, () => checkLocalFolder(dir)));
+  assert.deepEqual(all.filter((r) => !r.ok), []);
+  assert.deepEqual(await fsp.readdir(dir), [], "and nothing is left behind");
+  // a page that only shows it doesn't write into a synced folder at every look
+  assert.ok((await folderLook(dir)).ok);
+  await fsp.rm(dir, { recursive: true });
+  assert.ok((await folderLook(dir)).ok, "what was found minutes ago");
+  assert.equal((await checkLocalFolder(dir)).ok, false, "asked on purpose it looks again");
+  console.log("ok - many looks at the folder at once agree");
+}

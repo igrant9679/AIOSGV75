@@ -108,15 +108,29 @@ export async function checkLocalFolder(dir: string): Promise<{ ok: boolean; deta
   try {
     const st = await fsp.stat(dir);
     if (!st.isDirectory()) return { ok: false, detail: `${dir} is a file, not a folder.` };
-    const probe = path.join(dir, `.daedalus-test-${process.pid}`);
+    // a name of its own each time: two looks at once wrote and removed the same file, and the second said the folder can't be used (rule 349)
+    const probe = path.join(dir, `.daedalus-test-${process.pid}-${Math.random().toString(36).slice(2, 10)}`);
     await fsp.writeFile(probe, "ok", "utf8");
-    await fsp.unlink(probe);
+    await fsp.rm(probe, { force: true });
     const subs = (await fsp.readdir(dir, { withFileTypes: true })).filter((d) => d.isDirectory() && !d.name.startsWith(".")).map((d) => d.name).slice(0, 30);
     return { ok: true, detail: `It is here and can be written to.${subs.length ? ` Folders in it: ${subs.join(", ")}.` : " It's empty."}` };
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
     return { ok: false, detail: code === "ENOENT" ? `There's no folder ${dir} on this machine (if you just made it on another machine, give SharePoint a minute to sync).` : `Can't write to ${dir} (${(e as Error).message.slice(0, 120)}).` };
   }
+}
+
+/**
+ * The same for a page that only shows it: what was found in the last ten minutes, a minute when it couldn't be used. Each look writes a
+ * file into a folder that is synced, and Fleet and Work look again and again.
+ */
+const looks = new Map<string, { at: number; r: Promise<{ ok: boolean; detail: string }> }>();
+export async function folderLook(dir: string): Promise<{ ok: boolean; detail: string }> {
+  const had = looks.get(dir);
+  if (had && Date.now() - had.at < ((await had.r).ok ? 10 : 1) * 60_000) return had.r;
+  const r = checkLocalFolder(dir);
+  looks.set(dir, { at: Date.now(), r });
+  return r;
 }
 
 /** Write one job's outputs into this machine's copy of the folder. Only inside it, never over anything. */

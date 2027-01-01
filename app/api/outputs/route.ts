@@ -1,6 +1,6 @@
 import os from "os";
 import { backfillOutputs, backfillStatus, refileOutputs } from "@/lib/outputsBackfill";
-import { checkLocalFolder, outputsFolderHere, readOutputs, recentOutputs, saveOutputs, setOutputsEnabled, setOutputsLimits } from "@/lib/outputs";
+import { checkLocalFolder, folderLook, outputsFolderHere, readOutputs, recentOutputs, saveOutputs, setOutputsEnabled, setOutputsLimits } from "@/lib/outputs";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const config = readOutputs();
   const here = outputsFolderHere(config);
-  return Response.json({ config, here, check: here ? await checkLocalFolder(here) : null, recent: await recentOutputs(), backfill: await backfillStatus() });
+  return Response.json({ config, here, check: here ? await folderLook(here) : null, recent: await recentOutputs(), backfill: await backfillStatus() });
 }
 export async function POST(req: Request) {
   let b: { action?: string; folder?: string; enabled?: boolean; files?: number; fileMB?: number; totalMB?: number; days?: number };
