@@ -107,9 +107,10 @@ type Shortish = Pick<WorkRow, "userTurns" | "origin" | "project"> & { cwd?: stri
 
 /**
  * Nobody ever asked anything in it: an app's own side run, a window that was opened and closed, a chat a program only wrote its alerts into. Twenty
- * of them stood on the Timeline as "Untitled session" (rule 351). Not one that is on right now, isn't read yet, or that the owner gave a name.
+ * of them stood on the Timeline as "Untitled session" (rule 351). Not one that is on right now (a window just opened too), isn't read yet, or that
+ * the owner gave a name. A slash command and a scheduled task of the Claude app are prompts (`cleanPromptText`, lib/sessions.ts).
  */
-export const neverAsked = (r: Shortish): boolean => r.userTurns === 0 && r.titleSource !== "user" && !r.indexing && r.status !== "running" && r.status !== "waiting";
+export const neverAsked = (r: Shortish): boolean => r.userTurns === 0 && r.titleSource !== "user" && !r.indexing && (!r.status || r.status === "ended");
 
 /**
  * One question without a project, asked by a program: mail being sorted, a note being written, a question in the Hub.

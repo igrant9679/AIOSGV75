@@ -69,15 +69,18 @@ export function legacyMatch(r: RemoteAction, senderOuts: RemoteAction[]): boolea
  */
 const OWN_ID = /^(?:webfront|modelkey|glmkey|winwatch|wake|bypass|backup|outfill|work|work-move|heal)-[a-z0-9]{6,10}$/;
 const SAME_TIME_MS = 3 * 60_000;
+/** A machine is often woken by a third one that is near it: the sender writes down which machine, the third one itself. Both name it in `what`. */
+const toWake = (a: RemoteAction): string | undefined => (a.kind === "wake" ? /^Wake ([\w.-]{1,64})/.exec(a.what)?.[1].toLowerCase() : undefined);
 const sentThen = (r: RemoteAction, senderOuts: RemoteAction[]): boolean =>
-  OWN_ID.test(r.id) && senderOuts.some((o) => o.kind === r.kind && o.host.toLowerCase() === r.host.toLowerCase() && Math.abs(o.at - r.at) <= SAME_TIME_MS);
+  OWN_ID.test(r.id) &&
+  senderOuts.some((o) => o.kind === r.kind && Math.abs(o.at - r.at) <= SAME_TIME_MS && (o.host.toLowerCase() === r.host.toLowerCase() || (toWake(r) !== undefined && toWake(o) === toWake(r))));
 
 /**
  * Until then a change on the Email page or in Work, made on another machine than the one they live on, was written down
  * only where it arrived: 15 in two days read as requests from nobody (2027-01-01). Those records
- * can't be judged any more; newer ones have both ends.
+ * can't be judged any more; newer ones have both ends. A few days on from the release, for the machine that was off when it came.
  */
-export const SENDERS_LOG_AT = Date.UTC(2027, 0, 2, 12, 0);
+export const SENDERS_LOG_AT = Date.UTC(2027, 0, 5, 12, 0);
 const neverWritten = (r: RemoteAction): boolean => r.at < SENDERS_LOG_AT && (/^(?:work|outfill|work-move)-/.test(r.id) || /^Talos: POST \/api\/mail\b/.test(r.what));
 
 /**

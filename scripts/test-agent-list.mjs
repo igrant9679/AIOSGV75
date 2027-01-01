@@ -21,6 +21,15 @@ const { agentOrder, needsStart, waitsFor } = await import("../lib/agentListRules
   console.log("ok - how many things an agent waits for, and the first few by name");
 }
 {
+  // a question takes a minute: what was typed on meanwhile stays, "less" doesn't lose the answer, and why it failed stands in the row
+  const src = fs.readFileSync("components/hub/BuiltinAgents.tsx", "utf8");
+  assert.ok(/setQ\(afterSent\(sent\)\)/.test(src) && (src.match(/setQ\(""\)/g) ?? []).length === 1, "only Clear empties the box");
+  assert.ok(/\{opened && \(\s*<div hidden=\{!more\}>\s*<More /.test(src), "More stays there once it was opened");
+  for (const call of src.match(/await run\([^;]*;/g) ?? []) assert.ok(/, failed\);$/.test(call), call);
+  assert.equal((src.match(/await run\(/g) ?? []).length, 2);
+  console.log("ok - an agent's answer, or why there is none, stands in its row");
+}
+{
   const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : /\.tsx$/.test(e.name) ? [path.join(dir, e.name)] : []));
   const hidden = ["components", "app"].flatMap(files).flatMap((f) => fs.readFileSync(f, "utf8").split("\n").flatMap((l, i) => (/\bopacity-0\b[^"`]*group-hover:opacity-|group-hover:opacity-[^"`]*\bopacity-0\b/.test(l) ? [`${f}:${i + 1}`] : [])));
   assert.deepEqual(hidden, [], "a button that shows only under a mouse is not there on a phone: give it the class `uncovered` (app/globals.css)");
