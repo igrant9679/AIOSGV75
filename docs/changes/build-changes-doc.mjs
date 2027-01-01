@@ -231,6 +231,7 @@ const SECTIONS = [
       { name: "Three parts that say how they stand", date: "1 Jan", what: "Session, Changes and Save & share each carry a few words: at work now, 3 files, 2 to push, a check fails. On a phone you see one part at a time; at a desk the session stands beside the other two, with far more room for the code; on a wide screen you see all three." },
       { name: "Shorter on every screen", date: "1 Jan", what: "The session has one line of buttons (Full page and More) and a one-line box. Autopilot and Task copies are folded until something goes on there, what there is to test comes three at a time, and the questions Autopilot keeps are one line that leads to the Inbox." },
       { name: "Honest when a machine is off", date: "1 Jan", what: "The page says so once, at the top, and its parts say not read instead of looking as if they were still loading. An empty project no longer says that all is committed." },
+      { name: "Repaired: the last words of a session", date: "1 Jan", what: "When a session ended just before the page looked again, its last reply stayed missing until you loaded the page anew. The page now looks once more when a session ends." },
     ],
   },
   {
