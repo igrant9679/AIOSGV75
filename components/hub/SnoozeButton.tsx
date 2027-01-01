@@ -23,9 +23,10 @@ const when = (c: SnoozeChoice, now: number) => {
 
 /**
  * Rule 275: put this one off until later. The button stands in a card's last row; its choices open under that row, as big as
- * a thumb. The times are this device's.
+ * a thumb. The times are this device's. `ids`: everything a card of several stands for, put off together (rule 356); `item`
+ * then says what the first of them allows.
  */
-export function SnoozeButton({ item, disabled, label = "Snooze", onDone }: { item: BoardItem; disabled?: boolean; label?: string; onDone: (m: SnoozeMsg) => void }) {
+export function SnoozeButton({ item, ids, disabled, label = "Snooze", onDone }: { item: BoardItem; ids?: string[]; disabled?: boolean; label?: string; onDone: (m: SnoozeMsg) => void }) {
   /** when it was opened: the choices stay as they were while they are read */
   const [open, setOpen] = useState<number | null>(null);
   const [own, setOwn] = useState<string | null>(null);
@@ -35,11 +36,16 @@ export function SnoozeButton({ item, disabled, label = "Snooze", onDone }: { ite
   const put = async (until: number) => {
     setBusy(true);
     setErr(null);
-    const r = await post("/api/inbox", { action: "snooze", id: item.id, until });
+    // one after the other: each is a change of the same list
+    for (const id of ids ?? [item.id]) {
+      const r = await post("/api/inbox", { action: "snooze", id, until });
+      if (!r.error) continue;
+      setBusy(false);
+      return setErr(r.error);
+    }
     setBusy(false);
-    if (r.error) return setErr(r.error);
     setOpen(null);
-    onDone({ text: `Snoozed until ${untilSay(until, Date.now())}.`, snoozed: true });
+    onDone({ text: `${ids && ids.length > 1 ? (ids.length === 2 ? "Both snoozed" : `All ${ids.length} snoozed`) : "Snoozed"} until ${untilSay(until, Date.now())}.`, snoozed: true });
   };
   const pick = () => {
     const t = own ? new Date(own).getTime() : NaN;

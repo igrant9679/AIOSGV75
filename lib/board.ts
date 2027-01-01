@@ -76,6 +76,8 @@ export interface BoardItem {
   href?: string;
   /** what the card's link says when it leads to the button that settles it (default "Open") */
   hrefLabel?: string;
+  /** rule 356: a sign-in's state in a few words, for its row when several machines need the same one */
+  signIn?: { soon?: true; says: string };
   /** rule 328: another place it leads to: "Make a rule" for an email */
   also?: { label: string; href: string };
   /** rule 247: words drafted to go out in the owner's name: the Inbox's card opens the whole draft (lib/draftRules.ts) */
@@ -254,7 +256,8 @@ export async function buildBoard(): Promise<Board> {
     const { failureNote } = await import("./selfTestRules");
     const last = readSelfTest().last;
     const note = last ? failureNote(last) : null;
-    if (last && note) items.push({ id: `fleet:selftest:${last.id}`, kind: "fleet", kindLabel: "Self-test", title: note.title, detail: note.body.replace(/\n/g, " · "), state: "failed", href: "/selftest", at: last.finishedAt ?? last.startedAt });
+    // rule 356: a run that failed only where Claude is signed out is that machine's "Sign in again" card, not a second one
+    if (last && note && !last.quiet && !last.waits) items.push({ id: `fleet:selftest:${last.id}`, kind: "fleet", kindLabel: "Self-test", title: note.title, detail: note.body.replace(/\n/g, " · "), state: "failed", href: "/selftest", at: last.finishedAt ?? last.startedAt });
   } catch {
     /* no vault: nothing to say */
   }
@@ -267,7 +270,7 @@ export async function buildBoard(): Promise<Board> {
   // itself). The card leads to the button that renews it (rule 222); an older version there has none: the command.
   try {
     const now = Date.now();
-    const [{ hermesBots }, { signInText, usesUltra, botEnds }, { readConfig }, { SIGNIN_CONTROLS }] = await Promise.all([import("./hermesBots"), import("./hermesSignInRules"), import("./cluster"), import("./controlRules")]);
+    const [{ hermesBots }, { signInText, signInSays, usesUltra, botEnds }, { readConfig }, { SIGNIN_CONTROLS }] = await Promise.all([import("./hermesBots"), import("./hermesSignInRules"), import("./cluster"), import("./controlRules")]);
     const mine = (await readConfig().catch(() => null))?.label || os.hostname();
     const { remote } = await machinesP;
     const places: { host: string; label: string; button: boolean; bots: { name: string; provider?: string; model?: string; signIn?: Parameters<typeof signInText>[2] }[] }[] = [
@@ -278,7 +281,7 @@ export async function buildBoard(): Promise<Board> {
       for (const b of p.bots) {
         if (b.name === "default" || !usesUltra(b)) continue;
         const t = signInText(b.name, p.label, b.signIn, now, p.button ? "button" : "command");
-        if (t) items.push({ id: `fleet:ultra:${p.host}:${b.name}:${b.signIn?.state}:${b.signIn?.since ?? 0}`, kind: "fleet", kindLabel: "Sign in again", title: t.title, detail: t.body, state: "waiting", machine: p.label, ...(p.button ? { href: `/settings?signin=${encodeURIComponent(`${p.host}/${b.name}`)}`, hrefLabel: "Sign in again" } : { href: "/work" }), at: b.signIn?.since ?? b.signIn?.at, ...botEnds(b.signIn, now) });
+        if (t) items.push({ id: `fleet:ultra:${p.host}:${b.name}:${b.signIn?.state}:${b.signIn?.since ?? 0}`, kind: "fleet", kindLabel: "Sign in again", title: t.title, detail: t.body, signIn: signInSays(b.name, b.signIn, now), state: "waiting", machine: p.label, ...(p.button ? { href: `/settings?signin=${encodeURIComponent(`${p.host}/${b.name}`)}`, hrefLabel: "Sign in again" } : { href: "/work" }), at: b.signIn?.since ?? b.signIn?.at, ...botEnds(b.signIn, now) });
       }
   } catch (e) {
     notes.push(`hermes sign-in: ${(e as Error).message}`);
@@ -289,18 +292,18 @@ export async function buildBoard(): Promise<Board> {
   // network's Settings, or through the web front on the other network's. An older version there has none: the command.
   try {
     const now = Date.now();
-    const [{ signInsElsewhere }, { cardText, cardId, cardEnds }, { claudeLink }] = await Promise.all([import("./signIns"), import("./signInRules"), import("./claudeSignInRules")]);
+    const [{ signInsElsewhere }, { cardText, cardSays, cardId, cardEnds }, { claudeLink }] = await Promise.all([import("./signIns"), import("./signInRules"), import("./claudeSignInRules")]);
     const front = (await import("./webFront").then((m) => m.readFront()).catch(() => null))?.url;
     for (const m of (await signInsP).machines) {
       const t = cardText(m, null, now);
-      items.push({ id: cardId(m, null), kind: "fleet", kindLabel: "Sign in again", title: t.title, detail: t.body, state: "waiting", machine: m.label, ...(m.button ? { href: claudeLink(m.host), hrefLabel: "Sign in again" } : { href: "/command" }), at: m.since ?? m.checkedAt, ...cardEnds(m) });
+      items.push({ id: cardId(m, null), kind: "fleet", kindLabel: "Sign in again", title: t.title, detail: t.body, signIn: cardSays(m, now), state: "waiting", machine: m.label, ...(m.button ? { href: claudeLink(m.host), hrefLabel: "Sign in again" } : { href: "/command" }), at: m.since ?? m.checkedAt, ...cardEnds(m) });
     }
     for (const n of signInsElsewhere())
       for (const m of n.machines) {
         // the button is on THEIR Settings, which this browser reaches through the web front only
         const there = m.button && front ? claudeLink(m.host, { front, env: n.id }) : null;
         const t = cardText(there ? m : { ...m, button: undefined }, n.name, now);
-        items.push({ id: cardId(m, n.id), kind: "fleet", kindLabel: "Sign in again", title: t.title, detail: t.body, state: "waiting", machine: `${m.label} (${n.name})`, ...(there ? { href: there, hrefLabel: "Sign in again" } : { href: "/environments" }), at: m.since ?? m.checkedAt, ...cardEnds(m) });
+        items.push({ id: cardId(m, n.id), kind: "fleet", kindLabel: "Sign in again", title: t.title, detail: t.body, signIn: cardSays(m, now), state: "waiting", machine: `${m.label} (${n.name})`, ...(there ? { href: there, hrefLabel: "Sign in again" } : { href: "/environments" }), at: m.since ?? m.checkedAt, ...cardEnds(m) });
       }
   } catch (e) {
     notes.push(`claude sign-in: ${(e as Error).message}`);
@@ -310,11 +313,11 @@ export async function buildBoard(): Promise<Board> {
   // can be put away: not every machine needs Codex.
   try {
     const now = Date.now();
-    const [{ signInsElsewhere }, { codexCard, codexLink }] = await Promise.all([import("./signIns"), import("./codexSignInRules")]);
+    const [{ signInsElsewhere }, { codexCard, codexSays, codexLink }] = await Promise.all([import("./signIns"), import("./codexSignInRules")]);
     const front = (await import("./webFront").then((m) => m.readFront()).catch(() => null))?.url;
     const add = (m: Parameters<typeof codexCard>[0], net: { id: string; name: string } | null, href: string | null) => {
       const c = codexCard(href ? m : { ...m, button: undefined }, net, now);
-      items.push({ id: c.id, kind: "fleet", kindLabel: "Sign in again", title: c.title, detail: c.body, state: "waiting", told: true, machine: net ? `${m.label} (${net.name})` : m.label, ...(href ? { href, hrefLabel: "Sign in again" } : { href: net ? "/environments" : "/command" }), at: m.since ?? m.at, actions: [{ label: "Not needed there", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [c.id] } }] });
+      items.push({ id: c.id, kind: "fleet", kindLabel: "Sign in again", title: c.title, detail: c.body, signIn: codexSays(m, now), state: "waiting", told: true, machine: net ? `${m.label} (${net.name})` : m.label, ...(href ? { href, hrefLabel: "Sign in again" } : { href: net ? "/environments" : "/command" }), at: m.since ?? m.at, actions: [{ label: "Not needed there", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [c.id] } }] });
     };
     for (const m of (await signInsP).codex) add(m, null, m.button ? codexLink(m.host) : null);
     for (const n of signInsElsewhere()) for (const m of n.codex) add(m, n, m.button && front ? codexLink(m.host, { front, env: n.id }) : null);

@@ -21,6 +21,9 @@ import {
   closeStale,
   dueDaily,
   failureNote,
+  onlySignedOut,
+  SIGNIN_WAIT_MS,
+  tellOrWait,
   historyAdd,
   judgeContext,
   judgeMemory,
@@ -266,6 +269,35 @@ const HEAL_MS = 40 * 60_000;
 /** after a OneDrive restart, the first look again */
 const HEAL_FIRST_LOOK_MS = 3 * 60_000;
 
+/** the machines that have a "Sign in again" card because their Claude is signed out now */
+const cardedHosts = async (): Promise<string[]> =>
+  import("./signIns").then((m) => m.signInsHere()).then((r) => r.machines.filter((m) => m.problem !== "soon").map((m) => m.host), () => []);
+
+/** Rule 356: the run as it is kept when its one reason has a card of its own, or may get one; null: it is told like any other. */
+async function heldBack(run: SelfTestRun): Promise<SelfTestRun | null> {
+  const now = Date.now(), waits = now + SIGNIN_WAIT_MS;
+  const how = tellOrWait({ ...run, waits }, onlySignedOut(run) ? await cardedHosts() : [], now);
+  if (how === "tell") return null;
+  console.log(`[mission-control] self-test ${run.id} FAILED only where Claude is signed out (${(onlySignedOut(run) ?? []).map((m) => m.label).join(", ")}): ${how === "quiet" ? "their Sign in again card says so, so nobody was messaged" : "waiting for their Sign in again card"}`);
+  return { ...run, ...(how === "quiet" ? { quiet: "signin" as const } : { waits }) };
+}
+
+/** Rule 356: a run that waits for the card, looked at again every two minutes. */
+async function waitTick(f: SelfTestFile): Promise<void> {
+  const now = Date.now();
+  if (now - heal.last < 2 * 60_000) return;
+  heal.last = now;
+  const run = f.last!, how = tellOrWait(run, await cardedHosts(), now);
+  if (how === "wait") return;
+  const note = how === "tell" ? failureNote(run) : null;
+  const said = note ? await tell(note) : [];
+  const { waits: _, ...rest } = run;
+  const done: SelfTestRun = { ...rest, ...(how === "quiet" ? { quiet: "signin" as const } : { toldAt: now }) };
+  console.log(`[mission-control] self-test ${run.id}: ${how === "quiet" ? "the Sign in again card says why it failed, so nobody was messaged" : `no Sign in again card came; told ${said.join(", ") || "nobody"}`}`);
+  const cur = readSelfTest();
+  await save({ ...cur, last: done, history: historyAdd(cur.history, done) });
+}
+
 async function finish(f: SelfTestFile, run: SelfTestRun): Promise<void> {
   const note = failureNote(run);
   // rule 173: a daily run that failed because OneDrive was late on a machine first tries to fix that, and tells the
@@ -282,6 +314,9 @@ async function finish(f: SelfTestFile, run: SelfTestRun): Promise<void> {
       return;
     }
   }
+  // rule 356: a machine that is signed out has a card of its own, which is the one message about it
+  const held = note ? await heldBack(run) : null;
+  if (held) return save({ ...f, current: undefined, last: held, history: historyAdd(f.history, held) });
   let done = run;
   if (note && run.asked === "owner") {
     // the owner pressed Run it now and is looking at the page: no message on top of that
@@ -344,7 +379,10 @@ async function healTick(f: SelfTestFile): Promise<void> {
   const lines = [...run.healing!.steps.filter((s) => !s.fix), ...(shared.length ? [{ ...(shared.find((s) => s.state !== "healed") ?? shared[0]), host: shared[0].fix!, label: shared[0].fixLabel ?? shared[0].fix! }] : [])];
   for (const s of lines) await logHeal({ host: s.host, label: s.label, problem: "onedrive", action: `Looked again (self-test, ${s.part === "memory" ? "shared memory" : "reporting"})`, outcome: s.state === "healed" ? "healed" : "not-healed", detail: s.state === "healed" ? "It passed after the OneDrive restart." : s.detail || "Still failing." }).catch(() => {});
   const note = failureNote(run);
-  if (note) {
+  // what is left may be a sign-in alone, which has its card (rule 356)
+  const held = note ? await heldBack(run) : null;
+  if (held) run = held;
+  else if (note) {
     const said = await tell(note);
     run = { ...run, toldAt: Date.now() };
     console.log(`[mission-control] self-test ${run.id}: self-healing didn't fix everything; told ${said.join(", ") || "nobody"}`);
@@ -360,11 +398,15 @@ export async function selfTestTick(): Promise<void> {
   try {
     const c = await import("./cluster");
     if (!(await c.isMasterNow().catch(() => false))) return;
-    const f = readSelfTest();
+    let f = readSelfTest();
     const now = Date.now();
     // rule 173: a failed daily run being healed: the machine that ran it carries on; anyone closes one left too long
     if (f.last?.healing && !f.last.healing.done && !f.last.toldAt) {
       if (f.last.by === os.hostname() || now > f.last.healing.until + 10 * 60_000) return healTick(f);
+    }
+    if (f.last?.waits && !f.current) {
+      await waitTick(f);
+      f = readSelfTest();
     }
     if (f.current) {
       // the machine that started it finishes it; one nobody finished is closed, never left "running"

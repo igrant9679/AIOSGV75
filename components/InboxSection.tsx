@@ -27,6 +27,8 @@ import { qrPath } from "@/lib/qr";
 import { Btn, Card, FoldCard, FullWords, post } from "./InboxParts";
 import { DraftCard } from "./hub/DraftCard";
 import { recount } from "./useWaiting";
+import { SignInsCard } from "./hub/SignInsCard";
+import { withGroups } from "@/lib/signInGroupRules";
 import { OneByOne } from "./hub/OneByOne";
 import { LOOK_AGAIN, PilotsOn } from "./hub/Pilot";
 import { SnoozeButton, SnoozedList, type SnoozeMsg } from "./hub/SnoozeButton";
@@ -637,12 +639,13 @@ export default function InboxSection() {
   /** drafts open here: they stay while they are read, though the list may move on (a newer draft takes one's place) */
   const [reading, setReading] = useState<BoardItem[]>([]);
 
-  const done = (m: SnoozeMsg, id?: string) => {
+  const done = (m: SnoozeMsg, of?: string | string[]) => {
+    const ids = of === undefined ? [] : [of].flat();
     setMsg(m.text ? m : null);
-    if (id && !m.bad && !m.stay) setReading((l) => l.filter((x) => x.id !== id));
-    if (id && !m.bad && !m.stay) setGone((g) => [...g, id]);
+    if (!m.bad && !m.stay) setReading((l) => l.filter((x) => !ids.includes(x.id)));
+    if (!m.bad && !m.stay) setGone((g) => [...g, ...ids]);
     // a snooze is on the list at once: nothing has to be asked of the machines for it
-    setTimeout(() => void load(!m.snoozed).then(() => (recount(), setGone((g) => g.filter((x) => x !== id)))), m.snoozed ? 0 : 700);
+    setTimeout(() => void load(!m.snoozed).then(() => (recount(), setGone((g) => g.filter((x) => !ids.includes(x))))), m.snoozed ? 0 : 700);
   };
   /** the answer just given, taken back (rule 307) */
   const undo = async (b: NonNullable<SnoozeMsg["back"]>) => {
@@ -779,9 +782,11 @@ export default function InboxSection() {
         </div>
       )}
       <Steady ids={rows.map((i) => i.id).join(" ")}>
-      {rows.map((i) =>
-        i.draft && parseRef(i.draft) ? <DraftCard key={i.id} id={i.draft} item={i} canAct={canAct} onOpen={(o) => setReading((l) => [...l.filter((x) => x.id !== i.id), ...(o ? [i] : [])])} onDone={(m) => done(m, i.id)} /> : <Waiting key={i.pilot && i.id.startsWith("pilot-ask:") ? `pilot-ask:${i.pilot.host}:${i.pilot.id}` : i.id} item={i} canAct={canAct} owner={view.me.role === "owner"} onDone={(m) => done(m, i.id)} />,
-      )}
+      {withGroups(rows).map((d) => {
+        if ("items" in d) return <SignInsCard key={d.id} kind={d.kind} items={d.items} canAct={canAct} owner={view.me.role === "owner"} onDone={done} />;
+        const i = d.one;
+        return i.draft && parseRef(i.draft) ? <DraftCard key={i.id} id={i.draft} item={i} canAct={canAct} onOpen={(o) => setReading((l) => [...l.filter((x) => x.id !== i.id), ...(o ? [i] : [])])} onDone={(m) => done(m, i.id)} /> : <Waiting key={i.pilot && i.id.startsWith("pilot-ask:") ? `pilot-ask:${i.pilot.host}:${i.pilot.id}` : i.id} item={i} canAct={canAct} owner={view.me.role === "owner"} onDone={(m) => done(m, i.id)} />;
+      })}
       {waiting.length === 0 && !view.checking && <Nothing of={{ icon: "check", hue: "violet" }} seed="clear" className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[13px] text-ink-dim">You&apos;re clear. Approvals, questions and permission requests from every machine show here as they come.</Nothing>}
 
       {!kind && view.me.role === "owner" && <PilotsOn pilots={piloted} onDone={done} />}

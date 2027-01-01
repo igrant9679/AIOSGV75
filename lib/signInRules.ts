@@ -375,6 +375,14 @@ export function cardText(m: SignInMachine, network: string | null, now: number):
   return { title, body: `${what}${meanwhile}${who}${old}${how}${off}` };
 }
 
+/** Rule 356: the same in a few words, for its row on the card of several machines. What to do there first is kept: an old Claude Code would lose the new sign-in. */
+export function cardSays(m: SignInMachine, now: number): { soon?: true; says: string } {
+  const state =
+    m.problem === "soon" ? `ends ${endWords(m, now)}${m.latest ? " at the latest" : ""}` : m.problem === "out" ? `ran out${m.since ? ` ${howLong(m.since, now)} ago` : ""}` : `says it is signed in, but its tasks can't sign in${m.since ? ` (for ${howLong(m.since, now)})` : ""}`;
+  const old = m.version && olderThan(m.version, KEEPS_SIGNIN) ? `update Claude Code there first (it has ${m.version})` : "";
+  return { ...(m.problem === "soon" ? { soon: true as const } : {}), says: [state, m.account ? `account ${m.account}` : "", old, m.online ? "" : "off right now"].filter(Boolean).join(" · ") };
+}
+
 /** When a sign-in that ends soon may end, from its first day on: the owner's snooze on its card is over before that (rule 275). */
 export const cardEnds = (m: SignInMachine): { ends?: number; endsFirst?: boolean } => {
   const ends = m.problem === "soon" ? (m.endsFrom ?? m.endsAt) : undefined;

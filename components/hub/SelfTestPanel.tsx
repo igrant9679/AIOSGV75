@@ -119,7 +119,7 @@ export default function SelfTestPanel({ full = false }: { full?: boolean }) {
       >
         <div className="flex flex-col gap-3 p-4 text-[11px]">
           <p className="text-ink-faint">
-            Once a day {v.masterLabel ?? "the master"} proves the four things Daedalus is for, on every machine that is on. You are told on your phone and Telegram only when one of them fails; a pass says nothing.
+            Once a day {v.masterLabel ?? "the master"} proves the four things Daedalus is for, on every machine that is on. You are told on your phone and Telegram only when one of them fails; a pass says nothing, and neither does a run that failed only where Claude is signed out: that machine's “Sign in again” card is the message about it.
           </p>
           <span className="text-[12px]" style={{ color: tone }}>
             {v.current ? `Running now (started ${when(v.current.startedAt)}).` : v.summary.text}

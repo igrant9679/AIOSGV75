@@ -95,7 +95,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `buildNoticeRules.ts` + `buildNotices.ts` (has a failed build passed since; rule 338), components/useKeptLook.ts (the look stays when a page is drawn again; rule 337), components/hub/ShortRuns.tsx (the line that says how many small runs a list leaves out; rule 336), `workHoursRules.ts` (in which hours each session was at work, and what the fleet did: days, machines, projects, hours; rule 331; the page part is
   `components/FleetWork.tsx`),
   components/hub/MailRow.tsx (a row of the Email page; rule 335), `mailMatterRules.ts` (which emails are about one matter, and what settles what; rule 334; an all-clear is no alarm, rule 354),
-  `siteLook.ts` + `siteLookRules.ts` (does the website an alert is about answer now? rule 355),
+  `siteLook.ts` + `siteLookRules.ts` (does the website an alert is about answer now? rule 355), `signInGroupRules.ts` + `components/hub/SignInsCard.tsx` (the same
+  sign-in on several machines as one card; rule 356),
   `mailNameRules.ts` (emails whose sender couldn't be read, and how their rows get it back; rule 330),
   `mailFilterRules.ts` (the owner's own rules for their mail: sender, recipient, subject, words; rule 243; what stays, what is listed and what is told: `mailRules.ts`, rule 244),
   `mailIdeas.ts` + `mailIdeaRules.ts` (what a mail rule could be: whole rules, words for its fields, folders to make; rule 328; the form is
@@ -6212,6 +6213,21 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       of over a day ago none, and neither is a second one within the hour for an alert that never rang.
     - Reported down three times in seven days is said on the row (`timesDown`; an incident with a number counts once).
     Tests: scripts/test-site-look.mjs, scripts/test-gmail-order.mjs (12, the real agent; `./siteLook` is a stand-in there, so no test asks the internet).
+
+356. **One reason is one message.** (2027-01-01: one machine's Claude sign-in ran out; the 6:00 self-test failed on that alone and rang, nine minutes later the
+    machine's "Sign in again" card said it again. And with four machines due in the same days, four long cards of the same words would stand in the Inbox.)
+    - A DAILY self-test that failed only where Claude is signed out (`onlySignedOut`, lib/selfTestRules.ts: every failed line says so) is judged by `tellOrWait`:
+      `quiet` once every such machine has its card (`cardedHosts` in lib/selfTest.ts, never one that only ends soon), else it `waits` up to an hour, looked at every
+      2 minutes (`waitTick`), and is told after all when no card comes. Quiet or waiting: no phone, no Telegram, no "Self-test" card, no warning in Health; the page and
+      its line say why. One where anything else failed too tells as before (also after self-healing put the rest right: `heldBack`); one asked for by hand
+      was never messaged, its page shows it.
+    - In the Inbox's list the same sign-in on two or more machines is ONE card (`withGroups`, `groupWords` in lib/signInGroupRules.ts, pure; components/hub/SignInsCard.tsx):
+      what is true of all said once, then a row for each machine with its state, its button, and the rest of its own card behind **more** (open where there is no
+      button: what to type there is all it is for). Claude, Google AI Ultra and Codex each by itself, the networks this one manages with them.
+    - Only how it is drawn. Each machine keeps its item on the Board: its id, its snooze, what the phone was told, the counts, one at a time. So an item needs
+      `signIn` (its row's words, made where the card is: `cardSays`, `signInSays`, `codexSays`); one without stays a card of its own.
+    - **Snooze all N** puts each of them off, by the first that ends (`snoozeAs`; `ids` of SnoozeButton).
+    Tests: scripts/test-sign-in-group.mjs, scripts/test-self-test.mjs, scripts/test-self-test-told.mjs (the real lib/selfTest.ts, a pretend fleet).
 
 ## Dev cycle (production server auto-starts at login)
 

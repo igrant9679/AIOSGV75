@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // The daily self-test's rules (rule 167): lib/selfTestRules.ts. Run: node scripts/test-self-test.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
 const R = await import(pathToFileURL(path.join(here, "..", "lib", "selfTestRules.ts")).href);
-const { PARTS, ORCH_MS, MEMORY_MS, CONTEXT_MS, REPORT_FRESH_MS, cleanSettings, cleanFile, dueDaily, askedNow, judgeOrchestration, judgeMemory, judgeContext, judgeReporting, runDone, failedParts, closeStale, failureNote, historyAdd, summaryLine, isSelfTestJob, SELFTEST_PREFIX, probeFolderOk, pickProbeFolder, titleKey, healSteps, applyHeal, healingOver, closeHealing } = R;
+const { PARTS, ORCH_MS, MEMORY_MS, CONTEXT_MS, REPORT_FRESH_MS, cleanSettings, cleanFile, dueDaily, askedNow, judgeOrchestration, judgeMemory, judgeContext, judgeReporting, runDone, failedParts, closeStale, failureNote, historyAdd, summaryLine, isSelfTestJob, SELFTEST_PREFIX, probeFolderOk, pickProbeFolder, titleKey, healSteps, applyHeal, healingOver, closeHealing, onlySignedOut, tellOrWait, SIGNIN_WAIT_MS } = R;
 
 let n = 0;
 const test = (name, fn) => {
@@ -287,6 +287,38 @@ test("self-healing: a run fixed by healing is marked healed and kept by cleanFil
   assert.match(summaryLine(f, T + 60_000).text, /after self-healing fixed 1 problem/);
   const trying = cleanFile({ settings: {}, last: { ...base, healing: { until: T + 40 * 60_000, steps: healSteps(base) } } });
   assert.match(summaryLine(trying, T + 60_000).text, /self-healing is trying/);
+});
+
+// ─── rule 356: one reason, one message ───
+const signedOut = (...hosts) => [{ id: "orchestration", state: "failed", detail: "x", machines: [{ host: "A", label: "Alpha", ok: true, detail: "Did it." }, ...hosts.map((h) => ({ host: h, label: h, ok: false, detail: "Not logged in · Please run /login" }))] }];
+
+test("rule 356: a run that failed only where Claude is signed out names those machines; anything else beside it doesn't count", () => {
+  assert.deepEqual(onlySignedOut(run({ parts: signedOut("B", "C") })).map((m) => m.host), ["B", "C"]);
+  assert.equal(onlySignedOut(run({ parts: [...signedOut("B"), { id: "reporting", state: "failed", detail: "", machines: [{ host: "C", label: "C", ok: false, detail: "Its report is 3 hours old." }] }] })), null);
+  assert.equal(onlySignedOut(run({ parts: [...signedOut("B"), { id: "context", state: "failed", detail: "No answer.", machines: [] }] })), null, "a part that failed without naming a machine");
+  assert.equal(onlySignedOut(run({ parts: [{ id: "memory", state: "ok", detail: "", machines: [] }] })), null, "nothing failed");
+});
+
+test("rule 356: it waits for the Sign in again card, stays quiet once every such machine has one, and speaks up when none comes", () => {
+  const r = run({ parts: signedOut("B", "C"), waits: T + SIGNIN_WAIT_MS });
+  assert.equal(tellOrWait(r, [], T), "wait");
+  assert.equal(tellOrWait(r, ["b"], T), "wait", "one of the two");
+  assert.equal(tellOrWait(r, ["b", "C", "D"], T), "quiet");
+  assert.equal(tellOrWait(r, ["b"], T + SIGNIN_WAIT_MS), "tell");
+  assert.equal(tellOrWait({ ...r, asked: "owner" }, ["B", "C"], T), "tell", "asked for by hand: it answers");
+  assert.equal(tellOrWait(failedRun(), ["A", "B", "C"], T), "tell", "another reason");
+});
+
+test("rule 356: what was quiet or waits stays so in the file, and its line says why", () => {
+  const kept = (o) => cleanFile({ settings: {}, last: run({ finishedAt: T, parts: signedOut("B"), ...o }) });
+  const quiet = kept({ quiet: "signin" }), waits = kept({ waits: T + SIGNIN_WAIT_MS });
+  assert.equal(quiet.last.quiet, "signin");
+  assert.equal(waits.last.waits, T + SIGNIN_WAIT_MS);
+  assert.equal(kept({ quiet: "other" }).last.quiet, undefined);
+  for (const f of [quiet, waits]) assert.equal(summaryLine(f, T + 60_000).level, "info");
+  assert.match(summaryLine(quiet, T + 60_000).text, /^3 of 4 passed on .+Orchestration \(B\)\. Claude isn't signed in there\. The “Sign in again” card/);
+  assert.match(summaryLine(waits, T + 60_000).text, /You are told when no “Sign in again” card/);
+  assert.equal(summaryLine(kept({}), T + 60_000).level, "warn");
 });
 
 console.log(`${n} tests passed`);

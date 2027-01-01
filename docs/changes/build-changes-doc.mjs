@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 1 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 January 2027",
-  version: "6.58",
+  version: "6.59",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "One reason, one message (1 Jan)",
+    intro: "On New Year's morning a machine's Claude sign-in had run out. The daily self-test failed because of it and your phone rang; nine minutes later the same thing came again as a “Sign in again” card. And when several sign-ins end in the same days, the Inbox filled with long cards that all said the same. Now it is one message and one card (rule 356). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "One card for the same sign-in", date: "1 Jan", what: "When two or more machines need the same sign-in (Claude, Google AI Ultra or Codex), the Inbox shows one card. What is true of all of them stands there once; below it each machine has a line that says how it stands (“ran out 3 hours ago”, “ends by 4 Jan at the latest”) and its own **Sign in again** button. **more** shows the rest about that machine." },
+      { name: "Snooze them together", date: "1 Jan", what: "**Snooze all 3** puts off the whole card at once, never past the moment the first of them ends. **Snooze this one** is behind **more**." },
+      { name: "The self-test stays quiet about it", date: "1 Jan", what: "A daily self-test that failed only because Claude is signed out on a machine sends nothing to your phone or Telegram: that machine's “Sign in again” card is the message. If no such card comes within an hour, you are told after all. When anything else failed too, it tells you as before." },
+    ],
+  },
   {
     title: "Is that website really down? (1 Jan)",
     intro: "Cards that one website “Went Down” stood in your Inbox for up to two days, and when Daedalus was made to look, the website answered. The card couldn't say so, and an “it works again” email doesn't always settle it. Now Daedalus looks at the website itself (rule 355). Built and tested on 1 January, not released yet.",
@@ -2361,6 +2370,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.59: the same sign-in on several machines is one card in the Inbox, and the daily self-test doesn't message you a second time about it (rule 356)." },
   { date: "1 Jan 2027", change: "6.58: Daedalus looks at a website itself when an email says it is down, before the phone rings and while the alert is open (rule 355)." },
   { date: "1 Jan 2027", change: "6.57: an email that says something works again is never listed or rung about as an alarm, also when the alarm was put away before (rule 354)." },
   { date: "1 Jan 2027", change: "6.56: Command shows each thing once, and what is wrong on each other machine with its fix; the self-test names the machine that failed (rule 353)." },

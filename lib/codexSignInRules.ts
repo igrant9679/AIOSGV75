@@ -277,5 +277,10 @@ export function codexCard(m: CodexMachine, network: { id: string; name: string }
     : ` At ${m.label}, open a new PowerShell window (not a terminal inside the Claude app) and run: codex login. If PowerShell doesn't know codex: & "$env:APPDATA\\npm\\codex.cmd" login.`;
   return { id: `fleet:codex${network ? `-net:${network.id}` : ""}:${m.host}:${m.since ?? 0}`, title: `Sign in to Codex again on ${where}`, body: `${what}${meanwhile}${how}${m.online ? "" : ` ${m.label} is off right now.`}` };
 }
+/** Rule 356: the same in a few words, for its row on the card of several machines. */
+export const codexSays = (m: CodexMachine, now: number): { says: string } => {
+  const when = m.since !== undefined ? ` ${howLong(m.since, now)}` : "";
+  return { says: `${m.state === "out" ? `was signed out${when}` : `says it is signed in, but that stopped working${when}`}${m.online ? "" : " · off right now"}` };
+};
 /** This card may be put away: not every machine needs Codex. */
 export const CODEX_CARD_RE = /^fleet:codex(?:-net)?:/;

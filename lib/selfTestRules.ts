@@ -68,6 +68,10 @@ export interface SelfTestRun {
   healing?: { until: number; steps: HealStep[]; done?: boolean };
   /** every failure it had was fixed by self-healing, so nobody was told */
   healed?: boolean;
+  /** rule 356: it failed only where Claude is signed out. Until then it waits for the "Sign in again" card of those machines… */
+  waits?: number;
+  /** …which says it already, so nobody is told a second time */
+  quiet?: "signin";
 }
 
 /** One machine's failed part that self-healing tries to fix: restart its OneDrive, then look again. */
@@ -153,6 +157,8 @@ function cleanRun(v: unknown): SelfTestRun | undefined {
     ...(num(o.toldAt) !== undefined ? { toldAt: num(o.toldAt) } : {}),
     ...(cleanHealing(o.healing) ? { healing: cleanHealing(o.healing) } : {}),
     ...(o.healed === true ? { healed: true } : {}),
+    ...(num(o.waits) !== undefined ? { waits: num(o.waits) } : {}),
+    ...(o.quiet === "signin" ? { quiet: "signin" as const } : {}),
   };
 }
 
@@ -383,6 +389,27 @@ export function historyAdd(history: SelfTestFile["history"], run: SelfTestRun): 
 /** A machine's Claude isn't signed in: by far the most common reason, and the one that needs the owner. */
 const SIGNED_OUT = /failed to authenticate|oauth session expired|not logged in|\/login/i;
 
+/** how long a run waits for the "Sign in again" card: each machine's Health looks at its sign-in every so often */
+export const SIGNIN_WAIT_MS = 60 * 60_000;
+/** The machines a run failed on, when every one of its failures is a Claude that is signed out; null when something else failed too. */
+export function onlySignedOut(run: Pick<SelfTestRun, "parts">): { host: string; label: string }[] | null {
+  const bad = run.parts.filter((p) => p.state === "failed");
+  const lines = bad.flatMap((p) => p.machines.filter((m) => m.ok === false));
+  if (!bad.length || bad.some((p) => !p.machines.some((m) => m.ok === false)) || lines.some((m) => !SIGNED_OUT.test(m.detail ?? ""))) return null;
+  return [...new Map(lines.map((m) => [m.host, { host: m.host, label: m.label }])).values()];
+}
+/**
+ * Rule 356: one reason, one message. A daily run that failed only where Claude is signed out says nothing once those
+ * machines have their "Sign in again" card (`carded`), and waits an hour for it. No card by then: it is told after all.
+ */
+export function tellOrWait(run: SelfTestRun, carded: string[], now: number): "tell" | "quiet" | "wait" {
+  const out = run.asked === "daily" ? onlySignedOut(run) : null;
+  if (!out) return "tell";
+  const have = new Set(carded.map((h) => h.toLowerCase()));
+  if (out.every((m) => have.has(m.host.toLowerCase()))) return "quiet";
+  return now < (run.waits ?? now + 1) ? "wait" : "tell";
+}
+
 /** Rule 353: which machines failed, and what to do about it. "1 of 4 failed: Orchestration" stood on all six machines and sent the owner looking for the one it was. */
 function whoFailed(run: SelfTestRun): { text: string; fix?: string } {
   const bad = run.parts.filter((p) => p.state === "failed").map((p) => ({ title: PARTS.find((x) => x.id === p.id)?.title ?? p.id, lines: p.machines.filter((m) => m.ok === false) }));
@@ -403,6 +430,8 @@ export function summaryLine(f: SelfTestFile, now: number): { level: "ok" | "info
   const when = new Date(r.startedAt).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
   const old = now - r.startedAt > 36 * 3600e3;
   if (failed.length && r.healing && !r.healing.done) return { level: "info", text: `${failed.length} of ${PARTS.length} failed on ${when}; self-healing is trying to fix it before telling you.` };
+  if (failed.length && r.waits) return { level: "info", text: `${PARTS.length - failed.length} of ${PARTS.length} passed on ${when}. ${whoFailed(r).text} You are told when no “Sign in again” card says so within the hour.` };
+  if (failed.length && r.quiet) return { level: "info", text: `${PARTS.length - failed.length} of ${PARTS.length} passed on ${when}. ${whoFailed(r).text} The “Sign in again” card in your Inbox was the message about it.` };
   if (failed.length) {
     const who = whoFailed(r);
     return { level: "warn", text: `${failed.length} of ${PARTS.length} failed on ${when}: ${who.text}`, ...(who.fix ? { fix: who.fix } : {}) };

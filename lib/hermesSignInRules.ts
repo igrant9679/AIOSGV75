@@ -111,6 +111,13 @@ export function signInText(bot: string, machine: string, s: BotSignIn | undefine
   return null;
 }
 
+/** Rule 356: the same in a few words, for its row on the card of several machines. */
+export function signInSays(bot: string, s: BotSignIn | undefined, now: number): { soon?: true; says: string } {
+  const st = currentState(s, now);
+  const state = st === "soon" ? `ends soon: ${leftText(s, now) || "under 2 days"} left` : st === "expired" ? "has run out" : "isn't signed in";
+  return { ...(st === "soon" ? { soon: true as const } : {}), says: `Hermes · ${bot} ${state}` };
+}
+
 // ─── signing in from Daedalus (rule 222) ───
 
 /** The Google page Hermes prints and waits on: where Google sends the answer, and the word that answer must repeat. */
