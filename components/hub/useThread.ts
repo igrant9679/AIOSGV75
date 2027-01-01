@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SessionSummary } from "@/lib/sessions";
 import type { SessionJob } from "@/lib/sessionActions";
 import { haveOf, mergeParts } from "@/lib/answerPartsRules";
-import { threadOf, type LightThread } from "@/lib/threadPartsRules";
+import { lookOnceMore, threadOf, type LightThread, type Listed } from "@/lib/threadPartsRules";
 import { unreadOf } from "@/lib/liveReplyRules";
 import { imageBase } from "./ThreadImages";
 import { sessionsPost } from "./sessionsPost";
@@ -117,6 +117,13 @@ export function useThread({ s, local, refresh, jobs, reloadJobs }: { s: SessionS
     }, 4_000);
     return () => clearInterval(t);
   }, [live, load]);
+  // the last words of one that ended between two looks
+  const listed = useRef<Listed>({ key: s.key, at: s.updatedAt, live });
+  useEffect(() => {
+    const was = listed.current;
+    listed.current = { key: s.key, at: s.updatedAt, live };
+    if (lookOnceMore(was, listed.current)) void load(true);
+  }, [s.key, s.updatedAt, live, load]);
   useEffect(() => {
     if (local || lan !== "down") return;
     const t = setInterval(() => {
