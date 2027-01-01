@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useProductName } from "../useNetSettings";
 import { useCallback, useEffect, useState } from "react";
 import Panel from "../ui/Panel";
+import { bridgeSay } from "@/lib/fleetSaysRules";
 import StatusOrb from "../ui/StatusOrb";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import type { BridgeView } from "@/lib/bridge";
@@ -107,7 +108,7 @@ export default function BridgePanel() {
 
   if (!view) {
     return error ? (
-      <Panel title="Bridge for Claude Duet & OpenAI Dots">
+      <Panel title="Bridge for Claude Duet & OpenAI Dots" says={{ text: `Couldn't look: ${error}` }}>
         <p className="p-4 text-[11px] text-ink-faint">Bridge unavailable: {error}</p>
       </Panel>
     ) : null;
@@ -121,6 +122,7 @@ export default function BridgePanel() {
   return (
     <Panel
       title="Bridge for Claude Duet & OpenAI Dots"
+      says={bridgeSay(view, Date.now())}
       right={
         <span className="flex items-center gap-2 font-mono text-[10px] text-ink-faint">
           <span>

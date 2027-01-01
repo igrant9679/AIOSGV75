@@ -4,6 +4,7 @@ import HowItWorks from "@/components/ui/HowItWorks";
 import { useCallback, useEffect, useState } from "react";
 import { hourText } from "@/lib/hourWords";
 import Panel from "../ui/Panel";
+import { vaultBackupSay } from "@/lib/fleetSaysRules";
 import { SmallButton } from "./SessionPanel";
 import { ago } from "./common";
 
@@ -35,7 +36,7 @@ export default function VaultBackupPanel() {
   };
   const c = v?.config;
   return (
-    <Panel title="Vault backup">
+    <Panel title="Vault backup" says={v ? vaultBackupSay(c, Date.now()) : { text: msg?.text ?? "Looking…" }}>
       <div className="flex flex-col gap-3 p-4 text-[12px] text-ink-dim">
         <HowItWorks fresh={Boolean(v && !c)}>
           Every night the shared brain (your Obsidian vault) is copied to a private GitHub repository, so a note that was deleted, overwritten or mangled by a bad sync can be brought back. The machines&apos; keys and tokens (Agentic OS/Cluster) are never copied, and any file that looks like it holds a key is held back and named here. Any machine whose GitHub CLI is signed in as the repository&apos;s owner can make the copy; the first one that is on after the hour does.

@@ -130,7 +130,7 @@ export default function WindowWatchPanel() {
   const r = view?.report;
 
   return (
-    <Panel title="Windows popping up?">
+    <Panel title="Windows popping up?" says={{ text: running ? "Recording now" : "Names the program behind a box on a screen" }}>
       <div className="flex flex-col gap-3 p-4 text-[12px] text-ink-dim">
         <p className="max-w-3xl leading-relaxed">
           A box on the screen that you can&apos;t place, perhaps an empty one? <b>What is on screen now</b> says whose it is. If windows come and go, <b>Record</b>: for a few minutes Daedalus notes every window and box that appears and, for terminal windows and message boxes, what started them. It only looks: names, sizes and places, never what is in a window. Nothing on the machine is changed, and a recording stays there.

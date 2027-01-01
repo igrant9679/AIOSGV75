@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Panel from "../ui/Panel";
+import { actionsSay } from "@/lib/fleetSaysRules";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import type { CheckedAction } from "@/lib/remoteCheck";
 import { ago } from "./common";
@@ -65,6 +66,7 @@ export default function RemoteLogPanel() {
   return (
     <Panel
       title="Remote actions"
+      says={view ? actionsSay(view.unmatched, view.rows.length) : { text: "Looking…" }}
       right={
         <span className="flex gap-1">
           {(["all", "refused", "flagged"] as Filter[]).map((f) => (

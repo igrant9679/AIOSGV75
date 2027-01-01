@@ -1,4 +1,3 @@
-import crypto from "crypto";
 import { answerParts } from "@/lib/answerParts";
 import { actorOf } from "@/lib/people";
 import { homeError } from "@/lib/agentHome";
@@ -100,10 +99,9 @@ export async function POST(req: Request) {
   const home = await mailHome();
   try {
     if (!q.get("local") && !home.isThis) {
-      const { peerFetch } = await import("@/lib/peer");
-      const id = crypto.randomBytes(6).toString("hex");
-      // LAN only: a password must not go through the web front's relay
-      return Response.json(await peerFetch(home.host, "/peer/talos-call", { body: { id, method: "POST", path: "/api/mail?local=1", body: b, summary: `Email: ${String(b.action ?? "?")}` }, timeoutMs: 120_000, force: true, lanOnly: true }));
+      // over the LAN only: a password must not go through the web front's relay. Written down on this end too (rule 35)
+      const { homePost } = await import("@/lib/agentHome");
+      return Response.json(await homePost(home, "/api/mail?local=1", b, `Email: ${String(b.action ?? "?")}`));
     }
     switch (b.action) {
       case "add-app-password":

@@ -56,11 +56,13 @@ export async function POST(req: Request) {
       const started: string[] = [os.hostname()], failed: string[] = [];
       const { clusterStatus } = await import("@/lib/cluster");
       const { peerFetch } = await import("@/lib/peer");
+      const { logRemote } = await import("@/lib/remoteLog");
       for (const n of (await clusterStatus()).nodes as { host: string; label?: string }[]) {
         if (n.host === os.hostname()) continue;
         try {
           await peerFetch(n.host, "/peer/outputs-backfill", { body: { days }, timeoutMs: 20_000, force: true });
           started.push(n.label ?? n.host);
+          await logRemote({ id: `outfill-${Date.now().toString(36)}-${n.host}`, dir: "out", host: n.host, hostLabel: n.label ?? n.host, from: os.hostname(), kind: "work", via: "lan", what: `Copy the last ${days} days' documents to the outputs folder`, outcome: "sent" });
         } catch (e) {
           failed.push(`${n.label ?? n.host}: ${(e as Error).message.slice(0, 120)}`);
         }

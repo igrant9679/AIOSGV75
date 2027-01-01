@@ -3,6 +3,7 @@
 import HowItWorks from "@/components/ui/HowItWorks";
 import { useCallback, useEffect, useState } from "react";
 import Panel from "../ui/Panel";
+import { wakeSay } from "@/lib/fleetSaysRules";
 import StatusOrb from "../ui/StatusOrb";
 import { SmallButton } from "./SessionPanel";
 
@@ -49,7 +50,7 @@ export default function WakePanel() {
 
   const off = machines.filter((m) => !m.online).length;
   return (
-    <Panel title={off ? `Wake & power cuts · ${off} off` : "Wake & power cuts"}>
+    <Panel title={off ? `Wake & power cuts · ${off} off` : "Wake & power cuts"} says={wakeSay(machines)}>
       <div className="flex flex-col gap-2 p-4 text-[11px]">
         <HowItWorks>
           A machine that is off can be woken from here when it is plugged into the router with a cable and Wake-on-LAN is allowed in its BIOS. Each machine records its own network cards while it is on, so one that has never run this version can&apos;t be woken yet. The machines the fleet depends on (the Work home, the primary and the backup) are kept awake while plugged in; change that on each machine here.

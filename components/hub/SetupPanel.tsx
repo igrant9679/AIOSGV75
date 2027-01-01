@@ -5,6 +5,7 @@ import { counted } from "@/lib/countWords";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Panel from "../ui/Panel";
+import { setupSay } from "@/lib/fleetSaysRules";
 import { hourText } from "@/lib/hourWords";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import { ago } from "./common";
@@ -205,7 +206,7 @@ export default function SetupPanel() {
     return { newest, allSkills, usualMd, hermes };
   }, [view]);
 
-  if (!view) return null;
+  if (!view) return <Panel title="Setup" says={{ text: "Looking…" }}>{null}</Panel>;
 
   const ask = (m: Machine, change: Extract<Pending, { kind: "change" }>["change"], target: string, what: string) => {
     if (!m.self && m.acceptsReplies !== "edit") return;
@@ -223,6 +224,7 @@ export default function SetupPanel() {
   return (
     <Panel
       title="Setup"
+      says={setupSay(view.machines, view.jobs)}
       right={
         <span className="flex items-center gap-2 font-mono text-[10px] text-ink-faint">
           <span>MCP servers, plugins, skills and CLI versions per machine</span>

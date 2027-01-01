@@ -3,8 +3,9 @@
 import { counted } from "@/lib/countWords";
 import Link from "next/link";
 import { useProductName } from "../useNetSettings";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Panel from "../ui/Panel";
+import { InFolds } from "../ui/folds";
 import StatusOrb from "../ui/StatusOrb";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import type { SessionSummary, SubscriptionMeter } from "@/lib/sessions";
@@ -142,8 +143,17 @@ export default function FleetSection() {
     return { meter, sessions: all.filter((s) => !isShort(s)), short: all.filter(isShort), open };
   };
 
-  const selected = pick ?? (hub ? { host: machines[0].host, tool: "claude" as const } : null);
-  const detail = selected ? cell(selected.host, selected.tool) : null;
+  // rule 349: the sessions of a machine and a plan stand below once a square is pressed, and the page goes there
+  const selected = pick;
+  const detail = selected && hub ? cell(selected.host, selected.tool) : null;
+  const below = useRef<HTMLDivElement>(null);
+  const choose = (p: { host: string; tool: SubscriptionMeter["tool"] }) => {
+    const same = pick?.host === p.host && pick.tool === p.tool;
+    setPick(same ? null : p);
+    setShowAll(false);
+    setShowShort(false);
+    if (!same) requestAnimationFrame(() => below.current?.scrollIntoView({ block: "nearest" }));
+  };
 
   const line = (s: SessionSummary) => (
     <div key={s.key} className="border-b border-line last:border-b-0">
@@ -165,8 +175,15 @@ export default function FleetSection() {
     <div className="flex flex-col gap-4">
       <HubError error={error} />
       <IndexingNote hub={hub} />
-      <Panel title="Machines × subscriptions">
-        <div className="overflow-x-auto p-4">
+      <Panel title="Machines and plans">
+        <div className="p-4">
+          <div className="fleet-box">
+          <div className="fleet-cards">
+            {machines.map((m) => (
+              <FleetCard key={m.host} m={m} cell={cell} selected={selected} onPick={choose} drops={cluster?.wifiDrops ?? NO_DROPS} labelOf={(t) => hub?.subscriptions.find((x) => x.tool === t)?.label ?? t} />
+            ))}
+          </div>
+          <div className="fleet-matrix overflow-x-auto">
           <div className="grid gap-2" style={{ gridTemplateColumns: `180px repeat(${TOOLS.length}, minmax(0, 1fr))`, minWidth: 188 + TOOLS.length * 106 }}>
             <span />
             {TOOLS.map((t) => (
@@ -175,9 +192,12 @@ export default function FleetSection() {
               </span>
             ))}
             {machines.map((m) => (
-              <FleetRow key={m.host} m={m} cell={cell} selected={selected} onPick={setPick} drops={cluster?.wifiDrops ?? NO_DROPS} />
+              <FleetRow key={m.host} m={m} cell={cell} selected={selected} onPick={choose} drops={cluster?.wifiDrops ?? NO_DROPS} />
             ))}
           </div>
+          </div>
+          </div>
+          {!selected && hub && <p className="pt-3 text-[11px] text-ink-faint">Press one to see its sessions.</p>}
           {!!cluster?.wifiDrops?.length && (
             <p className="pt-3 text-[11px] leading-4 text-ink-dim">
               <span style={{ color: ACCENTS.amber.base }}>{`The Wi-Fi dropped on several machines at once: ${cluster.wifiDrops.map((d) => dropLine(d, Date.now())).join("; ")}.`}</span>
@@ -202,6 +222,7 @@ export default function FleetSection() {
         </div>
       </Panel>
 
+      <div ref={below} className={`scroll-mt-28 ${selected && detail ? "" : "hidden"}`}>
       {selected && detail && (
         <Panel title={`${machines.find((m) => m.host === selected.host)?.label ?? selected.host} · ${detail.meter?.label ?? selected.tool} · ${counted(detail.sessions.length, "session")}`} right={detail.sessions.length > 1 ? sessionSort.control : undefined}>
           <div className="grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_260px]">
@@ -236,33 +257,54 @@ export default function FleetSection() {
           </div>
         </Panel>
       )}
+      </div>
 
-      <SelfTestPanel />
-      <TalosPanel />
-      <AccountsPanel hub={hub} labelOf={labelOf} />
-      <VersionsPanel />
-      <FrontNote>Machine setup (MCP servers, plugins, skills), agent commands, sharing and the web front&apos;s own switch are set on each machine, not here.</FrontNote>
-      <div className="machine-only flex flex-col gap-[inherit]">
-        <SetupPanel />
-        <AgentsFallbackPanel />
-      </div>
-      <WakePanel />
-      <WindowWatchPanel />
-      <OutputsPanel />
-      <VaultBackupPanel />
-      <MachineBackupPanel />
-      <SessionNotesPanel />
-      <WebFrontPanel />
-      <RemoteLogPanel />
-      <NetworkPanel />
-      <div className="machine-only flex flex-col gap-[inherit]">
-        <SharingPanel onShared={reload} />
-      </div>
-      <CodingLimits />
-      <PeoplePanel />
-      <AlertsPanel />
-      <BridgePanel />
+      <Group title="How they are doing">
+        <VersionsPanel />
+        <AccountsPanel hub={hub} labelOf={labelOf} />
+        <WakePanel />
+        <SelfTestPanel />
+        <NetworkPanel />
+        <RemoteLogPanel />
+      </Group>
+      <Group title="What runs on them" note={<FrontNote>Machine setup (MCP servers, plugins, skills), agent commands, sharing and the web front&apos;s own switch are set on each machine, not here.</FrontNote>}>
+        <div className="machine-only contents">
+          <SetupPanel />
+          <AgentsFallbackPanel />
+        </div>
+        <CodingLimits />
+        <WindowWatchPanel />
+      </Group>
+      <Group title="Notes and copies">
+        <SessionNotesPanel />
+        <OutputsPanel />
+        <VaultBackupPanel />
+        <MachineBackupPanel on={machines.filter((m) => m.online).map((m) => m.host)} />
+        <div className="machine-only contents">
+          <SharingPanel onShared={reload} />
+        </div>
+      </Group>
+      <Group title="You and your people">
+        <WebFrontPanel />
+        <PeoplePanel />
+        <TalosPanel />
+        <AlertsPanel />
+        <BridgePanel />
+      </Group>
     </div>
+  );
+}
+
+/** Rule 349: parts that belong together, a line each that says how it stands; a pressed one opens across the page. */
+function Group({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2 pt-1" aria-label={title}>
+      <p className="text-[13px] font-semibold text-ink-dim">{title}</p>
+      {note}
+      <div className="fold-rows">
+        <InFolds.Provider value>{children}</InFolds.Provider>
+      </div>
+    </section>
   );
 }
 
@@ -313,44 +355,82 @@ function QuietLine({ load }: { load?: MachineLoad }) {
   );
 }
 
-function FleetRow({
-  m,
-  cell,
-  selected,
-  onPick,
-  drops,
-}: {
-  drops: SharedDrop[];
-  m: { host: string; label: string; online: boolean; noSync?: boolean; self: boolean; role?: string; seen?: number; master?: boolean; shares: boolean; publishedAt?: number; loading?: boolean; load?: MachineLoad };
+type RowProps = {
+  m: Row;
   cell: (host: string, tool: SubscriptionMeter["tool"]) => { meter?: SubscriptionMeter; sessions: unknown[]; short: unknown[]; open: unknown[] };
   selected: { host: string; tool: SubscriptionMeter["tool"] } | null;
   onPick: (p: { host: string; tool: SubscriptionMeter["tool"] }) => void;
-}) {
+  drops: SharedDrop[];
+};
+type Row = { host: string; label: string; online: boolean; noSync?: boolean; self: boolean; role?: string; seen?: number; master?: boolean; shares: boolean; publishedAt?: number; loading?: boolean; load?: MachineLoad };
+
+/** A machine on a phone (rule 349): the table of machines and plans is 820 pixels wide, so there each one is a card with the plans it has. */
+function FleetCard({ m, cell, selected, onPick, drops, labelOf }: RowProps & { labelOf: (tool: SubscriptionMeter["tool"]) => string }) {
+  const tools = m.shares ? TOOLS.map((t) => ({ t, ...cell(m.host, t) })).filter((c) => (c.meter ? c.meter.status !== "not_set_up" : c.sessions.length + c.short.length > 0)) : [];
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-line p-3">
+      <div className="min-w-0">
+        <MachineName m={m} drops={drops} />
+      </div>
+      {!m.shares && m.online && !m.loading && <p className="text-[11px] text-ink-faint">Doesn&apos;t share its sessions yet: update it first.</p>}
+      {tools.length > 0 && (
+        <div className="grid grid-cols-2 gap-1.5">
+          {tools.map(({ t, meter, open }) => {
+            const accent: Accent = meter?.status === "limited" ? "rose" : meter?.status === "near" ? "amber" : "lime";
+            const isSel = selected?.host === m.host && selected?.tool === t;
+            return (
+              <button key={t} type="button" aria-pressed={isSel} onClick={() => onPick({ host: m.host, tool: t })} className="flex min-h-[44px] min-w-0 cursor-pointer flex-col justify-center gap-1 rounded-lg border px-2.5 py-1.5 text-left" style={{ borderColor: isSel ? "var(--page-accent)" : "var(--color-line)" }}>
+                <span className="flex items-baseline justify-between gap-2 text-[12px]">
+                  <span className="min-w-0 truncate text-ink">{meter?.label ?? labelOf(t)}</span>
+                  <span className="shrink-0 text-[11px] text-ink-faint">{open.length > 0 ? `${open.length} open` : meter?.usedPercent !== undefined ? `${meter.usedPercent}%` : "idle"}</span>
+                </span>
+                {meter?.usedPercent !== undefined && (
+                  <span className="block h-1 overflow-hidden rounded-full" style={{ background: "var(--color-line)" }}>
+                    <span className="block h-full rounded-full" style={{ width: `${meter.usedPercent}%`, background: ACCENTS[accent].base }} />
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Who it is, what it is for and how loaded it is: the same words in the table and on a phone's card. */
+function MachineName({ m, drops }: { m: Row; drops: SharedDrop[] }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2 self-center">
+      <StatusOrb accent={m.noSync ? "amber" : m.online ? "lime" : "rose"} size={7} />
+      <span className="min-w-0">
+        <span className="block truncate text-xs font-semibold text-ink">
+          {m.label}
+          {m.self ? (
+            <>
+              {/* on the web front "this PC" is the machine answering it, not the phone in your hand */}
+              <span className="machine-only"> (this PC)</span>
+              <span className="front-only"> (answering the web front)</span>
+            </>
+          ) : null}
+        </span>
+        <span className="block truncate font-mono text-[10px] text-ink-faint">
+          {[m.role, m.master ? "master" : "", m.noSync ? "on, but OneDrive isn't syncing there" : "", !m.self && m.seen ? `${m.noSync ? "last synced" : "seen"} ${ago(m.seen)} ago` : "", !m.self && m.publishedAt ? `shared ${ago(m.publishedAt)} ago` : ""]
+            .filter(Boolean)
+            .join(" · ") || "standalone"}
+        </span>
+        <LoadLine load={m.online ? m.load : undefined} host={m.host} drops={drops} />
+        {!m.online && !m.self && !m.noSync ? <QuietLine load={m.load} /> : null}
+      </span>
+    </span>
+  );
+}
+
+function FleetRow({ m, cell, selected, onPick, drops }: RowProps) {
   const product = useProductName(); // this network's product name
   return (
     <>
-      <span className="flex min-w-0 items-center gap-2 self-center">
-        <StatusOrb accent={m.noSync ? "amber" : m.online ? "lime" : "rose"} size={7} />
-        <span className="min-w-0">
-          <span className="block truncate text-xs font-semibold text-ink">
-            {m.label}
-            {m.self ? (
-              <>
-                {/* on the web front "this PC" is the machine answering it, not the phone in your hand */}
-                <span className="machine-only"> (this PC)</span>
-                <span className="front-only"> (answering the web front)</span>
-              </>
-            ) : null}
-          </span>
-          <span className="block truncate font-mono text-[10px] text-ink-faint">
-            {[m.role, m.master ? "master" : "", m.noSync ? "on, but OneDrive isn't syncing there" : "", !m.self && m.seen ? `${m.noSync ? "last synced" : "seen"} ${ago(m.seen)} ago` : "", !m.self && m.publishedAt ? `shared ${ago(m.publishedAt)} ago` : ""]
-              .filter(Boolean)
-              .join(" · ") || "standalone"}
-          </span>
-          <LoadLine load={m.online ? m.load : undefined} host={m.host} drops={drops} />
-          {!m.online && !m.self && !m.noSync ? <QuietLine load={m.load} /> : null}
-        </span>
-      </span>
+      <MachineName m={m} drops={drops} />
       {TOOLS.map((t) => {
         const isSel = selected?.host === m.host && selected?.tool === t;
         if (!m.shares) {

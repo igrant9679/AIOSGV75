@@ -91,7 +91,7 @@ export const ROUTE_META: Record<string, { title: string; tagline: string }> = {
   "/flow": { title: "Flow", tagline: "Every request: where it is in line, which machine has it, and how it ended" },
   "/session": { title: "Session", tagline: "One conversation: read it, answer it, tell it what is next" },
   "/sessions": { title: "Sessions", tagline: "Every conversation on every machine: running now, then the last 1, 4, 8, 12, 24 hours" },
-  "/fleet": { title: "Fleet", tagline: "Machines × subscriptions" },
+  "/fleet": { title: "Fleet", tagline: "Your machines, and how they are doing" },
   "/board": { title: "Manager", tagline: "Manager · workers · reviewer" },
   "/runs": { title: "Runs", tagline: "Projects done by workers" },
   "/work": { title: "Work", tagline: "Every task your repositories mention · assign it to you or the fleet" },

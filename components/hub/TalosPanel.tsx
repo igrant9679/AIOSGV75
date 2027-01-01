@@ -3,6 +3,7 @@
 import Product from "@/components/Product";
 import { useCallback, useEffect, useState } from "react";
 import Panel from "../ui/Panel";
+import { talosSay } from "@/lib/fleetSaysRules";
 import { ACCENTS } from "@/lib/accents";
 import { SmallButton } from "./SessionPanel";
 import { ago } from "./common";
@@ -59,7 +60,7 @@ export default function TalosPanel() {
     }
   };
   return (
-    <Panel title="Talos · control from Telegram">
+    <Panel title="Talos · control from Telegram" says={talosSay(s, door?.routine)}>
       <div className="flex flex-col gap-3 p-4">
         <p className="text-[11px] leading-4 text-ink-faint">
           Talos (OpenClaw on Telegram) can read anything in <Product />{" "}on any machine and run any change you say yes to in Telegram. It asks <Product />{" "}through one door (/api/talos): a picture of the whole fleet, every endpoint&apos;s manual, and confirm cards that run once, expire after 10 minutes and are logged in Remote actions. A change on another machine runs only where that machine allows edits from your other machines.

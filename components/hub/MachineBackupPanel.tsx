@@ -4,6 +4,7 @@ import { counted } from "@/lib/countWords";
 import { useCallback, useEffect, useState } from "react";
 import { hourText } from "@/lib/hourWords";
 import Panel from "../ui/Panel";
+import { machineBackupSay } from "@/lib/fleetSaysRules";
 import { SmallButton } from "./SessionPanel";
 import { ago } from "./common";
 
@@ -13,7 +14,7 @@ type Cat = { id: string; label: string; what: string };
 type CatResult = { files: number; copied: number; bytes: number };
 type State = { running: boolean; startedAt?: number; finishedAt?: number; dest?: string; copied: number; unchanged: number; bytes: number; perCategory: Record<string, CatResult>; leftOut: string[]; errors: string[]; error?: string; restore?: { running: boolean; from: string; startedAt: number; finishedAt?: number; copied: number; kept: number; error?: string } };
 type Other = { host: string; label?: string; finishedAt?: number; startedAt?: number; copied?: number; bytes?: number; errors?: number; error?: string; running?: boolean };
-type View = { config: { enabled: boolean; rel: string; hour: number; include: Record<string, boolean>; maxFileMB: number } | null; here: string | null; state: State; offHere: boolean; others: Other[]; machines: string[]; categories: Cat[]; error?: string };
+type View = { host: string; config: { enabled: boolean; rel: string; hour: number; include: Record<string, boolean>; maxFileMB: number } | null; here: string | null; state: State; offHere: boolean; others: Other[]; machines: string[]; categories: Cat[]; error?: string };
 
 const field = "rounded-md border border-line bg-transparent px-2 py-1 font-mono text-[11px] text-ink outline-none";
 const mb = (b?: number) => (!b ? "0 MB" : b > 1073741824 ? `${(b / 1073741824).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1048576))} MB`);
@@ -24,7 +25,8 @@ const RESTORABLE = [
   ["codex", "Codex sessions"],
 ] as const;
 
-export default function MachineBackupPanel() {
+/** `on`: the machines that are on, for what the folded line calls late (rule 349). */
+export default function MachineBackupPanel({ on = [] }: { on?: string[] }) {
   const [v, setV] = useState<View | null>(null);
   const [folder, setFolder] = useState("");
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
@@ -54,7 +56,7 @@ export default function MachineBackupPanel() {
   const c = v?.config;
   const s = v?.state;
   return (
-    <Panel title="Machine backup">
+    <Panel title="Machine backup" says={v ? machineBackupSay(c, [...v.others, { host: v.host, label: "this machine", finishedAt: v.state.finishedAt, error: v.state.error, running: v.state.running }], on, Date.now()) : { text: "Looking…" }}>
       <div className="flex flex-col gap-3 p-4 text-[12px] text-ink-dim">
         <p className="max-w-3xl leading-relaxed">
           Each machine copies its own Claude Code sessions and memory, the Claude app&apos;s sessions, its Claude setup, skills, Codex sessions and its Daedalus data into one folder in your synced SharePoint library, every night after the hour you pick. Only new or changed files are copied, and nothing in the backup is deleted. Sign-in files are never copied, and keys in settings files are blanked.

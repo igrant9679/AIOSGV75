@@ -3,6 +3,7 @@
 import { counted } from "@/lib/countWords";
 import { useCallback, useEffect, useState } from "react";
 import Panel from "../ui/Panel";
+import { outputsSay } from "@/lib/fleetSaysRules";
 import { SmallButton } from "./SessionPanel";
 import { ago } from "./common";
 
@@ -115,5 +116,5 @@ export default function OutputsPanel({ bare }: { bare?: boolean } = {}) {
         {msg && <div className={`font-mono text-[11px] ${msg.bad ? "text-neon-rose" : "text-ink"}`}>{msg.text}</div>}
       </div>
   );
-  return bare ? inside : <Panel title="Project outputs">{inside}</Panel>;
+  return bare ? inside : <Panel title="Project outputs" says={v ? outputsSay(v) : { text: "Looking…" }}>{inside}</Panel>;
 }

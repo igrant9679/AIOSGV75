@@ -174,12 +174,12 @@ console.log("all passed");
   assert.equal(releaseNote(noon + 3 * 60 * 60_000, noon), null, "a time well in the future is not believed");
   const today = releaseNote(new Date(2026, 11, 13, 9, 5, 0).getTime(), noon);
   assert.equal(today.held, true);
-  assert.match(today.text, /today at 09:05.*waits until tomorrow/);
+  assert.match(today.text, /today at 9:05 AM\. One a day, unless you or a session on Autopilot/);
   const late = releaseNote(new Date(2026, 11, 12, 23, 50, 0).getTime(), new Date(2026, 11, 13, 0, 10, 0).getTime());
   assert.equal(late.held, false, "twenty minutes ago but yesterday: today's release is still free");
-  assert.match(late.text, /yesterday at 23:50/);
-  assert.match(releaseNote(new Date(2026, 11, 10, 8, 0, 0).getTime(), noon).text, /3 days ago at 08:00/);
-  console.log("ok - rule 164: the last release, and whether the next one waits until tomorrow");
+  assert.match(late.text, /yesterday at 11:50 PM/);
+  assert.match(releaseNote(new Date(2026, 11, 10, 8, 0, 0).getTime(), noon).text, /3 days ago at 8:00 AM/);
+  console.log("ok - rule 164: the last release, and when the next one is due");
 }
 {
   const { holdForUpdate, UPDATE_HOLD_MS, UPDATE_DEAD_MS } = await import(pathToFileURL(path.join(here, "..", "lib", "versionRules.ts")).href);

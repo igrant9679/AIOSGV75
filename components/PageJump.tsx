@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { OPEN_PART } from "@/components/ui/FoldPanel";
+import { OPEN_PART } from "@/components/ui/folds";
 import { isPart, longEnough, partAt, partsOf, sameParts, type Part } from "@/lib/pageJumpRules";
 
 /**

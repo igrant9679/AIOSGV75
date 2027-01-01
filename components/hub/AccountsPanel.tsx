@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import Panel from "../ui/Panel";
+import { accountsSay } from "@/lib/fleetSaysRules";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import { accountUsage, type AccountUsage } from "@/lib/accountUsage";
 import type { HubSnapshot } from "@/lib/activity";
@@ -28,7 +29,7 @@ export default function AccountsPanel({ hub, labelOf }: { hub: HubSnapshot | nul
   const unknown = accounts.filter((a) => !a.known && !isFree(a)).length;
 
   return (
-    <Panel title="Accounts" right={<span className="font-mono text-[10px] text-ink-faint">{shared > 0 ? `${shared} shared by several machines` : "usage per login"}</span>}>
+    <Panel title="Accounts" says={hub ? accountsSay(accounts) : { text: "Looking…" }} right={<span className="font-mono text-[10px] text-ink-faint">{shared > 0 ? `${shared} shared by several machines` : "usage per login"}</span>}>
       <div className="flex flex-col gap-2 p-4">
         <p className="text-[11px] leading-4 text-ink-faint">
           One login used on several machines shares one set of limits. Each row adds those machines together. When one of them hits the limit,

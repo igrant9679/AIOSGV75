@@ -270,8 +270,8 @@ export function releaseNote(releaseAt: number | undefined, now: number): { text:
     return d.getFullYear() * 10_000 + (d.getMonth() + 1) * 100 + d.getDate();
   };
   const at = new Date(releaseAt);
-  const time = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
-  if (day(releaseAt) === day(now)) return { text: `Last release: today at ${time}. One release a day, so the next waits until tomorrow.`, held: true };
+  const time = at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(/\s/g, " ");
+  if (day(releaseAt) === day(now)) return { text: `Last release: today at ${time}. One a day, unless you or a session on Autopilot puts another one live.`, held: true };
   const days = Math.max(1, Math.round((new Date(now).setHours(12, 0, 0, 0) - new Date(releaseAt).setHours(12, 0, 0, 0)) / 86_400_000));
   const when = days === 1 ? "yesterday" : `${days} days ago`;
   return { text: `Last release: ${when} at ${time}. Today's hasn't gone out.`, held: false };

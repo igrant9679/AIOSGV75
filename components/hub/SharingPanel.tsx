@@ -1,6 +1,7 @@
 "use client";
 
 import { counted } from "@/lib/countWords";
+import { agoWords } from "@/lib/fleetSaysRules";
 import { useCallback, useEffect, useState } from "react";
 import { useProductName } from "../useNetSettings";
 import Panel from "../ui/Panel";
@@ -75,11 +76,11 @@ export default function SharingPanel({ onShared }: { onShared?: () => void }) {
     onShared?.();
   };
 
-  if (!view) return null;
+  if (!view) return <Panel title="Sharing across machines" says={{ text: "Looking…" }}>{null}</Panel>;
 
   if (!view.clusterOn) {
     return (
-      <Panel title="Sharing across machines">
+      <Panel title="Sharing across machines" says={{ text: "Off: the machine group is off" }}>
         <p className="p-4 text-[11px] leading-5 text-ink-faint">
           Turn on the machine group in Settings → Machines on each computer. Each one then shares its Claude Code and Codex sessions,
           conversations and tool memory through your vault, and every {product} shows them all.
@@ -98,6 +99,7 @@ export default function SharingPanel({ onShared }: { onShared?: () => void }) {
   return (
     <Panel
       title="Sharing across machines"
+      says={{ text: view.last && view.last.summaries !== "skipped" ? `Last shared ${agoWords(view.last.at, Date.now())}` : lastLine }}
       right={
         <span className="flex items-center gap-2 font-mono text-[10px] text-ink-faint">
           <span>{lastLine}</span>

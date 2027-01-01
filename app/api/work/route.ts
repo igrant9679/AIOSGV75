@@ -19,6 +19,7 @@ async function viaHome(req: Request, method: "GET" | "POST", body?: unknown): Pr
     const { peerFetch } = await import("@/lib/peer");
     const q = new URL(req.url).searchParams;
     const view = q.get("picks") === "1" ? "?picks=1" : q.get("archived") === "1" ? "?archived=1" : "";
+    if (method === "POST") await sent(home, `Work: ${String((body as { action?: string })?.action ?? "?")}`);
     const data = await peerFetch<Record<string, unknown>>(home.host, method === "GET" ? `/peer/work${view}` : "/peer/work", method === "GET" ? { timeoutMs: 30_000, force: true } : { body, timeoutMs: 115_000, force: true });
     return method === "GET" ? answerParts(req, { ...data, home: { host: home.host, label: home.label, here: false } }) : Response.json(data);
   } catch (e) {
@@ -27,6 +28,12 @@ async function viaHome(req: Request, method: "GET" | "POST", body?: unknown): Pr
     if (refused) return Response.json({ error: refused[1] }, { status: 400 });
     return Response.json({ error: `Work lives on ${home.label}, which can't be reached right now (${(e as Error).message}).`, home: { host: home.host, label: home.label, here: false, unreachable: true } }, { status: method === "GET" ? 200 : 502 });
   }
+}
+
+/** What this machine asked of another one is written down here too (rule 35); the other end writes its own. */
+async function sent(to: { host: string; label?: string }, what: string, id = "work"): Promise<void> {
+  const { logRemote } = await import("@/lib/remoteLog");
+  await logRemote({ id: `${id}-${Date.now().toString(36)}-${to.host}`, dir: "out", host: to.host, hostLabel: to.label || to.host, from: os.hostname(), kind: "work", via: "lan", what, outcome: "sent" });
 }
 
 export const dynamic = "force-dynamic";
@@ -105,6 +112,7 @@ export async function POST(req: Request) {
         if (node.host !== os.hostname()) {
           if (!isWorkHome()) throw new Error(`Move it from the machine that has Work now (${readWorkHome()?.label}).`);
           const { peerFetch } = await import("@/lib/peer");
+          await sent(node, "Move Work there", "work-move");
           moved = await peerFetch(node.host, "/peer/work-import", { body: { files: await packWork() }, timeoutMs: 120_000 });
         }
         await writeWorkHome({ host: node.host, label: node.label ?? node.host, at: Date.now(), by: me });

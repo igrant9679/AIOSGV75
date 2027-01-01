@@ -1,11 +1,9 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import Panel from "./Panel";
+import { useFold } from "./folds";
 import { panelId } from "@/lib/settingsIndex";
-
-/** Told when somebody goes to a part of the page ("On this page"), so a folded one opens. */
-export const OPEN_PART = "mc-open-part";
 
 /**
  * Rule 333: a part of a page that is set up once and seldom looked at: a title and how it stands, with the rest a press
@@ -13,23 +11,7 @@ export const OPEN_PART = "mc-open-part";
  * for once it is open.
  */
 export default function FoldPanel({ title, says, always, children, start = false }: { title: string; says?: ReactNode; /** on a phone too: it may say that something is wrong */ always?: boolean; children: ReactNode; start?: boolean }) {
-  const [open, setOpen] = useState(start);
-  const id = panelId(title);
-  useEffect(() => {
-    const look = () => {
-      if (window.location.hash === `#${id}`) setOpen(true);
-    };
-    const told = (e: Event) => {
-      if ((e as CustomEvent<string>).detail === id) setOpen(true);
-    };
-    look();
-    window.addEventListener("hashchange", look);
-    window.addEventListener(OPEN_PART, told);
-    return () => {
-      window.removeEventListener("hashchange", look);
-      window.removeEventListener(OPEN_PART, told);
-    };
-  }, [id]);
+  const [open, setOpen] = useFold(panelId(title), start);
   return (
     <Panel
       title={title}

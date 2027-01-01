@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Panel from "../ui/Panel";
+import { limitsSay } from "@/lib/fleetSaysRules";
 
 /**
  * This machine's limits for unattended coding work (rule 81): how many replies / new sessions run at once, how
@@ -39,7 +40,7 @@ export default function CodingLimits() {
   if (!v) return null;
   const sel = "rounded-md border border-line bg-transparent px-1.5 py-1 font-mono text-[11px] text-ink";
   return (
-    <Panel title="Coding sessions on this machine">
+    <Panel title="Coding sessions on this machine" says={limitsSay(v)}>
       <div className="flex flex-col gap-3 p-4 text-[11.5px] leading-5 text-ink-dim">
         <p className="text-ink-faint">How much unattended work this computer takes when you (or another of your machines) send it a reply or start a session from Daedalus.</p>
         <div className="machine-only flex flex-wrap items-center gap-x-6 gap-y-3">

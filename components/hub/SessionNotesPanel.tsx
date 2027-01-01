@@ -3,6 +3,7 @@
 import HowItWorks from "@/components/ui/HowItWorks";
 import { useCallback, useEffect, useState } from "react";
 import Panel from "../ui/Panel";
+import { notesSay } from "@/lib/fleetSaysRules";
 import { SmallButton } from "./SessionPanel";
 import { ago } from "./common";
 
@@ -35,12 +36,12 @@ export default function SessionNotesPanel() {
     setBusy(false);
     load();
   };
-  if (!v) return null;
+  if (!v) return <Panel title="Session notes" says={{ text: "Looking…" }}>{null}</Panel>;
   const s = v.settings;
   const total = v.machines.reduce((n, m) => n + m.sessions, 0);
   const noted = v.machines.reduce((n, m) => n + m.noted, 0);
   return (
-    <Panel title="Session notes">
+    <Panel title="Session notes" says={notesSay(s, total, noted, v.here.pausedUntil && v.here.pausedUntil > Date.now() ? v.here.pausedWhy : undefined)}>
       <div className="flex flex-col gap-3 p-4 text-[12px] text-ink-dim">
         <HowItWorks>
           Every machine keeps a complete list of its sessions in the vault, kept even after a session is deleted, and writes a short note of each one once it has been quiet for {s.idleMinutes} minutes: what was asked, what was done, what is still open, files and commits. Notes are written by Claude with no tools, at most {s.perDay}{" "}a day per machine; the master also notes a switched-off machine&apos;s sessions from its backup. Ask the Hub about past work, or to continue a session.

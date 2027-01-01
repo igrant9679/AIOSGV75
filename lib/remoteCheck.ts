@@ -62,6 +62,25 @@ export function legacyMatch(r: RemoteAction, senderOuts: RemoteAction[]): boolea
 }
 
 /**
+ * Doors over the home network where each end writes its own id (`<door>-<time>`), so the two can't be matched by it: a
+ * machine woken, a window check, a backup started, a key handed on, a change in Work. There an "out" of the same kind to
+ * the same machine at that time is the match (some senders write theirs when the answer is back, a restart of OneDrive
+ * after up to two minutes). Until rule 349 each of these stood as "nobody says they sent it", for good.
+ */
+const OWN_ID = /^(?:webfront|modelkey|glmkey|winwatch|wake|bypass|backup|outfill|work|work-move|heal)-[a-z0-9]{6,10}$/;
+const SAME_TIME_MS = 3 * 60_000;
+const sentThen = (r: RemoteAction, senderOuts: RemoteAction[]): boolean =>
+  OWN_ID.test(r.id) && senderOuts.some((o) => o.kind === r.kind && o.host.toLowerCase() === r.host.toLowerCase() && Math.abs(o.at - r.at) <= SAME_TIME_MS);
+
+/**
+ * Until then a change on the Email page or in Work, made on another machine than the one they live on, was written down
+ * only where it arrived: 15 in two days read as requests from nobody (2027-01-01). Those records
+ * can't be judged any more; newer ones have both ends.
+ */
+export const SENDERS_LOG_AT = Date.UTC(2027, 0, 2, 12, 0);
+const neverWritten = (r: RemoteAction): boolean => r.at < SENDERS_LOG_AT && (/^(?:work|outfill|work-move)-/.test(r.id) || /^Talos: POST \/api\/mail\b/.test(r.what));
+
+/**
  * Merge every machine's log, one row per action (the target's "in" record preferred, with the
  * sender's "out" folded into it), and flag an accepted request the named sender has no record of
  * sending. Only judged when the sender's log is recent and covers that moment, so a machine on an
@@ -91,7 +110,8 @@ export function crossCheck(logs: SharedLog[], now = Date.now()): CheckedAction[]
     const sender = byHost.get(r.from.toLowerCase());
     if (!sender) continue; // it keeps no log (older version) or isn't sharing one: nothing to compare
     const covered = sender.coversFrom <= r.at - 60_000 && sender.publishedAt >= r.at + 2 * 60_000 && now - sender.publishedAt < 24 * 3_600_000;
-    if (covered && !outIds.get(r.from.toLowerCase())?.has(r.id) && !legacyMatch(r, outs.get(r.from.toLowerCase()) ?? [])) {
+    const sent = outs.get(r.from.toLowerCase()) ?? [];
+    if (covered && !outIds.get(r.from.toLowerCase())?.has(r.id) && !legacyMatch(r, sent) && !sentThen(r, sent) && !neverWritten(r)) {
       r.unmatched = `${sender.label || r.fromLabel || r.from} has no record of sending this.`;
     }
   }

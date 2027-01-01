@@ -6,6 +6,7 @@ import { BypassPermissions } from "./BypassPermissions";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useProductName } from "../useNetSettings";
 import Panel from "../ui/Panel";
+import { alertsSay, networkSay } from "@/lib/fleetSaysRules";
 import StatusOrb from "../ui/StatusOrb";
 import Markdown from "../Markdown";
 import { ACCENTS } from "@/lib/accents";
@@ -182,6 +183,7 @@ export function NetworkPanel() {
   return (
     <Panel
       title="Network · LAN and Off-LAN machines"
+      says={view ? networkSay(view.self.listening, view.machines) : { text: error ?? "Looking…" }}
       right={
         <span className="flex items-center gap-2 font-mono text-[10px] text-ink-faint">
           {view && (
@@ -382,7 +384,7 @@ export function AlertsPanel() {
 
   const s = data?.settings;
   return (
-    <Panel title="Session alerts">
+    <Panel title="Session alerts" says={data ? alertsSay(data.settings.hooks, data.hooks.claude) : { text: error ?? "Looking…" }}>
       <div className="grid gap-4 p-4 lg:grid-cols-2">
         <div className="flex flex-col gap-2">
           <p className="text-[11px] leading-4 text-ink-dim">

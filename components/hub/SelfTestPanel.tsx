@@ -66,7 +66,7 @@ export default function SelfTestPanel({ full = false }: { full?: boolean }) {
     void load();
   };
 
-  if (!v) return null;
+  if (!v) return full ? null : <Panel title="Daily self-test" says={{ text: "Looking…" }}>{null}</Panel>;
   const run = v.current ?? v.last;
   const partOf = (id: string) => run?.parts.find((p) => p.id === id);
   const tone = v.summary.level === "ok" ? "var(--ac-lime)" : v.summary.level === "warn" ? "var(--ac-rose)" : "var(--color-ink-dim)";
@@ -90,6 +90,7 @@ export default function SelfTestPanel({ full = false }: { full?: boolean }) {
     return (
       <Panel
         title="Daily self-test"
+        says={{ text: v.current ? "Running now" : v.summary.text, bad: !v.current && v.summary.level === "warn" }}
         right={
           <Link href="/selftest" className="font-mono text-[10px] text-ink-faint hover:text-ink">
             Details →

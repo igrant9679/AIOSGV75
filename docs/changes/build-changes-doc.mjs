@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.51",
+  version: "6.52",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Fleet on one screen (1 Jan)",
+    intro: "Fleet was the longest page of all: on a phone you scrolled through more than thirty screens, and nothing said which part was worth opening (rule 349). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "Your machines first", date: "1 Jan", what: "On a phone each machine is a card with a button for every plan it has: how much is used, how many sessions are open. At a desk it stays a table. Press one and its sessions appear below." },
+      { name: "Everything else says how it stands", date: "1 Jan", what: "Versions, accounts, backups, the web front and the rest, twenty parts in all, are one line each, in four groups: 'All 6 up to date', 'Last copy 3 h ago', 'Connected'. Amber is only for what you can do something about. Press a line to open it; links from elsewhere open the right one by themselves." },
+      { name: "No more requests that nobody sent", date: "1 Jan", what: "Remote actions warned about requests whose sender had no record of them. They came from the Email and Work pages, which wrote down what you do there only on the machine it arrived at. Both ends write them down now, so a warning there means something again." },
+      { name: "When the last release was", date: "1 Jan", what: "Versions said the next release waits until tomorrow, also on a day when a session on Autopilot puts several live. It says now when the last one was, and when another one may come." },
+    ],
+  },
   {
     title: "Your agents as a list, and a Board for a phone (1 Jan)",
     intro: "On a phone the Agents page was ten cards of text and buttons, and some delete buttons could not be seen but did work (rule 348). Built and tested on 1 January, not released yet.",
@@ -2289,6 +2299,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.52: Fleet opens with the machines, every other part is one line that says how it stands; no false warnings in Remote actions (rule 349)." },
   { date: "1 Jan 2027", change: "6.51: Standing agents as a list, delete buttons that show on a phone and ask first, the Board one column at a time there (rule 348)." },
   { date: "1 Jan 2027", change: "6.50: The Workbench opens on the project being worked on, and fits a phone (rule 347)." },
   { date: "1 Jan 2027", change: "6.49: Connections opens with the sign-ins that need you, and fits a phone (rule 346)." },

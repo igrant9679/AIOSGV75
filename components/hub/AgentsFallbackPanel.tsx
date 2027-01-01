@@ -3,6 +3,7 @@
 import Product from "@/components/Product";
 import { useCallback, useEffect, useState } from "react";
 import Panel from "../ui/Panel";
+import { fallbackSay } from "@/lib/fleetSaysRules";
 import { ACCENTS } from "@/lib/accents";
 import { SmallButton } from "./SessionPanel";
 
@@ -178,7 +179,7 @@ export default function AgentsFallbackPanel() {
 
   if (!view) {
     return (
-      <Panel title="Agents & fallback · this machine">
+      <Panel title="Agents & fallback · this machine" says={{ text: err ?? "Looking…" }}>
         <p className="p-4 font-mono text-[10px] text-ink-faint">{err ?? "Loading…"}</p>
       </Panel>
     );
@@ -196,7 +197,7 @@ export default function AgentsFallbackPanel() {
   const notInOrder = view.steps.filter((s) => !order.includes(s.step));
 
   return (
-    <Panel title="Agents & fallback · this machine">
+    <Panel title="Agents & fallback · this machine" says={fallbackSay(view.fallback.enabled, order, view.steps)}>
       <div className="flex flex-col gap-5 p-4 text-xs">
         {/* ── when a plan hits its limit ── */}
         <section className="flex flex-col gap-2">

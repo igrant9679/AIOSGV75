@@ -4,6 +4,7 @@ import { counted } from "@/lib/countWords";
 import Product from "@/components/Product";
 import { useCallback, useEffect, useState } from "react";
 import Panel from "../ui/Panel";
+import { frontSay } from "@/lib/fleetSaysRules";
 import { SmallButton } from "./SessionPanel";
 import { ago } from "./common";
 
@@ -55,7 +56,7 @@ export default function WebFrontPanel() {
   // on the web front itself this panel has nothing to show: its settings live on each machine
   if (hidden) return null;
   return (
-    <Panel title="Web front">
+    <Panel title="Web front" says={v ? frontSay(v) : { text: "Looking…" }}>
       <div className="flex flex-col gap-3 p-4 text-[12px] text-ink-dim">
         <p className="max-w-3xl leading-relaxed">
           Use <Product />{" "}from any browser, through a web address of your own. This machine calls out to it; nothing on the internet can call in. You sign in there with a passkey. Settings that take keys stay on the machines.

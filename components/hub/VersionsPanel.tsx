@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Panel from "../ui/Panel";
+import { versionsSay } from "@/lib/fleetSaysRules";
 import StatusOrb from "../ui/StatusOrb";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import { ago } from "./common";
@@ -149,7 +150,7 @@ export default function VersionsPanel() {
     setBusy(null);
   };
 
-  if (!view) return null;
+  if (!view) return <Panel title="Versions" says={{ text: "Looking…" }}>{null}</Panel>;
   const product = view.product;
   const behind = view.machines.filter((m) => {
     const s = standing(m, product);
@@ -167,6 +168,7 @@ export default function VersionsPanel() {
   return (
     <Panel
       title="Versions"
+      says={versionsSay(view.machines, view.origin?.short, rolling)}
       right={
         <span className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-ink-faint">
           {view.origin?.commit ? (

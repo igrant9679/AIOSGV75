@@ -61,7 +61,7 @@ const PAGES: NavItem[] = [
   { href: "/openclaw", label: "OpenClaw", sub: "Assistant gateway", accent: "magenta", avatar: "openclaw" },
   { href: "/hermes", label: "Hermes", sub: "Nous agent", accent: "amber", avatar: "hermes" },
   { href: "/hermes-lab", label: "Hermes Lab", sub: "Goal Mode · Control Room", accent: "amber", icon: IconTarget },
-  { href: "/fleet", label: "Fleet", sub: "Machines × subscriptions", accent: "lime", icon: IconServer },
+  { href: "/fleet", label: "Fleet", sub: "Your machines, and how they are doing", accent: "lime", icon: IconServer },
   { href: "/environments", label: "Networks", sub: "Other networks you manage", accent: "lime", icon: IconGlobe },
   { href: "/overview", label: "Overview", sub: "Fleet & vitals", accent: "cyan", icon: IconPulse },
   { href: "/mastermind", label: "Mastermind", sub: "All agents, one room", accent: "cyan", icon: IconWing },

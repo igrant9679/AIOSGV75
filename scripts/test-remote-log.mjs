@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
+import fs from "node:fs";
 
 // Unit test for lib/remoteCheck.ts (Fleet → Remote actions: merging every machine's log, and
 // flagging a request its named sender has no record of sending).
@@ -78,6 +79,40 @@ t("before the id fix: a build hand-off isn't judged (its taker kept no record); 
   assert.equal(crossCheck(mk(T), T + 61 * M)[0].unmatched, undefined);
   const L = Date.UTC(2026, 11, 11, 9, 0);
   assert.match(crossCheck(mk(L), L + 61 * M)[0].unmatched, /Idris-2/);
+});
+// rule 349: doors where each end writes an id of its own, and the two that wrote nothing down at the sender
+const pair = (at, inn, outs) => [
+  { v: 1, host: "legion", label: "Legion7", publishedAt: at + 60 * M, coversFrom: at - 600 * M, entries: [e({ dir: "in", host: "legion", from: "raider", via: "lan", at, ...inn })] },
+  { v: 1, host: "raider", label: "Raider18", publishedAt: at + 60 * M, coversFrom: at - 600 * M, entries: outs.map((o) => e({ dir: "out", host: "legion", from: "raider", outcome: "sent", ...o })) },
+];
+const flag = (at, inn, outs) => crossCheck(pair(at, inn, outs), at + 61 * M).find((x) => x.dir === "in").unmatched;
+const LATER = Date.UTC(2027, 0, 5, 9, 0);
+t("a door where each end makes its own id is matched by kind, machine and time", () => {
+  assert.equal(flag(LATER, { id: "wake-mk3c2a1b", kind: "wake" }, [{ id: "wake-mk3c2a0z", kind: "wake", at: LATER - 800 }]), undefined);
+  assert.equal(flag(LATER, { id: "backup-mk3c2a1b", kind: "backup" }, [{ id: "backup-mk3c2a0z-legion", kind: "backup", at: LATER + 100_000 }]), undefined);
+});
+t("... and flagged when nothing of that kind was sent there then", () => {
+  assert.match(flag(LATER, { id: "wake-mk3c2a1b", kind: "wake" }, []), /Raider18/);
+  assert.match(flag(LATER, { id: "wake-mk3c2a1b", kind: "wake" }, [{ id: "wake-x", kind: "wake", at: LATER - 10 * M }]), /Raider18/);
+  assert.match(flag(LATER, { id: "wake-mk3c2a1b", kind: "wake" }, [{ id: "wake-x", kind: "wake", host: "area51", at: LATER }]), /Raider18/);
+  assert.match(flag(LATER, { id: "wake-mk3c2a1b", kind: "wake" }, [{ id: "b-x", kind: "backup", at: LATER }]), /Raider18/);
+});
+t("a request with an id from its sender is never matched by time", () =>
+  assert.match(flag(LATER, { id: "sj-mk3c2a1b", kind: "reply" }, [{ id: "sj-other", kind: "reply", at: LATER }]), /Raider18/));
+t("Email and Work from before both ends wrote it down aren't judged; newer ones are", () => {
+  const T = Date.UTC(2026, 11, 31, 22, 53);
+  assert.equal(flag(T, { id: "talos-80aedeccb53f", kind: "talos", what: "Talos: POST /api/mail?local=1 — Email: folders" }, []), undefined);
+  assert.equal(flag(T, { id: "work-mk3c2a1b", kind: "work" }, []), undefined);
+  assert.match(flag(T, { id: "talos-80aedeccb53f", kind: "talos", what: "Talos: POST /api/schedules" }, []), /Raider18/);
+  assert.match(flag(LATER, { id: "talos-80aedeccb53f", kind: "talos", what: "Talos: POST /api/mail?local=1 — Email: folders" }, []), /Raider18/);
+  assert.match(flag(LATER, { id: "work-mk3c2a1b", kind: "work" }, []), /Raider18/);
+});
+t("whoever asks the home of Email, Work or the outputs writes it down", () => {
+  const src = (f) => fs.readFileSync(path.join(here, "..", f), "utf8");
+  assert.match(src("app/api/mail/route.ts"), /homePost\(home, "\/api\/mail\?local=1"/);
+  assert.match(src("app/api/work/route.ts"), /if \(method === "POST"\) await sent\(home/);
+  assert.match(src("app/api/work/route.ts"), /await sent\(node, "Move Work there"/);
+  assert.match(src("app/api/outputs/route.ts"), /outfill-.*dir: "out"/);
 });
 t("newest first", () => assert.ok(rows.every((r, i) => i === 0 || rows[i - 1].at >= r.at)));
 

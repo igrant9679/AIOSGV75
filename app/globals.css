@@ -1283,6 +1283,18 @@ main { overflow-wrap: break-word; }
   .board-col[data-shown="false"] { display: none; }
 }
 
+/* rule 349: Fleet's parts as lines, two beside each other where there is room; one that is open has the whole width */
+.fold-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; grid-auto-flow: dense; }
+@media (min-width: 1024px) { .fold-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.fold-rows [data-fold="open"] { grid-column: 1 / -1; }
+/* the machines: a table of machines and plans where it fits (820 px), else a card each */
+.fleet-box { container: fleet / inline-size; }
+.fleet-cards { display: none; }
+@container fleet (max-width: 819px) {
+  .fleet-matrix { display: none; }
+  .fleet-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 0.625rem; }
+}
+
 /* rule 303: point at something and Help says what it means */
 .point-sheet { position: fixed; inset: 0; z-index: 2147483000; cursor: help; background: transparent; touch-action: pan-y; }
 .point-box { position: fixed; z-index: 2147483001; pointer-events: none; border: 2px solid var(--ac-violet); border-radius: 10px; background: color-mix(in srgb, var(--ac-violet) 14%, transparent); }

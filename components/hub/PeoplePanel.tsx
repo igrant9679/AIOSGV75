@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
 import { ROLE_LABEL, WORK_HOME, pageShown, type Person, type Role } from "@/lib/peopleRules";
 import Panel from "../ui/Panel";
+import { peopleSay } from "@/lib/fleetSaysRules";
 import { SmallButton } from "./SessionPanel";
 
 /**
@@ -124,7 +125,7 @@ export default function PeoplePanel() {
   if (!v) return null;
   const owner = v.me.role === "owner";
   return (
-    <Panel title={`People · ${v.people.length}`}>
+    <Panel title={`People · ${v.people.length}`} says={peopleSay(v.people)}>
       <div className="flex flex-col gap-3 p-4 text-[11.5px] leading-5 text-ink-dim">
         <p className="text-ink-faint">
           Assistants who work here on your behalf, on your sign-ins. A person is a name on what they ask (jobs, commits, the log) and a role that limits what their browser may change. They sign in on the web front with their own passkey.

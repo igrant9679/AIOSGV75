@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 349, day: "2027-01-01", title: "Fleet on one screen, each part in a line", say: "Your machines come first. Versions, accounts, backups and everything else stand below as one line each that says how it is, in amber when it needs you; press one to open it. What you do on the Email and Work pages is no longer counted as a request nobody sent.", href: "/fleet" },
   { rule: 348, day: "2027-01-01", title: "Your agents as a list, and bins that ask first", say: "Each standing agent is a row that says how it stands and what it waits for, those that need you first. On a phone the Board shows one column at a time, and the small bin of a goal, a task or a chat can be seen there and asks before it deletes.", href: "/agents" },
   { rule: 347, day: "2027-01-01", title: "The Workbench opens where work goes on", say: "It opens on the project a session works in now, on any machine, with the last five one tap away, and folders that are no projects stand last. Session, Changes and Save & share each say how they stand, and on a phone each fits the screen.", href: "/workbench" },
   { rule: 346, day: "2027-01-01", title: "Connections shows which sign-ins need you", say: "It opens with every sign-in that has run out or ends soon, each with a button to renew it, and a machine whose sign-in ends this week no longer reads as ready. On a phone you see all your machines.", href: "/connections" },

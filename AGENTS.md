@@ -202,6 +202,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `fleetAgents.ts` + `fleetAgentRules.ts` (/agents), `connections.ts` + `connectionRules.ts` (/connections, subscriptions; what it says: rule 346),
   `workbenchRules.ts` (which folders are projects, what the Workbench opens on, how its parts stand; rule 347; its layout app/workbench.css),
   `agentListRules.ts` + `components/hub/BuiltinAgents.tsx` (the standing agents as a list), `components/ui/RemoveButton.tsx` (a bin that asks first); rule 348,
+  `fleetSaysRules.ts` + `components/ui/folds.ts` (what each folded part of Fleet says about itself; rule 349),
   `toolsLibrary.ts` + `toolRules.ts` (/tools), `modules.ts` + `moduleList.ts` (/modules, /levelup); rules 49–53,
   `codeOps.ts` + `codeApi.ts` + `codeChecks.ts` + `sessionLimits.ts` (the Workbench: diff, files, git, undo points, checks,
   limits; rules 80-83), `people.ts` (assistants: names and roles; rule 84), `terminal.ts` (rule 85),
@@ -6093,6 +6094,18 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - The Board on a phone, also held sideways, shows one column, chosen above with its number (`.board-states`, `.board-col`); side by side they were six
       boxes that scrolled inside the page. A column begins with its newest 15 (`FewFirst`).
     Test: scripts/test-agent-list.mjs.
+349. **Fleet opens with the machines; everything else is a line that says how it stands.** (2027-01-01. Twenty panels, all open, were 28,700 pixels on a
+    phone, and whether one of them had something to say was only seen by reading it. Folded they are 3,160.)
+    - Inside `InFolds` (components/ui/folds.ts) a Panel with a title is one line: its name and its `says`. It opens by a press, by a link to it
+      (/fleet#versions) and from "On this page" (`useFold`). A panel that isn't inside it is as before, so the same component serves Work or /selftest.
+    - `says` comes from the panel's own answer through lib/fleetSaysRules.ts (pure): what is, in a few words. `bad` (amber) is only for what the owner can do
+      something about: a machine that is behind and off gets its update when it is back, so it isn't. A panel with no answer yet says "Looking…", never nothing.
+    - On a phone a machine is a card with a button for each plan it has; the table of machines and plans is for a wider screen (`.fleet-box`, by its own width). The
+      sessions of one appear when it is pressed, not by themselves.
+    - Remote actions had said "16 requests nobody sent": Email and Work wrote a change down only where it arrived (rule 35 wants both ends). Both write it now,
+      and the doors where each end makes its own id are matched by kind, machine and time (`OWN_ID`, lib/remoteCheck.ts). A new door: send the id along, or
+      add its prefix there.
+    Tests: scripts/test-fleet-says.mjs (every part of the page has its line, every link into the page finds its part), scripts/test-remote-log.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 
