@@ -166,7 +166,7 @@ const SECTIONS = [
   },
   {
     title: "Community opens with what members wrote (1 Jan)",
-    intro: "On the Community page 69 of the 80 forum posts were Daedalus's own release notes. Claude had judged every one of them like a member's post, and the members' posts stood out of sight below (rule 339). Built and tested on 1 January, not released yet.",
+    intro: "On the Community page 69 of the 80 forum posts were Daedalus's own release notes. Claude had judged every one of them like a member's post, and the members' posts stood out of sight below (rule 339). Built, tested and put live by Autopilot on 1 January (e709bc4).",
     items: [
       { name: "Members first", date: "1 Jan", what: "The page now starts with what waits for you, then what members wrote, then the queue. A post that Daedalus answered says so, with a link to the answer." },
       { name: "Its own posts aren't judged", date: "1 Jan", what: "Daedalus's release notes and answers stand folded under **Daedalus's own posts**. Claude no longer reads them, which saves your plan, and they can't lead to a card or a product plan by mistake." },
