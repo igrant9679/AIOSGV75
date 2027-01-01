@@ -30,6 +30,13 @@ export default function Followed({ sessions }: { sessions: SessionSummary[] }) {
         )}
         <p>Claude Code and Codex (0.148 or newer) take your answer from here, also while their window is open. Gemini CLI and ZCode take no messages from outside: those you answer at that machine.</p>
         <p>
+          A new session in one of them can start with what earlier ones did in its project:{" "}
+          <Link href="/fleet#session-notes" className="text-ink underline underline-offset-2">
+            Fleet → Session notes
+          </Link>
+          .
+        </p>
+        <p>
           Not in this list: chats on a website or a phone (chatgpt.com, claude.ai, gemini.google.com), because no computer of yours keeps them. ChatGPT’s and Claude’s can come into the shared memory through{" "}
           <Link href="/import" className="text-ink underline underline-offset-2">
             a data export

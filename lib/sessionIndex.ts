@@ -38,7 +38,7 @@ import { ownerWords } from "./frontDoorRules";
 import { tidyRow } from "./folderRules";
 import { repoOfFolder } from "./folderRepo";
 import { eachLine } from "./growingFile";
-import { readStored, readStoredSync, readToChange, replaceFile, replaceFileSync } from "./safeWrite";
+import { readStored, readStoredSync, readSwitch, readToChange, replaceFile, replaceFileSync } from "./safeWrite";
 
 /**
  * The fleet's session record and session notes (rule 66; pure parts in lib/sessionIndexRules.ts).
@@ -247,6 +247,15 @@ export function readNotesSettings(): NotesSettings {
     return cleanNotesSettings(readStoredSync(SETTINGS()));
   } catch {
     return cleanNotesSettings({});
+  }
+}
+
+/** The same for whoever puts something in or takes it out by it: null = it can't be read right now, which is not "switched off". */
+export async function readNotesSwitch(): Promise<NotesSettings | null> {
+  try {
+    return cleanNotesSettings(await readSwitch(SETTINGS()));
+  } catch {
+    return null;
   }
 }
 

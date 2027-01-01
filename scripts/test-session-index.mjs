@@ -153,7 +153,7 @@ const ok = (msg) => (n++, console.log(`ok - ${msg}`));
 {
   assert.deepEqual(R.cleanNotesSettings({}), R.DEFAULT_NOTES);
   const c = R.cleanNotesSettings({ enabled: false, perDay: 9999, idleMinutes: 1, model: "gpt" });
-  assert.deepEqual(c, { enabled: false, perDay: 500, idleMinutes: 10, model: "haiku", startContext: true });
+  assert.deepEqual(c, { enabled: false, perDay: 500, idleMinutes: 10, model: "haiku", startContext: true, startContextOthers: false });
   ok("settings are clamped and default sensibly");
 }
 
