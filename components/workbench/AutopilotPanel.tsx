@@ -11,7 +11,7 @@ import type { Going } from "@/lib/keepGoingRules";
 import { HowFar, HowLong, HowMuch, KEEP_FIRST, StaysYours } from "../hub/KeepGoing";
 import { SmallButton } from "../hub/SessionPanel";
 import { codeGet, codePost, type Place } from "./api";
-import WriteBox from "@/components/ui/WriteBox";
+import WriteBox, { CameBack } from "@/components/ui/WriteBox";
 import { useWords } from "@/components/ui/useWords";
 
 /**
@@ -37,7 +37,7 @@ export function AutopilotPanel({ place, sessionKey, sessionTitle, canChange, why
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [goal, setGoal] = useWords("autopilot-goal");
+  const [goal, setGoal, cameBack] = useWords(`autopilot-goal:${place.host ?? ""}|${place.folder}`);
   const [done, setDone] = useState("");
   const [turns, setTurns] = useState(30);
   const [hours, setHours] = useState(4);
@@ -208,6 +208,7 @@ export function AutopilotPanel({ place, sessionKey, sessionTitle, canChange, why
         <div className="flex flex-col gap-1.5 rounded-lg border border-dashed border-line px-3 py-2">
           <p className="text-[11px] leading-5 text-ink-faint">Give a session a goal and it keeps going by itself: it asks &quot;what&apos;s next?&quot;, improves its work, fixes failing checks and lists what to test. It stops when the goal is met, it needs you, or it reaches its limits, and tells you on the Board and your phone. It never pushes, deploys or merges, unless you let it go on until you stop it and choose Live too.</p>
           <WriteBox value={goal} onText={setGoal} rows={3} placeholder="The goal, e.g. Add CSV export to the reports page, with tests" aria-label="Autopilot goal" className={input} />
+          <CameBack at={cameBack} clear={() => setGoal("")} />
           <input value={done} onChange={(e) => setDone(e.target.value)} placeholder="Done means… (optional), e.g. all tests pass and the button works on mobile" aria-label="Definition of done" className={input} />
           {v.can?.includes("until") && <HowLong until={until} onPick={setUntil} goal />}
           {forever && <HowFar now={level} onPick={(l) => { setLevel(l); setBranch(l !== "live"); /* what goes live is the main line */ }} />}

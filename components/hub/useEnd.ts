@@ -60,11 +60,15 @@ export function useEnd(box: RefObject<HTMLElement | null>, ready: boolean, of: s
     jump(document.documentElement.scrollHeight);
     note();
     const far = () => setAway(!going.current && gap() > FAR);
+    let last = window.scrollY;
     const moved = () => {
       const near = gap() < NEAR;
+      // a browser tells of its own jump to the end a moment later, when the page may have grown again: only a page that went up was scrolled
+      const up = window.scrollY < last - 1;
+      last = window.scrollY;
       // a smooth scroll passes everything in between: that isn't somebody reading there
       if (near || Date.now() - going.current > GOING) going.current = 0;
-      if (!going.current) at.current = near;
+      if (!going.current) at.current = near || (at.current && !up);
       far();
       note();
     };

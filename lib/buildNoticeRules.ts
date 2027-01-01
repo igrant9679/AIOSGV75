@@ -62,14 +62,26 @@ export type BuildSays = { over: true; at: number; says: string; url: string } | 
 
 const ofPull = (r: Run) => r.event.startsWith("pull_request");
 
-/** The run the email is about, among those of its commit. */
-export function runOf(n: BuildNotice, runs: Run[]): Run | null {
+const hasFailed = (r: Run) => r.conclusion === "failure" || r.conclusion === "startup_failure" || r.conclusion === "timed_out";
+
+/**
+ * The run the email is about, among those of its commit. One commit can be built on two branches, and for a change as well as at night: the
+ * subject names the branch, and the email came when the run ended (`at`). Another one's repair says nothing of this one.
+ */
+export function runOf(n: BuildNotice, runs: Run[], at: number): Run | null {
   const same = runs.filter((r) => r.head_sha.toLowerCase().startsWith(n.sha) && ofPull(r) === n.pr);
   const named = same.filter((r) => !!r.name && n.rest.startsWith(`${r.name} - `));
   // "CI" and "CI - nightly" both begin "CI - nightly - main": the longer name is the one meant
   const longest = Math.max(0, ...named.map((r) => r.name!.length));
-  const list = named.length ? named.filter((r) => r.name!.length === longest) : same.length === 1 ? same : [];
-  return list.find((r) => r.conclusion === "failure" || r.conclusion === "startup_failure" || r.conclusion === "timed_out") ?? list.find(passedOnRerun) ?? null;
+  const branch = n.pr ? [] : named.filter((r) => !!r.head_branch && n.rest === `${r.name} - ${r.head_branch}`);
+  const list = branch.length ? branch : named.length ? named.filter((r) => r.name!.length === longest) : same.length === 1 ? same : [];
+  // no branch of theirs is the one named, and there are several: which of them it was can't be said
+  if (!n.pr && !branch.length && new Set(list.map((r) => r.head_branch)).size > 1) return null;
+  const off = (r: Run) => Math.abs(Date.parse(r.updated_at) - at);
+  const near = list.filter(hasFailed).sort((a, b) => off(a) - off(b))[0];
+  const again = list.find(passedOnRerun);
+  // one that failed hours before or after the email isn't the one it was about, when another has passed on a second try since
+  return near && !(again && off(near) > 30 * 60_000) ? near : again ?? null;
 }
 
 /** The same run, started again, and now it is well. */

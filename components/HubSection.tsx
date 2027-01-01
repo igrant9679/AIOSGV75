@@ -73,7 +73,7 @@ export default function HubSection() {
   const net = useNetSettings();
   const product = NET_DEFAULTS.productName;
   const { system, agents, registry } = useMission();
-  const [text, setText, cameBack] = useWords("ask");
+  const [text, setText, cameBack, giveText] = useWords("ask");
   const touch = useTouch();
   const [mode, setMode] = useState<Mode>("auto");
   const [engine, setEngine] = useState("auto");
@@ -100,7 +100,7 @@ export default function HubSection() {
     const q = new URLSearchParams(window.location.search);
     const ask = q.get("ask");
     if (!ask) return;
-    setText(ask.slice(0, 4000));
+    giveText(ask.slice(0, 4000));
     const m = q.get("mode");
     if (m === "agent" || m === "fleet" || m === "chat" || m === "hermes") setMode(m);
     window.history.replaceState(null, "", window.location.pathname);
@@ -658,7 +658,7 @@ export default function HubSection() {
         {!text.trim() && !busy && (
           <div className="flex flex-wrap gap-2" aria-label="Try asking">
             {(allIdeas ? IDEAS : IDEAS.slice(0, 3)).map((q) => (
-              <button key={q} type="button" onClick={() => { setText(q); setMode("auto"); }} className="cursor-pointer rounded-2xl border border-line px-3 py-1 text-left text-[12px] text-ink-dim hover:border-line-bright hover:text-ink">
+              <button key={q} type="button" onClick={() => { giveText(q); setMode("auto"); }} className="cursor-pointer rounded-2xl border border-line px-3 py-1 text-left text-[12px] text-ink-dim hover:border-line-bright hover:text-ink">
                 {q}
               </button>
             ))}
@@ -683,7 +683,7 @@ export default function HubSection() {
       <HubHistory
         bump={histBump}
         onAskAgain={(q) => {
-          setText(q);
+          giveText(q);
           setMode("auto");
           window.scrollTo({ top: 0, behavior: "smooth" });
         }}

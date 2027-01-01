@@ -10,6 +10,7 @@ import { toolLabel } from "@/lib/sessionTools";
 import { ago } from "./common";
 import { SmallButton, parseToolChoice, toolChoices } from "./SessionPanel";
 import WriteBox from "@/components/ui/WriteBox";
+import { afterSent } from "@/lib/keptWords";
 import { useWords } from "@/components/ui/useWords";
 
 interface Progress {
@@ -75,10 +76,11 @@ export default function TeamPanel({ hub }: { hub: HubSnapshot | null }) {
     if (!text.trim() || busy) return;
     setBusy(true);
     setErr(null);
-    const r = await post({ action: "post", text: text.trim() });
+    const sent = text;
+    const r = await post({ action: "post", text: sent.trim() });
     setBusy(false);
     if (r.error) setErr(r.error);
-    else setText("");
+    else setText(afterSent(sent));
     load();
   };
 
