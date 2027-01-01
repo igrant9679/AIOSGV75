@@ -156,7 +156,7 @@ const SECTIONS = [
   },
   {
     title: "Long conversations open at once (1 Jan)",
-    intro: "One session's record had grown to 1.4 GB. After every update, and when nobody had looked for an hour, opening it took 5.6 seconds: Daedalus worked through all of it to show the last few hundred steps (rule 341). Built and tested on 1 January, not released yet.",
+    intro: "One session's record had grown to 1.4 GB. After every update, and when nobody had looked for an hour, opening it took 5.6 seconds: Daedalus worked through all of it to show the last few hundred steps (rule 341). Built, tested and put live by Autopilot on 1 January (979aac7).",
     items: [
       { name: "A bookmark in long sessions", date: "1 Jan", what: "Daedalus remembers where the last 2,000 steps begin and starts reading there. In a trial on that very session the reading took 0.7 seconds instead of 4.2, with the same result. The first opening after this update still takes as long as before: that is when the bookmark is made." },
       { name: "Pictures too", date: "1 Jan", what: "A screenshot among the last steps is found the same way, without reading the whole record for each one." },
