@@ -6028,6 +6028,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       of a long conversation gets 45 s; when that isn't enough the newest part stays. It used to end at "down" for good, with an empty page.
     - A scroll event comes later than the jump it tells of, when the page may have grown again: being away from the end counts as scrolled up only when
       the page really went up (useEnd.ts).
+    - Went out with it, from an independent look: a form that starts from what it is given (`useState(initial)`) needs a `key` of that entry where it is
+      drawn. In Team, **Change** on a second teammate kept the first one's form: Save and Remove hit somebody else than the page showed.
     Test: scripts/test-session-page.mjs.
 344. **A page opens with what it has for the owner; how it works is one tap away.** (2027-01-01, by opening every page at 390 px. Meeting prep, Incidents,
     Site health, Watcher, Teams updates and Tester each began with 8 to 18 lines about themselves; the meetings, the open incidents and the drafts that
