@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Alerts that are over leave by themselves (31 Dec)",
-    intro: "Five of the 19 cards in your Inbox were emails of one monitoring service: two for each time a website was down, because it writes again when the website is back. Both waited for a Done (rule 334). Built and tested on 31 December, not released yet.",
+    intro: "Five of the 19 cards in your Inbox were emails of one monitoring service: two for each time a website was down, because it writes again when the website is back. Both waited for a Done (rule 334). Built and tested on 31 December, put live by Autopilot on 1 January (5eb0247).",
     items: [
       { name: "What is solved takes its card away", date: "31 Dec", what: "When the same sender writes that it works again, the alert leaves your Inbox and the Email page's lists. A receipt does the same for the notice that this payment had failed. If your phone had rung for it, it hears once that it is solved." },
       { name: "Over by itself", date: "31 Dec", what: "Email → Today shows for three days what was settled that way, when, and what the later email said. **Open it again** brings one back, and then it stays until you press Done." },
