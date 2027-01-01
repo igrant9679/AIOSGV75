@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { sessionHref } from "@/lib/sessionAddress";
 import { ACCENTS } from "@/lib/accents";
-import { answerSay, asksFolded, canStand, isBlocked, isGone, isOn, isSparing, isStuck, openAsks, pilotBrief, pilotDone, pilotHow, pilotNow, pilotSaid, pilotStory, quietSay, sentSay, SHUT, type PilotView, type Sent } from "@/lib/autopilotViewRules";
+import { answerSay, asksFolded, canStand, firstAsks, isBlocked, isGone, isOn, isSparing, isStuck, openAsks, pilotBrief, pilotDone, pilotHow, pilotNow, pilotSaid, pilotStory, quietSay, sentSay, SHUT, type PilotView, type Sent } from "@/lib/autopilotViewRules";
 import type { BoardItem } from "@/lib/board";
 import { glyphOf } from "@/lib/glyphRules";
 import { sureWords, twoTaps, wideWords } from "@/lib/needsYouRules";
@@ -169,7 +169,8 @@ function Kept({ p, alone, given, onSettled, onDone }: { p: PilotView; /** the on
   /** its machine lets an answer be changed (an older version doesn't say what was answered) */
   const can = p.answered !== undefined;
   const anew = given !== undefined;
-  const shown = more || p.forMe.length <= ASKS_FIRST + 1 ? p.forMe : p.forMe.slice(0, ASKS_FIRST);
+  const held = [openBox, asks?.id, every, busy, err?.id, ...Object.keys(did)].filter((x): x is string => Boolean(x));
+  const shown = more ? p.forMe : firstAsks(p.forMe, { why: p.rest?.why, most: ASKS_FIRST, held });
   return (
     <div className="mt-3 flex flex-col gap-2">
       {shown.map((q) => {
@@ -535,7 +536,7 @@ function PilotRow({ p, start, onDone }: { p: PilotView; start: boolean; onDone: 
       {!open && (
         <div className="mt-3 empty:hidden">
           <Quiet p={p} />
-          {p.sent?.why && <OnItsWay p={p} sent={p.sent} onDone={onDone} />}
+          <OnItsWay p={p} sent={p.sent} onDone={onDone} />
         </div>
       )}
       {open && (

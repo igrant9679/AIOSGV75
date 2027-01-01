@@ -80,6 +80,21 @@ export const canStand = (p: Pick<PilotView, "standing" | "until">, q: Pick<Pilot
 /** what still wants an answer */
 export const openAsks = (p: Pick<PilotView, "forMe">): PilotView["forMe"] => p.forMe.filter((x) => !under(x.sent));
 
+/**
+ * Rule 350: which of many questions stand on a card before "Show all": the one the run stands still on (`why`), those with a time to answer by, then
+ * the newest; never one the owner is in the middle of answering less (`held`). One or two more than `most` aren't worth a button. In the run's own order.
+ */
+export function firstAsks(list: PilotView["forMe"], o: { why?: string; most: number; held?: string[] }): PilotView["forMe"] {
+  if (list.length <= o.most + 1) return list;
+  const rank = (x: PilotView["forMe"][number]) => (under(x.sent) ? 3 : o.why !== undefined && x.text === o.why ? 0 : x.due !== undefined ? 1 : 2);
+  const first = list
+    .map((x, i) => ({ x, i }))
+    .sort((a, b) => rank(a.x) - rank(b.x) || (a.x.due ?? 0) - (b.x.due ?? 0) || b.x.at - a.x.at || b.i - a.i)
+    .slice(0, o.most)
+    .map(({ x }) => x);
+  return list.filter((x) => first.includes(x) || o.held?.includes(x.id));
+}
+
 export const isOn = (p: Pick<PilotView, "state">): boolean => p.state === "running" || p.state === "held";
 /** it can't go on before the owner does something */
 export const isBlocked = (p: PilotView): boolean => isOn(p) && p.rest?.kind === "you" && !under(p.sent) && !p.forMe.some((x) => under(x.sent) && x.sent!.what === "answer");

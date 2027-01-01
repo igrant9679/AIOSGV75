@@ -88,6 +88,8 @@ export function cleanShared(x: unknown): SharedNotifyLog | null {
 export interface NotifyView {
   entries: NotifyEntry[];
   counts: { phone: number; telegram: number; failed: number };
+  /** rule 350: how many alerts that were (an older version doesn't say) */
+  told?: { alerts: number; failed: number };
   /** each machine's shared copy and how old it is: a machine's newest sends show only once it has shared them */
   machines: { host: string; label: string; publishedAt: number; self: boolean }[];
 }
@@ -187,10 +189,28 @@ export function sentShort(e: { channel: NotifyChannel; ok: boolean; detail: stri
   return m[1] === m[2] ? `to ${n}` : `to ${m[1]} of ${n}`;
 }
 
+const plainWords = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 24);
+/**
+ * Rule 350: how many alerts the records are. One sent to the phones and to Telegram leaves two; it is one alert, and it didn't get through only
+ * when neither took it (somebody without Telegram read that half of their alerts were lost).
+ */
+export function alertsTold(entries: NotifyEntry[]): { alerts: number; failed: number } {
+  const out: { at: number; host: string; words: string; by: NotifyChannel[]; ok: boolean }[] = [];
+  for (const e of [...entries].sort((a, b) => b.at - a.at)) {
+    const host = (e.host ?? "").toLowerCase(), words = plainWords(e.what), ok = e.ok || Boolean(e.passed);
+    const twin = out.find((x) => x.host === host && !x.by.includes(e.channel) && x.at - e.at < 60_000 && words && x.words && (x.words.startsWith(words) || words.startsWith(x.words)));
+    if (twin) {
+      twin.by.push(e.channel);
+      twin.ok ||= ok;
+    } else out.push({ at: e.at, host, words, by: [e.channel], ok });
+  }
+  return { alerts: out.length, failed: out.filter((x) => !x.ok).length };
+}
+
 /** What the folded list says about itself. `bad`: some didn't get through. */
-export function toldSays(counts: { phone: number; telegram: number; failed: number } | null, when: string): { text: string; bad?: boolean } {
+export function toldSays(counts: { alerts: number; failed: number } | null, when: string): { text: string; bad?: boolean } {
   if (!counts) return { text: "Looking…" };
-  const n = counts.phone + counts.telegram;
+  const n = counts.alerts;
   if (!n) return { text: `Nothing ${when}.` };
   if (!counts.failed) return { text: n === 1 ? `1 alert ${when}, and it got through.` : `${n} alerts ${when}, all got through.` };
   return { text: counts.failed === n ? `${n === 1 ? "1 alert" : `${n} alerts`} ${when}, and ${n === 1 ? "it didn't get" : "none got"} through.` : `${counts.failed} of ${n} alerts ${when} didn't get through.`, bad: true };

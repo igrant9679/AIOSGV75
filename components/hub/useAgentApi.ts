@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { readAnswer } from "@/lib/apiAnswer";
 import { useParts } from "./useParts";
 
-/** Rules 143-146: the agents' pages share this: read every `every` ms, post actions, one busy key, one message. `query`: for the reads only. */
+/** Rules 143-146: the agents' pages share this: read every `every` ms, post actions, one busy key, one message. `query`: for the reads only.
+ *  `failed`: for a button inside a list: why it didn't work stands beside it, not above the list, where nobody looks (rule 348). */
 export function useAgentApi<V extends { error?: string }>(api: string, every = 15_000, what = "this agent", query = "") {
   const [v, setV] = useState<V | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -17,7 +18,7 @@ export function useAgentApi<V extends { error?: string }>(api: string, every = 1
     return () => clearInterval(t);
   }, [load, every]);
   const run = useCallback(
-    async (key: string, body: unknown, done?: (j: Record<string, unknown>) => string): Promise<Record<string, unknown> | null> => {
+    async (key: string, body: unknown, done?: (j: Record<string, unknown>) => string, failed?: (why: string) => void): Promise<Record<string, unknown> | null> => {
       setBusy(key);
       setMsg(null);
       try {
@@ -27,7 +28,7 @@ export function useAgentApi<V extends { error?: string }>(api: string, every = 1
         load();
         return j;
       } catch (e) {
-        setMsg((e as Error).message);
+        (failed ?? setMsg)((e as Error).message);
         return null;
       } finally {
         setBusy(null);

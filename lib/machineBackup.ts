@@ -74,6 +74,16 @@ export function backupOffHere(): boolean {
 }
 export async function setBackupOffHere(off: boolean): Promise<void> {
   await writeJson(LOCAL, { off, at: Date.now() });
+  await shareOff().catch(() => {});
+}
+
+/** The other machines hear that this one is left out, so its old copy doesn't read as a late one there (rule 349). */
+async function shareOff(): Promise<void> {
+  if (!(await vaultAvailable())) return;
+  const f = path.join(statusDir(), `${os.hostname()}.json`);
+  const was = readJson<Record<string, unknown> | null>(f, null);
+  const off = backupOffHere();
+  if (was && typeof was.host === "string" && (was.off === true) !== off) await writeJson(f, { ...was, off });
 }
 
 /** Save the setting for every machine: the folder must be inside the synced library (as Project outputs). */
@@ -481,7 +491,7 @@ async function publishStatus(label: string, st: BackupState, requestedBy: string
   if (!(await vaultAvailable())) return;
   const { restore: _r, ...rest } = st;
   void _r;
-  await writeJson(path.join(statusDir(), `${os.hostname()}.json`), { host: os.hostname(), label, requestedBy, ...rest, leftOut: rest.leftOut.slice(0, 20), errors: rest.errors.slice(0, 20) });
+  await writeJson(path.join(statusDir(), `${os.hostname()}.json`), { host: os.hostname(), label, requestedBy, off: backupOffHere(), ...rest, leftOut: rest.leftOut.slice(0, 20), errors: rest.errors.slice(0, 20) });
 }
 
 /** Every machine's last backup, from the vault (this machine's from its own state). */
@@ -490,7 +500,7 @@ export async function fleetBackupStatus(): Promise<Record<string, unknown>[]> {
   for (const n of await fsp.readdir(statusDir()).catch(() => [] as string[])) {
     if (!n.endsWith(".json")) continue;
     const j = readJson<Record<string, unknown> | null>(path.join(statusDir(), n), null);
-    if (j && typeof j.host === "string" && j.host !== os.hostname()) out.push({ host: j.host, label: j.label, startedAt: j.startedAt, finishedAt: j.finishedAt, copied: j.copied, unchanged: j.unchanged, bytes: j.bytes, perCategory: j.perCategory, errors: (j.errors as unknown[] | undefined)?.length ?? 0, error: j.error, running: j.running });
+    if (j && typeof j.host === "string" && j.host !== os.hostname()) out.push({ host: j.host, label: j.label, startedAt: j.startedAt, finishedAt: j.finishedAt, copied: j.copied, unchanged: j.unchanged, bytes: j.bytes, perCategory: j.perCategory, errors: (j.errors as unknown[] | undefined)?.length ?? 0, error: j.error, running: j.running, off: j.off === true });
   }
   return out;
 }
@@ -515,6 +525,7 @@ export async function backupTick(): Promise<void> {
   const here = backupFolderHere(cfg);
   if (here && fs.existsSync(here)) await keepOnlineOnly(here).catch(() => {});
   if (Date.now() - failedAt < AGAIN_MS) return;
+  if (backupOffHere()) await shareOff().catch(() => {}); // left out on an older version: nobody was told
   if (backupDue({ enabled: cfg.enabled, off: backupOffHere(), hour: cfg.hour, now: new Date(), lastDay: readState().lastDay, running })) await runBackup("schedule");
 }
 

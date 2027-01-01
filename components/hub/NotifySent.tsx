@@ -67,8 +67,9 @@ export function NotifySent() {
 
   const stale = view?.machines.filter((m) => !m.self && Date.now() - m.publishedAt > 7 * 3_600_000) ?? [];
   const when = SPANS.find(([v]) => v === span)![2];
+  const says = toldSays(view ? (view.told ?? { alerts: view.counts.phone + view.counts.telegram, failed: view.counts.failed }) : null, when);
   return (
-    <FoldCard title="What you were told" says={err && !view ? { text: err, bad: true } : toldSays(view?.counts ?? null, when)}>
+    <FoldCard title="What you were told" says={err && !view ? { text: err, bad: true } : says}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="studio-seg flex gap-1">
           {SPANS.map(([v, l]) => (
@@ -93,7 +94,7 @@ export function NotifySent() {
         )}
       </div>
       <p className="mt-2 text-[12px] leading-relaxed text-ink-dim">
-        {toldSays(view?.counts ?? null, when).text} Every phone notification and Telegram message of your machines is here; a tap shows the whole text, which machine sent it and to which devices.
+        {says.text} Every phone notification and Telegram message of your machines is here; a tap shows the whole text, which machine sent it and to which devices.
       </p>
       {err && <p className="mt-2 text-[12px]" style={{ color: ACCENTS.amber.base }}>{err}</p>}
       {view && view.entries.length > 0 && (

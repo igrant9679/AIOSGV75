@@ -86,7 +86,9 @@ export function deviceState(o: { mine: boolean; known: boolean | null; sameNetwo
   return o.sameNetwork ? "lost" : "elsewhere";
 }
 
-/** The owner's alerts go somewhere other than the devices signed up here; null when they do reach them. */
+/** Where the owner's alerts go instead of to the devices signed up here; null when these get them. */
+export const alertsElsewhere = (mode: AlertsTo, hermes?: string | null): string | null => (mode === "telegram" ? "Telegram" : mode === "hermes" && hermes ? "the Hermes app" : null);
+/** …and what a device that is signed up says about it. */
 export function deviceBypassed(mode: AlertsTo, hermes?: string | null): string | null {
   if (mode === "telegram") return "This device is signed up, but your alerts go to Telegram, so it only gets a test.";
   if (mode === "hermes" && hermes) return "This device is signed up, but your alerts go to the Hermes app, so it gets one only when Hermes can't be reached.";
@@ -96,16 +98,18 @@ export function deviceBypassed(mode: AlertsTo, hermes?: string | null): string |
 export type DeviceIs = ReturnType<typeof deviceState> | "checking" | "unsupported" | "ios-install" | "blocked";
 /**
  * Rule 350: the Inbox's notification settings in one line, folded: does this device get them, and do others? `others` =
- * the devices on the list besides this one; `phone` = this is a phone or tablet. `bad` when somebody would wait for a
- * ring that never comes; `open` when the next step is a button inside.
+ * the reader's own devices besides this one (an assistant's phone isn't told what the owner is); `phone` = this is a phone
+ * or tablet; `elsewhere` = where the alerts go when not to devices. `bad` when somebody would wait for a ring that never
+ * comes; `open` when the next step is a button inside.
  */
-export function deviceSays(o: { state: DeviceIs; others: number; phone: boolean; viewer?: boolean; viaHome?: boolean; bypassed?: boolean; unsure?: boolean }): { text: string; bad?: boolean; open?: boolean } {
+export function deviceSays(o: { state: DeviceIs; others: number; phone: boolean; viewer?: boolean; viaHome?: boolean; elsewhere?: string | null; unsure?: boolean }): { text: string; bad?: boolean; open?: boolean } {
   if (o.viaHome) return { text: "They come to you through your own network." };
   if (o.state === "checking") return { text: "Looking…" };
   const rest = o.others === 1 ? "1 other device" : `${o.others} other devices`;
+  if (o.elsewhere) return { text: o.state === "on" ? `On here, but your alerts go to ${o.elsewhere}.` : `They go to ${o.elsewhere}.` };
   if (o.state === "lost") return { text: "This device fell off the list, so nothing reaches it. Switch them on again.", bad: true, open: true };
   if (o.unsure) return { text: "One device on the list may be your iPad or iPhone: say which it is.", bad: true };
-  if (o.state === "on") return { text: o.bypassed ? "On here, but your alerts go somewhere else." : `On here${o.others ? `, and on ${rest}` : ""}.` };
+  if (o.state === "on") return { text: `On here${o.others ? `, and on ${rest}` : ""}.` };
   if (o.viewer) return { text: "Off here. Switch them on to get the morning brief." };
   if (o.others && !o.phone) return { text: `Not on this device. ${o.others === 1 ? "1 other device gets" : `${o.others} other devices get`} them.` };
   const how = o.state === "blocked" ? "blocked in this browser" : o.state === "ios-install" ? "only from the home screen here" : o.state === "unsupported" ? "not possible in this browser" : "off";
