@@ -15,13 +15,14 @@ const card = (m, more = {}) => ({ id: cardId(m, null), kind: "fleet", kindLabel:
 {
   // the ids are the real cards' own: a change of their shape must not quietly empty the table
   const soon = machine("PC2"), out = machine("PC-3", { problem: "out", since: now - h, endsAt: undefined, latest: undefined });
-  assert.deepEqual(cardOf(card(soon).id), { tool: "claude", host: "pc2" });
+  assert.deepEqual(cardOf(card(soon).id), { tool: "claude", host: "pc2", soon: true });
   assert.deepEqual(cardOf(card(out).id), { tool: "claude", host: "pc-3" });
   assert.deepEqual(cardOf(codexCard({ ...out, state: "out" }, null, now).id), { tool: "codex", host: "pc-3" });
   assert.equal(cardOf(cardId(soon, "garden")), null, "another network's machine isn't on this table");
   assert.equal(cardOf(codexCard({ ...out, state: "out" }, { id: "garden", name: "Garden" }, now).id), null);
   assert.ok(fs.readFileSync(new URL("../lib/board.ts", import.meta.url), "utf8").includes("id: `fleet:ultra:${p.host}:${b.name}:${b.signIn?.state}:${b.signIn?.since ?? 0}`"), "a Hermes Bot's card still has this id (lib/board.ts): cardOf reads it");
   assert.deepEqual(cardOf("fleet:ultra:PC1:neon:expired:17"), { tool: "hermes", host: "pc1", bot: "neon" });
+  assert.equal(cardOf("fleet:ultra:PC1:neon:soon:17").soon, true);
   console.log("ok - a card is put on the machine it is about, by the ids the Board really gives");
 
   const list = renewalsOf([
@@ -38,7 +39,10 @@ const card = (m, more = {}) => ({ id: cardId(m, null), kind: "fleet", kindLabel:
   const [claude, hermes] = withRenewals([{ tool: "claude", machines: [cell("pc2"), cell("PC-3"), cell("PC4")] }, { tool: "hermes", machines: [cell("PC1", { plan: "google-ai-ultra" })] }], [...list, { id: "fleet:ultra:PC1:neon:expired:17" }]);
   assert.deepEqual(claude.machines.map((m) => cellSay(m, now)), [{ mark: "wait", say: "ends by 4 Jan" }, { mark: "wait", say: "needs a sign-in" }, { mark: "ok", say: "signed in" }], "a sign-in that ends this week isn't called ready");
   assert.deepEqual(cellSay(hermes.machines[0], now), { mark: "wait", say: "neon needs a sign-in" });
-  assert.equal(cellSay(claude.machines[0], now + 4 * d).say, "needs a sign-in", "once it has ended");
+  assert.equal(cellSay(claude.machines[0], now + 4 * d).say, "ends any day now", "it works until its machine says it doesn't");
+  const range = withRenewals([{ tool: "claude", machines: [cell("PC2")] }], renewalsOf([card(machine("PC2", { endsFrom: now + d, latest: undefined }))]));
+  assert.equal(cellSay(range[0].machines[0], now).say, "ends from 2 Jan on", "the first day it may end isn't the last one it works");
+  assert.deepEqual(renewalsOf([{ ...card(out), href: "/command" }, { ...card(out), href: "/x?signin=1", hrefLabel: "Sign in again" }]).map((r) => r.label), ["Open", "Sign in again"], "the button says what it does in the Inbox");
   const two = withRenewals([{ tool: "hermes", machines: [cell("PC1")] }], [{ id: "fleet:ultra:PC1:one:expired:1" }, { id: "fleet:ultra:PC1:two:soon:1", ends: now + d }]);
   assert.equal(cellSay(two[0].machines[0], now).say, "one needs a sign-in", "the more pressing of two");
   console.log("ok - a machine's sign-in says what its card says");

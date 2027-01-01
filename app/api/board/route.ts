@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
  *                  Done items are folded for reading (rule 241): Daedalus's own updates are one line (rule 289), several replies to one
  *                  session are one, read-only looks are counted in `folded` and not listed. GET /api/flow has every request.
  * GET ?count=1   → { waiting, running }  (the top bar's chip)
- * GET ?done=1    → { groups[] {id, key?, title, machine, on, lines[] {at, text, steps?}}, other[], upkeep[], total }  what sessions got done in the last
+ * GET ?done=1    → { groups[] {id, key?, title, machine, on, lines[] {at, text, steps?, n?}}, other[], upkeep[], total }  what sessions got done in the last
  *                  24 hours in their own words, a block for each, also of runs that ended (rule 345)
  * GET ?fresh=1   → waits for a board built after this call (the Board page, right after an action)
  * Each item carries its own action buttons (calls to the API its page already uses).
@@ -26,7 +26,7 @@ export async function GET(req: Request) {
     const board = q.get("fresh") === "1" ? await freshBoard() : (await currentBoard()).board;
     const { role } = await actorOf(req);
     const b = boardFor(board, role);
-    if (q.get("done") === "1") return Response.json(await doneToday(foldBoard(b).items, role));
+    if (q.get("done") === "1") return Response.json(await doneToday(b.items, role));
     if (q.get("count") === "1") return Response.json({ waiting: b.counts.waiting, running: b.counts.running });
     return Response.json(foldBoard(b));
   } catch (e) {

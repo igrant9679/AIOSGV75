@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { byState, cellSay, keySay, lentSay, listed, planSay, shortModel, type Cell, type KeyMachine, type KeyRow, type Mark, type Plan, type Renewal } from "@/lib/connectionRules";
+import { byState, cellSay, endsSay, keySay, lentSay, listed, planSay, shortModel, type Cell, type KeyMachine, type KeyRow, type Mark, type Plan, type Renewal } from "@/lib/connectionRules";
 import { counted } from "@/lib/countWords";
 import { untilSay } from "@/lib/snoozeRules";
 import PlanCosts from "./hub/PlanCosts";
@@ -20,6 +20,8 @@ interface View {
   at: number;
   signins: { tool: string; machines: Cell[] }[];
   renewals?: Renewal[] | null;
+  /** the list of sign-ins that need the owner isn't made yet, or a newer one is on its way */
+  checking?: boolean;
   models: { id: string; name: string; provider: string; model: string; local: boolean; ready: boolean; autoRoute: boolean }[];
   services: { id: string; name: string; ok: boolean; detail: string; manage: string }[];
   machines: { label: string; localModel?: string }[];
@@ -40,7 +42,7 @@ const Row = ({ r, now }: { r: Renewal; now: number }) => (
     <span className="pt-1"><Dot mark="wait" /></span>
     <div className="min-w-0 flex-1">
       <p className="text-[13px] font-semibold text-ink">{r.title}</p>
-      {r.ends && r.ends > now ? <p className="text-[12px] text-ink-faint">Ends by {untilSay(r.ends, now)}.</p> : null}
+      {r.ends ? <p className="text-[12px] text-ink-faint">{r.ends > now ? (r.endsFirst ? `Works until ${untilSay(r.ends, now)} at least.` : `Ends by ${untilSay(r.ends, now)}.`) : `Ends ${endsSay(r, now)}.`}</p> : null}
       {r.detail && (
         <details className="text-[12px]">
           <summary className="flex min-h-[28px] w-fit cursor-pointer list-none items-center text-ink-faint underline hover:text-ink">What this is</summary>
@@ -48,7 +50,7 @@ const Row = ({ r, now }: { r: Renewal; now: number }) => (
         </details>
       )}
     </div>
-    {r.href && <Link href={r.href} className={btn}>{r.href.startsWith("/command") || r.href.startsWith("/environments") ? "Open" : "Sign in again"}</Link>}
+    {r.href && <Link href={r.href} className={btn}>{r.label ?? "Open"}</Link>}
   </li>
 );
 
@@ -68,6 +70,17 @@ export default function ConnectionsSection() {
     setChecking(false);
   }, []);
   useEffect(() => void load(), [load]);
+  // the sign-ins that need the owner come from the Inbox's list, which takes its time just after a start: asked again, not for ever
+  const [looks, setLooks] = useState(0);
+  const again = Boolean(v?.checking) && looks < 12;
+  useEffect(() => {
+    if (!again || checking) return;
+    const t = setTimeout(() => {
+      setLooks((n) => n + 1);
+      void load();
+    }, 10_000);
+    return () => clearTimeout(t);
+  }, [again, checking, load]);
   const [tests, setTests] = useState<Record<string, TestResult | "…">>({});
   const test = async (id: string) => {
     setTests((x) => ({ ...x, [id]: "…" }));
@@ -113,7 +126,7 @@ export default function ConnectionsSection() {
             <p className="pt-2"><b className="text-ink">Shared keys</b>: one machine, the primary, hands them out over your home network. They are compared by fingerprint only, a key&apos;s value is never shown, and Anthropic and OpenAI keys are never shared. <i>None yet</i>: the primary gives it the key on its next pass (within 10 minutes) if that machine allows changes from your other machines; one that is <i>away</i> can&apos;t be reached on your home network and gets it when it can. <i>A different one</i> is kept on purpose until you change that key on any machine; then the new one goes everywhere. <i>Not reported</i>: an older version, or no news from it yet.</p>
           </HowItWorks>
         </div>
-        <button type="button" className={btn} onClick={() => void load()} disabled={checking}>{checking ? "Checking…" : "Check all"}</button>
+        <button type="button" className={btn} onClick={() => { setLooks(0); void load(); }} disabled={checking}>{checking ? "Checking…" : "Check all"}</button>
       </div>
       {msg && <p className="text-[12px]" style={{ color: msg.bad ? "var(--ac-rose)" : "var(--ac-lime)" }}>{msg.text}</p>}
       {v.notReached?.length ? <p className="text-[12px] text-ink-faint">Couldn&apos;t reach {listed(v.notReached)}: what stands here is the last {v.notReached.length === 1 ? "it" : "they"} said.</p> : null}
@@ -135,7 +148,9 @@ export default function ConnectionsSection() {
         </Panel>
       ) : v.renewals ? (
         <p className="flex items-center gap-2 text-[13px] text-ink-dim"><Dot mark="ok" /> No sign-in needs you.</p>
-      ) : null}
+      ) : (
+        <p className="flex items-center gap-2 text-[13px] text-ink-dim"><Dot mark="none" /> {again ? "Still checking which sign-ins need you…" : <span>Couldn&apos;t check which sign-ins need you: <Link href="/inbox" className="underline hover:text-ink">your Inbox</Link> has them.</span>}</p>
+      )}
 
       <Panel title="AI sign-ins, by machine" right={<Link href="/fleet" className={link}>Manage in Fleet</Link>}>
         <ul className="flex flex-col px-5 py-2 md:hidden">

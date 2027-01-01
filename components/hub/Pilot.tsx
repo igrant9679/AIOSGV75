@@ -395,6 +395,7 @@ function Story({ p }: { p: PilotView }) {
                 {l.steps.map((s, j) => (
                   <li key={j} className="break-words">· {s}</li>
                 ))}
+                {l.made && l.made > l.steps.length && <li className="text-ink-faint">and {l.made - l.steps.length} before these</li>}
               </ul>
             )}
           </li>

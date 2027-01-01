@@ -114,6 +114,8 @@ export interface BoardItem {
   same?: string[];
   /** what it warns of happens then: a snooze is over before it */
   ends?: number;
+  /** `ends` is the first moment it may be, not the last (rule 346) */
+  endsFirst?: boolean;
   /** rule 301: on the page only, one at a time: this is one question of a card that holds several */
   part?: AskPart;
   /** rule 299: it has to be answered by then; `soon`: within a day; `remind`: the phone is told once more, once for each `at` */
@@ -392,7 +394,7 @@ export async function buildBoard(): Promise<Board> {
 
   for (const r of snap.runs ?? []) {
     const state: BoardState = r.status === "awaiting_approval" ? "waiting" : r.status === "done" ? "done" : r.status === "failed" || r.status === "stopped" ? "failed" : r.status === "paused" ? "pending" : "running";
-    items.push({ id: `run:${r.id}`, kind: "run", kindLabel: "Project run", title: r.title, detail: `${r.done} of ${r.tasks} steps done · ${r.status.replace("_", " ")}`, state, machine: r.machine, href: "/runs", actions: r.status === "awaiting_approval" ? [{ label: "Approve the plan", style: "primary", method: "POST", path: "/api/runs", body: { action: "approve", id: r.id } }, { label: "Reject", style: "danger", method: "POST", path: "/api/runs", body: { action: "reject", id: r.id } }] : undefined });
+    items.push({ id: `run:${r.id}`, kind: "run", kindLabel: "Project run", title: r.title, detail: `${r.done} of ${r.tasks} steps done · ${r.status.replace("_", " ")}`, state, machine: r.machine, at: r.at, href: "/runs", actions: r.status === "awaiting_approval" ? [{ label: "Approve the plan", style: "primary", method: "POST", path: "/api/runs", body: { action: "approve", id: r.id } }, { label: "Reject", style: "danger", method: "POST", path: "/api/runs", body: { action: "reject", id: r.id } }] : undefined });
   }
   // rule 183: project reports written in the last day and a half (the Work home writes the scheduled ones)
   try {
@@ -400,7 +402,7 @@ export async function buildBoard(): Promise<Board> {
     items.push(...reportBoardItems(await reportsP, Date.now(), undefined, (id) => snoozeHolds(id, snoozes)));
   } catch {}
 
-  for (const m of snap.missions ?? []) items.push({ id: `mission:${m.id}`, kind: "mission", kindLabel: "Mission", title: m.title, detail: m.strategy, state: m.status === "running" ? "running" : m.status === "error" || m.status === "failed" ? "failed" : "done", href: "/missions" });
+  for (const m of snap.missions ?? []) items.push({ id: `mission:${m.id}`, kind: "mission", kindLabel: "Mission", title: m.title, detail: m.strategy, state: m.status === "running" ? "running" : m.status === "error" || m.status === "failed" ? "failed" : "done", at: m.at, href: "/missions" });
 
   // session jobs: this machine's list (what it started and what it was asked to run)
   try {

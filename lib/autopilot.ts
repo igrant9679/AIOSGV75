@@ -8,7 +8,7 @@ import {
   cleanKeep,
   decide,
   didLine,
-  didSteps,
+  didParts,
   adviceLines,
   adviseForMe,
   askedForAdvice,
@@ -815,7 +815,7 @@ async function step(id: string): Promise<void> {
   const d = hand.busy || (hand.owner?.here && at - (hand.owner.wroteAt ?? 0) < HERE_MS) ? ({ action: "wait", why: "You are in the session yourself." } as const) : decide(run, last, checks, at, { paused: isPaused(), asked: asked ? asked.text : null, suggest, owner: hand.owner });
   if (d.action === "rest") return; // only a run that goes on until it is stopped rests
 
-  const made = job?.status === "done" && !atWork ? didSteps((await farOf(run.key ?? job.resultKey, turnStart(job)))?.steps ?? []) : [];
+  const made = job?.status === "done" && !atWork ? didParts((await farOf(run.key ?? job.resultKey, turnStart(job)))?.steps) : {};
   // what the last turn said: the session it landed in, and new things to test
   const harvest = (r: AutopilotRun) => {
     if (!job || job.status !== "done") return;
@@ -823,7 +823,7 @@ async function step(id: string): Promise<void> {
     const found = harvestTests(job.reply);
     if (found.length) r.tests = mergeTests(r.tests, found, r.turns, Date.now(), (i) => `t-${Date.now().toString(36)}${i}${Math.random().toString(36).slice(2, 4)}`);
     const did = didLine(withoutLists(last?.reply));
-    if (did) r.did = addDid(r.did ?? [], { turn: r.turns, at: last?.finishedAt ?? Date.now(), text: did, ...(made.length ? { steps: made } : {}) });
+    if (did) r.did = addDid(r.did ?? [], { turn: r.turns, at: last?.finishedAt ?? Date.now(), text: did, ...made });
   };
 
   if (d.action === "wait") {
@@ -1008,7 +1008,7 @@ async function stepUntil(
 
   /** the session the last message landed in: the same one, or the one a new run started */
   const landed = job?.status === "done" && /^[a-z]+:[\w-]{6,80}$/.test(job.resultKey ?? "") ? job.resultKey : undefined;
-  const made = over && job && since === undefined ? didSteps((await farOf(landed ?? run.key, turnStart(job)))?.steps ?? []) : [];
+  const made = over && job && since === undefined ? didParts((await farOf(landed ?? run.key, turnStart(job)))?.steps) : {};
   /** what the turn that just ended left behind */
   const harvest = (r: AutopilotRun) => {
     if (landed) r.key = landed;
@@ -1026,7 +1026,7 @@ async function stepUntil(
     const text = needs.opening(plain, 300);
     if (text) r.last = { at: last?.finishedAt ?? now, text };
     const did = since === undefined && facts.worked !== false ? didLine(plain) : undefined;
-    if (did) r.did = addDid(r.did ?? [], { turn: r.turns, at: last?.finishedAt ?? now, text: did, ...(made.length ? { steps: made } : {}) });
+    if (did) r.did = addDid(r.did ?? [], { turn: r.turns, at: last?.finishedAt ?? now, text: did, ...made });
   };
 
   if (d.action === "stop") {
