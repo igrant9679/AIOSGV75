@@ -25,12 +25,14 @@ export async function codexListens(id: string | undefined): Promise<boolean | un
   return canQueue();
 }
 
-/** Hand it over. Throws, with Codex's own words, when it wasn't taken. */
+/** Hand it over. Throws, with Codex's own words, when it wasn't taken; taken is what its exit says, whatever words it uses for it. */
 export async function tellCodex(id: string, text: string, cwd?: string): Promise<void> {
   // as one word behind "=": a message may begin with a dash
   const how = howToStart("codex", ["queue", "--thread", id, `--message=${text}`], { cwd });
   if ("why" in how) throw new Error(how.why);
   if (how.verbatim) throw new Error("Codex's own program wasn't found on this computer, only a script that starts it.");
+  const began = Date.now();
   const r = await runQuiet(how.file, how.args, { timeoutMs: 60_000, env: cleanEnv(), cwd });
-  if (r.code !== 0 || !/queued message/i.test(r.out)) throw new Error((r.err || r.out).split("\n").filter((l) => l.trim() && !/^WARNING:/i.test(l)).join(" ").trim().slice(-400) || "Codex didn't take the message.");
+  if (r.code === -1 && Date.now() - began > 55_000) throw new Error("Codex gave no answer within a minute, so it may have the message or not. Look into the session before you send it again.");
+  if (r.code !== 0) throw new Error((r.err || r.out).split("\n").filter((l) => l.trim() && !/^WARNING:/i.test(l)).join(" ").trim().slice(-400) || "Codex didn't take the message.");
 }

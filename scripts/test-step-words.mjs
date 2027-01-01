@@ -15,6 +15,12 @@ assert.equal(w("Bash", { command: "python - <<'EOF'\nimport sys\nprint(1)\nEOF" 
 assert.equal(w("Bash", { command: "cd /c/work && NODE_ENV=production NAME='a b' npm run build" }), "Running npm run build");
 assert.equal(w("Bash", {}), "Running a command");
 assert.equal(w("Bash", { command: "cd /c/x" }), "Running cd /c/x");
+assert.equal(w("Bash", { command: "git clone --depth 1 https://github.com/garden/shop-tools.git work/shop-tools" }), "Running git clone --depth 1 github.com/…/shop-tools.git work/shop-tools");
+assert.equal(w("Bash", { command: "curl -s https://me:pw@garden.example/a?key=1" }), "Running curl -s garden.example/a");
+assert.equal(w("Bash", { command: "Get-Content work\\tools\\skills\\beds\\SKILL.md; ls work/tools/skills/beds/" }), "Running Get-Content SKILL.md; ls beds");
+assert.equal(w("Bash", { command: "node build.mjs --out=C:/Users/me/shop/dist" }), "Running node build.mjs --out=dist");
+assert.equal(w("Bash", { command: "npm test | sed 's/\\x1b//g'" }), "Running npm test | sed 's/\\x1b//g'");
+assert.equal(w("image_gen__imagegen", {}), "Making a picture");
 assert.ok(w("Bash", { command: `node x.mjs ${"a".repeat(500)}` }).length <= 90);
 assert.ok(w("Bash", { command: "x", description: "word ".repeat(100) }).length <= 110);
 

@@ -11,6 +11,7 @@ import { redactSecrets } from "./sessionDigest";
 import { hookStatus, installHooks, removeHooks } from "./hooks";
 import { answeredByResult, askFromTool, asksOwner, ASK_LABEL, autoModeStopped, checkFailureText, opening, permissionSays, stoppedStep, suggestsNext, tapAnswers, waitLasts, type AskReason, type NextStep, type ToolAsk } from "./needsYouRules";
 import { cleanGoing, goingOf, type GoingPick, type GoingTold } from "./keepGoingRules";
+import { toldByWatch } from "./directRules";
 import { drainSpoolFile } from "./hookSpool";
 import { linesBack, linesFrom } from "./growingFile";
 import { SESSION_TOOLS } from "./sessionTools";
@@ -326,6 +327,9 @@ function endedWith(text: string, going: boolean): { kind: EventKind; message: st
   return { kind: "waiting", message: asked.text, ask: asked.reason, said: start && !asked.text.startsWith(start.replace(/…$/, "")) ? start : "", options: tapAnswers(asked), suggest: null };
 }
 
+/** An event comes once. One that is known already takes its place when it is the later one: an end that was a guess (rule 361). */
+const withNewer = (l: SessionEvent[], e: SessionEvent): SessionEvent[] => (l.some((x) => x.id === e.id && x.ts >= e.ts) ? l : [e, ...l.filter((x) => x.id !== e.id)]);
+
 /** One event from scripts/mc-hook.mjs (or the spool), or from the watcher of the programs without a hook (lib/directTurns.ts). */
 export async function ingestHook(body: { source?: string; payload?: Record<string, unknown>; at?: number }): Promise<SessionEvent | null> {
   const p = body.payload ?? {};
@@ -342,6 +346,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
   let windowOnly = false;
   let stopped = false; // rule 284
   let onlyThere = false; // rule 361
+  let stamp = at; // what the event is known by
   let going: GoingTold | undefined; // rule 250
   let askedAfter: number | undefined; // rule 259: a card from the middle of a turn, that long after the owner wrote
   const cwd = String(p.cwd ?? "");
@@ -414,21 +419,37 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
     } else return null;
   } else {
     sessionId = String(p["thread-id"] ?? p.thread_id ?? "");
+    // Codex's own hook, about a turn that was read from its file already
+    if (p.watched !== true && p.type === "agent-turn-complete" && toldByWatch(at, (await readStore()).own.filter((e) => e.key === `${tool}:${sessionId}`))) return null;
     message = String(p["last-assistant-message"] ?? "");
     const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined);
     if (n(p["turn-ms"]) !== undefined) stats = { turnMs: n(p["turn-ms"]), filesChanged: 0, toolCalls: n(p["tool-calls"]) ?? 0, lastText: message };
+    stamp = n(p["turn-began"]) ?? at;
     if (p.type === "turn-stopped") {
       // whoever sits there stopped it: what it asked before is over, and there is nothing to tell
       kind = "finished";
       message = "Stopped before it was done.";
+      stats = undefined;
+    } else if (p.type === "turn-failed") {
+      // an error ended it (its plan is used up, no connection): it doesn't go on by itself
+      kind = "waiting";
+      ask = "action";
+      message = `It stopped with an error: ${message.replace(/\s+/g, " ").trim()}`;
+      if (!SESSION_TOOLS[tool].answers) windowOnly = onlyThere = true;
     } else if (p.type === "turn-asks") {
-      // a question of Codex's own, standing in its window in the middle of a turn
+      // a question of its program's own, standing in its window in the middle of a turn
       kind = "waiting";
       ask = "question";
       windowOnly = true;
+      if (!SESSION_TOOLS[tool].answers) onlyThere = true;
     } else if (p.type === "agent-turn-complete") {
       going = await toldToGo(`${tool}:${sessionId}`);
       ({ kind, message, ask, said, options, suggest } = endedWith(message, Boolean(going)));
+      if (typeof p.asks === "string" && p.asks && kind !== "waiting") {
+        // it asked in a card while it worked on, and nobody has answered
+        said = opening(message, 300);
+        [kind, ask, message, options, suggest] = ["waiting", "question", p.asks, [], null];
+      }
       if (!SESSION_TOOLS[tool].answers) {
         [options, suggest] = [[], null];
         if (kind === "waiting") windowOnly = onlyThere = true;
@@ -452,7 +473,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
     [ask, suggest, options, said] = [undefined, null, [], ""];
   }
   const ev: SessionEvent = {
-    id: `ev-${at.toString(36)}-${sessionId.slice(0, 8)}-${kind[0]}`,
+    id: `ev-${stamp.toString(36)}-${sessionId.slice(0, 8)}-${kind[0]}`,
     host: me(),
     hostLabel: cfg?.label || me(),
     kind,
@@ -477,7 +498,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
   };
   ev.long = !piloted && kind === "finished" && (ev.turnMs ?? 0) >= settings.longMinutes * 60_000;
   await mutate((st) => {
-    if (!st.own.some((e) => e.id === ev.id)) st.own.unshift(ev);
+    st.own = withNewer(st.own, ev);
   });
   void broadcastPeers("/peer/event", { events: [ev] }).catch(() => {});
   schedulePublish();
@@ -574,7 +595,7 @@ export async function ingestRemote(events: SessionEvent[]): Promise<boolean> {
   const good = (events ?? []).filter((e) => e && typeof e.id === "string" && typeof e.host === "string" && e.host !== me() && typeof e.ts === "number").slice(0, 50);
   if (!good.length) return true;
   await mutate((st) => {
-    for (const e of good) if (!st.remote.some((x) => x.id === e.id)) st.remote.unshift(e);
+    for (const e of good) st.remote = withNewer(st.remote, e);
   });
   return true;
 }
