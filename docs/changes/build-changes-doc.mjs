@@ -67,7 +67,7 @@ const SECTIONS = [
     intro: "Codex describes none of its commands, so nearly a third of its steps stood in Daedalus as raw PowerShell (rule 365). Built and tested on 1 January, not released yet.",
     items: [
       { name: "What it reads, searches or runs", date: "1 Jan", what: "A step now says “Reading beds.md and 2 more”, “Searching the files for …”, “Running sourdough.py 1 merge” or “Running a small Python program”. On one computer 564 of 1,886 Codex steps showed the command as typed; now 143 do, mostly short ones such as “Running npm test”." },
-      { name: "Nothing is made to look harmless", date: "1 Jan", what: "A line that also deletes, moves or writes something is never called reading or looking. The exact command is still one press away, and a permission request shows the command itself, as before." },
+      { name: "Nothing is made to look harmless", date: "1 Jan", what: "A line that also deletes, moves or writes something says so. A second reading found eight ways past that, such as a deletion inside another command's brackets; they are closed, and the new words were compared with the old on 12,653 real commands. The exact command is still one press away, and a permission request shows the command itself, as before." },
     ],
   },
   {
@@ -80,6 +80,7 @@ const SECTIONS = [
       { name: "It says what is missing", date: "1 Jan", what: "A file that is no longer in the project is named with that message, and so is a line the file no longer has." },
       { name: "Files on a phone", date: "1 Jan", what: "The Workbench showed a file below the whole list of files. A phone now shows one or the other, with **← Files** to go back." },
       { name: "Repaired: an answer that came late", date: "1 Jan", what: "Picking a second file before a big one had arrived could show the big one in its place, and the same could happen with the list after changing the project. Only the last one asked for is shown now." },
+      { name: "Repaired: back to the same file", date: "1 Jan", what: "After picking another file from the list, a look at **Changes** and back showed the file you had pressed first. The one you picked last stays now. A name with a # in it, such as src/C#/beds.cs, opens that file instead of a folder." },
     ],
   },
   {

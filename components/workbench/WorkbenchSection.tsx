@@ -94,6 +94,11 @@ export default function WorkbenchSection() {
     setTab("files");
     setView("work");
   }, []);
+  /** another one was picked from the list: that is the one the part opens with when somebody comes back to it */
+  const onShow = useCallback((f: FileSpot | null) => {
+    setShown(f);
+    setWant((w) => (f ? { ...f, n: w?.n ?? 0 } : null));
+  }, []);
 
   // /workbench?folder=&host=&session=&file=&line=
   useEffect(() => {
@@ -702,7 +707,7 @@ export default function WorkbenchSection() {
                   </p>
                 )}
                 {tab === "changes" && !status && !statusErr && <p className="py-6 text-center text-xs text-ink-faint">Reading the folder…</p>}
-                {tab === "files" && <FilesView place={place} changed={changedSet} refreshKey={sig} want={want} onShow={setShown} />}
+                {tab === "files" && <FilesView place={place} changed={changedSet} refreshKey={sig} want={want} onShow={onShow} />}
                 {(tab === "terminal" || tab === "preview") &&
                   (place.local ? (
                     tab === "terminal" ? <TerminalView place={place} owner={isOwner} /> : <div className="machine-only"><PreviewView place={place} owner={isOwner} /></div>

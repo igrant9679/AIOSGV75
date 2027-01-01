@@ -106,6 +106,52 @@ const long = performance.now();
 for (const s of ["a ".repeat(40_000), "(".repeat(50_000), "'\"".repeat(30_000), "a | ".repeat(20_000), "<<".repeat(30_000), "$a='x';".repeat(9_000), "@'\n".repeat(9_000), "\\ ".repeat(30_000)]) c(s);
 assert.ok(performance.now() - long < 1_500, "a very long line takes no time");
 
+// rule 365, what an outside reading found (2027-01-01): a line that changes something may never read as a mere look
+const says = (cmd) => w("exec_command", { cmd });
+const isLook = (cmd) => /^(?:Reading|Searching|Looking|Waiting|Making a folder)/.test(says(cmd));
+for (const c of [
+  // a shell in a shell, and what comes after it
+  'bash -c "rm -rf beds"; ls', "bash -c 'bash -c \"rm hens.md\"'; ls", 'powershell -Command "Remove-Item beds.md"; ls', 'cmd /c "type hens.md & del beds.md"',
+  'bash -euo pipefail -c "rm hens.md"; ls', 'bash -c "$CMD"; ls', "source ./roof.sh; ls", "Import-Module ./roof.psm1; ls", "cat roof.sh | bash -s",
+  // one "&" lets a command run on beside the next
+  "npm run dev & ls", "cd barn && rm hens.md & ls",
+  // what stands in brackets is carried out first
+  'ls "$(rm -rf beds)"', "echo `npm publish`; ls", "R=$(npm publish); ls", "X=${Y:-$(npm publish)}; ls", "X=$(git branch -D old); ls", "X=$(git log > hens.md); ls", "X=$(curl -sX DELETE http://barn.example/); ls",
+  "Get-Content (Remove-Item hens.md -PassThru)", 'Write-Output "$(Remove-Item hens.md)"; gci', "(Remove-Item hens.md); ls", 'sed -n "$(rm hens.md)p" beds.md', "cat beds.md | tee >(rm hens.md)",
+  // PowerShell's blocks
+  "gci | % { Remove-Item $_ }", "gci | % { $_ | Remove-Item }", "gci | % { if ($_.Length -gt 5) { rm $_ } }", "gci | % { $_.Delete() }", "gci | % { $_.Name > hens.md }", "gci | % { . $_ }", "gci | % { 7z x $_ }", "gci | % { $x = Remove-Item $_ }",
+  'gci | Select-Object @{n="a";e={ri $_}}', "gci | Sort-Object { $_.Kill() }", "gci | % { @{ A = 1; B = ri $_ } }",
+  // what comes after a note or a text written out in the line
+  "ls # and then\nrm hens.md", "cat <<< 'hens'; rm beds.md", "cat <<EOF; rm beds.md\nhello\nEOF", "cat <<'EOF' > hens.md\nit's\nEOF\nnpm publish", "cat <<A <<B\na\nA\nb\nB\nrm hens.md", `cat > hens.md <<'EOF'\n${"a line of text\n".repeat(900)}EOF\ngit push --force`,
+  // what comes after a "|"
+  "ls | sort -o hens.md", "ls | uniq a b", "cat hens.md | sed 's/a/b/w beds.md'", "cat hens.md | awk '{print > \"beds.md\"}'", "find . -name '*.md' | xargs rm", "for f in *; do echo $f; done | xargs rm", "true | rm hens.md", "echo x >| beds.md", "ls &> beds.md",
+])
+  assert.ok(!isLook(c), `${c.slice(0, 90)} → ${says(c)}`);
+// and what only looks still does
+for (const c of [
+  "gci|%{$_.Name}", "gci | ? { $_.Name -match 'x' } | % { Get-Content $_.FullName }", "gci | % { $n = $_.Name; $n.ToUpper() }", "gci | % { [pscustomobject]@{ Name = $_.Name; MB = [math]::Round($_.Length / 1MB, 1) } }",
+  "gci | % { ffprobe -v error -show_entries stream=codec_name,width -of csv $_.FullName }", 'echo "$(date) $(git rev-parse HEAD)"; ls', "X=$(( $(wc -l < hens.md) + 1 )); ls", "echo 'a `rm x`'; ls", "ls 2>&1 |& grep hens", "ls >&2", "cat hens.md &>/dev/null",
+  'echo "=== a new-tab GET ==="; grep -rn "const key = \\`" src | head', 'sed -n "$(grep -n hens beds.md | cut -d: -f1)p" beds.md', "(gci).Count", "# first\nls",
+])
+  assert.ok(isLook(c), `${c.slice(0, 90)} → ${says(c)}`);
+assert.equal(says("bash -lc 'bash -c \"rm hens.md\"'"), "Deleting hens.md");
+assert.equal(says("cmd /c type hens.md"), "Reading hens.md");
+assert.equal(w("shell", { command: ["bash", "-lc", 'grep -n "it\'s" beds.md'] }), "Searching the files for “it's”");
+// the names it says are the ones the command was given
+for (const [cmd, words] of [
+  ["del /q /s hens.md", "Deleting hens.md"], ["copy /y hens.md beds.md", "Copying hens.md"], ["cp -t barn hens.md", "Copying hens.md"], ["rm /tmp/hens.md", "Deleting hens.md"], ["wc -l < hens.md", "Reading hens.md"],
+  ["grep -c hens beds.md", "Searching the files for “hens”"], ["grep -e hens beds.md", "Searching the files for “hens”"], ["grep -- -x beds.md", "Searching the files for “-x”"], ['grep -rn --include "*.md" hens barn', "Searching the files for “hens”"],
+  ['findstr /c:"opening hours" hens.md', "Searching the files for “opening hours”"], ["grep -f words.txt hens.md", "Searching the files"], ["sed -n -e '1,5p' hens.md", "Reading hens.md"], ["rm roof.sh", "Deleting roof.sh"],
+])
+  assert.equal(says(cmd), words, cmd);
+assert.match(says("robocopy barn shed /MIR"), /^Running robocopy/); // it may delete what stands there
+// a very long or a broken line is still told quickly
+for (const c of ["$(".repeat(20000), '"'.repeat(50000), "`".repeat(50000), " ".repeat(200000) + "ls", "ls;".repeat(19000), "bash -c '".repeat(5000), `gci | % { ${"$x = ".repeat(9000)}}`, "<<A ".repeat(12000)]) {
+  const t = performance.now();
+  assert.equal(typeof says(c), "string");
+  assert.ok(performance.now() - t < 1500, `${c.slice(0, 20)}… took ${Math.round(performance.now() - t)} ms`);
+}
+
 // files: the name is enough
 assert.equal(w("Edit", { file_path: "C:\\Users\\me\\shop\\lib\\cart.ts" }), "Changing cart.ts");
 assert.equal(w("Write", { file_path: "/home/me/notes.md" }), "Writing notes.md");

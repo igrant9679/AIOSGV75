@@ -13,7 +13,7 @@ import { MediaView } from "./MediaView";
  * only: changes are the session's job, so every change has a diff and an undo point. A file named in the session's words or in the page's
  * address is opened at its line (rule 364). Clips, sounds, PDFs and pictures are played and shown, and every file can be downloaded (rule 366).
  */
-/** `n` counts up: the same file pressed again is shown again */
+/** `n` counts up: the same file pressed again is shown again. One picked from the list keeps the count: it is on the page already */
 export type WantedFile = FileSpot & { n: number };
 interface Dir {
   entries: TreeEntry[];
@@ -133,7 +133,7 @@ export function FilesView({ place, changed, refreshKey, want, onShow }: { place:
     named.current = path;
     void loadFile(path);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [want?.n]);
+  }, [want?.n ?? 0]);
   // …scrolled to once, when it is there
   useEffect(() => {
     if (!go.current || (!file && !err)) return;
