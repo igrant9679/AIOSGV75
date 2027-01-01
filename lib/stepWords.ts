@@ -23,6 +23,20 @@ const siteOf = (v: unknown): string => {
 };
 const quoted = (v: unknown): string => (typeof v === "string" && v.trim() ? `“${clip(flat(v), 60)}”` : "");
 
+/** A long path says nothing on a phone: its last part does. An address keeps its site: "https://github.com/a/b.git" → "github.com/…/b.git". */
+function shortPaths(s: string): string {
+  const sites = s.replace(/\b[a-z][a-z+.-]{1,12}:\/\/([^\s"'`;|()<>]+)/gi, (w, rest: string) => {
+    const parts = rest.replace(/[?#].*$/, "").split("/").filter(Boolean);
+    if (!parts.length) return w;
+    const site = parts[0].slice(parts[0].lastIndexOf("@") + 1); // never a name and password that stand in it
+    return [site, ...(parts.length > 2 ? ["…", parts[parts.length - 1]] : parts.slice(1))].join("/");
+  });
+  return sites.replace(/[^\s"'`;&|()<>,=]+/g, (w) => {
+    const parts = w.split(/[\\/]/);
+    return parts.length > 3 && !/^s\//.test(w) ? parts.filter(Boolean).pop() ?? w : w; // "s/…/…/" is a replacement of sed's, no path
+  });
+}
+
 /** What a command does when nobody described it: without the steps into a folder and the settings that lead it in. */
 function bareCommand(v: unknown): string {
   const raw = Array.isArray(v) ? v.join(" ") : typeof v === "string" ? v : "";
@@ -35,8 +49,7 @@ function bareCommand(v: unknown): string {
   }
   s = s.replace(/\s*-?\s*<<-?\s*['"]?\w+['"]?.*$/, " (a short script)"); // the script itself follows
   s = s.replace(/^\(([^()]+)\)[.\w]*/, "$1").replace(/^(?:[&.]\s+)?[({\s]+(?=[\w.])/, ""); // PowerShell's brackets around the first command say nothing
-  // a long path says nothing on a phone: its last part does
-  return clip(s.replace(/(?:[A-Za-z]:|~)?(?:[\\/][^\\/\s"';&|]+){3,}/g, (p) => p.split(/[\\/]/).pop()!), 80);
+  return clip(shortPaths(s), 80);
 }
 
 /** Other programs' names for the same tools: Gemini CLI's and ZCode's (rule 361). */
@@ -109,6 +122,7 @@ export function stepWords(name: string, input: unknown): string {
     const c = bareCommand(command);
     return c ? `Running ${c}` : "Running a command";
   }
+  if (/^(?:image_gen|imagegen)|^generate_image$/i.test(plain)) return "Making a picture";
   const file = fileOf(i.file_path ?? i.filePath ?? i.absolute_path ?? i.notebook_path ?? i.path);
   switch (plain) {
     case "Edit":

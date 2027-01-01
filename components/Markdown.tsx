@@ -13,6 +13,16 @@ function preprocessWikilinks(text: string, vault: string): string {
   });
 }
 
+/** An address a browser can open. Anything else a model links to is a file in its project ("src/cart.ts:12"): a link to it led back to this page. */
+const OPENS = /^(https?:|obsidian:|mailto:)/i;
+const readable = (s: string): string => {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+};
+
 /** Safe, themed markdown renderer for agent output. Raw HTML is never rendered. */
 export default function Markdown({ children }: { children: string }) {
   const vault = useObsidianVault();
@@ -20,13 +30,16 @@ export default function Markdown({ children }: { children: string }) {
     <div className="md-body">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        urlTransform={(url) => (/^(https?:|obsidian:|mailto:)/i.test(url) ? url : "")}
+        urlTransform={(url, key) => (key === "href" || OPENS.test(url) ? url : "")}
         components={{
-          a: ({ href, children: kids }) => (
-            <a href={href} target="_blank" rel="noopener noreferrer">
-              {kids}
-            </a>
-          ),
+          a: ({ href, children: kids }) =>
+            OPENS.test(href ?? "") ? (
+              <a href={href} target="_blank" rel="noopener noreferrer">
+                {kids}
+              </a>
+            ) : (
+              <span title={readable(href ?? "")}>{kids}</span>
+            ),
         }}
       >
         {preprocessWikilinks(children, vault)}

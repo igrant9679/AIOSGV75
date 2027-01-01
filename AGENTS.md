@@ -5048,6 +5048,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       exact call, for hovering.
     - A description is what Claude SAYS a command does. A permission request, a refused step (rule 284) and the "Looping?" warning keep
       the exact call (`summarize`): what is allowed or refused is the command. Never show the description alone where the owner decides.
+    - A command without a description keeps its addresses and short paths readable (`shortPaths`, 2027-01-01): a web address becomes "site/…/last part", never with a name, password or question in it; only a path of
+      more than three parts is cut to its last one. (The first version cut in the middle of names: "approute.ts", "https:/health".) Compare old and new on real commands before changing it.
     Test: scripts/test-step-words.mjs.
 289. **A list begins with what is news, and is short until someone asks for more.** (2026-12-30, from looking at the live pages at phone
     width.) On a day of eleven releases the Inbox's "Finished in the last day" was eleven times "Daedalus updated to …" and nothing a
