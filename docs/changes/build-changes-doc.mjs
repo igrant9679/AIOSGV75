@@ -57,6 +57,7 @@ const SECTIONS = [
       { name: "The rest is behind More", date: "1 Jan", what: "Move it to a project or to another machine, hide it, stop it, open its folder and the other buttons. What it may do, the model and when it gets your reply stand behind one button beside the reply box, which says what is chosen." },
       { name: "An Autopilot run's questions", date: "1 Jan", what: "Several questions it keeps for you are one line on this page, so the newest words stay in sight. They stand open when the run waits for your answer, and in the Inbox as before." },
       { name: "A message that stood there as unread", date: "1 Jan", what: "A reply the session had read long ago could still be shown as waiting for its turn to end, when the conversation was too long to be shown whole. Put right." },
+      { name: "Team: the right teammate", date: "1 Jan", what: "With one teammate's form open, pressing Change on another kept the first one's form, so Save and Remove could hit the wrong one. Each now opens its own." },
     ],
   },
   {
