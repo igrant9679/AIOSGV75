@@ -1,7 +1,7 @@
 import { asksByTool } from "./needsYouRules";
 import { cleanPromptText, findSessionFile, readDirect, textOf, type SessionSummary } from "./sessions";
 import { codexLines, isStepResult, overCodex } from "./codexFile";
-import type { DirectSession } from "./directRules";
+import { codexWrote, type DirectSession } from "./directRules";
 import { redactSecrets } from "./sessionDigest";
 import { hermesMessages } from "./hermesSessions";
 import { readAcpSession } from "./acpStore";
@@ -333,7 +333,7 @@ function codexThreadLine(t: ThreadSoFar, line: string, ln: number): void {
       const pasted = Array.isArray(p.content) ? p.content.map((x, i) => (isCodexImage(x) ? `${ln}.${i}` : "")).filter(Boolean) : [];
       if (text || pasted.length) out.push({ kind: "user", ts, text: tidy(text, MAX_TEXT), ...(pasted.length ? { images: pasted } : {}) });
     } else if (p.role === "assistant") {
-      const text = textOf(p.content).trim();
+      const text = codexWrote(textOf(p.content).trim());
       if (!text) return;
       const last = out[out.length - 1];
       if (last?.kind === "assistant") last.text = tidy(`${last.text}\n\n${text}`, MAX_TEXT);
