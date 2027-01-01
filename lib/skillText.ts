@@ -30,7 +30,11 @@ function quoted(text: string, mark: string): string {
     const c = text[i];
     if (mark === '"' && c === "\\" && i + 1 < text.length) {
       const n = text[++i];
-      out += n === "n" || n === "t" ? " " : n;
+      const code = n === "u" ? /^[\da-f]{4}/i.exec(text.slice(i + 1)) : null;
+      if (code) {
+        out += String.fromCharCode(parseInt(code[0], 16));
+        i += 4;
+      } else out += n === "n" || n === "t" ? " " : n;
     } else if (c === mark) {
       if (mark === "'" && text[i + 1] === mark) out += text[i++];
       else break;

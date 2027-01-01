@@ -25,6 +25,10 @@ t("in quotes, with quotes inside, over several lines", () => {
   assert.equal(skillDescription(md('description: "Sorts\n  seeds."\nname: x')), "Sorts seeds.");
 });
 t("Windows line ends and a mark at the start of the file", () => assert.equal(skillDescription(`\uFEFF${md("description: >\n  Sorts seeds.").replace(/\n/g, "\r\n")}`), "Sorts seeds."));
+t("a sign written as its number, in double quotes", () => {
+  assert.equal(skillDescription(md('description: "Seeds \\u2014 by month\\u2026"')), "Seeds — by month…");
+  assert.equal(skillDescription(md('description: "a \\user"')), "a user");
+});
 t("none, or only one in the text below the head", () => {
   assert.equal(skillDescription(md("name: seeds")), "");
   assert.equal(skillDescription(""), "");

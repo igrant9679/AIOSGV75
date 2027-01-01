@@ -108,6 +108,7 @@ export default function TasksSection() {
     void load();
   };
 
+  const on = schedules.filter((s) => s.enabled).length;
   const nextRun = useMemo(() => {
     const coming = schedules.filter((s) => s.enabled && s.nextRun > now);
     return coming.length ? coming.reduce((a, b) => (a.nextRun < b.nextRun ? a : b)) : null;
@@ -214,9 +215,9 @@ export default function TasksSection() {
         <OrchestratorPanel />
       </InFolds.Provider>
 
-      {schedules.length > 0 && (
+      {on > 0 && (
         <p className="px-1 text-[12.5px] leading-5 text-ink-faint">
-          {counted(schedules.length, "schedule")} {schedules.length === 1 ? "runs" : "run"} by {schedules.length === 1 ? "itself" : "themselves"}
+          {counted(on, "schedule")} {on === 1 ? "runs" : "run"} by {on === 1 ? "itself" : "themselves"}
           {nextRun && now > 0 && `, next “${nextRun.title}” ${inWords(nextRun.nextRun - now)}`}.{" "}
           <Link href="/schedule" className="underline hover:text-ink">
             See the schedule

@@ -55,10 +55,11 @@ export default function ReportView({ def, back }: { def: ReportDef; back: () => 
   const send = (action: "insights" | "vault") =>
     askFor<{ insights?: ReportData["insights"]; ok?: boolean; file?: string }>("/api/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: def.id, days: report?.days, action }) }, 6 * 60_000);
   const writeInsights = async () => {
+    const about = report?.days; // it takes a minute: another period may be open by then
     setThinking(true);
     setErr("");
     const a = await send("insights");
-    if (a.data?.insights) setReport((r) => (r ? { ...r, insights: a.data?.insights } : r));
+    if (a.data?.insights) setReport((r) => (r && r.days === about ? { ...r, insights: a.data?.insights } : r));
     else setErr(a.why ?? "The insights couldn't be written just now.");
     setThinking(false);
   };
@@ -77,7 +78,7 @@ export default function ReportView({ def, back }: { def: ReportDef; back: () => 
   return (
     <div style={accentVar(def.accent)} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={back} className="talk-back">
+        <button id="report-back" type="button" onClick={back} className="talk-back">
           ← <span>All reports</span>
         </button>
         {def.periods && (

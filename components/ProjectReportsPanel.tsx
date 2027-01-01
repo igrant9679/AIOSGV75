@@ -43,6 +43,7 @@ export default function ProjectReportsPanel() {
   const [to, setTo] = useState(() => ymd(new Date()));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const [refused, setRefused] = useState(""); // said beside the button that was pressed
   const [reading, setReading] = useState<{ id: string; text: string } | null>(null);
   const [extraText, setExtraText] = useState<string | null>(null);
   const [mailing, setMailing] = useState("");
@@ -109,15 +110,18 @@ export default function ProjectReportsPanel() {
     if (!project) return;
     setBusy(true);
     setMsg("");
+    setRefused("");
     try {
       const body = { action: "run", project, kind, ...(kind === "custom" ? { from, to } : {}) };
       const res = await fetch("/api/project-reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const j = (await res.json()) as { id?: string; error?: string };
-      setMsg(j.id ? "Writing it now. It takes a minute or two and appears here." : j.error ?? "It couldn't start.");
-      if (j.id) setAsked((n) => n + 1);
+      if (j.id) {
+        setMsg("Writing it now. It takes a minute or two and appears here.");
+        setAsked((n) => n + 1);
+      } else setRefused(j.error ?? "It couldn't start.");
       await load();
     } catch (e) {
-      setMsg((e as Error).message);
+      setRefused((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -283,6 +287,11 @@ export default function ProjectReportsPanel() {
               {busy ? "Starting…" : "Write report"}
             </button>
           </div>
+          {refused && (
+            <p role="alert" className="mt-2 text-[12.5px] text-neon-rose">
+              {refused}
+            </p>
+          )}
         </Adder>
 
         {settings && (

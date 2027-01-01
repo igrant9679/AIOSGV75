@@ -114,6 +114,22 @@ ok("Web Chats reports imports and how to add more; the heat map is 7 × 24");
   const m = R.machineActivity(with5, now, 30).tables[0].rows.find((r) => r[0] === "Legion7");
   assert.deepEqual(m.slice(1, 4), [2, 1, 9], "two of its own, one of them in the period; its four prompts and the five of the runs");
   ok("the reports leave programs' small runs out of every count of sessions, and say so; their prompts and tokens count");
+
+  // such a run can have a note: what it left open or did is told in every report alike, and it is no session in any of them
+  const job = row("Legion7", { project: "Unsorted", userTurns: 1, origin: "sdk-cli", viaJob: "Look at the disk", note: { ...all[0].r.note, open: ["Empty the disk", "Ask again"], done: ["Measured the disk"], topics: ["disk"] } });
+  const plus = [...all, job];
+  const open = (rows) => Number(kpi(R.openLoops(rows, now, 30), "Open items").value);
+  assert.equal(open(plus), open(all) + 2);
+  assert.equal(Number(kpi(R.sessionInsights(plus, now, 30), "Open items").value), open(plus), "the same figure in both");
+  assert.equal(kpi(R.openLoops(plus, now, 30), "Sessions").value, kpi(R.openLoops(all, now, 30), "Sessions").value);
+  assert.match(R.openLoops(plus, now, 30).notes[0], /across \d+ sessions? and 1 short run;/);
+  assert.match(R.openLoops([job], now, 30).notes[0], /across 1 short run;/);
+  assert.equal(kpi(R.workDone(plus, now, 30), "Noted sessions").value, kpi(R.workDone(all, now, 30), "Noted sessions").value);
+  assert.match(R.workDone(plus, now, 30).notes.join("\n"), /: 1 thing done in 1 short run; latest/);
+  assert.deepEqual(R.topicTrends(plus, now, 30), R.topicTrends(all, now, 30));
+  const gone = (rows) => kpi(R.machineActivity(rows, now, 30), "Kept after deletion").value;
+  assert.equal(gone([...all, ...runs.map((x) => ({ ...x, r: { ...x.r, goneAt: now } }))]), gone(all), "as its column says");
+  ok("what a program's run left open or did is told, and the run isn't called a session");
 }
 
 console.log(`${n} tests passed`);

@@ -48,6 +48,9 @@ export default function ReportsSection() {
     if (open === was.current) return;
     window.scrollTo(0, open ? 0 : place.current);
     if (!open) pressed.current = false;
+    // the keyboard goes on from there: at the way back, then at the report that was open
+    const at = open ? pressed.current && "report-back" : was.current && `report-${was.current}`;
+    if (at) document.getElementById(at)?.focus({ preventScroll: true });
     was.current = open;
   }, [open]);
 
@@ -70,7 +73,7 @@ export default function ReportsSection() {
                   <h3 className="pb-2 text-[13px] font-semibold text-ink-dim max-sm:hidden">{g.label}</h3>
                   <div className="grid gap-2 max-sm:pb-3 sm:grid-cols-2 lg:grid-cols-3">
                     {list.map((d) => (
-                      <button key={d.id} type="button" onClick={() => pick(d.id)} className="flex cursor-pointer items-start gap-3 rounded-xl border border-line px-3 py-2.5 text-left transition-colors hover:border-[color:var(--ac-violet)] hover:bg-white/[0.04]">
+                      <button key={d.id} id={`report-${d.id}`} type="button" onClick={() => pick(d.id)} className="flex cursor-pointer items-start gap-3 rounded-xl border border-line px-3 py-2.5 text-left transition-colors hover:border-[color:var(--ac-violet)] hover:bg-white/[0.04]">
                         <Glyph
                           of={reportGlyph(d)}
                           calm={

@@ -70,6 +70,13 @@ export function inWindow(rows: MRow[], now: number, days: number): MRow[] {
  * written. They aren't counted as sessions; what was asked in them and what they used is.
  */
 export const ownInWindow = (rows: MRow[], now: number, days: number): MRow[] => inWindow(rows, now, days).filter((x) => !isShort(x.r));
+const real = (rows: MRow[]): MRow[] => rows.filter((x) => !isShort(x.r));
+/** "3 sessions and 1 short run": what a program's run left open or did is told too, without calling it a session */
+const across = (rows: MRow[]): string => {
+  const own = real(rows).length;
+  const small = rows.length - own;
+  return [own || !small ? counted(own, "session") : "", small ? counted(small, "short run") : ""].filter(Boolean).join(" and ");
+};
 const leftOut = (n: number): string => (n ? `${n.toLocaleString("en-US")} short ${n === 1 ? "run by a program" : "runs by programs"} (an email being sorted, a note being written) ${n === 1 ? "isn't" : "aren't"} counted as ${n === 1 ? "a session; its" : "sessions; their"} prompts and tokens are.` : "");
 
 /** What a session was asked within the period: one that began long before it also has prompts from then (rule 331). */
@@ -133,7 +140,7 @@ export function sessionInsights(all: MRow[], now: number, days: number): Parts {
   const prompts = every.reduce((n, x) => n + asked(x, now, days), 0);
   const own = rows.reduce((n, x) => n + asked(x, now, days), 0);
   const tokens = every.reduce((n, x) => n + (x.r.tokensIn ?? 0) + (x.r.tokensOut ?? 0), 0);
-  const open = noted.reduce((n, x) => n + (x.r.note?.open.length ?? 0), 0);
+  const open = every.reduce((n, x) => n + (x.r.note?.open.length ?? 0), 0); // as many as Open Loops lists
   const change = prev.length ? Math.round(((rows.length - prev.length) / prev.length) * 100) : 0;
   const outcomes = count(noted, (x) => x.r.note!.outcome);
   const longest = [...rows].sort((a, b) => b.r.userTurns - a.r.userTurns).slice(0, 12);
@@ -186,7 +193,7 @@ export function workDone(all: MRow[], now: number, days: number): Parts {
       { label: "Things done", value: String(done), accent: "lime" },
       { label: "Commits", value: String(commits), accent: "violet" },
       { label: "Files written", value: String(files), accent: "cyan" },
-      { label: "Noted sessions", value: String(rows.length), accent: "magenta" },
+      { label: "Noted sessions", value: String(real(rows).length), accent: "magenta" },
       { label: "Projects", value: String(byProject.size), accent: "amber" },
       { label: "Finished", value: pct(rows.filter((x) => x.r.note!.outcome === "done").length, rows.length), hint: "outcome done", accent: "lime" },
     ],
@@ -207,7 +214,7 @@ export function workDone(all: MRow[], now: number, days: number): Parts {
         rows: rows.flatMap((x) => x.r.note!.commits.map((c) => [proj(x.r), day(x.r.updatedAt), x.machine, c] as (string | number)[])).slice(0, 200),
       },
     ],
-    notes: order.slice(0, 8).map(([p, xs]) => `**${p}**: ${xs.reduce((n, x) => n + x.r.note!.done.length, 0)} things done in ${xs.length} session${xs.length === 1 ? "" : "s"}; latest: ${xs[0].r.note!.summary.slice(0, 220)}`),
+    notes: order.slice(0, 8).map(([p, xs]) => `**${p}**: ${counted(xs.reduce((n, x) => n + x.r.note!.done.length, 0), "thing")} done in ${across(xs)}; latest: ${xs[0].r.note!.summary.slice(0, 220)}`),
   };
 }
 
@@ -221,7 +228,7 @@ export function openLoops(all: MRow[], now: number, days: number): Parts {
   return {
     kpis: [
       { label: "Open items", value: String(items.length), accent: items.length ? "rose" : "lime" },
-      { label: "Sessions", value: String(rows.length), hint: "with something open", accent: "amber" },
+      { label: "Sessions", value: String(real(rows).length), hint: "with something open", accent: "amber" },
       { label: "Waiting on you", value: String(owner), hint: "worded as the owner's step", accent: "magenta" },
       { label: "Stuck", value: String(stuck), hint: "outcome stuck", accent: "rose" },
       { label: "Oldest", value: oldest ? `${Math.round((now - oldest) / DAY)} d` : "-", hint: oldest ? day(oldest) : "", accent: "violet" },
@@ -240,7 +247,7 @@ export function openLoops(all: MRow[], now: number, days: number): Parts {
       },
     ],
     notes: [
-      items.length ? `${counted(items.length, "open item")} across ${counted(rows.length, "session")}; ${owner} read as steps only you can take (pasting a key, signing in, approving, merging).` : `Nothing left open in the notes for ${period(days)}.`,
+      items.length ? `${counted(items.length, "open item")} across ${across(rows)}; ${owner} read as steps only you can take (pasting a key, signing in, approving, merging).` : `Nothing left open in the notes for ${period(days)}.`,
       "Ask the Hub \"continue the session about …\" to pick one up: it offers a card that continues that session on its own machine.",
     ],
   };
@@ -303,7 +310,7 @@ export function machineActivity(all: MRow[], now: number, days: number, extra: R
       { label: "Machines", value: String(machines.length), hint: "with a session record", accent: "cyan" },
       { label: "Active", value: String(new Set(rows.map((x) => x.machine)).size), hint: period(days), accent: "lime" },
       { label: "Busiest hour", value: peak?.value ? peak.label : "-", accent: "violet" },
-      { label: "Kept after deletion", value: String(all.filter((x) => x.r.goneAt).length), hint: "sessions gone from disk", accent: "amber" },
+      { label: "Kept after deletion", value: String(real(all).filter((x) => x.r.goneAt).length), hint: "sessions gone from disk", accent: "amber" },
     ],
     charts: [
       { title: "Sessions at work by hour of day (local time)", kind: "columns", bars: hours },
@@ -330,8 +337,8 @@ export function machineActivity(all: MRow[], now: number, days: number, extra: R
 
 /** Topics & Trends: what the notes are about, this period against the one before. */
 export function topicTrends(all: MRow[], now: number, days: number): Parts {
-  const cur = inWindow(all, now, days).filter((x) => x.r.note);
-  const prev = all.filter((x) => x.r.note && x.r.updatedAt >= now - 2 * days * DAY && x.r.updatedAt < now - days * DAY);
+  const cur = ownInWindow(all, now, days).filter((x) => x.r.note);
+  const prev = real(all).filter((x) => x.r.note && x.r.updatedAt >= now - 2 * days * DAY && x.r.updatedAt < now - days * DAY);
   const topics = (xs: MRow[]) => count(xs.flatMap((x) => x.r.note!.topics), (t) => t.toLowerCase());
   const c = topics(cur);
   const p = new Map(topics(prev).map((t) => [t.label, t.value]));

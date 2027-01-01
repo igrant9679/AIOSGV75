@@ -253,8 +253,10 @@ export function fleetWork(rows: WorkRow[], now: number, period: number): FleetWo
     }
     if (inPeriod) {
       total[short ? "short" : "sessions"]++;
-      m.sessions++;
-      projects.get(p)!.sessions++;
+      if (!short) {
+        m.sessions++;
+        projects.get(p)!.sessions++;
+      }
       if (!r.days && isTimed(r.tool) && !short) unmeasured++;
     }
     if (inBefore) {

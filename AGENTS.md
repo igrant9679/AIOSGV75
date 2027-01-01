@@ -6238,14 +6238,18 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       The long chart is drawn at the width it has (`useWidth`, components/ui/useWidth.ts): stretched to a phone its words were 5 pixels high.
     - A COUNT OF SESSIONS IN A REPORT FOLLOWS RULE 336 TOO. Session Insights said 1,050 sessions in 30 days where "What the fleet did" on the same page says 198 sessions and
       846 short runs, and 74% of them "had no note": programs' small runs never get one. `ownInWindow` (lib/sessionReportRules.ts) is the window for every count of sessions;
-      `inWindow` stays for prompts and tokens, which count, and the report's first note says how many it left out.
+      `inWindow` stays for prompts and tokens, which count, and the report's first note says how many it left out. Such a run can have a note: what it did or left open
+      is listed by What Got Done and Open Loops, and told as "3 sessions and 1 short run" (`across`), so every report gives the same figures.
+    - From an independent reading: insights that took a minute landed on the period opened meanwhile (the answer is taken only by the report it was asked about); the keyboard
+      started at the top of the page again after a report was opened or closed (the focus goes to **All reports**, and back to the report's own button); a box ticked in
+      Obsidian counts as done when the note was written (`parseBoard`), or an old task ticked today would be missing among the newest; schedules that are off don't "run".
     - Tasks: the field that adds one and the lanes come first; the buttons are words (**Start**, **Done**, **Not started**, **Open again**), and a card can still be dragged.
       The Orchestrator and the schedules are a line each.
     - Appearance: presets, then each part folded with how it is set now (lib/appearanceSaysRules.ts). "Reset to default · 1 changed" stood in a browser nobody had changed,
       and pressing it turned the app dark: the default theme is `THEME_DEFAULT` (lib/appearance.ts), light since the Studio look, and nowhere else.
     - Tools: your saved results come second on a phone. What a skill says about itself is `skillDescription` (lib/skillText.ts): a description written as a YAML block
       (`description: >`) showed as ">" for a dozen skills.
-    Tests: scripts/test-report-list.mjs, test-session-reports.mjs, test-appearance-says.mjs, test-skill-text.mjs, test-quick-find.mjs.
+    Tests: scripts/test-report-list.mjs, test-session-reports.mjs, test-appearance-says.mjs, test-skill-text.mjs, test-quick-find.mjs, test-task-board.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

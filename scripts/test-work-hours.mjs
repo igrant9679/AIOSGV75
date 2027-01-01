@@ -128,6 +128,7 @@ const row = (machine, project, days, o = {}) => ({ machine, key: `k${n}${Math.ra
   const day = { "2026-12-31": [9, 1, 2] };
   const v = W.fleetWork([row("Desk", "Shop", day), row("Desk", "Unsorted", day, { origin: "sdk-cli", userTurns: 1 }), row("Desk", "", undefined, { origin: "hermes oneshot", userTurns: 1, tool: "hermes" }), row("Desk", "Shop", day, { origin: "sdk-cli", userTurns: 1 }), row("Desk", "Unsorted", day, { origin: "claude-desktop", userTurns: 1 })], now, 7);
   assert.deepEqual([v.total.sessions, v.total.short, v.today.sessions, v.total.minutes, v.unmeasured], [3, 2, 3, 8, 0]);
+  assert.deepEqual(v.projects.find((p) => p.name === W.NO_PROJECT)?.sessions, 1, "nor one of its project's, as the bar's own words say");
   ok("a question a program asked, without a project, is a short run: its time counts, but it isn't a session");
 }
 {

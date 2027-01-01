@@ -1,4 +1,5 @@
 import { productName } from "@/lib/netSettings";
+import { promises as fs } from "fs";
 import path from "path";
 import crypto from "crypto";
 import { vaultInfo } from "@/lib/vault";
@@ -47,7 +48,8 @@ export function newTaskId(): string {
   return `task-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
-function parseBoard(raw: string): { tasks: BoardTask[]; preamble: string } {
+/** `when`: the moment the note was last written: a box ticked by hand was ticked then, whatever its line's own stamp still says */
+export function parseBoard(raw: string, when = Date.now()): { tasks: BoardTask[]; preamble: string } {
   const tasks: BoardTask[] = [];
   const preambleLines: string[] = [];
   let lane: BoardStatus | null = null;
@@ -75,7 +77,7 @@ function parseBoard(raw: string): { tasks: BoardTask[]; preamble: string } {
         title,
         status,
         createdAt: m[4] ? Number(m[4]) : Date.now(),
-        updatedAt: m[5] ? Number(m[5]) : Date.now(),
+        updatedAt: m[5] && (status === lane || Number(m[5]) > when) ? Number(m[5]) : when,
       });
     } else if (!lane && line.trim()) {
       preambleLines.push(line);
@@ -104,7 +106,7 @@ async function migrateLegacy(): Promise<BoardTask[]> {
 /** Throws (503, "try again in a moment") when the board is there but busy: whoever adds a line to it writes the whole of it back. */
 export async function readTasks(): Promise<{ tasks: BoardTask[]; preamble: string }> {
   const raw = await readText(boardFile());
-  if (raw !== null) return parseBoard(raw);
+  if (raw !== null) return parseBoard(raw, await fs.stat(boardFile()).then((s) => Math.floor(s.mtimeMs), () => Date.now()));
   // First run on this machine: adopt any pre-vault board from data/tasks.json.
   const migrated = await migrateLegacy();
   if (migrated.length > 0) await writeTasks(migrated, "");
