@@ -1218,7 +1218,7 @@ async function checkCompanions(): Promise<HealthCheck[]> {
         level: "warn",
         impact: "Messages to Hermes from the Hub, and Hermes's own app, can fail on this machine until its gateway is restarted.",
         detail: `${gw.outdated ? "It is still running the version from before Hermes was updated." : "It couldn't open a new session."} Daedalus restarts it by itself, once an hour at most and never over work in progress.${gw.restarted && !gw.restarted.ok ? ` Last try: ${gw.restarted.say}` : ""}`,
-        fix: "Settings → Models & settings → this machine → Restart Hermes.",
+        fix: "Settings → Hermes → this machine → Restart Hermes.",
       });
     else if (gw?.tools?.old) {
       // rule 234: it works, with the tools of before the last update; Daedalus restarts it when nobody is using it
@@ -1230,7 +1230,7 @@ async function checkCompanions(): Promise<HealthCheck[]> {
         detail: stuck
           ? `Hermes still runs the Daedalus tools from before an update, and ${gw.tools.done ? "restarting it didn't change that" : "restarting it didn't work"}.${gw.restarted ? ` ${gw.restarted.say}` : ""}`
           : "Hermes still runs the Daedalus tools from before an update. Daedalus restarts it by itself once nobody has used it for ten minutes.",
-        ...(stuck ? { impact: "Hermes works, but it can't use what the update brought.", fix: "Settings → Models & settings → this machine → Restart Hermes." } : {}),
+        ...(stuck ? { impact: "Hermes works, but it can't use what the update brought.", fix: "Settings → Hermes → this machine → Restart Hermes." } : {}),
       });
     }
   } else {

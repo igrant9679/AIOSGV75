@@ -23,7 +23,7 @@ export function agoWords(at: number, now: number): string {
 }
 
 /** "A, B and 2 more" */
-const few = (names: string[], most = 2): string =>
+export const few = (names: string[], most = 2): string =>
   names.length <= most ? names.join(" and ") : `${names.slice(0, most).join(", ")} and ${names.length - most} more`;
 
 const ACTIVE = ["queued", "sent", "running"];

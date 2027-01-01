@@ -164,7 +164,7 @@ async function tell(run: LevelRun): Promise<void> {
   await write(RUN_FILE(), { ...run, told: Date.now(), tells });
   if (!note) return;
   const { tellOwner } = await import("./steady");
-  if (!(await tellOwner(note, "tools", { url: "/settings?part=sessions#models-settings" })).length && tells < 3) await write(RUN_FILE(), { ...run, tells });
+  if (!(await tellOwner(note, "tools", { url: "/settings#claude-codex" })).length && tells < 3) await write(RUN_FILE(), { ...run, tells });
 }
 
 /** Every minute on the master: the night's own start, when the owner switched it on. */

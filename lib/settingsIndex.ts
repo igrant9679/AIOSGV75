@@ -1,5 +1,5 @@
 /**
- * Where every setting is (rule 204): the searchable list at the end of Settings → Models & settings. Pure and
+ * Where every setting is (rule 204): the field at the top of Settings finds them by a word. Pure and
  * client-safe; scripts/test-controls.mjs checks that each address is a page of the app. A new setting gets a line here.
  * `#…` is a panel's id (`panelId` of its title, components/ui/Panel.tsx), which the page scrolls to.
  */
@@ -57,17 +57,28 @@ export const SETTING_PLACES: SettingPlace[] = [
   p("People", "Your assistants, their role and sign-in.", "Fleet → People", "/fleet#people", "assistant member viewer passkey user"),
   p("Talos and routine work", "What Hermes and Talos may do without a yes, and the morning digest.", "Fleet → Talos", "/fleet#talos", "telegram digest confirm hermes routine", true),
   p("Web front", "The address you open from any browser, and what it may do on each machine.", "Fleet → Web front", "/fleet#web-front", "remote browser railway passkey", true),
-  p("Renew the Google sign-in of a Hermes Bot", "Google's sign-in for the AI Ultra plan lasts 7 days: Sign in again renews it and says until when.", "Settings → Models & settings → Hermes", "/settings#models-settings", "neon gemini google ai ultra sign in login renew expired hydrogen"),
-  p("Which Hermes answers you", "The machine and the Bot that answer on the Hub and Telegram.", "Settings → Models & settings → Hermes", "/settings#models-settings", "front door orchestrator hub"),
-  p("Which model answers Hub questions", "A quicker model for questions on the Hub and Telegram, while that Hermes keeps its own for coding.", "Settings → Models & settings → Hermes", "/settings#models-settings", "model hub speed fast quick hydrogen neon gemini"),
-  p("How hard Hermes thinks about Hub questions", "Quicker or more thorough answers on the Hub and Telegram; its other work keeps its own setting.", "Settings → Models & settings → Hermes", "/settings#models-settings", "thinking effort reasoning speed slow fast hub medium high low"),
+  p("Renew the Google sign-in of a Hermes Bot", "Google's sign-in for the AI Ultra plan lasts 7 days: Sign in again renews it and says until when.", "Settings → Models & settings → Hermes", "/settings#hermes", "neon gemini google ai ultra sign in login renew expired hydrogen"),
+  p("Which Hermes answers you", "The machine and the Bot that answer on the Hub and Telegram.", "Settings → Models & settings → Hermes", "/settings#hermes", "front door orchestrator hub"),
+  p("Which model answers Hub questions", "A quicker model for questions on the Hub and Telegram, while that Hermes keeps its own for coding.", "Settings → Models & settings → Hermes", "/settings#hermes", "model hub speed fast quick hydrogen neon gemini"),
+  p("How hard Hermes thinks about Hub questions", "Quicker or more thorough answers on the Hub and Telegram; its other work keeps its own setting.", "Settings → Models & settings → Hermes", "/settings#hermes", "thinking effort reasoning speed slow fast hub medium high low"),
   p("Health", "What is wrong on each machine and how to fix it, and a message when a check starts failing.", "Command → Health", "/command#health", "check problem warning broken failing status alerts machines"),
   p("Pause everything", "Hold all background work on every machine.", "Fleet", "/fleet", "stop hold autonomous"),
   p("LAN and web front links", "Which machines reach each other directly, and the firewall rule.", "Fleet → Network", "/fleet#network", "lan firewall connection"),
   p("Models added with a key", "GLM, DeepSeek, Kimi and others; their keys stay on your machines.", "Settings → LLM Connections", "/settings#llm-connections", "api key provider glm deepseek", true),
-  p("Network name, Telegram bot, vault", "This network's name, owner, Telegram bot and vault folder.", "Settings", "/settings", "vault folder token name", true),
-  p("Claude's sign-in on each machine", "When each one ends, and Sign in again: approve in your own browser, a phone too.", "Settings → Models & settings → Claude & Codex", "/settings?part=sessions#models-settings", "sign in signin login logged out expired claude code account subscription machine auth"),
-  p("Versions of Claude Code, Codex and Hermes", "Update them on every machine with one press, or by themselves every night.", "Settings → Models & settings → Claude & Codex", "/settings?part=sessions#models-settings", "update upgrade cli version newest same every machine night"),
+  p("Network name, Telegram bot, vault", "This network's name, owner, Telegram bot and vault folder.", "Settings → This network", "/settings#this-network", "vault folder token name", true),
+  p("Claude's sign-in on each machine", "When each one ends, and Sign in again: approve in your own browser, a phone too.", "Settings → Models & settings → Claude & Codex", "/settings#claude-codex", "sign in signin login logged out expired claude code account subscription machine auth"),
+  p("Versions of Claude Code, Codex and Hermes", "Update them on every machine with one press, or by themselves every night.", "Settings → Models & settings → Claude & Codex", "/settings#claude-codex", "update upgrade cli version newest same every machine night"),
+  p("Codex's sign-in on each machine", "Whether it works, and Sign in again with a code on OpenAI's page.", "Settings → Models & settings → Claude & Codex", "/settings#claude-codex", "sign in signin login openai chatgpt expired"),
+  p("What Claude and Codex sessions run on", "The model and thinking effort of a session Daedalus starts, when you pick none there.", "Settings → Models & settings → Claude & Codex", "/settings#claude-codex", "model default effort opus sonnet haiku session"),
+  p("Which model Daedalus's own jobs use", "The Hub's helper, email, briefs, notes, reports and the rest, each with its own Claude model.", "Settings → Models & settings → Daedalus's own work", "/settings#daedalus-s-own-work", "model claude haiku sonnet opus email reports brief notes jobs"),
+  p("Keys for pictures, voices, video and web search", "OpenAI, Gemini, ElevenLabs, Brave, Replicate: paid services you connect with a key.", "Settings → API Keys", "/settings#api-keys-creative-integrations", "api key studio image voice video search brave elevenlabs replicate gemini openai", true),
+  p("Publishing to a website", "WordPress, Ghost or Webflow: where drafts from Content go.", "Settings → Publishing", "/settings#publishing-wordpress", "wordpress ghost webflow site blog connection application password", true),
+  p("Command agents", "Any program on this machine as an agent you can chat with.", "Settings → Command Agents", "/settings#command-agents", "cli command program add agent"),
+  p("MCP servers for the chats here", "Extra tools for the Claude you chat with in Daedalus.", "Settings → MCP Servers", "/settings#mcp-servers-claude-bridge", "mcp server tools bridge", true),
+  p("What agents know about you", "The note every agent reads first: when it was written, and writing it anew.", "Settings → User Profile", "/settings#user-profile", "user profile about me memory who"),
+  p("Phone access without the web front", "This machine's own address for a phone at home, with a PIN.", "Settings → Phone access", "/settings#phone-access", "phone pin lan address devices sign out", true),
+  p("This machine's name and role", "Its name in the fleet, and whether it is the primary, a backup or a workstation.", "Settings → Machine Group & Roles", "/settings#machine-group-roles", "master primary backup workstation role name retire machine group"),
+  p("Workspaces", "Goals and journals kept apart, for example for one client.", "Settings → Workspaces", "/settings#workspaces", "workspace client goals journal separate"),
   p("Subscriptions and sign-ins", "What is signed in on which machine, and whose login it is.", "Connections", "/connections", "account login plan claude codex"),
   p("Look and menu", "Colours, fonts, sizes, the menu's order and names, and one look for every machine.", "Appearance", "/appearance", "theme dark light font colour color menu"),
   p("Features on or off", "Switch whole parts of the app off.", "Modules", "/modules", "module hide disable"),

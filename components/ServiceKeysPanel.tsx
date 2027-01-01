@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import Panel from "./ui/Panel";
-import StatusOrb from "./ui/StatusOrb";
+import { SetRow } from "./settings/SetRow";
 import { IconCheck, IconTrash } from "./icons";
 import { useMission } from "./store";
+import { connectedSays } from "@/lib/settingsSaysRules";
 
 interface ServiceStatus {
   id: string;
@@ -28,7 +29,7 @@ const CAT_LABEL: Record<string, string> = { image: "Image", voice: "Voice", vide
 
 export default function ServiceKeysPanel() {
   const { addEvent } = useMission();
-  const [services, setServices] = useState<ServiceStatus[]>([]);
+  const [services, setServices] = useState<ServiceStatus[] | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string | null>(null);
   const [err, setErr] = useState("");
@@ -86,9 +87,10 @@ export default function ServiceKeysPanel() {
     <Panel
       title="API Keys — Creative & Integrations"
       delay={0.03}
+      says={connectedSays(services)}
       right={<span className="font-mono text-[10px] text-ink-faint">stored locally in data/services.json</span>}
     >
-      <div className="flex flex-col gap-3 p-5">
+      <div className="flex flex-col gap-3 p-4 sm:p-5">
         {err && (
           <div role="alert" className="rounded-lg border border-neon-rose/30 bg-neon-rose/10 px-3 py-2 font-mono text-xs text-neon-rose">
             {err}
@@ -100,28 +102,21 @@ export default function ServiceKeysPanel() {
           <span className="font-mono">.env.local</span> is used automatically as a fallback.
         </p>
 
-        {services.map((s) => (
-          <div key={s.id} className="rounded-xl border border-line bg-white/[0.02] p-4">
-            <div className="mb-2.5 flex items-center gap-3">
-              <StatusOrb accent={s.configured ? "lime" : "rose"} pulsing={false} size={8} />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <p className="text-sm font-semibold text-ink">{s.label}</p>
-                  {s.categories.map((c) => (
-                    <span key={c} className="rounded bg-neon-cyan/10 px-1.5 py-0.5 font-mono text-[9px] tracking-wide text-neon-cyan">
-                      {CAT_LABEL[c] ?? c}
-                    </span>
-                  ))}
-                  {s.source && (
-                    <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-ink-faint">
-                      {s.source === "env" ? "from .env" : "configured"}
-                    </span>
-                  )}
-                </div>
-                <p className="truncate text-[11px] leading-4 text-ink-faint">{s.blurb}</p>
-              </div>
-            </div>
-
+        <div className="grid items-start gap-2 lg:grid-cols-2">
+        {(services ?? []).map((s) => (
+          <SetRow
+            key={s.id}
+            name={s.label}
+            tone={s.configured ? "good" : undefined}
+            says={s.configured ? (s.source === "env" ? `Connected, with the key from ${s.envVar}` : "Connected") : s.blurb}
+            badges={s.categories.map((c) => (
+              <span key={c} className="rounded bg-neon-cyan/10 px-1.5 py-0.5 text-[10px] font-medium text-neon-cyan">
+                {CAT_LABEL[c] ?? c}
+              </span>
+            ))}
+          >
+            {s.configured && <p className="text-[12px] leading-[1.45] text-ink-faint">{s.blurb}</p>}
+            <div>
             <label className={labelCls} htmlFor={`svc-${s.id}`}>
               API KEY{" "}
               <span className="normal-case text-ink-faint">
@@ -162,8 +157,10 @@ export default function ServiceKeysPanel() {
                 </button>
               )}
             </div>
-          </div>
+            </div>
+          </SetRow>
         ))}
+        </div>
       </div>
     </Panel>
   );

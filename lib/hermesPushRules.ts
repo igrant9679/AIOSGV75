@@ -122,9 +122,9 @@ export function telegramRetire(o: { telegramSet: boolean; to: string; phones: nu
       ? { id: "route", state: "todo", text: "Alerts are set to go to your phone, but no phone is signed up, so Telegram still gets them. Open this page on the phone and press Switch on." }
       : moved ? { id: "route", state: "done", text: "Alerts no longer go to Telegram." } : { id: "route", state: "todo", text: "Set Alerts go to to Phone or Hermes app. Telegram still stands in when neither can be reached." },
     on.length
-      ? { id: "hermes", state: "todo", text: `Hermes itself answers on Telegram on ${on.join(", ")}: switch Answers on Telegram off there.`, href: "/settings#models-settings", link: "Models & settings" }
+      ? { id: "hermes", state: "todo", text: `Hermes itself answers on Telegram on ${on.join(", ")}: switch Answers on Telegram off there.`, href: "/settings#hermes", link: "Settings → Hermes" }
       : unsaid.length
-        ? { id: "hermes", state: "check", text: `Hermes doesn't say whether it answers on Telegram on ${unsaid.join(", ")}. If one does, switch Answers on Telegram off there.`, href: "/settings#models-settings", link: "Models & settings" }
+        ? { id: "hermes", state: "check", text: `Hermes doesn't say whether it answers on Telegram on ${unsaid.join(", ")}. If one does, switch Answers on Telegram off there.`, href: "/settings#hermes", link: "Settings → Hermes" }
         : { id: "hermes", state: "done", text: "Hermes's own Telegram channel is off on every machine." },
     { id: "talos", state: "check", text: "Talos stops answering on Telegram once its gateway stops: switch off Telegram failover first (Fleet → Talos), then run openclaw gateway stop on the machine it runs on. Ask the same things in the Hermes app or the Hub.", href: "/fleet#talos", link: "Fleet → Talos" },
     { id: "token", state: "todo", text: "Last, when the lines above are done: clear the bot token and chat for this network. Alerts then have no stand-in on Telegram.", href: "/settings#this-network", link: "This network" },

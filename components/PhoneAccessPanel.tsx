@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Panel from "./ui/Panel";
 import StatusOrb from "./ui/StatusOrb";
 import { useProductName } from "./useNetSettings";
+import { phoneSays } from "@/lib/settingsSaysRules";
 
 interface PhoneView {
   enabled: boolean;
@@ -58,6 +59,8 @@ export default function PhoneAccessPanel() {
   return (
     <Panel
       title="Phone access"
+      className="machine-only"
+      says={msg && !msg.ok && !v ? { text: msg.text, bad: true } : phoneSays(v)}
       right={
         <span className="flex items-center gap-2 font-mono text-[10px] text-ink-faint">
           <StatusOrb accent={v?.enabled ? (v.listening ? "lime" : "rose") : "cyan"} pulsing={false} size={7} />

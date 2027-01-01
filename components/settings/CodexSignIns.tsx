@@ -4,8 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { readAnswer } from "@/lib/apiAnswer";
 import { CODEX_SIGNED_IN_RE, CODEX_SIGNIN_MINUTES, codexFromHash, codexPage, type CodexLogin, type CodexPage } from "@/lib/codexSignInRules";
 import type { ControlMachine } from "@/lib/controls";
+import { codexSays } from "@/lib/settingsSaysRules";
 import { howLong } from "@/lib/signInRules";
 import { SmallButton } from "../hub/SessionPanel";
+import { SetRow } from "./SetRow";
 
 /**
  * Rule 267, Settings → Models & settings → Claude & Codex: how each machine's Codex sign-in stands, and "Sign in again".
@@ -40,19 +42,17 @@ export default function CodexSignIns({ machines, jobs, reload }: { machines: Con
   }, []);
   const has = (m: ControlMachine) => m.codex?.state !== "none" && (!!m.clis.codex || (!!m.codex && m.codex.state !== "unknown"));
   const without = machines.filter((m) => !has(m)).map((m) => m.label);
+  const says = codexSays(machines);
   return (
-    <section className="rounded-xl border border-line">
-      <header className="border-b border-line px-3 py-2">
-        <h3 className="text-[13px] font-semibold text-ink">Codex&apos;s sign-in on each machine</h3>
-        <p className="text-[11px] leading-4 text-ink-faint">Codex renews it while it is used. Daedalus tries it twice a day, which uses nothing of your plan, and puts a card in your Inbox when one stops working. Its work goes to other tools until you sign in again.</p>
-      </header>
+    <SetRow bare name="Codex's sign-in on each machine" says={says.text} tone={says.bad ? "warn" : undefined} start={Boolean(says.bad || open || pending)}>
       <div className="divide-y divide-line">
+        <p className="px-3 py-2 text-[11px] leading-4 text-ink-faint">Codex renews it while it is used. Daedalus tries it twice a day, which uses nothing of your plan, and puts a card in your Inbox when one stops working. Its work goes to other tools until you sign in again.</p>
         {machines.filter(has).map((m) => (
           <Row key={m.host} m={m} jobs={mine.filter((j) => j.host === m.host)} reload={reload} open={(open ?? pending) === m.host.toLowerCase()} setOpen={(on) => setOpen(on ? m.host.toLowerCase() : "")} />
         ))}
         {without.length > 0 && <p className="px-3 py-2.5 text-[12px] text-ink-faint">{`${without.length === machines.length ? "Codex wasn't found on any machine" : `Not installed on ${without.join(", ")}`}.`}</p>}
       </div>
-    </section>
+    </SetRow>
   );
 }
 

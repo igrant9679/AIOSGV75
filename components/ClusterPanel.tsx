@@ -6,6 +6,7 @@ import Panel from "./ui/Panel";
 import StatusOrb from "./ui/StatusOrb";
 import { IconCheck, IconTrash } from "./icons";
 import { useMission } from "./store";
+import { groupSays } from "@/lib/settingsSaysRules";
 
 type Role = "primary" | "backup" | "workstation";
 interface NodeView {
@@ -111,6 +112,7 @@ export default function ClusterPanel() {
   return (
     <Panel
       title="Machine Group & Roles"
+      says={groupSays(st)}
       delay={0.05}
       right={
         <span className="flex items-center gap-2 font-mono text-[10px] text-ink-faint">

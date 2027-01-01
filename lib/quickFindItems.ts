@@ -47,7 +47,7 @@ export const FIND_PAGES: PageItem[] = [
   p("/goals", "Goals", "lime", "checkbox targets"),
   p("/journal", "Journal", "rose", "one file per day"),
   p("/memory", "Memory", "violet", "shared brain"),
-  p("/settings", "Settings", "cyan", "LLMs · agents · spaces"),
+  p("/settings", "Settings", "cyan", "Models · keys · this network"),
   p("/", "Hub", "violet", "one box for everything"),
   p("/city", "Board", "violet", "live · office · waiting on you"),
   p("/inbox", "Inbox", "amber", "needs you · approve · answer · morning brief · phone notifications"),

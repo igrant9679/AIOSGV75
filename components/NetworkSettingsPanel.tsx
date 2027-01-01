@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import Panel from "./ui/Panel";
-import StatusOrb from "./ui/StatusOrb";
+import { SetRow } from "./settings/SetRow";
 import { IconCheck } from "./icons";
 import { useMission } from "./store";
+import { networkSays } from "@/lib/settingsSaysRules";
 import { refreshNetSettings, useNetSettings, APP_NAME, APP_TITLE } from "./useNetSettings";
 
 const inputCls =
@@ -45,7 +46,7 @@ export default function NetworkSettingsPanel() {
   const [createVault, setCreateVault] = useState(false);
 
   const [busy, setBusy] = useState("");
-  const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ at: string; kind: "ok" | "err"; text: string } | null>(null);
   const [chats, setChats] = useState<{ bot: string; list: Chat[] } | null>(null);
   const [restartOffered, setRestartOffered] = useState(false);
 
@@ -58,37 +59,38 @@ export default function NetworkSettingsPanel() {
     setVaultPath(net.vaultRoot);
   }, [net]);
 
-  const run = async (label: string, fn: () => Promise<void>) => {
+  /** `at`: the row it was pressed in, where the answer stands (rule 352: at the top of the panel it was out of sight on a phone). */
+  const run = async (at: string, label: string, fn: (said: (text: string) => void) => Promise<void>) => {
     setBusy(label);
     setMsg(null);
     try {
-      await fn();
+      await fn((text) => setMsg({ at, kind: "ok", text }));
     } catch (e) {
-      setMsg({ kind: "err", text: (e as Error).message });
+      setMsg({ at, kind: "err", text: (e as Error).message });
     } finally {
       setBusy("");
     }
   };
 
   const saveNames = () =>
-    run("names", async () => {
+    run("names", "names", async (said) => {
       await post({ action: "save", networkName, ownerName });
       await refreshNetSettings();
-      setMsg({ kind: "ok", text: "Saved for every machine in this network (they pick it up within a minute of the vault syncing)." });
+      said("Saved for every machine in this network (they pick it up within a minute of the vault syncing).");
       addEvent("SETTINGS", "Network settings saved", "cyan");
     });
 
   const saveTelegram = () =>
-    run("telegram", async () => {
+    run("telegram", "telegram", async (said) => {
       await post({ action: "save", chatId, ...(token.trim() ? { botToken: token.trim() } : {}) });
       setToken("");
       await refreshNetSettings();
-      setMsg({ kind: "ok", text: "Telegram settings saved for this network. Send a test message to check." });
+      said("Telegram settings saved for this network. Send a test message to check.");
       addEvent("SETTINGS", "Telegram settings saved", "cyan");
     });
 
   const findChats = () =>
-    run("find", async () => {
+    run("telegram", "find", async () => {
       const j = (await post({ action: "findChats", ...(token.trim() ? { botToken: token.trim() } : {}) })) as { ok: boolean; bot?: string; chats?: Chat[]; error?: string };
       if (!j.ok) throw new Error(j.error ?? "couldn't reach the bot");
       setChats({ bot: j.bot ?? "bot", list: j.chats ?? [] });
@@ -96,56 +98,47 @@ export default function NetworkSettingsPanel() {
     });
 
   const test = () =>
-    run("test", async () => {
+    run("telegram", "test", async (said) => {
       await post({ action: "test" });
-      setMsg({ kind: "ok", text: "Test message sent - check Telegram." });
+      said("Test message sent - check Telegram.");
     });
 
   const saveVault = () =>
-    run("vault", async () => {
+    run("vault", "vault", async (said) => {
       const j = (await post({ action: "vault", path: vaultPath, create: createVault })) as { created?: boolean };
       setRestartOffered(true);
-      setMsg({ kind: "ok", text: `${j.created ? "New vault created and set" : "Vault folder set"} for this machine. Restart ${APP_NAME} to switch to it.` });
+      said(`${j.created ? "New vault created and set" : "Vault folder set"} for this machine. Restart ${APP_NAME} to switch to it.`);
     });
 
   const restart = () =>
-    run("restart", async () => {
+    run("vault", "restart", async (said) => {
       await post({ action: "restart" });
-      setMsg({ kind: "ok", text: "Restarting... this page reconnects in about 30 seconds (reload it if it doesn't)." });
+      said("Restarting... this page reconnects in about 30 seconds (reload it if it doesn't).");
     });
 
   const tg = net?.telegram;
   const tgReady = Boolean(tg?.chatId && tg?.tokenSet);
 
+  const answer = (at: string) =>
+    msg?.at === at ? (
+      <div
+        role={msg.kind === "err" ? "alert" : "status"}
+        className={`rounded-lg border px-3 py-2 text-xs ${msg.kind === "err" ? "border-neon-rose/30 bg-neon-rose/10 text-neon-rose" : "border-neon-lime/30 bg-neon-lime/10 text-neon-lime"}`}
+      >
+        {msg.text}
+      </div>
+    ) : null;
+
   return (
-    <Panel
-      title="This network"
-      right={
-        <span className="flex items-center gap-2 font-mono text-[10px] text-ink-faint">
-          <StatusOrb accent={!net ? "cyan" : net.vaultOk ? "lime" : "rose"} pulsing={false} size={7} />
-          {net ? `${net.networkName || "unnamed network"} · ${net.host}` : "loading…"}
-        </span>
-      }
-    >
-      <div className="flex flex-col gap-4 p-5">
+    <Panel title="This network" className="machine-only" says={networkSays(net)}>
+      <div className="flex flex-col gap-3 p-4 sm:p-5">
         <p className="text-xs leading-6 text-ink-faint">
           Settings shared by <span className="text-ink">every machine in this network</span>. They live in the vault (
           <span className="font-mono">Agentic OS/Cluster/settings.json</span>), so set them once here and the other machines pick
           them up through OneDrive. A second network with its own vault keeps its own settings.
         </p>
 
-        {msg && (
-          <div
-            role={msg.kind === "err" ? "alert" : "status"}
-            className={`rounded-lg border px-3 py-2 font-mono text-xs ${msg.kind === "err" ? "border-neon-rose/30 bg-neon-rose/10 text-neon-rose" : "border-neon-lime/30 bg-neon-lime/10 text-neon-lime"}`}
-          >
-            {msg.text}
-          </div>
-        )}
-
-        {/* names */}
-        <div className="rounded-xl border border-line bg-white/[0.02] p-4">
-          <p className="mb-3 text-sm font-semibold text-ink">Names</p>
+        <SetRow name="Names" says={net ? [net.networkName || "No network name yet", net.ownerName ? `agents work for ${net.ownerName}` : ""].filter(Boolean).join(" · ") : "Looking…"} tone={net ? (net.networkName ? "good" : "warn") : undefined}>
           <div className="grid gap-3 md:grid-cols-2">
             <div>
               <label className={labelCls} htmlFor="ns-net">NETWORK NAME</label>
@@ -157,21 +150,14 @@ export default function NetworkSettingsPanel() {
             </div>
             <p className="text-[12px] text-ink-faint md:col-span-2">The app is always called <b className="text-ink-dim">{APP_TITLE}</b>, on every machine and in every network. It can&apos;t be renamed.</p>
           </div>
-          <div className="mt-3">
-            <motion.button whileTap={{ scale: 0.96 }} onClick={saveNames} disabled={!!busy || !net?.vaultOk} className={saveCls}>
-              <IconCheck width={14} height={14} /> {busy === "names" ? "Saving…" : "Save names"}
-            </motion.button>
-          </div>
-        </div>
+          {answer("names")}
+          <motion.button whileTap={{ scale: 0.96 }} onClick={saveNames} disabled={!!busy || !net?.vaultOk} className={`${saveCls} w-fit`}>
+            <IconCheck width={14} height={14} /> {busy === "names" ? "Saving…" : "Save names"}
+          </motion.button>
+        </SetRow>
 
-        {/* telegram */}
-        <div className="rounded-xl border border-line bg-white/[0.02] p-4">
-          <div className="mb-2 flex items-center gap-2">
-            <StatusOrb accent={tgReady ? "lime" : "amber"} pulsing={false} size={7} />
-            <p className="text-sm font-semibold text-ink">Telegram</p>
-            <span className="font-mono text-[10px] text-ink-faint">{tgReady ? "ready" : "not set up yet"}</span>
-          </div>
-          <ol className="mb-3 list-decimal space-y-0.5 pl-5 text-[11px] leading-5 text-ink-faint">
+        <SetRow name="Telegram" says={net ? (tgReady ? "Ready" : "Not set up yet") : "Looking…"} tone={tgReady ? "good" : undefined}>
+          <ol className="list-decimal space-y-0.5 pl-5 text-[11px] leading-5 text-ink-faint">
             <li>In Telegram, open <span className="font-mono text-ink">@BotFather</span>, send <span className="font-mono text-ink">/newbot</span> and follow the steps. It replies with a bot token.</li>
             <li>Paste the token below, then open your new bot in Telegram and press <span className="text-ink">Start</span> (or send it any message).</li>
             <li>Click <span className="text-ink">Find my chat</span>, pick your chat, then <span className="text-ink">Save</span> and <span className="text-ink">Send test</span>.</li>
@@ -197,7 +183,7 @@ export default function NetworkSettingsPanel() {
             </div>
           </div>
           {chats && (
-            <div className="mt-3 rounded-lg border border-line p-2">
+            <div className="rounded-lg border border-line p-2">
               <p className="mb-1 font-mono text-[10px] text-ink-faint">{chats.bot} - recent chats {chats.list.length ? "(click to use)" : ""}</p>
               {chats.list.length === 0 ? (
                 <p className="text-[11px] text-ink-faint">No messages yet. Open the bot in Telegram, press Start or send it &quot;hi&quot;, then click Find my chat again.</p>
@@ -216,7 +202,8 @@ export default function NetworkSettingsPanel() {
               )}
             </div>
           )}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
+          {answer("telegram")}
+          <div className="flex flex-wrap items-center gap-2">
             <button onClick={findChats} disabled={!!busy || (!token.trim() && !tg?.tokenSet)} className={btnCls}>
               {busy === "find" ? "Asking Telegram…" : "Find my chat"}
             </button>
@@ -227,31 +214,28 @@ export default function NetworkSettingsPanel() {
               {busy === "test" ? "Sending…" : "Send test"}
             </button>
           </div>
-          <p className="mt-2 text-[10px] leading-4 text-ink-faint">
+          <p className="text-[11px] leading-[1.45] text-ink-faint">
             The token is stored in the vault so any machine that takes over as master can send. Replies from your phone (approvals,
             chatting with agents) also need OpenClaw on the primary machine, set up with this same bot.
           </p>
-        </div>
+        </SetRow>
 
-        {/* vault */}
-        <div className="rounded-xl border border-line bg-white/[0.02] p-4">
-          <div className="mb-2 flex items-center gap-2">
-            <StatusOrb accent={net?.vaultOk ? "lime" : "rose"} pulsing={false} size={7} />
-            <p className="text-sm font-semibold text-ink">Vault on this machine</p>
-            <span className="font-mono text-[10px] text-ink-faint">{net ? (net.vaultOk ? `Obsidian vault "${net.obsidianVault}"` : "folder not found") : ""}</span>
-          </div>
-          <p className="mb-3 text-[11px] leading-5 text-ink-faint">
+        <SetRow name="Vault on this machine" says={net ? (net.vaultOk ? `Obsidian vault “${net.obsidianVault}”` : "Its folder can't be found") : "Looking…"} tone={net ? (net.vaultOk ? "good" : "bad") : undefined}>
+          <p className="text-[11px] leading-5 text-ink-faint">
             The OneDrive folder this machine uses as its vault (it contains <span className="font-mono">Agentic OS</span>). Every
             machine in a network points at the same synced folder. To start a new network, point this at an empty OneDrive folder and
             tick &quot;Create a new vault here&quot;.
           </p>
+          <div>
           <label className={labelCls} htmlFor="ns-vault">VAULT FOLDER</label>
           <input id="ns-vault" value={vaultPath} onChange={(e) => setVaultPath(e.target.value)} placeholder={String.raw`C:\Users\you\OneDrive\AI Vault`} className={inputCls} />
           <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs text-ink-dim">
             <input type="checkbox" checked={createVault} onChange={(e) => setCreateVault(e.target.checked)} className="cursor-pointer accent-current" />
             Create a new vault here (makes the folder and its &quot;Agentic OS&quot; inside)
           </label>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
+          </div>
+          {answer("vault")}
+          <div className="flex flex-wrap items-center gap-2">
             <button onClick={saveVault} disabled={!!busy || !vaultPath.trim() || (vaultPath.trim() === net?.vaultRoot && !createVault)} className={btnCls}>
               {busy === "vault" ? "Checking…" : "Use this folder"}
             </button>
@@ -261,8 +245,8 @@ export default function NetworkSettingsPanel() {
               </motion.button>
             )}
           </div>
-          {net && <p className="mt-2 break-all font-mono text-[10px] text-ink-faint">Network settings file: {net.file}{net.hasFile ? "" : " (not created yet - saved on first Save)"}</p>}
-        </div>
+          {net && <p className="break-all font-mono text-[10px] text-ink-faint">Network settings file: {net.file}{net.hasFile ? "" : " (not created yet - saved on first Save)"}</p>}
+        </SetRow>
 
         <p className="text-[11px] leading-5 text-ink-faint">
           This machine&apos;s own name and role are under <span className="text-ink">Machine Group &amp; Roles</span> below; LAN vs Off-LAN

@@ -121,7 +121,7 @@ export const ROUTE_META: Record<string, { title: string; tagline: string }> = {
   "/goals": { title: "Goals", tagline: "What you are aiming for, ticked off as it is done." },
   "/journal": { title: "Journal", tagline: "One file per day" },
   "/memory": { title: "Memory", tagline: "Shared by all agents" },
-  "/settings": { title: "Settings", tagline: "LLMs · agents · spaces" },
+  "/settings": { title: "Settings", tagline: "Models · keys · this network" },
   "/appearance": { title: "Appearance", tagline: "Look · type · layout" },
   "/guide": { title: "Guide", tagline: "Searchable manual" },
   "/watcher": { title: "Watcher", tagline: "Trend radar" },

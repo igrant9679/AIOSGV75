@@ -5,6 +5,8 @@ import Panel from "./ui/Panel";
 import StatusOrb from "./ui/StatusOrb";
 import Markdown from "./Markdown";
 import { useMission } from "./store";
+import { noteDay, profileFailed, profileSays } from "@/lib/settingsSaysRules";
+import { shortDay } from "@/lib/spendRules";
 
 interface ProfileData {
   exists: boolean;
@@ -22,14 +24,6 @@ function body(note: string): string {
     .replace(/^#\s+User Profile[^\n]*\s*/, "")
     .replace(/^>[^\n]*\n?/gm, "")
     .trim();
-}
-
-function relTime(ts: number): string {
-  const s = Math.floor((Date.now() - ts) / 1000);
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-  if (s < 86_400) return `${Math.floor(s / 3600)}h ago`;
-  return `${Math.floor(s / 86_400)}d ago`;
 }
 
 export default function UserProfilePanel() {
@@ -81,17 +75,21 @@ export default function UserProfilePanel() {
   };
 
   const text = data ? body(data.note) : "";
+  const day = data ? noteDay(data.note) : null;
+  // rule 352: the profile's own day, not when THIS machine last tried to write one
+  const failed = data ? profileFailed(data) : false;
 
   return (
     <Panel
       title="User Profile"
+      says={profileSays(data, shortDay)}
       right={
         <span className="font-mono text-[10px] text-ink-faint">
           {data?.exists ? `${text.length}/${data.maxChars} chars · every agent sees this` : "not built yet"}
         </span>
       }
     >
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3 p-4 sm:p-5">
         <p className="text-xs text-ink-dim">
           A maintained &ldquo;who you are working with&rdquo; note, distilled from your chats, goals, tasks and journal.
           It is injected into <strong>every</strong>{" "}agent&apos;s prompt, refreshes weekly on the cluster master, and is
@@ -101,15 +99,16 @@ export default function UserProfilePanel() {
         </p>
 
         <div className="flex flex-wrap items-center gap-3">
-          <StatusOrb accent={data?.exists ? "lime" : "amber"} pulsing={false} size={8} />
-          <span className="text-xs text-ink-dim">
-            {data?.lastRun ? `refreshed ${relTime(data.lastRun)}` : "never refreshed"}
-            {data?.lastStatus ? ` · ${data.lastStatus}` : ""}
+          <StatusOrb accent={data?.exists && !failed ? "lime" : "amber"} pulsing={false} size={8} />
+          <span className="min-w-0 flex-1 basis-52 text-xs text-ink-dim">
+            {!data ? "Looking…" : data.exists ? (day ? `Written ${shortDay(day)}` : "Written") : "Not written yet"}
+            {failed && data?.lastStatus ? `. The last try on this machine: ${data.lastStatus.replace(/^(failed|not refreshed) · /, "")}` : ""}
           </span>
+          <span className="flex gap-2">
           <button
             onClick={refresh}
             disabled={busy}
-            className="ml-auto cursor-pointer rounded-lg border border-line bg-surface-2 px-3 py-1.5 text-xs text-ink transition hover:border-ink-faint disabled:cursor-not-allowed disabled:opacity-40"
+            className="cursor-pointer rounded-lg border border-line bg-surface-2 px-3 py-1.5 text-xs text-ink transition hover:border-ink-faint disabled:cursor-not-allowed disabled:opacity-40"
           >
             {busy ? "Refreshing…" : "Refresh now"}
           </button>
@@ -121,6 +120,7 @@ export default function UserProfilePanel() {
               {open ? "Hide" : "View"}
             </button>
           )}
+          </span>
         </div>
 
         {err && <p className="text-xs text-neon-rose">{err}</p>}

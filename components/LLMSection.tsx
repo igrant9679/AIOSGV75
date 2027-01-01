@@ -140,7 +140,7 @@ export default function LLMSection({ llmId }: { llmId: string }) {
     return (
       <Panel title="LLM Agent">
         <p className="p-6 font-mono text-xs text-ink-faint">
-          Unknown LLM agent. It may have been removed — check <Link href="/settings" className="text-neon-cyan">Settings</Link>.
+          Unknown LLM agent. It may have been removed — check <Link href="/settings#llm-connections" className="text-neon-cyan">Settings</Link>.
         </p>
       </Panel>
     );
@@ -185,7 +185,7 @@ export default function LLMSection({ llmId }: { llmId: string }) {
                 ) : (
                   <>
                     No API key saved yet — add one in{" "}
-                    <Link href="/settings" className="text-neon-cyan underline-offset-2 hover:underline">
+                    <Link href="/settings#llm-connections" className="text-neon-cyan underline-offset-2 hover:underline">
                       Settings
                     </Link>{" "}
                     to bring this agent online.
@@ -220,7 +220,7 @@ export default function LLMSection({ llmId }: { llmId: string }) {
               <dt className="text-ink-faint">API KEY</dt>
               <dd className={llm.hasKey ? "text-neon-lime" : "text-neon-rose"}>{llm.hasKey ? "saved" : "missing"}</dd>
             </div>
-            <Link href="/settings" className="mt-1 text-neon-cyan underline-offset-2 hover:underline">
+            <Link href="/settings#llm-connections" className="mt-1 text-neon-cyan underline-offset-2 hover:underline">
               Edit in Settings →
             </Link>
           </dl>

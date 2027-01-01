@@ -107,7 +107,7 @@ const says = (x, text, bad = false) => assert.deepEqual([x.text, Boolean(x.bad)]
     return src.slice(at, i + 1);
   };
   const page = read("components/hub/FleetSection.tsx");
-  const parts = page.slice(page.indexOf('<Group title="How they are doing"')).split("\n}\n")[0];
+  const parts = page.slice(page.indexOf('<PartGroup title="How they are doing"')).split("\n}\n")[0];
   const used = [...new Set([...parts.matchAll(/<([A-Z]\w+(?:Panel|Limits))\b/g)].map((m) => m[1]))];
   assert.ok(used.length >= 20, `${used.length} parts`);
   const ids = new Set();

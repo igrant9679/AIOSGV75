@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.54",
+  version: "6.55",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Settings says how things stand (1 Jan)",
+    intro: "On a phone the Settings page was fourteen screens tall, with every form standing open, and what needed you was somewhere in between. It is now two screens: a search field, then one line for each part (rule 352). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "Find a setting", date: "1 Jan", what: "The field at the top finds any setting of the whole app by a word, also those on other pages, and opens the place it is in. Eleven things Settings holds that the search did not know yet are in it now." },
+      { name: "A line for each part", date: "1 Jan", what: "Hermes, Claude & Codex, keys, this network, phone access and the rest each say how they stand before you open them. Amber means something needs you there: a Bot whose Google sign-in ran out, a machine signed out of Claude, a model without a key." },
+      { name: "Forms only when you want them", date: "1 Jan", what: "Adding a model, an agent or a server is a button that opens its form. Each service, each website and each machine's Hermes is a row with its fields behind it, and the answer to what you press stays where you can see it." },
+      { name: "The User Profile tells its real age", date: "1 Jan", what: "It could say that it was refreshed 63 days ago and failed, although your main machine had written it the day before. It now goes by the day the profile itself was written." },
+    ],
+  },
   {
     title: "GitHub, Conversations and Timeline fit a phone (1 Jan)",
     intro: "These three pages drew everything they had: between twenty and thirty screens of scrolling on a phone. Each list now starts with the newest or most urgent few and says how many more there are (rule 351). Built and tested on 1 January, not released yet.",
@@ -2319,6 +2329,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.55: Settings opens with a search field and one line per part that says how it stands; forms open when wanted (rule 352)." },
   { date: "1 Jan 2027", change: "6.54: GitHub, Conversations and Timeline show a screenful at a time; repositories as rows, readable titles, sessions that open from Timeline (rule 351)." },
   { date: "1 Jan 2027", change: "6.53: a shorter Inbox on a phone: settings and the alert list folded into a line, three questions first, seldom used buttons behind more (rule 350)." },
   { date: "1 Jan 2027", change: "6.52: Fleet opens with the machines, every other part is one line that says how it stands; no false warnings in Remote actions (rule 349)." },

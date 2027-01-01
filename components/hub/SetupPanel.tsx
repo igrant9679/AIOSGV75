@@ -358,7 +358,7 @@ export default function SetupPanel() {
                 {g.text}: {g.on.join(", ")}
               </Chip>
             ))}
-            <Link href="/settings#models-settings" className="ml-1 text-[11px] text-ink-dim underline">
+            <Link href="/settings#hermes" className="ml-1 text-[11px] text-ink-dim underline">
               Change models and settings
             </Link>
           </div>

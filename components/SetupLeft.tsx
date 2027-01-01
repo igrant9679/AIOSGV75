@@ -7,6 +7,7 @@ import { readAnswer } from "@/lib/apiAnswer";
 import type { SetupItem } from "@/lib/setupLeftRules";
 import { SmallButton } from "./hub/SessionPanel";
 import Panel from "./ui/Panel";
+import { setupLeftSays } from "@/lib/settingsSaysRules";
 
 /**
  * Rule 229: what is left for the owner to set up, worked out from what is really set up (lib/setupLeftRules.ts). The
@@ -63,7 +64,7 @@ export default function SetupLeftPanel() {
   const skipped = of((i) => i.state === "skipped");
   const done = of((i) => i.state === "done");
   return (
-    <Panel title="Left to set up">
+    <Panel title="Left to set up" says={err ? { text: err, bad: true } : setupLeftSays(v)}>
       <div className="flex flex-col gap-2 p-5">
         <p className="text-[13px] text-ink-dim">{v ? v.line : err ? "" : "Looking at what is set up…"}</p>
         {err && <p className="text-[12px]" style={{ color: ACCENTS.amber.base }}>{err}</p>}

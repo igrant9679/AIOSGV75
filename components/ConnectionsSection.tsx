@@ -213,7 +213,7 @@ export default function ConnectionsSection() {
       </Panel>
 
       {v.keys && v.keys.rows.length > 0 && (
-        <Panel title="Shared keys, by machine" right={<Link href="/settings" className={link}>Add in Settings</Link>}>
+        <Panel title="Shared keys, by machine" right={<Link href="/settings#llm-connections" className={link}>Add in Settings</Link>}>
           <div className="px-5 py-3">
             <p className="pb-2 text-[12px] text-ink-faint">
               {v.keys.primary ? `${v.keys.primary.label} hands them out${v.keys.primary.as === "master" ? " (this network's master: it has no Work home)" : " (the Work home)"}.` : "No primary machine yet: keys are copied only when you press Copy."}
@@ -257,7 +257,7 @@ export default function ConnectionsSection() {
             })}
           </ul>
         </Panel>
-        <Panel title="Models added by key, and local models" right={<Link href="/settings" className={link}>Settings</Link>}>
+        <Panel title="Models added by key, and local models" right={<Link href="/settings#llm-connections" className={link}>Settings</Link>}>
           <div className="px-5 py-2">
             {v.models.length === 0 && <p className="py-2 text-[13px] text-ink-faint">None. Your subscriptions do the work.</p>}
             {v.models.map((m) => (

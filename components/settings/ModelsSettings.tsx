@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { readAnswer } from "@/lib/apiAnswer";
 import { currentState, leftText, SIGNIN_MINUTES } from "@/lib/hermesSignInRules";
 import { HERMES_SETTINGS, splitModel, valueText, type HermesSetting } from "@/lib/controlRules";
@@ -9,20 +8,22 @@ import type { ControlMachine } from "@/lib/controls";
 import { DOOR_EFFORT, DOOR_EFFORTS, type DoorSetting } from "@/lib/frontDoorRules";
 import type { ProviderChoice } from "@/lib/hermesGatewayRules";
 import { noProviderPicked, providerName } from "@/lib/hermesModelRules";
-import { findSettings } from "@/lib/settingsIndex";
+import { botTrouble, hermesMachineSays, hermesSays, ownWorkSays, settingsPart, toolsSays } from "@/lib/settingsSaysRules";
 import { LEVEL_TOOLS, TOOL_NAME, verNum } from "@/lib/toolLevelRules";
 import Panel from "../ui/Panel";
 import { SmallButton } from "../hub/SessionPanel";
 import { useMe } from "../hub/PeoplePanel";
 import ClaudeSignIns from "./ClaudeSignIns";
 import CodexSignIns from "./CodexSignIns";
-import { claudeFromHash } from "@/lib/claudeSignInRules";
-import { codexFromHash } from "@/lib/codexSignInRules";
+import { SetRow } from "./SetRow";
+import { few } from "@/lib/fleetSaysRules";
+import { OPEN_PART } from "../ui/folds";
+import PartGroup from "../ui/PartGroup";
 
 /**
  * Settings → Models & settings (rule 204): what used to need a command line, for every machine of the network this page
- * shows. Hermes and its Bots (model, fallback, effort, memory…), the Claude model of each of Daedalus's own jobs, what
- * Claude and Codex sessions run on, and a search over where every other setting is. Everything goes to /api/controls.
+ * shows. Three parts, each a line that says how it stands (rule 352): Hermes and its Bots (model, fallback, effort, memory…), the Claude
+ * model of each of Daedalus's own jobs, what Claude and Codex sessions run on and their sign-ins. Everything goes to /api/controls.
  */
 interface Job {
   id: string;
@@ -53,14 +54,6 @@ interface View {
 type Send = (body: object, what: string) => Promise<boolean>;
 
 const sel = "h-8 min-w-0 max-w-full cursor-pointer rounded-lg border border-line bg-panel-2 px-2 text-[12px] text-ink outline-none focus:border-[var(--page-accent)] disabled:opacity-50";
-const TABS = [
-  { id: "hermes", label: "Hermes" },
-  { id: "own", label: "Daedalus's own work" },
-  { id: "sessions", label: "Claude & Codex" },
-  { id: "find", label: "Every other setting" },
-] as const;
-type Tab = (typeof TABS)[number]["id"];
-
 const ACTIVE = ["queued", "running", "sent", "waiting"];
 const isActive = (j: Job) => ACTIVE.includes(j.status);
 const botName = (b: { name: string; title?: string }) => (b.name === "default" ? "Hermes" : `Hermes · ${b.title || b.name}`);
@@ -72,8 +65,6 @@ export default function ModelsSettings() {
   const [err, setErr] = useState("");
   const [say, setSay] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("hermes");
-  const [q, setQ] = useState("");
 
   const load = useCallback(async () => {
     const r = (await readAnswer(fetch("/api/controls"), "Models & settings")) as unknown as View;
@@ -109,41 +100,40 @@ export default function ModelsSettings() {
     return true;
   }, []);
 
-  // opened from a message about the AI tools: their part, not Hermes's
+  // a card, a message or an old link about Hermes, or about a machine's Claude or Codex sign-in (rules 222, 256 and 267): that part opens
   useEffect(() => {
-    const read = () => (new URLSearchParams(window.location.search).get("part") === "sessions" || claudeFromHash(window.location.hash) || codexFromHash(window.location.hash)) && setTab("sessions");
-    read();
-    // …or from a card about a machine's Claude or Codex sign-in (rules 256 and 267)
-    window.addEventListener("hashchange", read);
-    return () => window.removeEventListener("hashchange", read);
+    const go = () => {
+      const part = settingsPart(window.location.hash, window.location.search);
+      if (part) window.dispatchEvent(new CustomEvent(OPEN_PART, { detail: part }));
+    };
+    go();
+    window.addEventListener("hashchange", go);
+    return () => window.removeEventListener("hashchange", go);
   }, []);
 
-  const found = useMemo(() => findSettings(q), [q]);
   if (me && me.role !== "owner") return null;
-  const shown: Tab = q.trim() ? "find" : tab;
+  const now = Date.now();
+  const none = !view && <p className="text-[12px] text-ink-faint">{err || "Reading what each machine is set to…"}</p>;
+  const hosts = view?.machines ?? null;
+  // what a change answered, whichever part it was made in: it stays in view while the owner is anywhere in these parts (rule 352)
+  const word = (err || say) && (
+    <div className="sticky top-[6.75rem] z-20 rounded-lg bg-panel shadow-sm">
+      <p role={err ? "alert" : "status"} className={`rounded-lg border px-3 py-2 text-[12px] ${err ? "border-neon-rose/30 bg-neon-rose/10 text-neon-rose" : "border-line text-ink-dim"}`}>{err || say}</p>
+    </div>
+  );
 
   return (
-    <Panel title="Models & settings" right={working ? <span className="font-mono text-[10px] text-ink-faint">changing…</span> : undefined}>
-      <div className="flex flex-col gap-4 p-4 sm:p-5">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a setting: model, folder, alerts, backup…" aria-label="Find a setting" className="h-10 w-full rounded-lg border border-line bg-panel-2 px-3 text-[13px] text-ink outline-none placeholder:text-ink-faint focus:border-[var(--page-accent)]" />
-        <div className="seg-row">
-          <span className="studio-seg" role="group" aria-label="Which settings">
-            {TABS.map((t) => (
-              <button key={t.id} type="button" aria-pressed={shown === t.id} onClick={() => { setQ(""); setTab(t.id); }}>
-                {t.label}
-              </button>
-            ))}
-          </span>
-        </div>
-        {err && <p role="alert" className="rounded-lg border border-neon-rose/30 bg-neon-rose/10 px-3 py-2 text-[12px] text-neon-rose">{err}</p>}
-        {say && <p role="status" className="rounded-lg border border-line px-3 py-2 text-[12px] text-ink-dim">{say}</p>}
-        {!view && !err && shown !== "find" && <p className="text-[12px] text-ink-faint">Reading what each machine is set to…</p>}
-        {view && shown === "hermes" && <HermesTab view={view} send={send} busy={busy} reload={load} />}
-        {view && shown === "own" && <OwnTab view={view} send={send} busy={busy} />}
-        {view && shown === "sessions" && <SessionsTab view={view} send={send} busy={busy} reload={load} />}
-        {shown === "find" && <FindTab found={found} q={q} />}
-      </div>
-    </Panel>
+    <PartGroup title="Models & settings" id="models-settings" note={word}>
+      <Panel title="Hermes" says={view ? hermesSays(hosts, view.door, now) : { text: err || "Looking…", bad: Boolean(err) }}>
+        <div className="p-4 sm:p-5">{none || <HermesTab view={view!} send={send} busy={busy} reload={load} />}</div>
+      </Panel>
+      <Panel title="Daedalus's own work" says={ownWorkSays(view?.own ?? null)}>
+        <div className="p-4 sm:p-5">{none || <OwnTab view={view!} send={send} busy={busy} />}</div>
+      </Panel>
+      <Panel title="Claude & Codex" says={toolsSays(hosts, levelling)}>
+        <div className="p-4 sm:p-5">{none || <SessionsTab view={view!} send={send} busy={busy} reload={load} />}</div>
+      </Panel>
+    </PartGroup>
   );
 }
 
@@ -156,7 +146,7 @@ function HermesTab({ view, send, busy, reload }: { view: View; send: Send; busy:
     <div className="flex flex-col gap-4">
       <FrontDoorPick view={view} reload={reload} />
       {withHermes.map((m) => (
-        <MachineCard key={m.host} m={m} view={view} send={send} busy={busy} reload={reload} />
+        <MachineCard key={m.host} m={m} view={view} send={send} busy={busy} reload={reload} start={withHermes.length === 1} />
       ))}
       {!withHermes.length && <p className="text-[12px] text-ink-faint">No machine of this network reports a Hermes yet.</p>}
       {without.length > 0 && <p className="text-[12px] text-ink-faint">{`No Hermes on ${without.map((m) => m.label).join(", ")}.`}</p>}
@@ -243,24 +233,43 @@ function FrontDoorPick({ view, reload }: { view: View; reload: () => Promise<voi
   );
 }
 
-function MachineCard({ m, view, send, busy, reload }: { m: ControlMachine; view: View; send: Send; busy: string | null; reload: () => Promise<void> }) {
+/** One machine's Hermes and its Bots: a line that says which of them can't answer, and opens (rule 352). */
+function MachineCard({ m, view, send, busy, reload, start }: { m: ControlMachine; view: View; send: Send; busy: string | null; reload: () => Promise<void>; start: boolean }) {
+  const [pressed, setPressed] = useState<boolean | null>(null);
+  // the Board's "Sign in again" card names a Bot of this machine: then it stands open, and the Bot's row scrolls itself into view
+  const asked = new URLSearchParams(window.location.search).get("signin")?.toLowerCase().startsWith(`${m.host.toLowerCase()}/`) ?? false;
+  const open = pressed ?? (start || asked);
+  const says = hermesMachineSays(m, Date.now());
   const jobs = view.jobs.filter((j) => j.host === m.host && j.action !== "cli-update" && j.action !== "claude-signin" && j.action !== "codex-signin" && (isActive(j) || Date.now() - (j.finishedAt ?? j.at) < 60 * 60_000)).slice(0, 3);
   return (
     <section className="rounded-xl border border-line">
-      <header className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-        <h3 className="text-[13px] font-semibold text-ink">{m.label}</h3>
-        <span className="font-mono text-[10px] text-ink-faint">{[m.self ? "this machine" : "", m.clis.hermes ? `Hermes ${m.clis.hermes}` : "", m.online ? "" : "off"].filter(Boolean).join(" · ")}</span>
-        <span className="flex-1" />
-        <SmallButton disabled={!m.can || !!busy} onClick={() => void send({ action: "hermes-restart", host: m.host }, `restart ${m.host}`)} title="Stops and starts Hermes's background service there. Answers under way are cut off; its settings, memory and sign-ins stay.">
-          Restart Hermes
-        </SmallButton>
-      </header>
-      {m.why && <p className="px-3 pt-2 text-[11px] text-ink-faint">{`Shown as it last reported. ${m.why}`}</p>}
-      <div className="divide-y divide-line">
-        {m.bots.map((b) => (
-          <BotRow key={b.name} m={m} b={b} view={view} send={send} busy={busy} reload={reload} />
-        ))}
-      </div>
+      <h3>
+        <button type="button" aria-expanded={open} onClick={() => setPressed(!open)} className="flex min-h-[48px] w-full cursor-pointer items-center gap-3 px-3 py-2 text-left">
+          <span className="min-w-0 flex-1">
+            <span className="flex flex-wrap items-baseline gap-x-2 text-[13px] font-semibold text-ink">
+              {m.label}
+              <span className="text-[11px] font-normal text-ink-faint">{[m.self ? "this machine" : "", m.clis.hermes ? `Hermes ${m.clis.hermes}` : "", m.online ? "" : "off"].filter(Boolean).join(" · ")}</span>
+            </span>
+            {says.text && <span className="block text-[12px] leading-[1.45] text-ink-faint [overflow-wrap:anywhere]" style={says.bad ? { color: "var(--ac-amber)" } : undefined}>{says.text}</span>}
+          </span>
+          <span aria-hidden className={`shrink-0 text-[15px] text-ink-faint transition-transform ${open ? "rotate-90" : ""}`}>›</span>
+        </button>
+      </h3>
+      {open && (
+        <div className="border-t border-line">
+          {m.why && <p className="px-3 pt-2 text-[11px] text-ink-faint">{`Shown as it last reported. ${m.why}`}</p>}
+          <div className="divide-y divide-line">
+            {m.bots.map((b) => (
+              <BotRow key={b.name} m={m} b={b} view={view} send={send} busy={busy} reload={reload} />
+            ))}
+          </div>
+          <p className="border-t border-line px-3 py-2.5">
+            <SmallButton disabled={!m.can || !!busy} onClick={() => void send({ action: "hermes-restart", host: m.host }, `restart ${m.host}`)} title="Stops and starts Hermes's background service there. Answers under way are cut off; its settings, memory and sign-ins stay.">
+              Restart Hermes
+            </SmallButton>
+          </p>
+        </div>
+      )}
       {jobs.length > 0 && (
         <ul className="border-t border-line px-3 py-2">
           {jobs.map((j) => (
@@ -294,7 +303,7 @@ function BotRow({ m, b, view, send, busy, reload }: { m: ControlMachine; b: Cont
       how.forEach((e) => window.removeEventListener(e, stop));
     };
   }, [asked, m.host, b.name]);
-  const none = !b.model || noProviderPicked(b.provider);
+  const none = botTrouble({ ...b, ultra: false }, 0) === "model";
   const off = !m.can || !!busy;
   return (
     <div ref={row} className="flex flex-col gap-2 px-3 py-2.5">
@@ -644,9 +653,8 @@ function CliVersions({ view, send, busy }: { view: View; send: Send; busy: strin
   const run = view.level?.run;
   const running = run?.state === "running";
   return (
-    <section className="rounded-xl border border-line">
-      <header className="border-b border-line px-3 py-2">
-        <h3 className="text-[13px] font-semibold text-ink">Versions on each machine</h3>
+    <SetRow bare name="Versions on each machine" says={running ? "Being updated, one machine first" : behindOn.length ? `Behind on at least one tool: ${few(behindOn.map((m) => m.label))}` : "The same everywhere"} start={running}>
+      <div className="border-b border-line px-3 py-2">
         <p className="text-[11px] text-ink-faint">Update runs that tool&apos;s own update command there. Sessions already open keep the version they started with.</p>
         {view.level && (
           <div className="mt-2 flex flex-col gap-2">
@@ -661,7 +669,7 @@ function CliVersions({ view, send, busy }: { view: View; send: Send; busy: strin
               </label>
             </div>
             <p className="text-[11px] leading-4 text-ink-faint">
-              {`${behindOn.length ? `Behind on at least one tool: ${behindOn.map((m) => m.label).join(", ")}. ` : ""}One machine gets the newest version first and proves that it works; then the others follow, your main machine last. A machine that is using a tool is left alone until it has finished.`}
+              One machine gets the newest version first and proves that it works; then the others follow, your main machine last. A machine that is using a tool is left alone until it has finished.
             </p>
             {run && (
               <div role="status" className="flex flex-col gap-1 rounded-lg border border-line px-3 py-2">
@@ -671,7 +679,7 @@ function CliVersions({ view, send, busy }: { view: View; send: Send; busy: strin
             )}
           </div>
         )}
-      </header>
+      </div>
       <div className="divide-y divide-line">
         {view.machines.map((m) => (
           <div key={m.host} className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13.5rem),1fr))] items-start gap-x-4 gap-y-1 px-3 py-2.5">
@@ -694,7 +702,7 @@ function CliVersions({ view, send, busy }: { view: View; send: Send; busy: strin
           </div>
         ))}
       </div>
-    </section>
+    </SetRow>
   );
 }
 
@@ -712,29 +720,5 @@ function Pair({ label, children }: { label: string; children: React.ReactNode })
       {label}
       {children}
     </label>
-  );
-}
-
-// ─── where everything else is ───
-
-function FindTab({ found, q }: { found: ReturnType<typeof findSettings>; q: string }) {
-  const mine = /model|hermes|sonnet|haiku|opus|codex|claude|effort|fallback|memory|version/i.test(q);
-  return (
-    <div className="flex flex-col gap-2">
-      {q.trim() && mine && <p className="text-[12px] text-ink-dim">Models, Hermes&apos;s settings and versions are in the tabs above.</p>}
-      <div className="grid gap-2 md:grid-cols-2">
-        {found.map((s) => (
-          <Link key={`${s.label}${s.href}`} href={s.href} className="flex min-w-0 flex-col gap-0.5 rounded-xl border border-line px-3 py-2.5 transition-colors hover:bg-white/[0.05]">
-            <span className="flex flex-wrap items-baseline justify-between gap-x-3">
-              <span className="text-[13px] text-ink">{s.label}</span>
-              <span className="text-[11px] text-ink-faint">{s.where}</span>
-            </span>
-            <span className="text-[11px] leading-4 text-ink-faint">{s.what}</span>
-          </Link>
-        ))}
-      </div>
-      {!found.length && <p className="text-[12px] text-ink-faint">{`Nothing is called "${q.trim()}". Try another word, or ask on the Hub.`}</p>}
-      <p className="front-note text-[11px] text-ink-faint">Settings that take a key, open a window or loosen what a machine allows are changed on one of your machines, not through the web front.</p>
-    </div>
   );
 }

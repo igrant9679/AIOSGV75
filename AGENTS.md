@@ -204,6 +204,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `agentListRules.ts` + `components/hub/BuiltinAgents.tsx` (the standing agents as a list), `components/ui/RemoveButton.tsx` (a bin that asks first); rule 348,
   `fleetSaysRules.ts` + `components/ui/folds.ts` (what each folded part of Fleet says about itself; rule 349), `FoldCard` in components/InboxParts.tsx (the Inbox's; rule 350),
   `githubViewRules.ts` (the order, names and words of the GitHub page), `components/ui/PhoneFold.tsx`, `FewFirst`'s `step` (long lists; rule 351),
+  `settingsSaysRules.ts` + `components/settings/` + `components/ui/PartGroup.tsx` (Settings: what each part says, its rows, the field that finds a setting; rule 352),
   `toolsLibrary.ts` + `toolRules.ts` (/tools), `modules.ts` + `moduleList.ts` (/modules, /levelup); rules 49–53,
   `codeOps.ts` + `codeApi.ts` + `codeChecks.ts` + `sessionLimits.ts` (the Workbench: diff, files, git, undo points, checks,
   limits; rules 80-83), `people.ts` (assistants: names and roles; rule 84), `terminal.ts` (rule 85),
@@ -6131,6 +6132,20 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Timeline: a session's row leads to its page. A session that was never asked anything (no message of anybody's, no name from the owner, not running) is
       a short run like a program's (`neverAsked` in `isShort`, rule 336).
     Test: scripts/test-long-lists.mjs.
+352. **Settings opens with a field that finds any setting, and each part of it is a line that says how it stands.** (2027-01-01. On a phone Settings
+    was 11,800 pixels tall with every form open; now 1,500. A Bot that couldn't answer and a machine signed out of Claude were only seen by reading it all.)
+    - The lines are written in lib/settingsSaysRules.ts (pure): amber only for what the owner can put right in that part, "Looking…" before the first
+      answer. A new part needs `says` and a place in SETTING_PLACES (lib/settingsIndex.ts), which the field at the top (components/settings/FindSetting.tsx),
+      the quick search and lost addresses go by. A link to Settings names the part (`/settings#llm-connections`): the bare page shows closed lines.
+    - components/ui/PartGroup.tsx is the heading with folded parts beneath it, here and on Fleet (rule 349). Inside a part, `SetRow`
+      (components/settings/SetRow.tsx) is one thing with its fields behind it, and `Adder` the form that adds one more, a button until it is wanted.
+    - "Models & settings" has no tabs any more: Hermes, Daedalus's own work, Claude & Codex are parts of their own (`#hermes`, `#daedalus-s-own-work`,
+      `#claude-codex`). Cards and alerts that are already out lead to `#models-settings`, `?part=sessions`, `?signin=` or `#claude=<machine>`:
+      `settingsPart` still takes them to the right one.
+    - What a change answered stands in the row it was made in, or stays in view while the owner is in that group (`sticky`), never only at the top of the
+      page, where a phone doesn't show it.
+    - The User Profile goes by the day in the note itself (`noteDay`): the master writes it, so a machine's own last try, 63 days old, said nothing about it.
+    Test: scripts/test-settings-page.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

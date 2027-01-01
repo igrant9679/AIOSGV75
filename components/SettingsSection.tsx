@@ -20,6 +20,10 @@ import StatusOrb from "./ui/StatusOrb";
 import { IconCheck, IconPencil, IconPlus, IconTrash } from "./icons";
 import { useMission } from "./store";
 import ModelsSettings from "./settings/ModelsSettings";
+import FindSetting from "./settings/FindSetting";
+import { Adder } from "./settings/SetRow";
+import PartGroup from "./ui/PartGroup";
+import { addedSays, modelsSays } from "@/lib/settingsSaysRules";
 import SetupLeftPanel from "./SetupLeft";
 
 const ACCENT_CHOICES: Accent[] = ["cyan", "magenta", "amber", "lime", "violet", "rose"];
@@ -54,7 +58,15 @@ function AccentPicker({ value, onChange }: { value: Accent; onChange: (a: Accent
 export default function SettingsSection() {
   const { registry, refreshRegistry, addEvent } = useMission();
   const router = useRouter();
-  const [err, setErr] = useState("");
+  // rule 352: what went wrong stands in the form it is about, not at the top of the page, far above it
+  const [err, setErrText] = useState<{ at: string; text: string } | null>(null);
+  const setErr = (at: string, text: string) => setErrText(text ? { at, text } : null);
+  const trouble = (at: string) =>
+    err?.at === at ? (
+      <div role="alert" className="rounded-lg border border-neon-rose/30 bg-neon-rose/10 px-3 py-2 text-xs text-neon-rose">
+        {err.text}
+      </div>
+    ) : null;
 
   // add-LLM form
   const [preset, setPreset] = useState("openrouter");
@@ -95,7 +107,7 @@ export default function SettingsSection() {
     transport: "stdio" | "http";
     detail: string;
   }
-  const [mcpServers, setMcpServers] = useState<McpServer[]>([]);
+  const [mcpServers, setMcpServers] = useState<McpServer[] | null>(null);
   const [mcpName, setMcpName] = useState("");
   const [mcpTransport, setMcpTransport] = useState<"stdio" | "http">("stdio");
   const [mcpValue, setMcpValue] = useState("");
@@ -113,7 +125,7 @@ export default function SettingsSection() {
   }, [loadMcp]);
 
   const addMcp = async () => {
-    setErr("");
+    setErr("mcp", "");
     const res = await fetch("/api/mcp", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -125,7 +137,7 @@ export default function SettingsSection() {
       }),
     });
     const json = (await res.json()) as { ok?: boolean; error?: string };
-    if (!res.ok || !json.ok) setErr(json.error ?? "failed to add MCP server");
+    if (!res.ok || !json.ok) setErr("mcp", json.error ?? "failed to add MCP server");
     else {
       addEvent("SETTINGS", `MCP server added: ${mcpName}`, "cyan");
       setMcpName("");
@@ -145,7 +157,7 @@ export default function SettingsSection() {
   };
 
   const post = async (kind: string, data: Record<string, unknown>): Promise<string | null> => {
-    setErr("");
+    setErr(kind, "");
     setSaving(true);
     try {
       const res = await fetch("/api/registry", {
@@ -155,13 +167,13 @@ export default function SettingsSection() {
       });
       const json = (await res.json()) as { ok?: boolean; id?: string; error?: string };
       if (!res.ok || !json.ok) {
-        setErr(json.error ?? "save failed");
+        setErr(kind, json.error ?? "save failed");
         return null;
       }
       await refreshRegistry();
       return json.id ?? null;
     } catch (e) {
-      setErr((e as Error).message);
+      setErr(kind, (e as Error).message);
       return null;
     } finally {
       setSaving(false);
@@ -189,7 +201,7 @@ export default function SettingsSection() {
   };
 
   const saveEdit = async (id: string) => {
-    setErr("");
+    setErr("edit", "");
     setSaving(true);
     try {
       const data: Record<string, unknown> = {
@@ -209,7 +221,7 @@ export default function SettingsSection() {
       });
       const json = (await res.json()) as { ok?: boolean; error?: string };
       if (!res.ok || !json.ok) {
-        setErr(json.error ?? "update failed");
+        setErr("edit", json.error ?? "update failed");
         return;
       }
       await refreshRegistry();
@@ -217,7 +229,7 @@ export default function SettingsSection() {
       setEditingId(null);
       setEdit(emptyEdit);
     } catch (e) {
-      setErr((e as Error).message);
+      setErr("edit", (e as Error).message);
     } finally {
       setSaving(false);
     }
@@ -254,27 +266,20 @@ export default function SettingsSection() {
 
   return (
     <div className="flex flex-col gap-4">
-      {err && (
-        <div role="alert" className="rounded-xl border border-neon-rose/30 bg-neon-rose/10 px-4 py-2.5 font-mono text-xs text-neon-rose">
-          {err}
-        </div>
-      )}
+      {/* rule 352: any setting by a word first; then each part of this page is a line that says how it stands */}
+      <FindSetting />
 
-      <SetupLeftPanel />
+      <PartGroup title="What is still missing">
+        <SetupLeftPanel />
+      </PartGroup>
 
       <ModelsSettings />
 
-      <FrontNote>Network settings, phone access, adding a model with a key and MCP servers are set on one of your machines, not here: they take keys and passwords, which never pass through the web front.</FrontNote>
-      <div className="machine-only flex flex-col gap-[inherit]">
-        <NetworkSettingsPanel />
-
-        <PhoneAccessPanel />
-      </div>
-
-      <Panel title="LLM Connections">
-        <div className="grid gap-5 p-5 lg:grid-cols-2">
+      <PartGroup title="Keys and add-ons" note={<FrontNote>Adding a model with a key and MCP servers is done on one of your machines, not here: keys never pass through the web front.</FrontNote>}>
+      <Panel title="LLM Connections" says={modelsSays(registry.llms)}>
+        <div className="flex flex-col gap-4 p-4 sm:p-5">
           {/* existing */}
-          <div className="flex flex-col gap-2">
+          <div className="grid items-start gap-2 lg:grid-cols-2">
             {registry.llms.length === 0 && (
               <EmptyState accent="cyan" title="No LLM agents" hint="Add Kimi, DeepSeek, Grok, Gemini, or anything OpenAI-compatible." />
             )}
@@ -334,7 +339,7 @@ export default function SettingsSection() {
                         <input id={`edit-model-${l.id}`} value={edit.model} onChange={(e) => setEdit({ ...edit, model: e.target.value })} className={inputCls} />
                       </div>
                     </div>
-                    <div className="grid grid-cols-[1fr_2fr] gap-3">
+                    <div className="grid grid-cols-[1fr_1.6fr] gap-3">
                       <div>
                         <label className={labelCls} htmlFor={`edit-provider-${l.id}`}>PROVIDER</label>
                         <input id={`edit-provider-${l.id}`} value={edit.provider} onChange={(e) => setEdit({ ...edit, provider: e.target.value })} className={inputCls} />
@@ -372,7 +377,8 @@ export default function SettingsSection() {
                       <label className={labelCls} htmlFor={`edit-sys-${l.id}`}>SYSTEM PROMPT</label>
                       <textarea id={`edit-sys-${l.id}`} value={edit.systemPrompt} onChange={(e) => setEdit({ ...edit, systemPrompt: e.target.value })} rows={2} className={`${inputCls} h-auto resize-none py-2`} />
                     </div>
-                    <div className="flex items-center justify-between">
+                    {trouble("edit")}
+                    <div className="flex flex-wrap items-center justify-between gap-3">
                       <AccentPicker value={edit.accent} onChange={(a) => setEdit({ ...edit, accent: a })} />
                       <div className="flex items-center gap-2">
                         <button
@@ -398,8 +404,7 @@ export default function SettingsSection() {
           </div>
 
           {/* add form */}
-          <div className="machine-only flex flex-col gap-3 rounded-xl border border-line bg-white/[0.02] p-4">
-            <p className="panel-title">Add LLM Agent</p>
+          <Adder label="Add a model" start={registry.llms.length === 0} className="machine-only w-full max-w-2xl">
             <p className="text-[11px] leading-4 text-ink-faint">
               Add a key once, on any machine: your primary machine (the Work home) passes it to this network&apos;s other machines over your home network only, and to any that come on later. Each network keeps its own keys. Anthropic and OpenAI keys are never shared (those run on your subscriptions).
             </p>
@@ -437,28 +442,28 @@ export default function SettingsSection() {
               <label className={labelCls} htmlFor="llm-sys">SYSTEM PROMPT (OPTIONAL)</label>
               <textarea id="llm-sys" value={systemPrompt} onChange={(e) => setSystemPrompt(e.target.value)} rows={2} placeholder="Personality / instructions for this agent" className={`${inputCls} h-auto resize-none py-2`} />
             </div>
-            <div className="flex items-center justify-between">
+            {trouble("llm")}
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <AccentPicker value={accent} onChange={setAccent} />
               <motion.button
                 whileTap={{ scale: 0.95 }}
                 onClick={addLlm}
                 disabled={saving || !name.trim() || !model.trim()}
-                className="flex cursor-pointer items-center gap-2 rounded-lg bg-gradient-to-br from-cyan-600 to-neon-cyan px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-35"
+                className="flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg bg-gradient-to-br from-cyan-600 to-neon-cyan px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-35"
               >
                 <IconPlus width={15} height={15} /> Add LLM
               </motion.button>
             </div>
-          </div>
+          </Adder>
         </div>
       </Panel>
 
-      <UserProfilePanel />
       <ServiceKeysPanel />
 
       <PublishingPanel />
 
-      <Panel title="Command Agents" delay={0.05}>
-        <div className="grid gap-5 p-5 lg:grid-cols-2">
+      <Panel title="Command Agents" delay={0.05} says={addedSays(registry.commandAgents.map((a) => a.name))}>
+        <div className="flex flex-col gap-4 p-4 sm:p-5">
           <div className="flex flex-col gap-2">
             <p className="text-xs leading-5 text-ink-faint">
               Built-ins: OpenClaw and Hermes. Add any local CLI as an agent — the command runs on this machine with your
@@ -482,8 +487,7 @@ export default function SettingsSection() {
             ))}
           </div>
 
-          <div className="flex flex-col gap-3 rounded-xl border border-line bg-white/[0.02] p-4">
-            <p className="panel-title">Add Command Agent</p>
+          <Adder label="Add an agent" className="w-full max-w-2xl">
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className={labelCls} htmlFor="ca-name">NAME</label>
@@ -498,30 +502,31 @@ export default function SettingsSection() {
               <label className={labelCls} htmlFor="ca-cmd">COMMAND TEMPLATE</label>
               <input id="ca-cmd" value={caCmd} onChange={(e) => setCaCmd(e.target.value)} placeholder='mycli chat --prompt {input}' className={inputCls} />
             </div>
-            <div className="flex items-center justify-between">
+            {trouble("command")}
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <AccentPicker value={caAccent} onChange={setCaAccent} />
               <motion.button
                 whileTap={{ scale: 0.95 }}
                 onClick={addCommand}
                 disabled={saving || !caName.trim() || !caCmd.trim()}
-                className="flex cursor-pointer items-center gap-2 rounded-lg bg-gradient-to-br from-fuchsia-700 to-neon-magenta px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-35"
+                className="flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg bg-gradient-to-br from-fuchsia-700 to-neon-magenta px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-35"
               >
                 <IconPlus width={15} height={15} /> Add Agent
               </motion.button>
             </div>
-          </div>
+          </Adder>
         </div>
       </Panel>
 
-      <Panel title="MCP Servers — Claude Bridge" delay={0.08}>
-        <div className="grid gap-5 p-5 lg:grid-cols-2">
+      <Panel title="MCP Servers — Claude Bridge" delay={0.08} says={addedSays(mcpServers?.map((s) => s.name) ?? null)}>
+        <div className="flex flex-col gap-4 p-4 sm:p-5">
           <div className="flex flex-col gap-2">
             <p className="text-xs leading-5 text-ink-faint">
               MCP servers give the dashboard&apos;s Claude extra tools (filesystem, browsers, databases…). They ride
               along on every Claude bridge run via <span className="font-mono text-neon-amber">--mcp-config</span>.
               Find servers at <span className="font-mono">github.com/modelcontextprotocol/servers</span>.
             </p>
-            {mcpServers.map((s) => (
+            {(mcpServers ?? []).map((s) => (
               <div key={s.name} className="flex items-center gap-3 rounded-xl border border-line bg-white/[0.02] px-3 py-2.5">
                 <span className="rounded bg-neon-cyan/10 px-1.5 py-0.5 font-mono text-[9px] tracking-wide text-neon-cyan">
                   {s.transport.toUpperCase()}
@@ -544,8 +549,7 @@ export default function SettingsSection() {
             ))}
           </div>
 
-          <div className="machine-only flex flex-col gap-3 rounded-xl border border-line bg-white/[0.02] p-4">
-            <p className="panel-title">Add MCP Server</p>
+          <Adder label="Add a server" done={mcpServers?.length ?? 0} className="machine-only w-full max-w-2xl">
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className={labelCls} htmlFor="mcp-name">NAME</label>
@@ -578,6 +582,7 @@ export default function SettingsSection() {
                 className={inputCls}
               />
             </div>
+            {trouble("mcp")}
             <div className="flex justify-end">
               <motion.button
                 whileTap={{ scale: 0.95 }}
@@ -588,11 +593,17 @@ export default function SettingsSection() {
                 <IconPlus width={15} height={15} /> Add Server
               </motion.button>
             </div>
-          </div>
+          </Adder>
         </div>
       </Panel>
+      </PartGroup>
 
-      <Panel title="Workspaces" delay={0.1}>
+      <PartGroup title="You, this network and this machine">
+      <UserProfilePanel />
+      <NetworkSettingsPanel />
+      <PhoneAccessPanel />
+      <ClusterPanel />
+      <Panel title="Workspaces" delay={0.1} says={registry.workspaces.length > 1 ? addedSays(registry.workspaces) : { text: "Only the default one" }}>
         <div className="flex flex-wrap items-center gap-3 p-5">
           {registry.workspaces.map((w) => (
             <span key={w} className="flex items-center gap-2 rounded-xl border border-line bg-white/[0.02] px-3 py-2 font-mono text-xs text-ink-dim">
@@ -617,7 +628,7 @@ export default function SettingsSection() {
               }}
               placeholder="New workspace…"
               aria-label="New workspace name"
-              className={`${inputCls} w-44`}
+              className={`${inputCls} !w-44`}
             />
             <motion.button
               whileTap={{ scale: 0.95 }}
@@ -629,6 +640,7 @@ export default function SettingsSection() {
               <IconPlus width={15} height={15} />
             </motion.button>
           </div>
+          {err?.at === "workspace" && <div className="w-full">{trouble("workspace")}</div>}
           <p className="w-full text-[11px] leading-5 text-ink-faint">
             Each workspace gets its own Goals and Journal under{" "}
             <span className="font-mono">Agentic OS/Workspaces/&lt;name&gt;/</span> in your vault. Deleting a workspace here
@@ -636,8 +648,7 @@ export default function SettingsSection() {
           </p>
         </div>
       </Panel>
-
-      <ClusterPanel />
+      </PartGroup>
     </div>
   );
 }

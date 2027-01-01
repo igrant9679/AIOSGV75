@@ -3,9 +3,9 @@
 import { counted } from "@/lib/countWords";
 import Link from "next/link";
 import { useProductName } from "../useNetSettings";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Panel from "../ui/Panel";
-import { InFolds } from "../ui/folds";
+import PartGroup from "../ui/PartGroup";
 import StatusOrb from "../ui/StatusOrb";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import type { SessionSummary, SubscriptionMeter } from "@/lib/sessions";
@@ -207,7 +207,7 @@ export default function FleetSection() {
           {!cluster?.config.enabled && (
             <p className="pt-3 text-[11px] text-ink-faint">
               Only this machine is shown. Turn on the machine group in{" "}
-              <Link href="/settings" className="underline">
+              <Link href="/settings#machine-group-roles" className="underline">
                 Settings
               </Link>{" "}
               to see your other machines here.
@@ -259,23 +259,23 @@ export default function FleetSection() {
       )}
       </div>
 
-      <Group title="How they are doing">
+      <PartGroup title="How they are doing">
         <VersionsPanel />
         <AccountsPanel hub={hub} labelOf={labelOf} />
         <WakePanel />
         <SelfTestPanel />
         <NetworkPanel />
         <RemoteLogPanel />
-      </Group>
-      <Group title="What runs on them" note={<FrontNote>Machine setup (MCP servers, plugins, skills), agent commands, sharing and the web front&apos;s own switch are set on each machine, not here.</FrontNote>}>
+      </PartGroup>
+      <PartGroup title="What runs on them" note={<FrontNote>Machine setup (MCP servers, plugins, skills), agent commands, sharing and the web front&apos;s own switch are set on each machine, not here.</FrontNote>}>
         <div className="machine-only contents">
           <SetupPanel />
           <AgentsFallbackPanel />
         </div>
         <CodingLimits />
         <WindowWatchPanel />
-      </Group>
-      <Group title="Notes and copies">
+      </PartGroup>
+      <PartGroup title="Notes and copies">
         <SessionNotesPanel />
         <OutputsPanel />
         <VaultBackupPanel />
@@ -283,28 +283,15 @@ export default function FleetSection() {
         <div className="machine-only contents">
           <SharingPanel onShared={reload} />
         </div>
-      </Group>
-      <Group title="You and your people">
+      </PartGroup>
+      <PartGroup title="You and your people">
         <WebFrontPanel />
         <PeoplePanel />
         <TalosPanel />
         <AlertsPanel />
         <BridgePanel />
-      </Group>
+      </PartGroup>
     </div>
-  );
-}
-
-/** Rule 349: parts that belong together, a line each that says how it stands; a pressed one opens across the page. */
-function Group({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-2 pt-1" aria-label={title}>
-      <p className="text-[13px] font-semibold text-ink-dim">{title}</p>
-      {note}
-      <div className="fold-rows">
-        <InFolds.Provider value>{children}</InFolds.Provider>
-      </div>
-    </section>
   );
 }
 

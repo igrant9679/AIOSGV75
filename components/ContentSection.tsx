@@ -246,7 +246,7 @@ export default function ContentSection() {
           {!anyTarget && (
             <p className="text-[11px] leading-4 text-ink-faint">
               Tip: connect WordPress, Ghost, or Webflow in{" "}
-              <Link href="/settings" className="text-neon-violet hover:underline">Settings → Publishing</Link> to push drafts
+              <Link href="/settings#publishing-wordpress" className="text-neon-violet hover:underline">Settings → Publishing</Link> to push drafts
               straight to your site. Without it, you can still export Markdown/HTML.
             </p>
           )}
@@ -345,7 +345,7 @@ export default function ContentSection() {
                           </button>
                           {!imageReady && (
                             <span className="text-[11px] text-ink-faint">
-                              needs an image key — <Link href="/settings" className="text-neon-cyan hover:underline">add one</Link>
+                              needs an image key — <Link href="/settings#api-keys-creative-integrations" className="text-neon-cyan hover:underline">add one</Link>
                             </span>
                           )}
                         </div>
@@ -388,7 +388,7 @@ export default function ContentSection() {
                             ))}
                         </span>
                       ) : (
-                        <Link href="/settings" className="ml-auto cursor-pointer rounded-lg border border-dashed border-line px-4 py-2 text-xs text-ink-faint transition-colors hover:bg-white/[0.06]">
+                        <Link href="/settings#publishing-wordpress" className="ml-auto cursor-pointer rounded-lg border border-dashed border-line px-4 py-2 text-xs text-ink-faint transition-colors hover:bg-white/[0.06]">
                           🔌 Connect WordPress, Ghost, or Webflow to publish
                         </Link>
                       )}

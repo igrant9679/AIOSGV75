@@ -193,7 +193,7 @@ export async function connectionsView(): Promise<Any> {
     signins,
     models: reg.llms.map((l: Any) => ({ id: l.id, name: l.name, provider: l.provider, model: l.model, local: isLocalEndpoint(l.baseUrl), ready: isLocalEndpoint(l.baseUrl) || Boolean(l.apiKey), autoRoute: Boolean(l.autoRoute) })),
     services: [
-      { id: "vault", name: "Obsidian vault (the shared brain)", ok: vaultOk, detail: vaultOk ? "Reachable on this machine; shared through OneDrive." : "Not reachable on this machine.", manage: "/settings" },
+      { id: "vault", name: "Obsidian vault (the shared brain)", ok: vaultOk, detail: vaultOk ? "Reachable on this machine; shared through OneDrive." : "Not reachable on this machine.", manage: "/settings#this-network" },
       { id: "github", name: "GitHub", ok: gh.accounts.length > 0, detail: gh.accounts.length ? `Signed in here as ${gh.accounts.map((a: Any) => a.login).join(", ")}.` : gh.installed ? "The GitHub CLI isn't signed in on this machine (the Work home borrows reports from one that is)." : "The GitHub CLI isn't installed on this machine.", manage: "/github" },
       { id: "telegram", name: "Telegram (Talos)", ok: bot, detail: bot ? "This machine can send Telegram messages." : "No bot token on this machine (only machines that may become master need one).", manage: "/fleet" },
       { id: "levelup", name: "LevelUp", ok: Boolean(levelup?.connected && levelup.status?.ok !== false), detail: levelup?.connected ? `Connected on ${levelup.heldBy}${levelup.status?.ok === false ? `, but the last check failed: ${levelup.status.error}` : "."}` : `Not connected. Make a key in LevelUp (Fleet), then connect in Work${home ? `: it is kept on ${home.label}` : ""}.`, manage: "/work" },

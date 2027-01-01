@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import Panel from "./ui/Panel";
-import StatusOrb from "./ui/StatusOrb";
+import { SetRow } from "./settings/SetRow";
 import { IconCheck, IconTrash } from "./icons";
 import { useMission } from "./store";
+import { connectedSays } from "@/lib/settingsSaysRules";
 
 interface TargetStatus {
   configured: boolean;
@@ -27,17 +28,8 @@ const inputCls =
   "h-10 w-full rounded-lg border border-line bg-panel-2 px-3 font-mono text-[12px] text-ink outline-none placeholder:text-ink-faint focus:border-line-bright";
 const labelCls = "mb-1 block font-mono text-[10px] tracking-[0.14em] text-ink-faint";
 
-function TargetHeader({ label, st }: { label: string; st?: TargetStatus }) {
-  return (
-    <div className="flex items-center justify-between">
-      <p className="font-mono text-[11px] font-bold tracking-[0.18em] text-ink">{label}</p>
-      <span className="flex items-center gap-2 font-mono text-[10px] text-ink-faint">
-        <StatusOrb accent={st?.configured ? "lime" : "rose"} pulsing={false} size={7} />
-        {st?.configured ? (st.source === "env" ? "from .env" : "connected") : "not connected"}
-      </span>
-    </div>
-  );
-}
+/** How one of the three stands: its site when it is connected. */
+const targetSays = (st?: TargetStatus) => (!st ? "Looking…" : st.configured ? ["Connected", st.site, st.source === "env" ? "set in .env.local" : ""].filter(Boolean).join(" · ") : "Not connected");
 
 function SaveRow({
   onSave,
@@ -152,21 +144,18 @@ export default function PublishingPanel() {
     }
   };
 
-  const section = (children: ReactNode) => (
-    <div className="flex flex-col gap-3 rounded-xl border border-line p-4">{children}</div>
-  );
-
   return (
     <Panel
       title="Publishing — WordPress · Ghost · Webflow"
       delay={0.04}
+      says={connectedSays(status && [{ label: "WordPress", ...status.wordpress }, { label: "Ghost", ...status.ghost }, { label: "Webflow", ...status.webflow }])}
       right={
         <span className="font-mono text-[10px] text-ink-faint">
           {status ? `${[status.wordpress, status.ghost, status.webflow].filter((t) => t.configured).length}/3 connected` : "…"}
         </span>
       }
     >
-      <div className="flex flex-col gap-4 p-5">
+      <div className="flex flex-col gap-3 p-4 sm:p-5">
         {err && (
           <div role="alert" className="rounded-lg border border-neon-rose/30 bg-neon-rose/10 px-3 py-2 font-mono text-xs text-neon-rose">
             {err}
@@ -178,9 +167,7 @@ export default function PublishingPanel() {
           unreviewed. Credentials stay local in <span className="font-mono">data/publish.json</span>.
         </p>
 
-        {section(
-          <>
-            <TargetHeader label="WORDPRESS" st={status?.wordpress} />
+        <SetRow name="WordPress" says={targetSays(status?.wordpress)} tone={status?.wordpress.configured ? "good" : undefined}>
             <div className="grid gap-3 md:grid-cols-[2fr_1fr]">
               <div>
                 <label className={labelCls} htmlFor="wp-site">SITE URL</label>
@@ -218,12 +205,9 @@ export default function PublishingPanel() {
               saving={saving}
               clearLabel="Remove WordPress connection"
             />
-          </>,
-        )}
+        </SetRow>
 
-        {section(
-          <>
-            <TargetHeader label="GHOST" st={status?.ghost} />
+        <SetRow name="Ghost" says={targetSays(status?.ghost)} tone={status?.ghost.configured ? "good" : undefined}>
             <div className="grid gap-3 md:grid-cols-2">
               <div>
                 <label className={labelCls} htmlFor="gh-site">SITE URL</label>
@@ -257,12 +241,9 @@ export default function PublishingPanel() {
               saving={saving}
               clearLabel="Remove Ghost connection"
             />
-          </>,
-        )}
+        </SetRow>
 
-        {section(
-          <>
-            <TargetHeader label="WEBFLOW" st={status?.webflow} />
+        <SetRow name="Webflow" says={targetSays(status?.webflow)} tone={status?.webflow.configured ? "good" : undefined}>
             <div className="grid gap-3 md:grid-cols-[2fr_2fr_minmax(8.5rem,1fr)]">
               <div>
                 <label className={labelCls} htmlFor="wf-token">
@@ -304,8 +285,7 @@ export default function PublishingPanel() {
               saving={saving}
               clearLabel="Remove Webflow connection"
             />
-          </>,
-        )}
+        </SetRow>
       </div>
     </Panel>
   );
