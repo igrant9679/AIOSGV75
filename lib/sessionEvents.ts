@@ -13,6 +13,7 @@ import { answeredByResult, askFromTool, asksOwner, ASK_LABEL, autoModeStopped, c
 import { cleanGoing, goingOf, type GoingPick, type GoingTold } from "./keepGoingRules";
 import { drainSpoolFile } from "./hookSpool";
 import { linesBack, linesFrom } from "./growingFile";
+import { SESSION_TOOLS } from "./sessionTools";
 import { mustRead, readStored, replaceFile } from "./safeWrite";
 
 /**
@@ -68,6 +69,8 @@ export interface SessionEvent {
    * in the session's own window. So the Inbox offers no reply box for it and says where to answer.
    */
   windowOnly?: boolean;
+  /** …because its program takes no message from outside (Gemini CLI, ZCode): it can only be answered there (rule 361) */
+  onlyThere?: boolean;
   /** …but the turn is over: auto mode refused its last step, and its window asks the owner about it (rule 284) */
   stopped?: boolean;
   /** the owner told this session to keep going by itself, and hasn't taken it back (rule 250) */
@@ -315,11 +318,19 @@ async function toldToGo(key: string, stats?: TurnStats): Promise<GoingTold | und
   return cleanGoing(stats?.going ?? (await ownEvents(300)).find((e) => e.key === key)?.going);
 }
 
-/** One event from scripts/mc-hook.mjs (or the spool). */
+/** What a reply's last words make of a turn that is over: it asks the owner for something, offers a next step, or is done. */
+function endedWith(text: string, going: boolean): { kind: EventKind; message: string; ask?: AskReason; said: string; options: string[]; suggest: NextStep | null } {
+  const asked = asksOwner(text, going);
+  if (!asked) return { kind: "finished", message: text, said: "", options: [], suggest: suggestsNext(text) };
+  const start = opening(text, 300);
+  return { kind: "waiting", message: asked.text, ask: asked.reason, said: start && !asked.text.startsWith(start.replace(/…$/, "")) ? start : "", options: tapAnswers(asked), suggest: null };
+}
+
+/** One event from scripts/mc-hook.mjs (or the spool), or from the watcher of the programs without a hook (lib/directTurns.ts). */
 export async function ingestHook(body: { source?: string; payload?: Record<string, unknown>; at?: number }): Promise<SessionEvent | null> {
   const p = body.payload ?? {};
   const at = typeof body.at === "number" ? body.at : Date.now();
-  const tool: SessionTool = body.source === "codex" ? "codex" : "claude";
+  const tool: SessionTool = body.source === "codex" || body.source === "gemini" || body.source === "zcode" ? body.source : "claude";
   let kind: EventKind;
   let sessionId: string;
   let message = "";
@@ -330,6 +341,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
   let options: string[] = [];
   let windowOnly = false;
   let stopped = false; // rule 284
+  let onlyThere = false; // rule 361
   let going: GoingTold | undefined; // rule 250
   let askedAfter: number | undefined; // rule 259: a card from the middle of a turn, that long after the owner wrote
   const cwd = String(p.cwd ?? "");
@@ -401,11 +413,27 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
       message = `Closed${p.reason ? ` (${String(p.reason)})` : ""}`;
     } else return null;
   } else {
-    if (p.type !== "agent-turn-complete") return null;
-    kind = "finished";
     sessionId = String(p["thread-id"] ?? p.thread_id ?? "");
     message = String(p["last-assistant-message"] ?? "");
-    suggest = suggestsNext(message);
+    const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined);
+    if (n(p["turn-ms"]) !== undefined) stats = { turnMs: n(p["turn-ms"]), filesChanged: 0, toolCalls: n(p["tool-calls"]) ?? 0, lastText: message };
+    if (p.type === "turn-stopped") {
+      // whoever sits there stopped it: what it asked before is over, and there is nothing to tell
+      kind = "finished";
+      message = "Stopped before it was done.";
+    } else if (p.type === "turn-asks") {
+      // a question of Codex's own, standing in its window in the middle of a turn
+      kind = "waiting";
+      ask = "question";
+      windowOnly = true;
+    } else if (p.type === "agent-turn-complete") {
+      going = await toldToGo(`${tool}:${sessionId}`);
+      ({ kind, message, ask, said, options, suggest } = endedWith(message, Boolean(going)));
+      if (!SESSION_TOOLS[tool].answers) {
+        [options, suggest] = [[], null];
+        if (kind === "waiting") windowOnly = onlyThere = true;
+      }
+    } else return null;
   }
   if (!/^[\w-]{6,80}$/.test(sessionId)) return null;
 
@@ -444,6 +472,7 @@ export async function ingestHook(body: { source?: string; payload?: Record<strin
     ...(options.length ? { options } : {}),
     ...(windowOnly ? { windowOnly } : {}),
     ...(stopped ? { stopped } : {}),
+    ...(onlyThere ? { onlyThere } : {}),
     ...(going ? { going } : {}),
   };
   ev.long = !piloted && kind === "finished" && (ev.turnMs ?? 0) >= settings.longMinutes * 60_000;
