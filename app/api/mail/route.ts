@@ -1,7 +1,7 @@
 import { answerParts } from "@/lib/answerParts";
 import { actorOf } from "@/lib/people";
 import { homeError } from "@/lib/agentHome";
-import { keepsDownDone, moveOught, notOver, addAppPasswordAccount, answerInvite, mailFolders, moveRule, putRule, removeRule, runRule, saveRule, sendToLevelup, setRuleOn, tryRule, cleanoutApply, cleanoutPutBack, cleanoutScan, decideMany, decidePending, lookDone, tellNextTime, setImportant, putBack, trustAccount, finishMicrosoft, mailHome, mailView, removeAccount, runMail, saveSettings, renameAccount, setAccountEnabled, setFollowUp, startMicrosoft } from "@/lib/mailAgent";
+import { keepsDownDone, stopTelling, moveOught, notOver, addAppPasswordAccount, answerInvite, mailFolders, moveRule, putRule, removeRule, runRule, saveRule, sendToLevelup, setRuleOn, tryRule, cleanoutApply, cleanoutPutBack, cleanoutScan, decideMany, decidePending, lookDone, tellNextTime, setImportant, putBack, trustAccount, finishMicrosoft, mailHome, mailView, removeAccount, runMail, saveSettings, renameAccount, setAccountEnabled, setFollowUp, startMicrosoft } from "@/lib/mailAgent";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +62,7 @@ const said = (e: unknown, home: { label: string } | null) => homeError(e, home ?
  * POST { action: "trust", id }   end a new mailbox's trial: it acts by the policy from now on (rule 151)
  * POST { action: "important", id, ids?, status: "done"|"dismissed"|"open" }   an important email the agent told you about
  *        (ids: every email its line stands for, rule 334) · { action: "not-over", id } one a later email had settled is open again
+ *        · { action: "rule-quiet", id } an important email that only a rule of the owner's has told (rule 363): the rule stops telling about this sender
  *        · { action: "keeps-down-done", host } a website that keeps going down (rule 358): off the lists until it has happened three more times
  * POST { action: "cleanout-scan", account, days? }   the marketing clear-out: list a mailbox's bulk senders (headers only;
  *        runs in the background, GET shows `cleanout`) · { action: "cleanout-apply", account, keys: [sender addresses],
@@ -143,6 +144,8 @@ export async function POST(req: Request) {
         return Response.json({ said: await runRule(String(b.id ?? ""), typeof b.days === "number" ? b.days : undefined) });
       case "rule-on":
         return Response.json({ rules: await setRuleOn(String(b.id ?? ""), b.on === true) });
+      case "rule-quiet":
+        return Response.json({ said: await stopTelling(String(b.id ?? "")) });
       case "rule-move": {
         const dir = b.dir === "up" || b.dir === "down" || b.dir === "top" ? b.dir : null;
         if (!dir) return Response.json({ error: "dir is up, down or top." }, { status: 400 });

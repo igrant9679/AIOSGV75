@@ -49,7 +49,7 @@ export interface AgentFacts {
     asked: { id: string; at: number; from: string; text: string; by?: string; levelup?: string }[];
     /** 2026-12-20: important mail the agent already told the owner about (open ones) */
     /** `ask` (rule 271): what someone asks of the owner in that same message; it isn't in `asked` then */
-    important?: { id: string; at: number; from: string; subject: string; why: string; stands?: boolean; levelup?: string; ask?: { id: string; text: string; by?: string }; /** rule 334: every email about this matter, this one first; what it says; where a rule of the owner's put it */ ids?: string[]; says?: string; went?: string; /** rule 355: does the website it is about answer */ site?: string }[];
+    important?: { id: string; at: number; from: string; subject: string; why: string; /** rule 363: a rule of the owner's has it told, and can stop doing so for this sender */ quiet?: true; stands?: boolean; levelup?: string; ask?: { id: string; text: string; by?: string }; /** rule 334: every email about this matter, this one first; what it says; where a rule of the owner's put it */ ids?: string[]; says?: string; went?: string; /** rule 355: does the website it is about answer */ site?: string }[];
     /** 2026-12-20: meeting invites still open (the meeting hasn't ended) */
     invites?: { id: string; at: number; from: string; title: string; when: string; organizer?: string; location?: string }[];
     /** rule 244: automated mail that says something of the owner's broke, left in the inbox and not rung about */
@@ -190,6 +190,7 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       actions: [
         { label: "Done", style: "primary", method: "POST", path: "/api/mail", body: { action: "important", id: x.id, ...(ids.length > 1 ? { ids } : {}), status: "done" } },
         ...(f.mail?.levelup && !x.levelup ? [{ label: "Add to LevelUp", rest: true as const, method: "POST" as const, path: "/api/mail", body: x.ask ? { action: "to-levelup", what: "followup", id: x.ask.id } : { action: "to-levelup", what: "important", id: x.id } }] : []),
+        ...(x.quiet ? [{ label: "Stop telling me about these", rest: true as const, method: "POST" as const, path: "/api/mail", body: { action: "rule-quiet", id: x.id } }] : []),
         { label: "Dismiss", rest: true, method: "POST", path: "/api/mail", body: { action: "important", id: x.id, ...(ids.length > 1 ? { ids } : {}), status: "dismissed" } },
       ],
     });

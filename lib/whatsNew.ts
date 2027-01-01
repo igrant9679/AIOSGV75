@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 363, day: "2027-01-02", title: "Alerts that read like a sentence", say: "No raw signs, no words cut in half, and an email's alert says which of your rules or which website it is about. A rule that tells you too much? Stop telling me about these, behind more on the email, ends it for that sender.", href: "/mail" },
   { rule: 362, day: "2027-01-01", title: "Codex, Gemini and ZCode can know what was done", say: "Switch it on under Fleet → Session notes, and a new session in Codex, Gemini CLI or ZCode starts with what earlier sessions did in its project, as Claude Code's do. Codex asks you once on each machine to approve it.", href: "/fleet#session-notes" },
   { rule: 361, day: "2027-01-01", title: "Your own Codex, Gemini and ZCode sessions", say: "A session you run directly in Codex, Gemini CLI or ZCode (GLM) is followed like one of Claude Code's: what it is doing, its steps and pictures, a message when it asks you something, and a note in the shared memory. An open Codex window takes your answer from Daedalus.", href: "/sessions" },
   { rule: 360, day: "2027-01-01", title: "Nothing is deleted at one tap", say: "One tap on a small bin could delete an article, a stored key, a model or a whole chat for good. Every one of them now asks first: the bin turns into a red question, and only a second press does it.", href: "/settings" },

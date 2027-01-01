@@ -56,14 +56,15 @@ import {
   type MoneyRow,
 } from "./mailRules";
 import { howMany } from "./mailHabitRules";
-import { alarmOf, byMatter, byRule, heardOver, looksOver, matterOf, ownAllClear, saidOver, settled, spanWords, TOGETHER, type OverMark } from "./mailMatterRules";
+import { alarmOf, byMatter, byRule, heardOver, looksOver, matterOf, ownAllClear, saidOver, settled, spanWords, TOGETHER, toldTitle, type OverMark } from "./mailMatterRules";
 import { downHabits, habitSays, habitTitle, outagesOf, reportsOf, stillDown, toTell, type Alarm, type DownHabit, type Moments } from "./outageRules";
 import { alertKind, afterLook, backWords, isBack, lookDue, mayBeBack, siteIn, siteSays, type SiteAsked, type SiteLook } from "./siteLookRules";
 import { fromMonitor } from "./incidentRules";
 import { buildNotice, keptSubject } from "./buildNoticeRules";
 import { paysItself } from "./spendRules";
+import { cutWords } from "./plainAlertRules";
 import { byPath, type FolderBox } from "./mailFolderRules";
-import { MAX_RULES, cleanRule, cleanRuleList, firstRule, isSenderRule, looksSecurity, mergeSaved, movedRule, needsText, ruleLabel, ruleMatches, ruleOutcome, withSenderRule, type MailRule, type RuleMail } from "./mailFilterRules";
+import { MAX_RULES, cleanRule, cleanRuleList, firstRule, isSenderRule, looksSecurity, mergeSaved, movedRule, needsText, quietRule, ruleLabel, ruleMatches, ruleOutcome, tellingRule, withSenderRule, type MailRule, type RuleMail } from "./mailFilterRules";
 
 /**
  * Rule 141: the email agent. It runs on the agents' home (`keyHome`: the Work home, Legion7), which alone holds the
@@ -228,6 +229,8 @@ export interface Important {
   vip?: boolean;
   /** rule 334: what the email says, in a line (`why` is only the name of the rule when a rule of the owner's has it told) */
   says?: string;
+  /** rule 363: the id of that rule */
+  rule?: string;
   /** over: a later email said that it is solved (`over`), so nobody has to press anything */
   status: "open" | "done" | "dismissed" | "over";
   over?: Solved;
@@ -983,8 +986,9 @@ async function handle(p: Pass, a: MailAccount, imap: Imap | undefined, m: Msg, v
   // rule 243: the owner's own rule for it, the first that fits
   const rule = firstRule(s.rules, ruleMail(a, m));
   if (alert.alert || rule?.tell) {
+    const own = !alert.alert ? { rule: rule!.id } : {};
     if (!alert.alert) alert.why = `your rule: ${ruleLabel(rule!)}`;
-    (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: alert.why.slice(0, 200), ...(v.summary && v.summary !== alert.why ? { says: v.summary.slice(0, 160) } : {}), ...(vip ? { vip: true } : {}), status: "open", heard: true, messageId: m.messageId, ...(await siteOf(a, imap, m, !!rule?.tell || isVip(m.from, s.tellFailed))), ...(o.backlogDays ? { toldAt: 0 } : {}) });
+    (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: alert.why.slice(0, 200), ...own, ...(v.summary && v.summary !== alert.why ? { says: v.summary.slice(0, 160) } : {}), ...(vip ? { vip: true } : {}), status: "open", heard: true, messageId: m.messageId, ...(await siteOf(a, imap, m, !!rule?.tell || isVip(m.from, s.tellFailed))), ...(o.backlogDays ? { toldAt: 0 } : {}) });
     out.important++;
   }
   // what the owner set comes first, on a mailbox on trial too: it goes where the rule says and is never asked about
@@ -1026,7 +1030,7 @@ async function handleUnsorted(p: Pass, a: MailAccount, imap: Imap | undefined, m
     return;
   }
   if (rule.tell) {
-    (p.st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: `your rule: ${ruleLabel(rule)}`.slice(0, 200), status: "open", messageId: m.messageId, ...(await siteOf(a, imap, m, true)), ...(p.o.backlogDays ? { toldAt: 0 } : {}) });
+    (p.st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: `your rule: ${ruleLabel(rule)}`.slice(0, 200), rule: rule.id, status: "open", messageId: m.messageId, ...(await siteOf(a, imap, m, true)), ...(p.o.backlogDays ? { toldAt: 0 } : {}) });
     p.out.important++;
   }
   if (await doRule(p.st, p.s, a, imap, m, rule, { security: looksSecurity(m.subject), kindFolder: p.s.folders.promo })) p.out.acted++;
@@ -1229,7 +1233,7 @@ async function mendNames(p: Pass, a: MailAccount): Promise<void> {
       const rule = firstRule(s.rules, ruleMail(a, m));
       const vip = isVip(m.from, s.vips);
       if ((vip || rule?.tell) && !(st.important ?? []).some((x) => x.ref === m.ref)) {
-        (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: vip ? "from someone on your Always important list" : `your rule: ${ruleLabel(rule!)}`.slice(0, 200), ...(vip ? { vip: true } : {}), status: "open", messageId: m.messageId, toldAt: 0 });
+        (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: vip ? "from someone on your Always important list" : `your rule: ${ruleLabel(rule!)}`.slice(0, 200), ...(vip ? { vip: true } : { rule: rule!.id }), status: "open", messageId: m.messageId, toldAt: 0 });
         job.found++;
       }
       if (rule && (await doRule(st, s, a, imap, m, rule, { security: looksSecurity(m.subject), important: (st.important ?? []).some((x) => x.ref === m.ref && x.status === "open" && !x.why.startsWith("your rule: ")), kindFolder: s.folders.promo }))) {
@@ -1904,6 +1908,28 @@ export async function setImportant(ids: string[], status: "open" | "done" | "dis
   await saveState(st);
 }
 
+/** Rule 363: the owner's own rule has emails of this sender told, and they don't want that: they go on going where they went. */
+export async function stopTelling(id: string): Promise<string> {
+  const st = await readState();
+  const x = (st.important ?? []).find((y) => y.id === id);
+  if (!x) throw Object.assign(new Error("That email is no longer listed."), { status: 404 });
+  const { rules } = await readSettings();
+  const rule = tellingRule(rules, x);
+  if (!rule) throw Object.assign(new Error("No rule of yours has these told any more."), { status: 409 });
+  const sender = addressOf(x.from);
+  const next = quietRule(rules, rule.id, sender, `r-${crypto.randomBytes(4).toString("hex")}`, Date.now());
+  if (!next) throw Object.assign(new Error("The sender's address couldn't be read. Change the rule itself on the Email page, under Rules."), { status: 400 });
+  if (next.rules.length > MAX_RULES) throw Object.assign(new Error(`That is ${MAX_RULES} rules already: remove some first.`), { status: 400 });
+  await saveSettings({ rules: next.rules });
+  for (const f of (st.important ?? []).filter((y) => y.status === "open" && (y.id === id || y.why === x.why || (!!y.rule && y.rule === x.rule)) && addressOf(y.from) === sender)) {
+    f.status = "done";
+    for (const g of st.followups) if (g.kind === "asked" && g.status === "open" && sameMail(f, g)) g.status = "done";
+  }
+  await saveState(st);
+  const where = rule.action === "trash" ? "still go to Trash" : rule.action === "file" ? `still go to ${rule.folder ?? "the folder for their kind"}` : "stay in your inbox";
+  return `Done. Emails from ${who(x.from) || sender} ${where}, and you are told only if one is important by itself. To change it back: Email, Rules, ${next.made ? `“${ruleLabel(next.rules.find((r) => !rules.some((o) => o.id === r.id))!)}”` : `“${ruleLabel(rule)}”`}.`;
+}
+
 /** Rule 334: it isn't over after all: back on its list, until the owner says Done. */
 export async function notOver(id: string): Promise<string> {
   const st = await readState();
@@ -1936,10 +1962,10 @@ async function tellImportant(st: State, s: MailSettings, accounts: MailAccount[]
   const t = await readTalosSettings().catch(() => null);
   if (t && inQuiet(new Date(), t.quietFrom, t.quietTo)) return stale.length > 0;
   const name = (id: string) => accounts.find((a) => a.id === id)?.label ?? "";
-  const line = (x: Important) => `${who(x.from)}: ${x.subject.slice(0, 90)}${x.why ? ` (${(byRule(x.why) && x.says ? x.says : x.why).slice(0, 120)})` : ""}${x.site ? `. ${siteSays(x.site, Date.now())}` : ""}`;
+  const line = (x: Important) => `${who(x.from)}: ${x.subject.slice(0, 90)}${byRule(x.why) ? (x.says ? ` (${x.says.slice(0, 120)})` : say.length > 1 ? ` (${x.why.slice(0, 120)})` : "") : x.why ? ` (${x.why.slice(0, 120)})` : ""}${x.site ? `. ${siteSays(x.site, Date.now())}` : ""}`;
   const say = byMatter(tell); // rule 334: two emails about one matter are one line
-  const title = say.length === 1 ? `Important email${name(say[0].account) ? ` · ${name(say[0].account)}` : ""}` : `${say.length} important emails`;
-  await import("./push").then((m) => m.sendPush({ title, body: line(say[0]).slice(0, 280) + (say.length > 1 ? ` (and ${say.length - 1} more)` : ""), tag: "mail-important", url: "/mail" })).catch(() => {});
+  const title = toldTitle(say.map((x) => ({ why: x.why, about: aboutSite(x) })), name(say[0].account));
+  await import("./push").then((m) => m.sendPush({ title, body: cutWords(line(say[0]), 280) + (say.length > 1 ? ` (and ${say.length - 1} more)` : ""), tag: "mail-important", url: "/mail" })).catch(() => {});
   await import("./telegram").then((m) => m.sendTelegram([`❗ ${title}`, ...say.slice(0, 8).map((x) => `- ${line(x)}`), ...(say.length > 8 ? [`- and ${say.length - 8} more: open Email in Daedalus`] : [])].join("\n"), { pushed: true })).catch(() => {});
   for (const x of tell) x.toldAt = Date.now();
   return true;
@@ -1967,7 +1993,7 @@ async function tellKeepsDown(st: State, s: MailSettings): Promise<boolean> {
   if (t && inQuiet(new Date(), t.quietFrom, t.quietTo)) return false;
   const title = tell.length === 1 ? `${tell[0].host} keeps going down` : `${tell.length} websites keep going down`;
   const line = (h: DownHabit) => `${habitTitle(h)}. ${habitSays(h, Date.now())}`;
-  await import("./push").then((m) => m.sendPush({ title, body: line(tell[0]).slice(0, 280) + (tell.length > 1 ? ` (and ${tell.length - 1} more)` : ""), tag: "mail-keeps-down", url: "/mail#keeps-going-down" })).catch(() => {});
+  await import("./push").then((m) => m.sendPush({ title, body: cutWords(line(tell[0]), 280) + (tell.length > 1 ? ` (and ${tell.length - 1} more)` : ""), tag: "mail-keeps-down", url: "/mail#keeps-going-down" })).catch(() => {});
   await import("./telegram").then((m) => m.sendTelegram([`🔁 ${title}`, ...tell.slice(0, 8).map((h) => `- ${line(h)}`)].join("\n"), { pushed: true })).catch(() => {});
   for (const h of tell) (st.downsTold ??= {})[h.host] = Date.now();
   return true;
@@ -1994,7 +2020,7 @@ async function tellOver(st: State, s: MailSettings): Promise<boolean> {
   if (t && inQuiet(new Date(), t.quietFrom, t.quietTo)) return old.length > 0;
   const line = (x: OverMark) => `${who(x.was!.from)}: ${x.was!.subject.slice(0, 90)}${x.says ? ` (${x.says.slice(0, 120)})` : ""}`;
   const title = tell.length > 1 ? `${tell.length} problems are over` : tell[0].amount ? "The payment went through" : tell[0].looked ? tell[0].looked : tell[0].at > tell[0].was!.at ? `Solved after ${spanWords(tell[0].at - tell[0].was!.at)}` : "Solved";
-  await import("./push").then((m) => m.sendPush({ title, body: line(tell[0]).slice(0, 280) + (tell.length > 1 ? ` (and ${tell.length - 1} more)` : ""), tag: "mail-over", url: "/mail" })).catch(() => {});
+  await import("./push").then((m) => m.sendPush({ title, body: cutWords(line(tell[0]), 280) + (tell.length > 1 ? ` (and ${tell.length - 1} more)` : ""), tag: "mail-over", url: "/mail" })).catch(() => {});
   await import("./telegram").then((m) => m.sendTelegram([`✅ ${title}`, ...tell.slice(0, 8).map((x) => `- ${line(x)}`)].join("\n"), { pushed: true })).catch(() => {});
   for (const x of tell) x.toldAt = Date.now();
   return true;
@@ -2018,7 +2044,7 @@ async function tellTrouble(s: MailSettings, accounts: MailAccount[]): Promise<vo
   for (const t of tell) await patchAccount(t.id, { errorTold: Date.now() });
   const title = tell.length === 1 ? `${tell[0].label} isn't being read` : `${tell.length} mailboxes aren't being read`;
   const line = (t: (typeof tell)[number]) => `${tell.length > 1 ? `${t.label}: ` : ""}${t.signIn ? "its sign-in ended. Sign in again under Email, Mailboxes & settings." : t.error.slice(0, 200)}`;
-  await import("./push").then((m) => m.sendPush({ title, body: line(tell[0]).slice(0, 280) + (tell.length > 1 ? ` (and ${tell.length - 1} more)` : ""), tag: "mail-trouble", url: tell.every((t) => t.signIn) ? "/mail?tab=settings" : "/mail" })).catch(() => {});
+  await import("./push").then((m) => m.sendPush({ title, body: cutWords(line(tell[0]), 280) + (tell.length > 1 ? ` (and ${tell.length - 1} more)` : ""), tag: "mail-trouble", url: tell.every((t) => t.signIn) ? "/mail?tab=settings" : "/mail" })).catch(() => {});
   await import("./telegram").then((m) => m.sendTelegram([`📭 ${title}`, ...tell.slice(0, 8).map((t) => `- ${line(t)}`)].join("\n"), { pushed: true })).catch(() => {});
 }
 
@@ -2184,7 +2210,7 @@ async function tellInvites(st: State, s: MailSettings, accounts: MailAccount[]):
   const name = (id: string) => accounts.find((a) => a.id === id)?.label ?? "";
   const line = (x: MailInvite) => `${x.title.slice(0, 90)}: ${whenText(x)}, from ${x.organizer?.name || who(x.from)}`;
   const title = tell.length === 1 ? `Meeting invite${name(tell[0].account) ? ` · ${name(tell[0].account)}` : ""}` : `${tell.length} meeting invites`;
-  await import("./push").then((m) => m.sendPush({ title, body: line(tell[0]).slice(0, 280) + (tell.length > 1 ? ` (and ${tell.length - 1} more)` : ""), tag: "mail-invite", url: "/mail" })).catch(() => {});
+  await import("./push").then((m) => m.sendPush({ title, body: cutWords(line(tell[0]), 280) + (tell.length > 1 ? ` (and ${tell.length - 1} more)` : ""), tag: "mail-invite", url: "/mail" })).catch(() => {});
   await import("./telegram").then((m) => m.sendTelegram([`📅 ${title}`, ...tell.slice(0, 8).map((x) => `- ${line(x)}`), "Accept or decline on the Board or in Email (Daedalus); Accept also puts it on your LevelUp calendar."].join("\n"), { pushed: true })).catch(() => {});
   for (const x of tell) x.toldAt = Date.now();
   return true;
@@ -2344,7 +2370,7 @@ export async function mailTick(): Promise<void> {
     // rule 238: made shortly before the morning message, its first line is in that message (lib/agentWaiting.ts)
     if (await import("./morning").then((m) => m.inMorningMessage(s.reportHour * 60)).catch(() => false)) return;
     const first = text.split("\n")[0];
-    await import("./push").then((m) => m.sendPush({ title: "Your email report", body: first.slice(0, 280), tag: "mail-report", url: "/mail" })).catch(() => {});
+    await import("./push").then((m) => m.sendPush({ title: "Your email report", body: first, tag: "mail-report", url: "/mail" })).catch(() => {});
     await import("./telegram").then((m) => m.sendTelegram(`📬 ${text.slice(0, 3500)}`, { pushed: true })).catch(() => {});
   }
 }
@@ -2391,7 +2417,7 @@ export async function mailView() {
     followups: rest.slice(0, 200),
     important: byMatter(important, (x) => asks.has(x.id)).map((x) => {
       const a = asks.get(x.id);
-      return { ...x, ...(went.get(x.ref) ? { went: went.get(x.ref) } : {}), ...downs(x), ...(a ? { ask: { id: a.id, text: a.text, by: a.by } } : {}) };
+      return { ...x, ...(went.get(x.ref) ? { went: went.get(x.ref) } : {}), ...downs(x), ...(tellingRule(s.rules, x) && addressOf(x.from).includes("@") ? { quiet: true as const } : {}), ...(a ? { ask: { id: a.id, text: a.text, by: a.by } } : {}) };
     }),
     /** rule 334: for three days, what a later email settled by itself */
     over: over.slice(0, 30).map(({ x }) => ({ id: x.id, at: x.at, account: x.account, from: x.from, subject: x.subject, overAt: x.over!.at, says: x.over!.says, ...(x.over!.since ? { since: x.over!.since } : {}), ...(x.over!.url ? { url: x.over!.url } : {}) })),

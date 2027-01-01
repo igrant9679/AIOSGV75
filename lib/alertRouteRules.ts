@@ -127,7 +127,7 @@ const sentences = (s: string): [string, string] => {
   return m ? [m[1], s.slice(m[0].length)] : [s, ""];
 };
 /**
- * A Telegram text as a phone notification: its first line the title, the rest the body, both short. Of a text in one
+ * A Telegram text as a phone notification: its first line the title, the rest the body. Of a text in one
  * line the first sentence is the title (rule 280): it used to stand there twice, once cut off.
  */
 export function mirrorNote(text: string): { title: string; body: string } {
@@ -136,8 +136,8 @@ export function mirrorNote(text: string): { title: string; body: string } {
     .map((l) => l.trim())
     .filter(Boolean);
   const [first, more] = lines.length > 1 ? [lines[0], lines.slice(1).join(" · ")] : sentences(lines[0] ?? "Daedalus");
-  const title = first.replace(/:$/, "").slice(0, 120);
-  return { title, body: (more || first).slice(0, 280) };
+  // rule 363: generous here; the door every alert goes through cuts both where a word ends
+  return { title: first.replace(/:$/, "").slice(0, 400), body: (more || first).slice(0, 1200) };
 }
 
 /**

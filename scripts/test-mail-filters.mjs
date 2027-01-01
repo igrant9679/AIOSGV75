@@ -196,4 +196,41 @@ t("two writers of one file: a tap made during a long read is not undone by it", 
   assert.deepEqual(both.l, [{ id: "a", s: "done", n: 2 }]);
   assert.equal("signIn" in R.mergeSaved({ signIn: { c: 1 } }, { signIn: { c: 1 } }, {}), false, "gone there: gone");
 });
+t("rule 363: a rule stops telling about one sender, and does everything else as before", () => {
+  const two = rule({ name: "Notices", from: ["alerts@lookout.example", "@oakline.example"], action: "trash", read: true, tell: true });
+  const list = [{ ...rule({ from: ["first@x.com"] }), id: "r-0" }, { ...two, id: "r-1" }, { ...rule({ subject: ["invoice"], action: "file", folder: "Bills", tell: true }), id: "r-2" }];
+  const who = (from, over = {}) => R.firstRule(R.cleanRuleList(list2), mail({ from, ...over }));
+  let list2 = list;
+  // one of several senders, by a whole domain: a copy above it for this address alone, the rule stays as it was
+  const a = R.quietRule(list, "r-1", "News@Oakline.example", "r-new", 7);
+  assert.equal(a.made, true);
+  assert.deepEqual(a.rules.map((r) => r.id), ["r-0", "r-new", "r-1", "r-2"]);
+  assert.deepEqual(a.rules[1], { on: true, name: "Notices, without telling me", from: ["news@oakline.example"], action: "trash", read: true, id: "r-new", at: 7 });
+  assert.deepEqual(a.rules[2], list[1]);
+  list2 = a.rules;
+  assert.deepEqual([who("News <news@oakline.example>"), who("Other <other@oakline.example>"), who("Lookout <alerts@lookout.example>")].map((r) => [r.id, r.tell === true, r.action]), [["r-new", false, "trash"], ["r-1", true, "trash"], ["r-1", true, "trash"]]);
+  // named by its address: it leaves the rule's own list as well
+  const b = R.quietRule(list, "r-1", "alerts@lookout.example", "r-new", 7);
+  assert.deepEqual(b.rules[2].from, ["@oakline.example"]);
+  // the last sender of a rule: the rule itself
+  const c = R.quietRule(b.rules, "r-new", "alerts@lookout.example", "r-x", 8);
+  assert.deepEqual([c.made, c.rules.length, c.rules[1].tell], [false, 4, undefined]);
+  // a rule that looks at no sender: everybody else's invoices are told as before
+  const d = R.quietRule(list, "r-2", "sam@client.com", "r-new", 7);
+  list2 = d.rules;
+  assert.deepEqual([who("Sam Field <sam@client.com>"), who("Lee <lee@client.com>")].map((r) => [r.id, r.folder, r.tell === true]), [["r-new", "Bills", false], ["r-2", "Bills", true]]);
+  // what is saved is what was made, and a long name still fits
+  assert.deepEqual(R.cleanRuleList(a.rules), a.rules.map((r) => ({ ...r })));
+  const long = R.quietRule([{ ...two, id: "r-1", name: "n".repeat(80) }], "r-1", "news@oakline.example", "r-new", 7).rules[0];
+  assert.ok(R.cleanRuleList([long])[0].name.endsWith(", without telling me"));
+  for (const bad of ["", "@oakline.example", "Oakline", "a b@c.example"]) assert.equal(R.quietRule(list, "r-1", bad, "r-new", 7), null);
+  assert.equal(R.quietRule(list, "gone", "a@b.example", "r-new", 7), null);
+  // which rule it was: by its id, of an older email by its name; one that is off, or tells no more, is none
+  assert.equal(R.tellingRule(list, { why: "your rule: Notices", rule: "r-1" }).id, "r-1");
+  assert.equal(R.tellingRule(list, { why: "your rule: Notices" }).id, "r-1");
+  assert.equal(R.tellingRule(list, { why: "your rule: Renamed since", rule: "r-1" }).id, "r-1");
+  assert.equal(R.tellingRule(list, { why: "Sign by Friday", rule: "r-1" }), null, "important by itself: no rule to change");
+  assert.equal(R.tellingRule(a.rules, { why: "your rule: Notices, without telling me" }), null);
+  assert.equal(R.tellingRule(list.map((r) => ({ ...r, on: false })), { why: "your rule: Notices" }), null);
+});
 console.log(`\n${n} tests passed`);

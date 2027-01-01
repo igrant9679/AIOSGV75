@@ -3,7 +3,7 @@
 import { counted } from "@/lib/countWords";
 import Link from "next/link";
 import { agentGlyph } from "@/lib/glyphRules";
-import { knownMonths } from "@/lib/spendRules";
+import { inMoneyOf, knownMonths, moneyWords, totalsWords } from "@/lib/spendRules";
 import Nothing from "../ui/Nothing";
 import { SmallButton } from "./SessionPanel";
 import { ago, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
@@ -24,10 +24,10 @@ type View = {
   lookBack?: { requestedAt?: number; startedAt?: number; finishedAt?: number; result?: string } | null;
   aiPlans?: { id: string; name: string; plan?: string; monthly: number; renewDay?: number }[];
 };
-const fmt = (t: Record<string, number>) => Object.entries(t).map(([c, v]) => `${c} ${v.toFixed(2)}`).join(" + ") || "nothing";
+const fmt = totalsWords;
 /** "2026-12" -> "Dec 2026" */
 const monthName = (ym: string) => new Date(`${ym}-15T12:00:00`).toLocaleDateString("en-US", { month: "short", year: "numeric" });
-const money = (m?: Money) => (m ? `${m.currency} ${m.value.toFixed(2)}` : "?");
+const money = (m?: Money) => (m ? moneyWords(m) : "?");
 
 export default function SpendSection() {
   const { v, msg, busy, run } = useAgentApi<View>("/api/spend", 20_000, "the spend agent");
@@ -85,8 +85,8 @@ export default function SpendSection() {
           <div key={s.key} className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2 text-[13px] last:border-b-0">
             <div className="min-w-0 flex-1">
               <p className="text-ink">
-                {s.name} <span className="text-[12px] text-ink-faint">{s.cadence} · {money(s.amount)}{s.monthly && s.cadence !== "monthly" && s.amount ? ` (≈${s.amount.currency} ${s.monthly.toFixed(2)}/month)` : ""}</span>
-                {s.priceUp && <span className="ml-2 text-[12px]" style={ROSE}>up from {s.priceUp.from.toFixed(2)}</span>}
+                {s.name} <span className="text-[12px] text-ink-faint">{s.cadence} · {money(s.amount)}{s.monthly && s.cadence !== "monthly" && s.amount ? ` (≈${inMoneyOf(s.monthly, s.amount)}/month)` : ""}</span>
+                {s.priceUp && <span className="ml-2 text-[12px]" style={ROSE}>up from {inMoneyOf(s.priceUp.from, s.amount)}</span>}
                 {s.mark === "cancel" && <span className="ml-2 text-[12px]" style={AMBER}>to cancel</span>}
                 {s.mark === "keep" && <span className="ml-2 text-[12px] text-ink-faint">keeping</span>}
               </p>
@@ -124,7 +124,7 @@ export default function SpendSection() {
           <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">AI plans (your notes in Connections)</p>
           {v.aiPlans.map((p) => (
             <p key={p.id} className="border-b border-line px-4 py-1.5 text-[13px] text-ink-dim last:border-b-0">
-              {p.name}{p.plan ? ` · ${p.plan}` : ""} · {p.monthly.toFixed(2)} a month{p.renewDay ? ` · renews on the ${p.renewDay}` : ""}
+              {p.name}{p.plan ? ` · ${p.plan}` : ""} · {moneyWords({ value: p.monthly, currency: "USD" })} a month{p.renewDay ? ` · renews on the ${p.renewDay}` : ""}
             </p>
           ))}
         </div>

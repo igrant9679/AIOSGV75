@@ -334,6 +334,9 @@ export function briefNote(b: Brief, points: string[] = []): PushNote {
 /** A session that says again what the owner was told, with nothing written to it since, rings again only after this long. */
 export const AGAIN_MS = 3600e3;
 
+/** Rule 363: what is to be allowed or sent stands in its alert letter for letter; any other alert loses its Markdown signs. */
+export const letterForLetter = (i: InboxItem): boolean => i.kind === "permission" || i.kind === "approval" || i.kind === "card";
+
 /** A waiting item's notification: one per item, at most 60 characters. */
 export const waitTag = (id: string): string => `wait-${id}`.slice(0, 60);
 

@@ -239,7 +239,7 @@ export async function checkWatch(w: WebWatch, opts: { judge?: boolean } = {}): P
 }
 
 async function notify(title: string, body: string, tag: string, url = "/watch"): Promise<void> {
-  await import("./push").then((m) => m.sendPush({ title, body: body.slice(0, 300), tag, url })).catch(() => {});
+  await import("./push").then((m) => m.sendPush({ title, body, tag, url })).catch(() => {});
   await import("./telegram").then((m) => m.sendTelegram(`🔎 ${title}\n${body}`, { pushed: true })).catch(() => {});
 }
 

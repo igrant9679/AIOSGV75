@@ -2,9 +2,10 @@ import crypto from "crypto";
 import fsp from "fs/promises";
 import path from "path";
 import { readRing, writeRing } from "./alertRing";
-import { audienceOf, briefFrom, briefNote, freshToRing, freshWaiting, inWindow, MANY_TAG, mayTell, settledTags, waitingNote, type Audience, type Gather, type Hold, type PushNote, type Ring } from "./inboxRules";
+import { audienceOf, briefFrom, briefNote, freshToRing, freshWaiting, inWindow, letterForLetter, MANY_TAG, mayTell, settledTags, waitingNote, type Audience, type Gather, type Hold, type PushNote, type Ring } from "./inboxRules";
 import { firstPoints } from "./morningRules";
 import { readPeople } from "./people";
+import { plainAlert } from "./plainAlertRules";
 import { encryptPush, newVapidKeys, pushEndpointOk, vapidHeader, type VapidKeys } from "./pushCrypto";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { mustRead, readStored, replaceFile } from "./safeWrite";
@@ -221,9 +222,10 @@ async function sendOne(sub: Sub, keys: VapidKeys, sub2: string, note: PushNote, 
  * to the one device `only` names (its own test). Browsers that went away are dropped. `sealed`: by device, a message
  * another network wrote and sealed for it, sent instead of `note` (rule 257); the rest of this function sees `note`.
  */
-export async function sendPush(plain: PushNote, only?: string, opts: { to?: Audience[]; sealed?: Record<string, string>; /** rule 259: what is settled, when the caller has just looked */ done?: string[] } = {}): Promise<{ sent: number; failed: number; gone: number }> {
+export async function sendPush(plain: PushNote, only?: string, opts: { to?: Audience[]; sealed?: Record<string, string>; /** rule 259: what is settled, when the caller has just looked */ done?: string[]; /** rule 363: a step the owner is asked to allow: its words stay letter for letter */ exact?: boolean } = {}): Promise<{ sent: number; failed: number; gone: number }> {
   const s = await readStore();
-  const note: PushNote = { ...(await inItsNetwork(plain).catch(() => plain)) };
+  const asked = opts.exact ? plain : { ...plain, ...plainAlert(plain) };
+  const note: PushNote = { ...(await inItsNetwork(asked).catch(() => asked)) };
   // kept whole only when it reached nobody: the owner's own network may ask for it (rule 257)
   const kept = { title: note.title, body: note.body, url: note.url };
   const done = (opts.done ?? (await readState()).settled ?? []).filter((t) => t !== note.tag);
@@ -257,7 +259,7 @@ export async function sendPush(plain: PushNote, only?: string, opts: { to?: Audi
     // the app didn't get it: a phone's browser did, or Telegram stands in, so choosing the app never loses an alert
     const { isPhoneLabel } = await import("./alertRouteRules");
     if (!to.some((x) => !x.person && isPhoneLabel(x.label) && r.okEndpoints.includes(x.endpoint))) {
-      const sent = await import("./telegram").then((m) => m.sendTelegram(`${note.title}\n${note.body}`, { standIn: true })).catch(() => false);
+      const sent = await import("./telegram").then((m) => m.sendTelegram(`${note.title}\n${note.body}`, { standIn: true, exact: true })).catch(() => false);
       return { sent: r.sent + (sent ? 1 : 0), failed: r.failed, gone: r.gone };
     }
   }
@@ -407,7 +409,7 @@ export async function inboxPushTick(): Promise<void> {
         const spared = hold.spared + gather.spared;
         if (spared) st.spared = { day: today, n: (st.spared?.day === today ? st.spared.n : 0) + spared };
         if (note && present.has("owner")) {
-          const r = await sendPush(note, undefined, { done: st.settled });
+          const r = await sendPush(note, undefined, { done: st.settled, exact: fresh.some(letterForLetter) });
           await writeRing(r.sent ? gather.ring : null); // it reached nobody: nothing rang, so nothing is kept waiting for it
         } else if (was?.ids.length && !was.ids.some((id) => ids.has(id))) await writeRing(null); // dealt with: the other network's may ring too
         const gatherMember: Gather = { ms: set.alertsGather * 60_000, ring: st.ringMember ?? null, held: st.gatheredMember ?? {}, spared: 0 };

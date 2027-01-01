@@ -34,6 +34,21 @@ export interface Money {
 const SIGNS: Record<string, string> = { $: "USD", "US$": "USD", "£": "GBP", "€": "EUR", "¥": "JPY", "₹": "INR", "C$": "CAD", "CA$": "CAD", "A$": "AUD", "AU$": "AUD", "R$": "BRL", "₦": "NGN", "₩": "KRW" };
 const CODES = /\b(USD|GBP|EUR|CAD|AUD|JPY|INR|NGN|BRL|CHF|SEK|NOK|DKK|NZD|ZAR|MXN|KRW|SGD|HKD)\b/i;
 
+/** Rule 363: an amount as people write it: "$12.99", "£5.00", "CA$40.00"; a code nobody knows stays in front of its number. */
+export function moneyWords(m: Money): string {
+  try {
+    return new Intl.NumberFormat("en-US", { style: "currency", currency: m.currency }).format(m.value);
+  } catch {
+    return `${m.currency} ${m.value.toFixed(2)}`;
+  }
+}
+/** a number in the money something is charged in */
+export const inMoneyOf = (value: number, amount?: Money): string => (amount ? moneyWords({ value, currency: amount.currency }) : value.toFixed(2));
+/** Several currencies are never added up: "$30.00 + €12.50". */
+export const totalsWords = (t: Record<string, number>): string => Object.entries(t).map(([currency, value]) => moneyWords({ currency, value })).join(" + ") || "nothing";
+/** "2026-12" → "December 2026" */
+export const monthWords = (ym: string): string => (/^\d{4}-\d{2}$/.test(ym) ? new Date(`${ym}-15T12:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" }) : ym);
+
 /** "$12.99", "£5", "USD 1,200.00", "12,50 €", "€1.234,56" → { value, currency }; null when there is no number. */
 export function parseAmount(s?: string): Money | null {
   if (!s) return null;
@@ -250,11 +265,11 @@ function outWords(at: number, now: number): string {
  */
 export function flagsFor(subs: Subscription[], dues: DueIn[], domains: Record<string, { paid?: number; other?: number }>, marks: Record<string, "keep" | "cancel">, now = Date.now()): Flag[] {
   const out: Flag[] = [];
-  const money = (s: Subscription) => (s.amount ? `${s.amount.currency} ${s.amount.value.toFixed(2)}` : "");
+  const money = (s: Subscription) => (s.amount ? moneyWords(s.amount) : "");
   for (const s of subs) {
     if (s.next && s.next > now - 3 * DAY && s.next - now < (s.cadence === "yearly" ? 21 : 4) * DAY && s.next - now > -3 * DAY)
       out.push({ key: `renew:${s.key}:${new Date(s.next).toISOString().slice(0, 10)}`, kind: "renews-soon", sub: s.key, at: s.next, since: Math.max(s.last, s.next - (s.cadence === "yearly" ? 21 : 4) * DAY), text: `${s.name} renews about ${longDay(s.next)}${money(s) ? ` (${money(s)})` : ""}${marks[s.key] === "cancel" ? ": you marked it to cancel" : ""}.` });
-    if (s.priceUp) out.push({ key: `price:${s.key}:${s.priceUp.to}`, kind: "price-up", sub: s.key, text: `${s.name} went up from ${s.priceUp.from.toFixed(2)} to ${s.priceUp.to.toFixed(2)}${s.amount ? ` ${s.amount.currency}` : ""}.` });
+    if (s.priceUp) out.push({ key: `price:${s.key}:${s.priceUp.to}`, kind: "price-up", sub: s.key, text: `${s.name} went up from ${inMoneyOf(s.priceUp.from, s.amount)} to ${inMoneyOf(s.priceUp.to, s.amount)}.` });
     const other = domains[s.domain]?.other ?? 0;
     if (marks[s.key] !== "keep" && s.count >= 2 && now - s.last < 60 * DAY && now - other > 90 * DAY)
       out.push({ key: `quiet:${s.key}`, kind: "only-receipts", sub: s.key, text: `${s.name}: only receipts from them for 90+ days. Still using it?` });

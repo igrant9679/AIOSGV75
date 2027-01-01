@@ -1,5 +1,6 @@
 import { spawn } from "child_process";
 import { mirrorNote, telegramPlan } from "./alertRouteRules";
+import { plainText } from "./plainAlertRules";
 import { effectiveNetSettings } from "./netSettings";
 import { howToStart } from "./plainStart";
 
@@ -148,14 +149,15 @@ export const telegramTakes = async (opts: SendOpts): Promise<boolean> => (await 
  * no second one is made; `test`: an explicit Telegram test, always sent to Telegram; `url`: the page a phone copy
  * opens. Returns whether it reached Telegram or a phone.
  */
-export async function sendTelegram(text: string, opts: { pushed?: boolean; test?: boolean; url?: string; tag?: string; /** the Hermes app and the phone both failed: Telegram stands in (rule 206) */ standIn?: boolean } = {}): Promise<boolean> {
+export async function sendTelegram(said: string, opts: { pushed?: boolean; test?: boolean; url?: string; tag?: string; /** the Hermes app and the phone both failed: Telegram stands in (rule 206) */ standIn?: boolean; /** rule 363: a step to allow or refuse: letter for letter */ exact?: boolean } = {}): Promise<boolean> {
   const { botToken, chatId, alertsTo } = effectiveNetSettings();
+  const text = opts.exact ? said : plainText(said);
   const push = await import("./push");
   const plan = await planFor(opts);
   let mirrored = false;
   if (plan.mirror) {
     const n = mirrorNote(text);
-    const r = await push.sendPush({ title: n.title, body: n.body, tag: opts.tag || `alert-${tagOf(n.title)}`, url: opts.url || "/inbox" }).catch(() => null);
+    const r = await push.sendPush({ title: n.title, body: n.body, tag: opts.tag || `alert-${tagOf(n.title)}`, url: opts.url || "/inbox" }, undefined, { exact: opts.exact }).catch(() => null);
     mirrored = (r?.sent ?? 0) > 0;
   }
   if (!plan.telegram) return mirrored;

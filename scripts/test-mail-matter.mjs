@@ -4,7 +4,7 @@ import { registerHooks } from "node:module";
 // Rule 334: one matter, one card; what is over takes its card away.
 // Run: node --experimental-transform-types scripts/test-mail-matter.mjs
 registerHooks({ resolve: (s, c, next) => next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c) });
-const { matterOf, sameMatter, byMatter, settles, settled, spanWords, byRule, heardOver, ownAllClear, looksOver, alarmOf, saidOver } = await import("../lib/mailMatterRules.ts");
+const { matterOf, sameMatter, byMatter, settles, settled, spanWords, byRule, heardOver, ownAllClear, looksOver, alarmOf, saidOver, toldTitle } = await import("../lib/mailMatterRules.ts");
 
 const H = 3_600_000, D = 24 * H, now = Date.parse("2026-12-31T12:00:00Z");
 let n = 0;
@@ -85,6 +85,21 @@ const over = (from, subject, hoursAgo, o = {}) => ({ ...mail(from, subject, hour
 
 // 6. words
 assert.deepEqual([20_000, 12 * 60_000, 61 * 60_000, 47 * H, 50 * H, 5 * D].map(spanWords), ["1 min", "12 min", "1 h", "47 h", "2 days", "5 days"]);
+// rule 363: what the phone says first
+{
+  const own = (name) => ({ why: `your rule: ${name}` }), down = { kind: "down", host: "garden.example" };
+  assert.equal(toldTitle([{ why: "Sign by Friday" }], "Home"), "Important email · Home");
+  assert.equal(toldTitle([{ why: "Sign by Friday" }], ""), "Important email");
+  assert.equal(toldTitle([own("Receipts")], "Home"), "Your rule “Receipts” · Home");
+  assert.equal(toldTitle([{ ...own("Lookout"), about: down }], "Home"), "garden.example is reported down · Home");
+  assert.equal(toldTitle([{ why: "The website is down", about: down }], ""), "garden.example is reported down");
+  assert.equal(toldTitle([{ ...own("Lookout"), about: { ...down, piece: true } }], ""), "Your rule “Lookout”", "a part of it isn't the website");
+  assert.equal(toldTitle([{ ...own("Lookout"), about: { kind: "cert", host: "garden.example" } }], ""), "The certificate of garden.example");
+  assert.equal(toldTitle([own("Receipts"), own("Receipts")], "Home"), "2 emails by your rule “Receipts”");
+  assert.equal(toldTitle([own("Receipts"), own("Lookout")], ""), "2 emails your rules tell you about");
+  assert.equal(toldTitle([own("Receipts"), { why: "Sign by Friday" }], ""), "2 important emails");
+  assert.ok(toldTitle([own("x".repeat(190))], "Home").length < 80);
+}
 assert.ok(byRule("your rule: Notifications") && !byRule("Your plan ends: your rule: x"));
 // 6. rule 354: what the sorter took for the alarm again, though the email says that it is over
 {

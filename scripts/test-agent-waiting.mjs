@@ -243,6 +243,13 @@ t("a payment that goes out by itself is a line in the brief, not a card", () => 
   assert.match(d.lines.join(" "), /goes out by itself Monday/);
   assert.ok(!/bill/.test(JSON.stringify(d.short ?? "")), "nothing is due");
 });
+t("rule 363: a card that only a rule of the owner's made can say so, behind more", () => {
+  const x = { id: "i3", at: NOW - 3_600_000, from: "Oakline <news@oakline.example>", subject: "A market on Sunday", why: "your rule: Notifications" };
+  const acts = (o) => R.agentItems({ mail: { pending: [], asked: [], important: [{ ...x, ...o }] } }, NOW)[0].actions;
+  assert.deepEqual(acts({ quiet: true }).map((a) => [a.label, a.rest === true]), [["Done", false], ["Stop telling me about these", true], ["Dismiss", true]]);
+  assert.deepEqual(acts({ quiet: true })[1].body, { action: "rule-quiet", id: "i3" });
+  assert.deepEqual(acts({}).map((a) => a.label), ["Done", "Dismiss"], "from a machine that can't do it yet: no button");
+});
 t("rule 334: one matter is one card, it says what the email says and where a rule put it, and news leaves by itself", () => {
   const x = { id: "i3", at: NOW - 3_600_000, from: "Lookout <alerts@lookout.example>", subject: "garden.example Went Down Incident #1055", why: "your rule: Notifications", says: "The website doesn't answer", went: "Trash", ids: ["i3", "i2"] };
   const items = (...important) => R.agentItems({ mail: { pending: [], asked: [], important } }, NOW);

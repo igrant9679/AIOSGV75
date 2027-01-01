@@ -380,7 +380,7 @@ const tick = async () => {
 {
   put("INBOX", email(LOOKOUT, downs(1054), 9, { id: "a1", text: "garden.example is down" }));
   let told = await tick();
-  assert.deepEqual(told[0], ["phone", "Important email · Home", `Lookout: ${downs(1054)} (The website doesn't answer)`]);
+  assert.deepEqual(told[0], ["phone", "garden.example is reported down · Home", `Lookout: ${downs(1054)} (The website doesn't answer)`]);
   let v = await agent.mailView();
   assert.deepEqual(v.important.map((x) => [x.subject, x.says, x.why, x.went, x.ids.length]), [[downs(1054), "The website doesn't answer", "your rule: Notifications", "Trash", 1]]);
   assert.deepEqual(v.over, []);
@@ -422,7 +422,7 @@ const tick = async () => {
   assert.deepEqual(v.important.map((x) => x.subject), [downs(1056)]);
   W.quiet = false;
   const told = await tick();
-  assert.deepEqual(told.filter((t) => t[0] === "phone").map((t) => t[1]), ["Important email · Home", "Solved after 1 h"]);
+  assert.deepEqual(told.filter((t) => t[0] === "phone").map((t) => t[1]), ["garden.example is reported down · Home", "Solved after 1 h"]);
 }
 {
   // a payment that failed, then its receipt, from two addresses of one company; nobody was told, so nobody is told now
@@ -447,7 +447,7 @@ const tick = async () => {
 
   // the owner pressed Done on the alarm before it was over
   put("INBOX", email(LOOKOUT, downs(1060), 3, { id: "e1", text: "garden.example is down" }));
-  assert.equal(phone(await tick())[0][0], "Important email · Home");
+  assert.equal(phone(await tick())[0][0], "garden.example is reported down · Home");
   await agent.setImportant((await agent.mailView()).important.filter((x) => x.subject === downs(1060)).flatMap((x) => x.ids), "done");
   put("INBOX", email(LOOKOUT, downs(1060), 2, { id: "e2", text: "garden.example is back" }));
   assert.deepEqual(phone(await tick()), [["Solved after 1 h", `Lookout: ${downs(1060)} (The website is back up)`]]);
@@ -467,7 +467,7 @@ const tick = async () => {
   // the sorter takes it for the alarm again: the email's own words count
   W.answers = (p) => ({ mail: [...p.matchAll(/<mail ref="(h:\d+)">/g)].map(([, ref]) => ({ ref, kind: "notice", sure: 0.9, summary: "garden.example went down", failed: true, over: true, why: "The website is down" })) });
   put("INBOX", email(LOOKOUT, downs(1061), 1.5, { id: "f1", text: "Went Down. garden.example doesn't answer. You get an email once the incident has been resolved." }));
-  assert.equal(phone(await tick())[0][0], "Important email · Home");
+  assert.equal(phone(await tick())[0][0], "garden.example is reported down · Home");
   put("INBOX", email(LOOKOUT, downs(1061), 1.25, { id: "f2", text: "Went Down Incident Resolved\r\nIncident has been resolved after 15 minutes" }));
   assert.deepEqual(phone(await tick()).map((t) => t[0]), ["Solved after 15 min"]);
   assert.deepEqual([await open(), (await overs(1061)).length], [[], 1]);
@@ -491,7 +491,7 @@ const tick = async () => {
   save("mail-agent.json", { ...set, rules: [...set.rules, { id: "r9", on: true, from: ["@fernhill.example"], action: "leave", tell: true, at: 1 }] });
   W.answers = (p) => ({ mail: [...p.matchAll(/<mail ref="(h:\d+)">/g)].map(([, ref]) => ({ ref, kind: "personal", sure: 0.9, summary: "The issue with the gate is resolved, she asks for the key" })) });
   put("INBOX", email('"Nina Otten" <nina@fernhill.example>', "The gate issue", 0.5, { id: "n1", text: "The issue is resolved. May I have the key back?" }));
-  assert.equal(phone(await tick())[0]?.[0], "Important email · Home");
+  assert.equal(phone(await tick())[0]?.[0], "Your rule “From @fernhill.example” · Home");
   await tick();
   assert.deepEqual(await open(), ["The gate issue", downs(1064)]);
 
@@ -542,7 +542,7 @@ const tick = async () => {
   W.site = () => ({ ok: false, what: "no answer in 12 seconds" });
   shop(101, 0.05);
   let told = phone(await tick());
-  assert.equal(told[0][0], "Important email · Home");
+  assert.equal(told[0][0], "shop.example is reported down · Home");
   assert.match(told[0][1], /\(The website doesn't answer\)\. shop\.example doesn't answer Daedalus either \(no answer in 12 seconds, \d{1,2}:\d\d [AP]M\)$/);
   assert.deepEqual(W.looked, ["down shop.example"], "once, not for each list");
   await tick();
@@ -656,7 +656,7 @@ const tick = async () => {
   say(303, 0.5);
   let told = await tick();
   assert.deepEqual(habit(told), []);
-  assert.ok(told.some((t) => t[1] === "Important email · Home"));
+  assert.ok(told.some((t) => t[1] === "shop.example is reported down · Home"));
   let v = await agent.mailView();
   assert.deepEqual(v.keeps.map((k) => [k.host, k.list.length, k.on]), [["shop.example", 3, true]]);
   assert.equal(v.important.find((x) => x.subject.includes("#303")).times, 3);
@@ -717,6 +717,37 @@ const tick = async () => {
   assert.deepEqual(habit(await tick()), []);
   assert.deepEqual(await view(), []);
   W.boxes.INBOX = new Map();
+}
+
+// 14. rule 363: "Stop telling me about these": the emails go where they went, and nobody is told of that sender's any more
+{
+  W.site = () => null;
+  save("mail-agent-state.json", { seen: [], reports: [], activity: [], pending: [], followups: [] });
+  save("mail-agent.json", { ...JSON.parse(fs.readFileSync("data/mail-agent.json", "utf8")), rules: [{ ...watchRule, id: "r-9", from: ["alerts@lookout.example", "news@oakline.example"] }] });
+  W.boxes.INBOX = new Map();
+  W.answers = (p) => ({ mail: [...p.matchAll(/<mail ref="(h:\d+)">/g)].map(([, ref]) => ({ ref, kind: "newsletter", sure: 0.9, summary: "What is new around the corner" })) });
+  const OAK = '"Oakline" <news@oakline.example>';
+  const phone = (told) => told.filter((t) => t[0] === "phone").map((t) => t.slice(1));
+  put("INBOX", email(OAK, "New around the corner", 0.5, { id: "q1", text: "A lost cat." }));
+  put("INBOX", email(OAK, "A market on Sunday", 0.4, { id: "q2", text: "With music." }));
+  assert.deepEqual(phone(await tick()).map((t) => t[0]), ["2 emails by your rule “Notifications”"]);
+  const open = async () => (await agent.mailView()).important;
+  const [x] = await open();
+  assert.deepEqual([x.quiet, x.rule, x.went], [true, "r-9", "Trash"]);
+  assert.match(await agent.stopTelling(x.id), /^Done\. Emails from Oakline still go to Trash, and you are told only if one is important by itself\. To change it back: Email, Rules, “Notifications, without telling me”\.$/);
+  assert.deepEqual(await open(), [], "both of that sender's are off the list");
+  const rules = () => JSON.parse(fs.readFileSync("data/mail-agent.json", "utf8")).rules.map((r) => [r.name, r.from, r.action, r.tell === true]);
+  assert.deepEqual(rules(), [["Notifications, without telling me", ["news@oakline.example"], "trash", false], ["Notifications", ["alerts@lookout.example"], "trash", true]]);
+  put("INBOX", email(OAK, "A new bench", 0.2, { id: "q3", text: "By the pond." }));
+  put("INBOX", email(LOOKOUT, downs(1070), 0.1, { id: "q4", text: "garden.example is down" }));
+  assert.deepEqual(phone(await tick()).map((t) => t[0]), ["garden.example is reported down · Home"], "the other sender of that rule is told as before");
+  assert.ok((await agent.mailView()).activity.some((a) => a.subject === "A new bench" && a.kind === "trashed"), "it still goes where it went");
+  // the last one of a rule: the rule itself stops telling, and the button is gone with it
+  const [y] = await open();
+  assert.match(await agent.stopTelling(y.id), /Email, Rules, “Notifications”\.$/);
+  assert.deepEqual(rules().map((r) => r[3]), [false, false]);
+  await assert.rejects(agent.stopTelling(y.id), /No rule of yours has these told any more/);
+  await assert.rejects(agent.stopTelling("i-none"), /no longer listed/);
 }
 
 console.log("gmail order: ok");

@@ -277,6 +277,29 @@ export function withSenderRule(rules: MailRule[], r: { sender: string; action: M
   return [...rules.slice(0, at), { ...made, id }, ...rules.slice(at)];
 }
 
+/** The rule that had an email told: by its id, or of an email from before rule 363 by what it was called then. null = none of them tells any more. */
+export function tellingRule(rules: MailRule[], x: { why: string; rule?: string }): MailRule | null {
+  if (!x.why.startsWith("your rule: ")) return null;
+  return rules.find((r) => r.on && !!r.tell && (x.rule ? r.id === x.rule : `your rule: ${ruleLabel(r)}`.slice(0, 200) === x.why)) ?? null;
+}
+
+/**
+ * Rule 363: this sender's emails go on going where the rule puts them, and nobody is told of them any more. A rule that is
+ * for this one sender alone just stops telling. Of one that takes others too, this sender gets a copy that doesn't tell, just
+ * above it, so nothing else the rule does changes. null = no such rule, or not one plain address.
+ */
+export function quietRule(rules: MailRule[], id: string, sender: string, newId: string, at: number): { rules: MailRule[]; made: boolean } | null {
+  const i = rules.findIndex((r) => r.id === id);
+  const who = sender.trim().toLowerCase();
+  if (i < 0 || !ADDRESS.test(who)) return null;
+  const { tell: _told, ...quiet } = rules[i];
+  const others = (quiet.from ?? []).filter((x) => x.toLowerCase() !== who);
+  if (quiet.from?.length && !others.length) return { rules: rules.map((r, k) => (k === i ? { ...quiet, at } : r)), made: false };
+  const copy: MailRule = { ...quiet, id: newId, name: `${ruleLabel(rules[i]).slice(0, 60)}, without telling me`, from: [who], at };
+  const rest: MailRule = quiet.from?.length ? { ...rules[i], from: others } : rules[i];
+  return { rules: [...rules.slice(0, i), copy, rest, ...rules.slice(i + 1)], made: true };
+}
+
 /** Moves a rule one place, or to the top. */
 export function movedRule(rules: MailRule[], id: string, dir: "up" | "down" | "top"): MailRule[] {
   const i = rules.findIndex((r) => r.id === id);

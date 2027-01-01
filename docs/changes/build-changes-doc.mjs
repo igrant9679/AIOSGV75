@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 1 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 January 2027",
-  version: "6.65",
+  version: "6.66",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Alerts that read like a sentence (1 Jan)",
+    intro: "Alerts on the phone showed raw formatting signs, stopped in the middle of a word, or said “Important email” for one that only followed a rule (rule 363). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "Plain words", date: "1 Jan", what: "Every alert to a phone or Telegram loses its formatting signs and is cut where a word ends. Amounts read “$0.44” and months “December 2026”. What you are asked to allow or send stays letter for letter." },
+      { name: "It says what it is about", date: "1 Jan", what: "An email that rings because one of your rules says “tell me” is headed with that rule's name, a website that is down with the website. “Important email” is kept for the ones judged important by themselves." },
+      { name: "Stop telling me about these", date: "1 Jan", what: "Behind more on such an email. The emails still go where your rule puts them; only the alert ends, for that sender. Nothing changes until you press it." },
+    ],
+  },
   {
     title: "Nothing is deleted at one tap (1 Jan)",
     intro: "In 34 places one press on a small bin, ✕ or Remove deleted something for good, easily done with a finger on a phone (rule 360). Built and tested on 1 January, not released yet.",
@@ -2431,6 +2440,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.66: alerts read like sentences, say what they are about, and one tap ends the ones a rule of yours causes (rule 363)." },
   { date: "1 Jan 2027", change: "6.65: a new Codex, Gemini CLI or ZCode session can be told what earlier sessions did in its project, behind a switch (rule 362)." },
   { date: "1 Jan 2027", change: "6.64: sessions run directly in Codex, Gemini CLI and ZCode are followed like Claude Code's, and noted in the shared memory (rule 361)." },
   { date: "1 Jan 2027", change: "6.63: nothing that is kept is deleted at one press; every bin asks first, and a test refuses a new one that doesn't (rule 360)." },

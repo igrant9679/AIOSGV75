@@ -6,6 +6,7 @@
  * Switching one on or off is its module (vault-shared, /api/modules), so any machine can do that itself.
  */
 import { hourText } from "./hourWords";
+import { totalsWords } from "./spendRules";
 
 export interface BuiltinAgent {
   id: string;
@@ -90,7 +91,7 @@ async function statusOf(id: BuiltinId): Promise<{ status: string; setup?: string
     }
     case "spend": {
       const v = await (await import("./spend")).spendView();
-      const per = Object.entries(v.perMonth).map(([c, n]) => `${c} ${n.toFixed(2)}`).join(" + ");
+      const per = Object.keys(v.perMonth).length ? totalsWords(v.perMonth) : "";
       return {
         status: v.mailboxes ? `${v.subscriptions.length} subscription${v.subscriptions.length === 1 ? "" : "s"}${per ? ` · about ${per} a month` : ""} · ${v.payments} payment${v.payments === 1 ? "" : "s"} seen` : "Needs the email agent's mailboxes",
         setup: v.mailboxes ? (v.payments ? undefined : "Optional: Open → Look back 12 months fills in the past year.") : "Connect a mailbox to the email agent first.",

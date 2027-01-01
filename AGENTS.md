@@ -125,6 +125,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `scheduleWeekRules.ts` + `components/hub/WeekAhead.tsx` (the seven days ahead on the Schedule page), `components/ui/HowItWorks.tsx`, `FewFirst.tsx` (rule 344),
   `directRules.ts` + `directTurns.ts` + `codexFile.ts` + `codexWindow.ts` + `geminiChats.ts` + `geminiChatRules.ts` + `zcodeSessions.ts` + `zcodeRules.ts` + `components/hub/Followed.tsx` (sessions run
   directly in Codex, Gemini CLI and ZCode; rule 361), `startMemory.ts` + `startMemoryRules.ts` (the line in those programs' settings that gives a new session the shared memory; rule 362),
+  `plainAlertRules.ts` (what an alert says on a phone: no raw signs, cut at a word; rule 363),
   `threadPartsRules.ts` (the session page's conversation: what is folded away is left out, and only its blocks that changed travel; rule 318),
   `runQuiet.ts` + `onPath.ts` + `computerName.ts` (another program is run, or looked for, without the server waiting for it; rule 295),
   `plainStart.ts` (a program that is given someone's words gets them exactly as they are, with no shell in between; rule 314),
@@ -6374,6 +6375,16 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - ZCode runs no hook until `hooks.enabled` is true in its file (tried). It is set with our line only when no hook of the owner's stands there: one that doesn't run now must not begin to because of ours.
     - Every machine shares one word a program (`startMemory` in its summary); Settings → Left to set up names the machines where Codex waits for the owner.
     Test: scripts/test-start-memory.mjs (made-up home; runs the real mc-hook.mjs with what each program really sends).
+
+363. **An alert reads like a sentence, and one tap ends one you don't want.** (2027-01-01. Of 74 alerts on the owner's phone in two days many showed raw signs ("**Who**", "`folder`"), stopped in the middle of a word,
+    said an amount as "0.44 USD", or were headed "Important email" for an email that rang only because a rule of the owner's own says "tell me".)
+    - Everything that goes to a phone or Telegram passes ONE door: `plainAlert` in `sendPush` (lib/push.ts) and `plainText` in `sendTelegram` (lib/telegram.ts), both in the pure lib/plainAlertRules.ts. Only real formatting signs go: `src/**`, `__init__`
+      and `2 * 3` stay. A text is cut where a word ends. So a new alert needs no slicing of its own; the test refuses a `.slice(` in a `sendPush` body.
+    - What is to be allowed, approved or sent stays letter for letter (`exact`; `letterForLetter` in lib/inboxRules.ts): a command with signs taken out is another command.
+    - An email's alert is headed by what it is (`toldTitle`, lib/mailMatterRules.ts): the owner's rule by its name, the website that is down, or an important email. Money and months through `moneyWords` and `monthWords` (lib/spendRules.ts).
+    - **Stop telling me about these** (`quietRule`, lib/mailFilterRules.ts) changes the owner's own rule, on their tap only: a rule with this one sender stops telling; one with more gets a copy for this address just above it, without "tell me". Where the mail goes stays the same.
+    - `rolloutNote` keeps the release's short id: `updateIn` (lib/netAlertRules.ts) reads it to make one alert of two networks' updates.
+    Tests: scripts/test-plain-alert.mjs; test-gmail-order.mjs part 14 (from the mailbox to the changed rule).
 
 ## Dev cycle (production server auto-starts at login)
 

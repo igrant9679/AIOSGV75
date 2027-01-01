@@ -154,5 +154,22 @@ export function spanWords(ms: number): string {
 
 /** Told only because a rule of the owner's says so: news, not something that waits for them. */
 export const byRule = (why: string) => why.startsWith("your rule: ");
+/**
+ * Rule 363: what the phone says first. "Important email" stood above everything a rule of the owner's has told, also above
+ * a neighbour's newsletter: that one says which rule it was, and an alert about a website says which one.
+ */
+export function toldTitle(list: { why: string; about?: { kind: string; host: string; piece?: true } | null }[], box: string): string {
+  const named = (why: string) => {
+    const w = why.slice(11).trim();
+    return w.length > 50 ? `${w.slice(0, 49).trimEnd()}…` : w;
+  };
+  const one = list[0];
+  if (list.length === 1) {
+    const what = one.about && !one.about.piece ? (one.about.kind === "down" ? `${one.about.host} is reported down` : `The certificate of ${one.about.host}`) : byRule(one.why) ? `Your rule “${named(one.why)}”` : "Important email";
+    return what + (box ? ` · ${box}` : "");
+  }
+  if (!list.every((x) => byRule(x.why))) return `${list.length} important emails`;
+  return list.every((x) => x.why === one.why) ? `${list.length} emails by your rule “${named(one.why)}”` : `${list.length} emails your rules tell you about`;
+}
 /** such news leaves the Inbox by itself after this long (the Email page keeps it) */
 export const NEWS_FOR = 2 * DAY;

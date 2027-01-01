@@ -105,6 +105,19 @@ t("a payment that goes out by itself is no bill to pay (rule 334)", () => {
     assert.match(due({ subject }).text, /is due Monday, January 4\.$/, subject);
   }
 });
+t("rule 363: amounts and months the way people write them", () => {
+  assert.equal(R.moneyWords({ value: 0.44, currency: "USD" }), "$0.44");
+  assert.equal(R.moneyWords({ value: 1234.5, currency: "EUR" }), "€1,234.50");
+  assert.equal(R.moneyWords({ value: 5, currency: "GBP" }), "£5.00");
+  assert.equal(R.moneyWords({ value: 5, currency: "not one" }), "not one 5.00");
+  assert.equal(R.totalsWords({ USD: 30, EUR: 12.5 }), "$30.00 + €12.50");
+  assert.equal(R.totalsWords({}), "nothing");
+  assert.equal(R.monthWords("2026-12"), "December 2026");
+  assert.equal(R.monthWords("2027-01"), "January 2027");
+  assert.equal(R.monthWords("?"), "?");
+  assert.equal(R.inMoneyOf(12, { value: 1, currency: "USD" }), "$12.00");
+  assert.equal(R.inMoneyOf(12), "12.00");
+});
 t("a payment's day in a list (rule 335)", () => {
   assert.equal(R.payDay({ by: "2027-01-04" }), "by Mon, Jan 4");
   assert.equal(R.payDay({ by: "2027-01-04", autopay: true }), "goes out by itself Mon, Jan 4");

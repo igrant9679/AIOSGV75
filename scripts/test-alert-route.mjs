@@ -66,8 +66,8 @@ assert.deepEqual(r.mirrorNote(undefined), { title: "Daedalus", body: "Daedalus" 
 assert.deepEqual(r.mirrorNote("📴 Laptop has been offline for 10 minutes. Its last report looked normal, so it was probably switched off."), { title: "📴 Laptop has been offline for 10 minutes.", body: "Its last report looked normal, so it was probably switched off." });
 assert.deepEqual(r.mirrorNote("While it was quiet:\n📴 Laptop has been offline."), { title: "While it was quiet", body: "📴 Laptop has been offline." });
 assert.deepEqual(r.mirrorNote("⚠️ Didn't finish on Laptop: v2.1 of the page. More."), { title: "⚠️ Didn't finish on Laptop: v2.1 of the page.", body: "More." });
-assert.equal(r.mirrorNote("x".repeat(500)).title.length, 120);
-assert.equal(r.mirrorNote("t\n" + "y".repeat(900)).body.length, 280);
+assert.equal(r.mirrorNote("x".repeat(500)).title.length, 400, "cut where a word ends by the door itself (rule 363)");
+assert.equal(r.mirrorNote("t\n" + "y".repeat(1900)).body.length, 1200);
 assert.deepEqual(r.mirrorNote("  Title  \r\n  body  "), { title: "Title", body: "body" });
 ok("a Telegram text becomes a short title and body");
 

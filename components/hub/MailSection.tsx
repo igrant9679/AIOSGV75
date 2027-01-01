@@ -24,7 +24,7 @@ type Policy = "auto" | "ask" | "off";
 type Account = { id: string; label: string; provider: "gmail" | "icloud" | "microsoft"; address: string; enabled: boolean; lastRun?: number; lastError?: string; signedIn: boolean; trial?: boolean; calendar?: boolean; behind?: boolean };
 type Activity = { id: string; at: number; account: string; from: string; subject: string; kind: string; folder?: string; detail?: string; how: string; canPutBack?: boolean; /** rule 330: what the owner's own settings say about a move made while the sender couldn't be read */ ought?: string; oughtTo?: string };
 type FollowUp = { id: string; at: number; account: string; kind: "paid" | "due" | "asked"; from: string; subject: string; text: string; amount?: string; by?: string; stranger?: boolean; repeats?: string; autopay?: boolean; levelup?: string; levelupError?: string };
-type Important = { build?: BuildStands; /** rule 355 */ site?: SiteLook; times?: number; id: string; at: number; account: string; from: string; subject: string; why: string; vip?: boolean; levelup?: string; ask?: { id: string; text: string; by?: string }; /** rule 334 */ ids?: string[]; first?: number; says?: string; went?: string };
+type Important = { /** rule 363 */ quiet?: true; build?: BuildStands; /** rule 355 */ site?: SiteLook; times?: number; id: string; at: number; account: string; from: string; subject: string; why: string; vip?: boolean; levelup?: string; ask?: { id: string; text: string; by?: string }; /** rule 334 */ ids?: string[]; first?: number; says?: string; went?: string };
 type Invite = { id: string; at: number; account: string; from: string; subject: string; title: string; when: string; location: string; organizer: { email: string; name: string } | null; levelup?: string; error?: string; unknownZone?: string; inCalendar?: boolean };
 type Sender = { key: string; name: string; count: number; last: number; subjects: string[]; hasUnsub: boolean };
 type Cleanout = {
@@ -266,6 +266,11 @@ export default function MailSection() {
                         </SmallButton>
                       )}
                       <SmallButton title="Make a rule by sender, subject, recipient or words" onClick={() => makeRule(x.from, x.subject)}>Make a rule</SmallButton>
+                      {x.quiet && (
+                        <SmallButton disabled={busy === `iq${x.id}`} title="Your rule has this sender's emails told. They go on going where they go now" onClick={() => void run(`iq${x.id}`, { action: "rule-quiet", id: x.id }, (j) => String(j.said ?? "Done."))}>
+                          Stop telling me about these
+                        </SmallButton>
+                      )}
                       <SmallButton onClick={() => void run(`ix${x.id}`, { action: "important", id: x.id, ids: x.ids, status: "dismissed" }, () => "Dismissed.")}>Dismiss</SmallButton>
                     </>
                   }

@@ -141,14 +141,14 @@ export async function createApproval(input: {
 
   if (input.notify) {
     // rule 197: the Inbox's own notification tells the phone it waits (pushed)
-    void sendTelegram(input.notify.replace(/\{id\}/g, approval.id), { pushed: true });
+    void sendTelegram(input.notify.replace(/\{id\}/g, approval.id), { pushed: true, exact: true });
     return approval;
   }
 
   // notify the owner's phone — fire and forget
   void sendTelegram(
     `🚦 Approval needed [${approval.id}]\n\n${approval.source} wants to launch a background mission:\n"${approval.payload.slice(0, 400)}"\n\nReply "approve ${approval.id}" or "reject ${approval.id}" — or use the dashboard.`,
-    { pushed: true },
+    { pushed: true, exact: true },
   );
   return approval;
 }

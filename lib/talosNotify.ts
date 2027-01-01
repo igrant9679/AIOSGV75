@@ -1,6 +1,9 @@
 import fsp from "fs/promises";
 import path from "path";
 import { readStored, replaceFile } from "./safeWrite";
+import { didntFinish } from "./plainAlertRules";
+import { toolLabel } from "./sessionTools";
+import { isAuthExpired } from "./signInRules";
 
 /**
  * Telegram notifications for the owner (rule 47, step 4): what needs them or finished, as it happens,
@@ -154,7 +157,7 @@ export function eventsFrom(snap: Any, s: TalosSettings, now = Date.now(), healin
     if (e.results) for (const t of w.review ?? []) out.push({ key: `review:${t.id}`, text: `✅ Ready for your review: ${t.title} (${t.who}${t.repo && t.repo !== "levelup" ? ` · ${t.repo}` : ""})` });
     if (e.levelup) for (const t of w.levelupWaitingApproval ?? []) out.push({ key: `lu:${t.id}`, text: `🗂 LevelUp hand-off waiting for your approval: ${t.title}${t.who && t.who !== "nobody" ? ` (plan: ${t.who})` : ""}. Reply "approve it" or open LevelUp → Fleet.` });
   }
-  if (e.failures) for (const j of snap.jobs?.failedLast24h ?? []) out.push({ key: `fail:${j.id}`, text: `⚠️ Didn't finish on ${j.machine}: ${j.mode}${j.error ? ` — ${j.error}` : ""}` });
+  if (e.failures) for (const j of snap.jobs?.failedLast24h ?? []) out.push({ key: `fail:${j.id}`, text: `⚠️ ${didntFinish({ ...j, ...(isAuthExpired(j.error) ? { signedOut: toolLabel(j.tool) } : {}) })}` });
   if (e.permissions) for (const p of snap.permissionPrompts ?? []) out.push({ key: `perm:${p.host}:${p.id}`, text: `🔐 ${p.session ? `“${p.session}”` : "An AI"} on ${p.machine} asks permission${p.project ? ` in ${p.project}` : ""}: ${p.what}. Reply allow or deny.` });
   if (e.offline)
     for (const m of snap.machines ?? []) {
@@ -257,7 +260,7 @@ export async function talosNotifyTick(): Promise<void> {
         // rule 219: what the Inbox's own alert says too gets no second phone copy (each permission prompt came twice)
         const [inbox, rest] = [fresh.filter((f) => inInbox(f.key)), fresh.filter((f) => !inInbox(f.key))];
         if (rest.length) await sendTelegram(say(rest));
-        if (inbox.length) await sendTelegram(say(inbox), { pushed: true });
+        if (inbox.length) await sendTelegram(say(inbox), { pushed: true, exact: inbox.some((f) => f.key.startsWith("perm:")) });
       }
     }
     state.seeded = true;

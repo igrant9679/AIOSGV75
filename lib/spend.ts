@@ -1,7 +1,7 @@
 import { counted } from "./countWords";
 import fsp from "fs/promises";
 import path from "path";
-import { findSubscriptions, flagsFor, monthlyTotals, subscriptionTotals, type Flag } from "./spendRules";
+import { findSubscriptions, flagsFor, monthlyTotals, monthWords, subscriptionTotals, totalsWords, type Flag } from "./spendRules";
 import { readStored, replaceFile } from "./safeWrite";
 
 /**
@@ -69,10 +69,9 @@ export async function spendPost(b: Record<string, unknown>): Promise<unknown> {
   throw Object.assign(new Error("Unknown action."), { status: 400 });
 }
 
-const money = (t: Record<string, number>) => Object.entries(t).map(([c, v]) => `${c} ${v.toFixed(2)}`).join(" + ") || "nothing";
 
 async function tell(title: string, lines: string[], tag: string): Promise<void> {
-  await import("./push").then((m) => m.sendPush({ title, body: lines.join(" ").slice(0, 280), tag, url: "/spend" })).catch(() => {});
+  await import("./push").then((m) => m.sendPush({ title, body: lines.join(" "), tag, url: "/spend" })).catch(() => {});
   await import("./telegram").then((m) => m.sendTelegram(`💳 ${title}\n${lines.map((l) => `- ${l}`).join("\n")}`.slice(0, 3500), { pushed: true })).catch(() => {});
 }
 
@@ -107,7 +106,7 @@ export async function spendTick(): Promise<void> {
     const now = new Date();
     const last = months[1];
     if (now.getDate() === 1 && now.getHours() >= 9 && st.lastMonthly !== last?.month && last?.count) {
-      await tell(`Spending in ${last.month}`, [`${money(last.totals)} across ${counted(last.count, "payment")} seen in your mail.`], "spend-month");
+      await tell(`Spending in ${monthWords(last.month)}`, [`${totalsWords(last.totals)} across ${counted(last.count, "payment")} seen in your mail.`], "spend-month");
       const st2 = await read();
       st2.lastMonthly = last.month;
       await write(st2);
