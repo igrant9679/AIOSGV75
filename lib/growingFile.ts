@@ -162,6 +162,8 @@ export interface Reader<S, R> {
   want?: string[];
   fresh: () => S;
   take: (state: S, line: string, n: number, at: number) => void;
+  /** when its last line was written: Windows may leave the time of a file as it was while a program has it open (rule 361) */
+  lastAt?: (state: S) => number;
   /** nothing further in the file can change the state: it isn't read on */
   enough?: (state: S) => boolean;
   /** what the caller gets. It must not hand out the state itself, or parts of it that change later. */
@@ -254,18 +256,18 @@ async function look<S, R>(key: string, r: Reader<S, R>): Promise<R> {
     const m = k || !r.end ? undefined : await markFor(fh, st, key);
     const at = k ?? (m ? { ino: st.ino, offset: m.offset, lines: m.lines, head: "", tail: "", state: r.end!.from(m), at: 0 } : { ino: st.ino, offset: 0, lines: 0, head: "", tail: "", state: r.fresh(), at: 0 });
     const state = at.state as S;
-    let keep = Date.now() - st.mtimeMs < AT_WORK_MS;
+    let tail = true;
     if (at.offset < st.size && !r.enough?.(state)) {
       const s = await scan(fh, at.offset, st.size, at.lines, (line, n, begins) => r.take(state, line, n, begins), { want: r.want });
       if (s.rest.length && whole(s.rest)) {
         // its last line has no line feed: taken now, but the next reading can't start in the middle of it
         if (wanted(s.rest, r.want)) r.take(state, textOfLine(s.rest), s.lines, s.offset);
-        keep = false;
+        tail = false;
       }
       if (r.end) await moveMark(fh, st.ino, key, r.end.begins(state), r.end.long ?? LONG);
-      if (keep) Object.assign(at, { offset: s.offset, lines: s.lines, ...(await edges(fh, s.offset)) });
+      if (tail) Object.assign(at, { offset: s.offset, lines: s.lines, ...(await edges(fh, s.offset)) });
     }
-    if (keep) {
+    if (tail && Date.now() - Math.max(st.mtimeMs, r.lastAt?.(state) ?? 0) < AT_WORK_MS) {
       at.at = Date.now();
       G.kept.set(key, at);
       for (const [x, v] of G.kept) if (Date.now() - v.at > IDLE_MS || G.kept.size > MOST) G.kept.delete(x); // the oldest come first

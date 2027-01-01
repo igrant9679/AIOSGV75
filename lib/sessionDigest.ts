@@ -4,7 +4,9 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { shortGoing } from "./keepGoingRules";
-import { cleanPromptText, findSessionFile, readCodexText, textOf, type SessionSummary } from "./sessions";
+import { cleanPromptText, findSessionFile, readDirect, textOf, type SessionSummary } from "./sessions";
+import { overCodex } from "./codexFile";
+import type { DirectSession } from "./directRules";
 import { hermesMessages } from "./hermesSessions";
 import { toolShort, claudeTranscript } from "./sessionTools";
 import { launchSurface } from "./launchSurface";
@@ -119,29 +121,51 @@ function claudeTurns(file: string): Promise<Turn[]> {
   });
 }
 
-async function codexTurns(file: string): Promise<Turn[]> {
+interface CodexTurns {
+  turns: Turn[];
+  at: number;
+}
+/** Read on while it grows (rule 361), like Claude's. */
+function codexTurns(file: string): Promise<Turn[]> {
+  return overCodex({
+    name: "codex-turns",
+    file,
+    want: ['"type":"message"'],
+    fresh: (): CodexTurns => ({ turns: [], at: 0 }),
+    take: (s, line) => {
+      let o: { type?: string; timestamp?: string; payload?: { type?: string; role?: string; content?: unknown } };
+      try {
+        o = JSON.parse(line);
+      } catch {
+        return;
+      }
+      const p = o.payload;
+      if (o.type !== "response_item" || p?.type !== "message") return;
+      const ts = o.timestamp ? Date.parse(o.timestamp) : 0;
+      s.at = ts || s.at;
+      if (p.role === "user") {
+        const text = shortGoing(cleanPromptText(textOf(p.content)));
+        if (text) s.turns.push({ role: "user", ts, text });
+      } else if (p.role === "assistant") addReply(s.turns, ts, textOf(p.content).trim());
+    },
+    lastAt: (s) => s.at,
+    done: (s) => s.turns.map((t) => ({ ...t })),
+  });
+}
+/** What was said in several pieces is one reply. */
+function addReply(turns: Turn[], ts: number, text: string): void {
+  if (!text) return;
+  const last = turns[turns.length - 1];
+  if (last?.role === "assistant") last.text += `\n\n${text}`;
+  else turns.push({ role: "assistant", ts, text });
+}
+
+/** A conversation another program keeps (Gemini CLI, ZCode): the messages and the replies (rule 361). */
+function directTurns(s: DirectSession): Turn[] {
   const turns: Turn[] = [];
-  for (const line of (await readCodexText(file)).split("\n")) {
-    if (!line) continue;
-    let o: { type?: string; timestamp?: string; payload?: { type?: string; role?: string; content?: unknown } };
-    try {
-      o = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    const p = o.payload;
-    if (o.type !== "response_item" || p?.type !== "message") continue;
-    const ts = o.timestamp ? Date.parse(o.timestamp) : 0;
-    if (p.role === "user") {
-      const text = shortGoing(cleanPromptText(textOf(p.content)));
-      if (text) turns.push({ role: "user", ts, text });
-    } else if (p.role === "assistant") {
-      const text = textOf(p.content).trim();
-      if (!text) continue;
-      const last = turns[turns.length - 1];
-      if (last?.role === "assistant") last.text += `\n\n${text}`;
-      else turns.push({ role: "assistant", ts, text });
-    }
+  for (const e of s.entries) {
+    if (e.kind === "user" && e.text) turns.push({ role: "user", ts: e.ts, text: shortGoing(e.text) });
+    else if (e.kind === "assistant") addReply(turns, e.ts, (e.text ?? "").trim());
   }
   return turns;
 }
@@ -171,6 +195,10 @@ export async function turnsOf(s: Pick<SessionSummary, "key" | "id" | "tool">): P
   if (s.tool === "hermes") {
     const turns = hermesTurns(s.id);
     return turns.length > 0 ? turns : null;
+  }
+  if (s.tool === "gemini" || s.tool === "zcode") {
+    const d = await readDirect(s.key);
+    return d ? directTurns(d) : null;
   }
   const file = await findSessionFile(s.key);
   return file ? readTurns(file, s.tool) : null;
