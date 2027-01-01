@@ -199,7 +199,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   scripts/test-look.mjs), `fleetLook.ts` (a look pushed to every machine: vault Cluster/look.json, served at /api/look,
   applied once per push by components/FleetLookSync.tsx unless the browser opted out; cleaned on both ends),
   `board.ts` (/city: one live list of everything, and the office view), `hubRoute.ts` (the Hub's Auto),
-  `fleetAgents.ts` + `fleetAgentRules.ts` (/agents), `connections.ts` (/connections, subscriptions),
+  `fleetAgents.ts` + `fleetAgentRules.ts` (/agents), `connections.ts` + `connectionRules.ts` (/connections, subscriptions; what it says: rule 346),
   `toolsLibrary.ts` + `toolRules.ts` (/tools), `modules.ts` + `moduleList.ts` (/modules, /levelup); rules 49–53,
   `codeOps.ts` + `codeApi.ts` + `codeChecks.ts` + `sessionLimits.ts` (the Workbench: diff, files, git, undo points, checks,
   limits; rules 80-83), `people.ts` (assistants: names and roles; rule 84), `terminal.ts` (rule 85),
@@ -1195,7 +1195,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     PATCH) calls `modelKeySaved`: share now on the primary, else send it to the primary. data/key-share.json on the
     primary marks a key first seen there as a BASELINE: machines that already hold a different key for that service
     keep it (it may be on purpose); once the key changes on the primary it goes to every machine whose key differs.
-    Removing a model is not shared. Connections shows the table (`keysView`: rows per endpoint + the web front, cells
+    Removing a model is not shared. Connections shows it, a line a key since rule 346 (`keysView`: rows per endpoint + the web front, cells
     same / different / missing / opted-out / unknown against the primary's fingerprint, else the most common one);
     other machines ask the primary for it (`keysViewFromPrimary`, GET /api/connections?keys=1 through the peer read
     door) because "away" must mean away from the machine that hands keys out. Summaries carry `keys.labels` (names).
@@ -6035,6 +6035,16 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - scripts/release.mjs gives a test that failed while others ran one more go by itself, and says so; what fails twice, or more than three, stops the
       release. A wait in a test polls, it doesn't count on a fixed time.
     Tests: scripts/test-got-done.mjs, scripts/test-release.mjs.
+346. **Connections opens with the sign-ins that need the owner.** (2027-01-01. It said "ready", in green, for three Claude sign-ins that Health knew would
+    end within three days, and "not signed in · 0%" for a tool that wasn't there; on a phone its table of six machines showed three.)
+    - lib/connectionRules.ts (pure) says it all. Whether a sign-in needs the owner is not worked out a second time: GET /api/connections takes the Board's
+      own "Sign in again" cards (`renewals`: Claude, Codex, a Hermes Bot; those put off too, folded) and puts each on its machine in the table by the
+      card's id (`cardOf`; the test makes the ids with the functions that make the cards). A card the owner closed is closed here too.
+    - How much of a plan is used belongs to the login, not to a machine: it stands under Accounts only. Five machines on one login showed five figures, 26 to 40%.
+    - On a phone a tool's machines stand by how they are (`byState`); the table is for a desk. A shared key is one line that names only the machines where
+      it isn't the same (`keySay`). Without a subscription there is one line, not two empty boxes.
+    - A login without a name of its own is its tool and plan ("ChatGPT Team"), with a number only when two read the same.
+    Test: scripts/test-connections.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

@@ -3,6 +3,7 @@ import os from "os";
 import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { readStoredSync, replaceFile } from "./safeWrite";
+import { loginName } from "./connectionRules";
 
 /**
  * Connections (/connections, rule 51): every sign-in, key and service the fleet uses, in one list, with
@@ -87,15 +88,13 @@ export interface FleetAccount { key: string; tool: string; account: string; name
 /** Every distinct login in the fleet, per tool, with the machines signed in to it (pure). */
 export function accountsFrom(machines: Any[], names: Record<string, string> = {}): FleetAccount[] {
   const map = new Map<string, FleetAccount>();
-  const count: Record<string, number> = {};
   for (const m of machines ?? [])
     for (const s of m.subscriptions ?? []) {
       if (!s.account || s.status === "not_set_up") continue;
       const key = `${s.tool}:${s.account}`;
       let a = map.get(key);
       if (!a) {
-        count[s.tool] = (count[s.tool] ?? 0) + 1;
-        a = { key, tool: s.tool, account: s.account, name: names[key] || s.accountLabel || `${s.plan ?? ({ abacus: "Abacus AI", gemini: "Gemini", claude: "Claude", codex: "ChatGPT" } as Record<string, string>)[s.tool] ?? "Account"} ${count[s.tool] > 1 ? `(${count[s.tool]})` : ""}`.trim(), plan: s.plan, machines: [], limited: [] };
+        a = { key, tool: s.tool, account: s.account, name: names[key] || s.accountLabel || loginName(s.tool, s.plan, [...map.values()].map((x) => x.name)), plan: s.plan, machines: [], limited: [] };
         map.set(key, a);
       }
       a.machines.push(m.label);
@@ -185,7 +184,7 @@ export async function connectionsView(): Promise<Any> {
       tool,
       machines: (snap.machines ?? []).map((m: Any) => {
         const s = (m.subscriptions ?? []).find((x: Any) => x.tool === tool);
-        return { machine: m.label, online: m.online, status: s?.status ?? "not_set_up", plan: s?.plan, usedPercent: s?.usedPercent, resetsAt: s?.resetsAt, note: s?.note, ...(s?.signIn ? { signedOut: true } : {}) };
+        return { machine: m.label, host: m.host, online: m.online, status: s?.status ?? "not_set_up", plan: s?.plan, usedPercent: s?.usedPercent, resetsAt: s?.resetsAt, note: s?.note, ...(s?.signIn ? { signedOut: true } : {}) };
       }),
     }))
     .filter((t) => t.machines.some((m: Any) => m.status !== "not_set_up") || ["claude", "codex"].includes(t.tool));

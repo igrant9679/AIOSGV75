@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.48",
+  version: "6.49",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Connections shows which sign-ins need you (1 Jan)",
+    intro: "The page said ready, in green, for three Claude sign-ins that end within three days, and on a phone it showed three of six machines (rule 346). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "Sign in again, at the top", date: "1 Jan", what: "Every sign-in that has run out or ends soon, each with a button that leads to where it is renewed. They are the same cards as in your Inbox, so the two always agree; the ones you put off are folded below." },
+      { name: "Each machine says by when", date: "1 Jan", what: "In the list of sign-ins a machine now says for example \"ends by 4 Jan\" in amber instead of \"ready\". On a phone each tool lists its machines by how they stand, so all of them fit." },
+      { name: "Shared keys in one line each", date: "1 Jan", what: "\"The same on 4 of 6 machines\", and then only the machines where it isn't. The long explanations moved under How it works." },
+      { name: "Logins and subscriptions", date: "1 Jan", what: "How much of a plan is used stands beside the login it belongs to, no longer beside every machine with a different figure. Subscriptions are listed by which renews next, and without one there is a single line instead of two empty boxes." },
+    ],
+  },
   {
     title: "The Hub says what got done (1 Jan)",
     intro: "Three sessions had finished 51 things in a day, each with a plain line about it, and the Hub said 3 (rule 345). Built and tested on 1 January, not released yet.",
@@ -2258,6 +2268,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.49: Connections opens with the sign-ins that need you, and fits a phone (rule 346)." },
   { date: "1 Jan 2027", change: "6.48: the Hub says what got done, in the sessions' own words (rule 345)." },
   { date: "1 Jan 2027", change: "6.47: pages open with what they have for you, and Schedule shows the week ahead (rule 344)." },
   { date: "1 Jan 2027", change: "6.46: a session opens on a page of its own, at its newest words (rule 343)." },
