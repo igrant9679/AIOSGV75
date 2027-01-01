@@ -36,6 +36,8 @@ const src = (f) => fs.readFileSync(path.join(root, f), "utf8");
 // 3. the two pages that wrote the day they were built on
 {
   assert.doesNotMatch(src("components/ScheduleSection.tsx"), /useState\(\(\) => Date\.now\(\)\)/);
-  assert.match(src("components/AnalyticsSection.tsx"), /label: loaded \? key : ""/);
+  // both ask for no day before the first answer (Analytics since rule 340, with the plans' rings)
+  assert.match(src("components/AnalyticsSection.tsx"), /if \(!entries \|\| !billing\) return null;\s+const now = Date\.now\(\);/);
+  assert.match(src("components/hub/PlanRings.tsx"), /useState\(0\)/);
   console.log("ok - Schedule and Analytics");
 }

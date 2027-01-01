@@ -196,8 +196,8 @@ handled it and why. The router gets smarter as you crown Arena winners and accum
 ## Analytics & voice
 
 - **Analytics** (`/analytics`): every run — chats, missions, schedules, summarizers — is
-  recorded to `data/usage.json` (cost, tokens, latency, outcome). The page charts 30-day
-  spend, runs/day, spend/day, and per-agent stats. This ledger is the foundation for smart
+  recorded to `data/usage.json` (cost, tokens, latency, outcome). The page shows
+  what the fleet did, how full each plan is, and what API keys were charged. This ledger is the foundation for smart
   routing later.
 - **Voice out**: browser-native TTS (no keys). Hover any agent reply for a read-aloud
   button, or flip the speaker toggle at the top of a chat to have every new reply spoken

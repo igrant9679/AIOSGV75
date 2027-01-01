@@ -3,6 +3,7 @@
 import { counted } from "@/lib/countWords";
 import Link from "next/link";
 import { agentGlyph } from "@/lib/glyphRules";
+import { knownMonths } from "@/lib/spendRules";
 import Nothing from "../ui/Nothing";
 import { SmallButton } from "./SessionPanel";
 import { ago, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
@@ -24,26 +25,33 @@ type View = {
   aiPlans?: { id: string; name: string; plan?: string; monthly: number; renewDay?: number }[];
 };
 const fmt = (t: Record<string, number>) => Object.entries(t).map(([c, v]) => `${c} ${v.toFixed(2)}`).join(" + ") || "nothing";
+/** "2026-12" -> "Dec 2026" */
+const monthName = (ym: string) => new Date(`${ym}-15T12:00:00`).toLocaleDateString("en-US", { month: "short", year: "numeric" });
 const money = (m?: Money) => (m ? `${m.currency} ${m.value.toFixed(2)}` : "?");
 
 export default function SpendSection() {
   const { v, msg, busy, run } = useAgentApi<View>("/api/spend", 20_000, "the spend agent");
   const lb = v?.lookBack;
   const lbRunning = !!lb?.requestedAt && !lb.finishedAt;
-  const months = v?.months ?? [];
+  const months = knownMonths(v?.months ?? []);
   const top = Math.max(1, ...months.map((m) => Object.values(m.totals).reduce((a, b) => a + b, 0)));
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="panel flex flex-col gap-2 p-4 text-[13px] text-ink-dim">
+      <div className="panel flex flex-col gap-2.5 p-4 text-[13px] text-ink-dim">
         <p className="max-w-3xl leading-relaxed">
-          Built from the receipts, invoices and bills the email agent finds in your mail: what you pay each month, which charges repeat, when the next one is due, prices that went up, and subscriptions that send nothing but receipts. It tells you once, by phone and Telegram, a few days before a renewal (three weeks for yearly ones), and gives last month&apos;s total on the 1st. Nothing is ever paid or cancelled for you. {v?.home && !v.home.isThis ? `It runs on ${v.home.label}.` : ""}
+          What you pay, from the receipts, invoices and bills in your mail. A few days before a renewal you are told (three weeks for a yearly one). Nothing is ever paid or cancelled for you.{v?.home && !v.home.isThis ? ` It runs on ${v.home.label}.` : ""}
         </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <SmallButton disabled={!!busy || lbRunning || !v?.mailboxes} onClick={() => void run("lb", { action: "look-back" }, () => "Started: it reads only mail that looks like money and moves nothing.")}>
+        {v && !v.error && !!v.mailboxes && !lb?.finishedAt && (
+          <p className="max-w-3xl leading-relaxed text-ink">
+            So far it has only seen mail that came in lately. <b>Look back 12 months</b> reads the older receipts too: that is how it finds your subscriptions. It reads only mail that looks like money and moves nothing.
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <SmallButton accent={!!v?.mailboxes && !lb?.requestedAt} disabled={!!busy || lbRunning || !v?.mailboxes} onClick={() => void run("lb", { action: "look-back" }, () => "Started: it reads only mail that looks like money and moves nothing.")}>
             {lbRunning ? (lb?.startedAt ? "Reading 12 months…" : "Starting…") : "Look back 12 months"}
           </SmallButton>
-          <span className="text-[12px] text-ink-faint">{`${v?.payments ?? 0} payment${v?.payments === 1 ? "" : "s"} seen in ${v?.mailboxes ?? 0} mailbox${v?.mailboxes === 1 ? "" : "es"}`}{lb?.finishedAt ? ` · last look-back ${ago(lb.finishedAt)}: ${lb.result ?? ""}` : ""}</span>
+          <span className="text-[12px] text-ink-faint" hidden={!v}>{`${v?.payments ?? 0} payment${v?.payments === 1 ? "" : "s"} seen in ${v?.mailboxes ?? 0} mailbox${v?.mailboxes === 1 ? "" : "es"}`}{lb?.finishedAt ? ` · last look-back ${ago(lb.finishedAt)}: ${lb.result ?? ""}` : ""}</span>
           {msg && <span className="text-[12px] text-ink">{msg}</span>}
         </div>
         {v && !v.error && !v.mailboxes && (
@@ -69,7 +77,7 @@ export default function SpendSection() {
       <div className="panel flex flex-col p-0">
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-2.5">
           <p className="text-sm font-semibold text-ink">Subscriptions</p>
-          <p className="text-[12px] text-ink-dim" hidden={!v}>About {fmt(v?.perMonth ?? {})} a month (not counting ones marked to cancel)</p>
+          <p className="text-[12px] text-ink-dim" hidden={!v?.subscriptions?.length}>About {fmt(v?.perMonth ?? {})} a month (not counting ones marked to cancel)</p>
         </div>
         {!v && <p className="px-4 py-3 text-[13px] text-ink-faint">Looking…</p>}
         {v && !v.error && !v.subscriptions?.length && <Nothing of={agentGlyph("spend")} seed="no charges" className="px-4 py-3 text-[13px] text-ink-faint">None found yet. Repeating charges show here once a merchant has billed you twice, or once with a receipt that says it renews.</Nothing>}
@@ -92,24 +100,24 @@ export default function SpendSection() {
         ))}
       </div>
 
-      <div className="panel flex flex-col gap-2 p-4">
+      {months.length > 0 && <div className="panel flex flex-col gap-2 p-4">
         <p className="text-sm font-semibold text-ink">By month</p>
         <div className="flex flex-col gap-1">
           {months.map((m) => {
             const sum = Object.values(m.totals).reduce((a, b) => a + b, 0);
             return (
               <div key={m.month} className="flex items-center gap-3 text-[12px]">
-                <span className="w-16 shrink-0 text-ink-faint">{m.month}</span>
+                <span className="w-16 shrink-0 text-ink-dim">{monthName(m.month)}</span>
                 <div className="h-2 min-w-0 flex-1 rounded-full" style={{ background: "var(--color-line)" }}>
                   <div className="h-2 rounded-full" style={{ width: `${(sum / top) * 100}%`, background: "var(--page-accent, var(--ac-cyan))" }} />
                 </div>
-                <span className="w-48 shrink-0 text-right text-ink-dim">{m.count ? `${fmt(m.totals)} · ${m.count}` : "—"}</span>
+                <span className="w-36 shrink-0 text-right text-ink-dim sm:w-48">{m.count ? `${fmt(m.totals)} · ${m.count}` : "nothing seen"}</span>
               </div>
             );
           })}
         </div>
         <p className="text-[11px] text-ink-faint">Totals add each currency on its own; a receipt and its invoice on the same day count once.</p>
-      </div>
+      </div>}
 
       {!!v?.aiPlans?.length && (
         <div className="panel flex flex-col p-0">

@@ -30,6 +30,9 @@ t("Windows' programs by what they are for, script runners by their tool", () => 
   assert.equal(toolName('node "C:\\code\\shop\\node_modules\\typescript\\bin\\tsc" --noEmit'), "tsc");
   assert.equal(toolName('node C:\\code\\shop\\node_modules\\next\\dist\\bin\\next build'), "next build");
   assert.equal(toolName('node C:\\code\\shop\\node_modules\\next\\dist\\bin\\next start'), null);
+  // rule 340: what a build starts runs through Next's own copy of jest-worker: neither jest nor "processChild.js"
+  assert.equal(toolName('node C:\\code\\shop\\node_modules\\next\\dist\\compiled\\jest-worker\\processChild.js'), "next build");
+  assert.equal(toolName('node C:\\code\\shop\\node_modules\\jest\\bin\\jest.js'), "jest");
   assert.equal(toolName(undefined), null);
 });
 

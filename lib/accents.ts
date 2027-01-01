@@ -113,7 +113,7 @@ export const ROUTE_META: Record<string, { title: string; tagline: string }> = {
   "/library": { title: "Library", tagline: "Agent output docs" },
   "/graph": { title: "Graph", tagline: "Knowledge map" },
   "/arena": { title: "Arena", tagline: "Model battles" },
-  "/analytics": { title: "Analytics", tagline: "Cost & usage ledger" },
+  "/analytics": { title: "Analytics", tagline: "What the fleet did, how full your plans are, what was charged" },
   "/reports": { title: "Reports", tagline: "Exportable intelligence" },
   "/evals": { title: "Evals", tagline: "Model report cards" },
   "/goals": { title: "Goals", tagline: "Checkbox targets" },

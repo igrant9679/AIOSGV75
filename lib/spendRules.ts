@@ -158,6 +158,12 @@ export function findSubscriptions(payments: PaymentIn[]): Subscription[] {
   return out.sort((a, b) => (b.monthly ?? 0) - (a.monthly ?? 0));
 }
 
+/** Rule 340: the months worth a line: up to the first one a payment was seen in. What lies before says nothing. */
+export function knownMonths<T extends { count: number }>(newestFirst: T[]): T[] {
+  const first = newestFirst.map((m) => m.count > 0).lastIndexOf(true);
+  return newestFirst.slice(0, first + 1);
+}
+
 /** Spending per month (YYYY-MM) per currency, newest first, `months` of them. */
 export function monthlyTotals(payments: PaymentIn[], months = 12, now = Date.now()): { month: string; totals: Record<string, number>; count: number }[] {
   const d = new Date(now);

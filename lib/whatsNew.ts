@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 340, day: "2027-01-01", title: "See how full each plan is", say: "Analytics shows a ring for each Claude and ChatGPT login: how much is used, how much of the week has passed, and whether it lasts. Networks now fits your phone, and the spend page leaves out empty months.", href: "/analytics" },
   { rule: 339, day: "2027-01-01", title: "Community opens with what members wrote", say: "Daedalus's own release notes filled the list, and Claude judged each of them like a member's post. They now stand on their own, folded, and aren't judged.", href: "/feedback" },
   { rule: 338, day: "2027-01-01", title: "A build that passes again clears its failure notice", say: "GitHub emails you when a build fails, but not when the next one passes. Daedalus now asks GitHub, and the notice leaves your Inbox by itself.", href: "/mail" },
   { rule: 337, day: "2027-01-01", title: "Schedule and Analytics keep your look", say: "From the day after an update these two pages came up dark, with the old menu. They now look like every other page, on any day.", href: "/schedule" },

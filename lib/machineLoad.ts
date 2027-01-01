@@ -5,7 +5,7 @@ import path from "path";
 import { outagesFrom, parseNetsh, type NetLink } from "./netLinkRules";
 import { idleOf, isClaudeDesktop, overloadItem, slowSpell, SPELL_GAP, type IdleClaude, type SlowSpell } from "./claudeLoadRules";
 import { busySince, cpuShares, type CpuShare, type ProcCpu } from "./cpuRules";
-import { plainName, toolName, type CpuLook, type Prog } from "./cpuLookRules";
+import { NEXT_HELPER, plainName, toolName, type CpuLook, type Prog } from "./cpuLookRules";
 import { sameServer, serverLabel, shortSince, testServers, type TestServer } from "./testServerRules";
 import { replaceFileSync } from "./safeWrite";
 
@@ -188,9 +188,9 @@ const RUNNERS = /^(python|pythonw|python3|node|bun|deno|java|ruby|perl)(\.exe)?$
 const NEXT_CMD = /[\\/]next[\\/]dist[\\/]bin[\\/]next"?\s+(start|build|dev)\b/i;
 function nextLabel(cmd: string, appName: string): string | null {
   const m = cmd.match(NEXT_CMD);
-  if (!m) return null;
+  if (!m && !NEXT_HELPER.test(cmd)) return null;
   const ours = cmd.toLowerCase().includes(process.cwd().toLowerCase());
-  const verb = m[1].toLowerCase();
+  const verb = m ? m[1].toLowerCase() : "build"; // rule 340: a build's helpers count with the build
   return ours ? (verb === "start" ? `${appName} server` : `${appName} ${verb}`) : `next ${verb}`;
 }
 

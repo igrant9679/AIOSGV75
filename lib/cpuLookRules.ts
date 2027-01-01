@@ -74,8 +74,12 @@ export function plainName(name: string): string {
   return WINDOWS.find(([re]) => re.test(base))?.[1] ?? base;
 }
 
+/** Rule 340: the helpers a Next.js build starts. "processChild.js 2.7 GB" (2026-12-31) told nobody that it was a build. */
+export const NEXT_HELPER = /[\\/]next[\\/]dist[\\/]compiled[\\/]jest-worker[\\/]/i;
+
 const TOOLS: [RegExp, string][] = [
   [/\bvitest\b|[\\/]tinypool[\\/]/i, "vitest"],
+  [NEXT_HELPER, "next build"], // before jest: Next's helpers run through its copy of "jest-worker"
   [/\bjest\b/i, "jest"],
   [/\bplaywright\b/i, "Playwright"],
   [/[\\/]typescript[\\/]|\btsc(\.js)?\b/i, "tsc"],

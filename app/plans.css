@@ -1,0 +1,29 @@
+/* Rule 340: how full each plan is (components/hub/PlanRings.tsx). Green = room, amber = nearly full or full before it
+   starts again, red = full; the words beside the ring say the same. */
+.plans { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 1.4rem 1.75rem; }
+.plan { display: flex; align-items: center; gap: 1rem; min-width: 0; }
+.plan-ring { position: relative; width: 6.25rem; aspect-ratio: 1; flex-shrink: 0; }
+.plan-ring svg { display: block; width: 100%; height: 100%; }
+.plan-way { fill: none; stroke: color-mix(in srgb, var(--color-ink) 11%, transparent); stroke-width: 9; }
+.plan-used { fill: none; stroke-width: 9; stroke-linecap: round; }
+.plan-now { stroke: var(--color-ink); stroke-width: 2.4; stroke-linecap: round; }
+.plan-now-edge { stroke: var(--surface-panel); stroke-width: 6.5; }
+.plan-ring b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 1.45rem; font-weight: 700; letter-spacing: -0.03em; color: var(--color-ink); }
+.plan-ring b small { margin-left: 0.06em; font-size: 0.6em; font-weight: 650; color: var(--color-ink-dim); }
+.plan-says { display: flex; flex-direction: column; gap: 0.12rem; min-width: 0; font-size: 12px; line-height: 1.45; color: var(--color-ink-dim); }
+.plan-says strong { overflow-wrap: anywhere; font-size: 13.5px; font-weight: 600; color: var(--color-ink); }
+.plan-says strong span { font-weight: 450; color: var(--color-ink-dim); }
+.plan-key { display: inline-block; width: 2.5px; height: 0.8em; margin: 0 0.3rem -0.08em 0.1rem; border-radius: 2px; background: var(--color-ink); }
+
+/* Networks side by side: a machine is a square, filled when it is on */
+.nets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: 1rem; }
+.net { display: flex; flex-direction: column; gap: 0.85rem; min-width: 0; padding: 1rem; border: 1px solid var(--tone-line); border-radius: 14px; background: var(--surface-panel-2); }
+.net-pcs { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.net-pcs i { width: 1.15rem; height: 0.95rem; border: 1.5px solid var(--color-ink-faint); border-radius: 4px; }
+.net-pcs i[data-on="1"] { border-color: var(--ac-lime); background: var(--ac-lime); }
+.net-pcs i[data-warn="1"] { box-shadow: 0 0 0 2px var(--surface-panel-2), 0 0 0 3.5px var(--ac-amber); }
+.net-pcs span { margin-left: 0.35rem; font-size: 12px; color: var(--color-ink-dim); }
+.net-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
+.net-facts div { display: flex; flex-direction: column; min-width: 0; }
+.net-facts dd { order: -1; font-size: 1.35rem; line-height: 1.2; font-weight: 700; letter-spacing: -0.02em; color: var(--color-ink); }
+.net-facts dt { font-size: 11px; line-height: 1.35; color: var(--color-ink-dim); }

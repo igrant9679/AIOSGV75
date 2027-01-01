@@ -56,6 +56,12 @@ t("months add up per currency, duplicates once", () => {
   assert.deepEqual(m[1].totals, { USD: 3 });
   assert.equal(m.length, 3);
 });
+t("rule 340: no lines for the months before the first payment seen", () => {
+  const ps = [pay("A", 0, "$10"), pay("C", 62, "$3")];
+  const m = R.knownMonths(R.monthlyTotals(ps, 12, NOW));
+  assert.deepEqual(m.map((x) => [x.month, x.count]), [["2026-12", 1], ["2026-11", 0], ["2026-10", 1]], "an empty month in between says something");
+  assert.deepEqual(R.knownMonths(R.monthlyTotals([], 12, NOW)), []);
+});
 t("flags: renewal soon, price up, only receipts, due; keep silences quiet", () => {
   const subs = R.findSubscriptions([pay("Netflix", 57, "$15.49"), pay("Netflix", 28, "$17.99")]);
   const f = R.flagsFor(subs, [{ id: "d1", at: NOW, text: "Water bill", amount: "$40", by: new Date(NOW + 3 * DAY).toISOString(), from: "x", status: "open" }], {}, {}, NOW);

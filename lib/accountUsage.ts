@@ -37,6 +37,8 @@ export interface AccountUsage {
   usedPercent?: number;
   windowLabel?: string;
   resetsAt?: number;
+  /** rule 340: every limit of the plan, the fullest first; one that started again since it was seen counts as 0 */
+  windows: { label: string; used: number; resetsAt?: number }[];
   /** when the limit figure was seen, and on which machine */
   observedAt?: number;
   observedOn?: string;
@@ -72,6 +74,28 @@ export function projectFull(usedPercent: number, observedAt: number, resetsAt: n
   if (usedPercent >= 100) return observedAt;
   const full = observedAt + ((100 - usedPercent) / usedPercent) * elapsed;
   return full < resetsAt ? Math.round(full) : undefined;
+}
+
+/** Rule 340: how much of a limit's period has passed, 0 to 1. */
+export function windowGone(label: string | undefined, resetsAt: number | undefined, now = Date.now()): number | undefined {
+  const min = windowMinutes(label);
+  if (!min || !resetsAt) return undefined;
+  const gone = 1 - (resetsAt - now) / (min * 60_000);
+  return gone < 0 || gone > 1 ? undefined : gone;
+}
+
+/** What will be used when the period starts again, at the pace so far. Not in its first tenth: that says too little. */
+export function usedByReset(usedPercent: number, observedAt: number, resetsAt: number, windowMin: number): number | undefined {
+  const gone = 1 - (resetsAt - observedAt) / (windowMin * 60_000);
+  return gone < 0.1 || gone > 1 ? undefined : Math.round(usedPercent / gone);
+}
+
+/** "weekly" -> "the week", "5h window" -> "5 hours", "weekly, Opus" -> "the week, Opus". */
+export function windowWords(label: string): string {
+  const [period, ...rest] = label.split(", ");
+  const m = period.match(/^(\d+)([hm]) window$/);
+  const word = period === "weekly" ? "the week" : period === "daily" ? "the day" : m ? `${m[1]} ${m[2] === "h" ? "hour" : "minute"}${m[1] === "1" ? "" : "s"}` : period;
+  return [word, ...rest].join(", ");
 }
 
 /** Is this meter's "limited" still in force? A limit with a reset in the past is over; one with no reset counts for 5 hours. */
@@ -141,6 +165,7 @@ export function accountUsage(machines: UsageMachine[], now = Date.now()): Accoun
       usedPercent: limited && usedPercent === undefined ? undefined : usedPercent,
       windowLabel: limited?.m.windowLabel ?? wl,
       resetsAt: limited ? limited.m.resetsAt : reset ? undefined : top?.resetsAt,
+      windows: readings.map((w) => (w.resetsAt !== undefined && w.resetsAt < now ? { label: w.label, used: 0 } : { label: w.label, used: w.used, resetsAt: w.resetsAt })).sort((x, y) => y.used - x.used),
       observedAt: limited?.m.observedAt ?? top?.at,
       observedOn: where,
       status,

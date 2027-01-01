@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { counted } from "@/lib/countWords";
 import Panel from "./ui/Panel";
+import FoldPanel from "./ui/FoldPanel";
 import { SmallButton } from "./hub/SessionPanel";
 import Markdown from "./Markdown";
 import { FrontNote } from "./FrontFlag";
@@ -57,14 +59,17 @@ export default function EnvironmentsSection() {
     }
   };
   const openLink = (id: string) => (v?.frontUrl ? `${v.frontUrl}/_front/env/${id}` : null);
-  const cell = "px-2 py-1.5 text-right font-mono text-[11px]";
   return (
     <div className="flex flex-col gap-4">
-      <Panel title="Networks">
-        <div className="flex flex-col gap-3 p-4 text-[12px] text-ink-dim">
-          <p className="max-w-3xl leading-relaxed">
-            Other networks you manage from here, such as CommunityForce&apos;s machines. Each runs its own copy of the app with its own vault, data and settings. Its machines connect to your web front with a network key you make below, so you can open its full interface from any browser; its machines still decide what they allow. Nothing of theirs is copied here except a summary for the reports (machines, usage, running work, failures, counts), collected every {v?.everyHours ?? 6} hours, and the alerts that reached nobody there, which are sent to you.
-          </p>
+      <Panel title="Side by side" right={<span className="font-mono text-[10px] text-ink-faint">{v ? `collected ${ago(v.lastCollectAt)}` : ""}</span>}>
+        <div className="flex flex-col gap-4 p-4 text-[12px] text-ink-dim">
+          {v && !v.frontUrl && <span className="text-neon-amber">This machine isn&apos;t connected to a web front (Fleet → Web front). Networks are reached through it.</span>}
+          {!v && <p>Looking…</p>}
+          <div className="nets">
+            {(v?.envs ?? []).map((e) => (
+              <Net key={e.id} env={e} open={open === e.id} toggle={() => setOpen(open === e.id ? null : e.id)} href={openLink(e.id)} />
+            ))}
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <SmallButton accent disabled={!!busy} onClick={() => void post("collect", { action: "collect" }, () => "Asked every network for a summary. They arrive within a minute.")}>
               Collect reports now
@@ -72,78 +77,39 @@ export default function EnvironmentsSection() {
             <SmallButton disabled={!!busy} onClick={() => void post("report", { action: "report" }, (r) => (setWritten(String(r.text ?? "")), `Written and saved in the vault: ${r.file}`))}>
               {busy === "report" ? "Writing…" : "Write a report"}
             </SmallButton>
-            <span className="font-mono text-[10px]">
-              Last collected {ago(v?.lastCollectAt ?? null)}
-              {v?.lastCollectBy ? ` by ${v.lastCollectBy}` : ""} · every
-            </span>
-            <select className={field} value={v?.everyHours ?? 6} onChange={(e) => void post("every", { action: "every", hours: Number(e.target.value) }, () => "Saved.")} aria-label="How often">
+            {msg && <span className={`text-[12px] ${msg.bad ? "text-neon-rose" : "text-ink"}`}>{msg.text}</span>}
+          </div>
+        </div>
+      </Panel>
+
+      {(written || v?.lastWritten) && (
+        <Panel title={`Written report${v?.lastWritten && !written ? ` · ${ago(v.lastWritten.at)}` : ""}`}>
+          <div className="p-4 text-[13px]">
+            {v?.lastWritten && <p className="mb-2 font-mono text-[10px] text-ink-faint">Saved in the vault: {v.lastWritten.file}</p>}
+            <Markdown>{written ?? v?.lastWritten?.text ?? ""}</Markdown>
+          </div>
+        </Panel>
+      )}
+
+      {/* set up once: open only while there is no other network yet */}
+      <FoldPanel key={v && v.envs.length < 2 ? "first" : "more"} title="Add or look after a network" start={!!v && v.envs.length < 2} says="its key, its alerts, how often it reports">
+        <div className="flex flex-col gap-3 p-4 text-[12px] text-ink-dim">
+          <p className="max-w-3xl leading-relaxed">
+            A network you manage from here runs its own copy of the app with its own vault, data and settings. Its machines connect to your web front with a key made below, so you can open its
+            full interface from any browser; they still decide what they allow. Nothing of theirs is copied here except a summary for this page and the alerts that reached nobody there, which
+            are sent to you.
+          </p>
+          <label className="flex flex-wrap items-center gap-2">
+            A summary is collected every
+            <select className={field} value={v?.everyHours ?? 6} onChange={(e) => void post("every", { action: "every", hours: Number(e.target.value) }, () => "Saved.")} aria-label="How often a summary is collected">
               {[2, 4, 6, 12, 24].map((h) => (
                 <option key={h} value={h} style={{ background: "var(--color-panel)" }}>
                   {h} h
                 </option>
               ))}
             </select>
-          </div>
-          {msg && <span className={`font-mono text-[11px] ${msg.bad ? "text-neon-rose" : "text-ink"}`}>{msg.text}</span>}
-          {!v?.frontUrl && <span className="text-neon-amber">This machine isn&apos;t connected to a web front (Fleet → Web front). Networks are reached through it.</span>}
-        </div>
-      </Panel>
-
-      <Panel title="Side by side">
-        <div className="overflow-x-auto p-2">
-          <table className="w-full min-w-[860px] border-collapse text-[12px]">
-            <thead>
-              <tr className="text-left font-mono text-[10px] uppercase tracking-wide text-ink-faint">
-                <th className="px-2 py-1.5">Network</th>
-                <th className="px-2 py-1.5 text-right">Machines on</th>
-                <th className="px-2 py-1.5 text-right">Working</th>
-                <th className="px-2 py-1.5 text-right">Jobs</th>
-                <th className="px-2 py-1.5 text-right">Didn&apos;t finish 24 h</th>
-                <th className="px-2 py-1.5 text-right">Work open</th>
-                <th className="px-2 py-1.5 text-right">Yours</th>
-                <th className="px-2 py-1.5 text-right">At limit</th>
-                <th className="px-2 py-1.5 text-right">Backup</th>
-                <th className="px-2 py-1.5">Needs a look</th>
-                <th className="px-2 py-1.5"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {(v?.envs ?? []).map((e) => (
-                <tr key={e.id} className="border-t border-line align-top">
-                  <td className="px-2 py-1.5">
-                    <button type="button" className="cursor-pointer text-left text-ink underline-offset-2 hover:underline" onClick={() => setOpen(open === e.id ? null : e.id)}>
-                      <b>{e.name}</b>
-                    </button>
-                    <div className="font-mono text-[10px] text-ink-faint">
-                      {e.connected === null ? "" : `${e.connected} machine${e.connected === 1 ? "" : "s"} connected · `}report {ago(e.report?.at ?? null)}
-                    </div>
-                  </td>
-                  <td className={cell}>{e.row.machines ? `${e.row.machinesOn}/${e.row.machines}` : "—"}</td>
-                  <td className={cell}>{e.row.working}</td>
-                  <td className={cell}>{e.row.jobsActive}</td>
-                  <td className={`${cell} ${e.row.failed24h ? "text-neon-rose" : ""}`}>{e.row.failed24h}</td>
-                  <td className={cell}>{e.row.workOpen ?? "—"}</td>
-                  <td className={cell}>{e.row.yours ?? "—"}</td>
-                  <td className={`${cell} ${e.row.loginsAtLimit ? "text-neon-amber" : ""}`}>{e.row.loginsAtLimit}</td>
-                  <td className={cell}>{e.row.backupAgeHours === null ? "—" : `${e.row.backupAgeHours} h`}</td>
-                  <td className="px-2 py-1.5 text-[11px] text-ink-dim">{e.concerns.length ? e.concerns.join(" · ") : <span className="text-neon-lime">all well</span>}</td>
-                  <td className="whitespace-nowrap px-2 py-1.5 text-right">
-                    {openLink(e.id) && (
-                      <a className="font-mono text-[11px] text-ink underline" href={openLink(e.id)!} target="_blank" rel="noreferrer" title="Opens the web front on this network (sign in there)">
-                        Open ↗
-                      </a>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {open && <EnvDetail env={v?.envs.find((e) => e.id === open) ?? null} />}
-      </Panel>
-
-      <Panel title="Add a network">
-        <div className="flex flex-col gap-3 p-4 text-[12px] text-ink-dim">
+            {v?.lastCollectBy ? `by ${v.lastCollectBy}` : ""}
+          </label>
           <div className="flex flex-wrap items-end gap-2">
             <label className="flex flex-col gap-1 font-mono text-[10px]">
               Name
@@ -161,7 +127,7 @@ export default function EnvironmentsSection() {
               <ol className="ml-4 list-decimal leading-relaxed">
                 <li>On one of {key.name}&apos;s machines (with this app installed and its own vault set up), open <b>Fleet → Web front</b>.</li>
                 <li>Paste the web front address <code className="font-mono">{v?.frontUrl ?? "(your web front's address)"}</code> and this key, then <b>Connect</b>. Its other machines can be given the same with <b>Share with my other machines</b> there.</li>
-                <li>Back here, press <b>Collect reports now</b>. To work in it, press <b>Open ↗</b> on its row (it opens the web front on {key.name}).</li>
+                <li>Back here, press <b>Collect reports now</b>. To work in it, press <b>Open ↗</b> on its card (it opens the web front on {key.name}).</li>
               </ol>
               <div className="flex gap-2">
                 <SmallButton onClick={() => void navigator.clipboard?.writeText(key.key).then(() => setMsg({ text: "Key copied." }))}>Copy the key</SmallButton>
@@ -202,26 +168,67 @@ export default function EnvironmentsSection() {
             </div>
           ))}
         </div>
-      </Panel>
-
-      {(written || v?.lastWritten) && (
-        <Panel title={`Written report${v?.lastWritten && !written ? ` · ${ago(v.lastWritten.at)}` : ""}`}>
-          <div className="p-4 text-[13px]">
-            {v?.lastWritten && <p className="mb-2 font-mono text-[10px] text-ink-faint">Saved in the vault: {v.lastWritten.file}</p>}
-            <Markdown>{written ?? v?.lastWritten?.text ?? ""}</Markdown>
-          </div>
-        </Panel>
-      )}
+      </FoldPanel>
     </div>
   );
 }
 
-function EnvDetail({ env }: { env: Env | null }) {
-  if (!env) return null;
-  const o = env.report?.overview;
-  if (!o) return <p className="p-4 text-[12px] text-ink-faint">{env.report?.error ? `No summary: ${env.report.error}` : "No summary yet: press Collect reports now."}</p>;
+/** One network: its machines as squares, four figures, and what needs a look. */
+function Net({ env: e, open, toggle, href }: { env: Env; open: boolean; toggle: () => void; href: string | null }) {
+  const r = e.row;
+  const pcs = e.report?.overview?.machines ?? [];
+  const backup = r.backupAgeHours === null ? "none" : r.backupAgeHours < 48 ? `${r.backupAgeHours} h` : `${Math.round(r.backupAgeHours / 24)} d`;
+  const facts: [string, string | number][] = [
+    ["sessions at work", r.working],
+    ["jobs running", r.jobsActive],
+    [r.yours ? `tasks open, ${r.yours} yours` : "tasks open", r.workOpen ?? "—"],
+    [r.backupAgeHours === null ? "backup of its notes" : "since its last backup", backup],
+  ];
   return (
-    <div className="grid gap-3 border-t border-line p-4 text-[12px] md:grid-cols-2">
+    <section className="net" aria-label={e.name}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h3 className="text-[15px] font-semibold text-ink">{e.name}</h3>
+        <span className="text-[11px] text-ink-faint">
+          {e.connected === null ? "" : `${counted(e.connected, "machine")} connected · `}summary {ago(e.report?.at ?? null)}
+        </span>
+      </div>
+      {r.machines > 0 && (
+        <div className="net-pcs">
+          {pcs.map((m) => (
+            <i key={m.label} data-on={m.online ? "1" : undefined} data-warn={m.issues?.length ? "1" : undefined} title={`${m.label}: ${m.online ? "on" : "off"}${m.issues?.length ? `, ${m.issues.join(", ")}` : ""}`} />
+          ))}
+          <span>
+            {r.machinesOn} of {counted(r.machines, "machine")} on
+          </span>
+        </div>
+      )}
+      <dl className="net-facts">
+        {facts.map(([what, n]) => (
+          <div key={what}>
+            <dt>{what}</dt>
+            <dd>{n}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="leading-relaxed">{e.concerns.length ? <span className="text-neon-amber">Needs a look: {e.concerns.join(" · ")}</span> : <span className="text-neon-lime">All well</span>}</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <SmallButton onClick={toggle}>{open ? "Hide the details" : "Details"}</SmallButton>
+        {href && (
+          <a className="text-[12px] text-ink underline underline-offset-2" href={href} target="_blank" rel="noreferrer" title="Opens the web front on this network (sign in there)">
+            Open ↗
+          </a>
+        )}
+      </div>
+      {open && <EnvDetail env={e} />}
+    </section>
+  );
+}
+
+function EnvDetail({ env }: { env: Env }) {
+  const o = env.report?.overview;
+  if (!o) return <p className="text-[12px] text-ink-faint">{env.report?.error ? `No summary: ${env.report.error}` : "No summary yet: press Collect reports now."}</p>;
+  return (
+    <div className="flex flex-col gap-3 border-t border-line pt-3 text-[12px]">
       <div>
         <b className="text-ink">Machines</b>
         <ul className="mt-1 flex flex-col gap-1">

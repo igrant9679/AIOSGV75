@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.42",
+  version: "6.43",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "See how full each plan is (1 Jan)",
+    intro: "You work on subscriptions, so no run is charged: what runs out is the plan. Analytics said nothing about that and ended in empty charts. Two more pages took a lot of room for little (rule 340). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "A ring for each login", date: "1 Jan", what: "**Analytics**, **How full your plans are**: how much of the week each Claude and ChatGPT login has used, when it starts again, and what it comes to at this pace. A mark shows how much of the week has passed. Amber means nearly full, or full before it starts again; red means full. A login used on several machines is one ring." },
+      { name: "Charges apart", date: "1 Jan", what: "**Charged per run** has what agents on an API key cost. It is folded while nothing was charged, and opens by itself once something was. The empty charts are gone." },
+      { name: "Networks fits your phone", date: "1 Jan", what: "Each network is a card: its machines as small squares (filled when on, ringed when something needs a look), four figures, and what needs a look. Adding a network, its key and its alerts are folded below." },
+      { name: "Subscriptions & spend", date: "1 Jan", what: "Months without anything before the first payment are no longer listed. The page now says what **Look back 12 months** is for: until you press it, only mail that came in lately is known." },
+      { name: "A build called by its name", date: "1 Jan", what: "Health said \"processChild.js 2.7 GB\" about a part of a website's build. It now counts with that build." },
+    ],
+  },
   {
     title: "Community opens with what members wrote (1 Jan)",
     intro: "On the Community page 69 of the 80 forum posts were Daedalus's own release notes. Claude had judged every one of them like a member's post, and the members' posts stood out of sight below (rule 339). Built and tested on 1 January, not released yet.",
@@ -2193,6 +2204,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.43: Analytics shows how full each plan is; Networks as cards; the spend page without empty months; a build's helpers are named (rule 340)." },
   { date: "1 Jan 2027", change: "6.42: the Community page opens with what members wrote; Daedalus's own posts are folded and no longer triaged (rule 339)." },
   { date: "1 Jan 2027", change: "6.41: a notice of a failed GitHub build leaves the Inbox by itself when the build has passed since (rule 338)." },
   { date: "1 Jan 2027", change: "6.40: Schedule and Analytics keep the chosen look on the days after an update (rule 337)." },

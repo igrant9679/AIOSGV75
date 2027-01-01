@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./mail-ideas.css";
 @import "./fleet-work.css";
+@import "./plans.css";
 @import "./vivid.css";
 
 /* Theme tokens: dark is the default; [data-theme="light"] overrides. */

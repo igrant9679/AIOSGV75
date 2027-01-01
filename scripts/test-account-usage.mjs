@@ -5,7 +5,7 @@ import path from "node:path";
 // Unit test for lib/accountUsage.ts (Fleet → Accounts, and account-wide limits in run placement).
 // Run: node scripts/test-account-usage.mjs   (Node 23.6+ reads the .ts file directly)
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { accountUsage, windowMinutes, withAccountLimits, parseClaudeLimit, projectFull } = await import(pathToFileURL(path.join(here, "..", "lib", "accountUsage.ts")).href);
+const { accountUsage, windowMinutes, withAccountLimits, parseClaudeLimit, projectFull, windowGone, usedByReset, windowWords } = await import(pathToFileURL(path.join(here, "..", "lib", "accountUsage.ts")).href);
 
 const NOW = Date.UTC(2026, 10, 26, 18, 0); // 26 Nov 2026 18:00 UTC = 1pm New York
 const H = 3_600_000;
@@ -31,6 +31,20 @@ t("different logins stay apart; no fingerprint = per machine", () => {
   const a = accountUsage([machine("raider", [meter({ account: "aaa" })]), machine("legion", [meter({ account: "bbb" })]), machine("old", [meter({})])], NOW);
   assert.equal(a.length, 3);
   assert.equal(a.find((x) => x.key === "claude@old").known, false);
+});
+
+t("rule 340: every limit of the plan, the fullest first; how much of a period has passed, and the pace", () => {
+  const w = (label, used, at, resetsAt) => ({ label, used, at, resetsAt });
+  const a = accountUsage([machine("raider", [meter({ tool: "codex", account: "c1", status: "ok", windows: [w("5h window", 60, NOW - 9 * H, NOW - 4 * H), w("weekly", 9, NOW - H, NOW + 84 * H)] })])], NOW)[0];
+  assert.deepEqual(a.windows, [{ label: "weekly", used: 9, resetsAt: NOW + 84 * H }, { label: "5h window", used: 0 }], "the five hours are over: nothing of the new ones is used");
+  assert.equal(a.windowLabel, "weekly");
+  assert.equal(windowGone("weekly", NOW + 84 * H, NOW), 0.5);
+  assert.equal(windowGone("weekly", undefined, NOW), undefined);
+  assert.equal(windowGone("weekly", NOW - H, NOW), undefined, "over");
+  assert.equal(windowGone("something new", NOW + H, NOW), undefined);
+  assert.equal(usedByReset(38, NOW, NOW + 84 * H, 7 * 1440), 76, "half the week for 38%: 76% by its end");
+  assert.equal(usedByReset(4, NOW, NOW + 160 * H, 7 * 1440), undefined, "its first hours say too little");
+  assert.deepEqual(["weekly", "5h window", "1h window", "30m window", "daily", "weekly, Opus"].map(windowWords), ["the week", "5 hours", "1 hour", "30 minutes", "the day", "the week, Opus"]);
 });
 
 t("not set up is left out", () => {

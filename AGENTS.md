@@ -5953,6 +5953,17 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - The page opens with what waits for the owner, then what members wrote (with "Daedalus answered"), then the queue. Its own posts, posting as the
       AI team and the settings are folded below (rule 333). A post of the AI team is shown as it goes out (`plainPost`).
     Tests: scripts/test-community-own.mjs.
+340. **A page doesn't take room for what it can't say; on a plan, what counts is how full it is.** (2027-01-01: Analytics ended in four tiles of zeros,
+    two empty charts and where a file lies; the spend page listed eleven empty months; the table of networks was cut off on a phone.)
+    - Analytics: what the fleet did, then **How full your plans are** (components/hub/PlanRings.tsx): a ring per LOGIN from `accountUsage`, with a mark
+      for how much of its period has passed (`windowGone`), and what it comes to at this pace (`usedByReset`, not in the first tenth of a period).
+      Green = room, amber = 80% or full before it starts again, red = full; the words say the same. What tells no figure is named in one line.
+    - What an API key is charged stands folded (**Charged per run**) and opens by itself once something was charged. A plan's cost at list prices is
+      never added to it. No chart of nothing: days are drawn only when money was spent.
+    - Spend lists months up to the first one with a payment (`knownMonths`). While nobody has looked back, it says what **Look back 12 months** is for.
+    - Networks: a card per network (machines as squares, four figures, what needs a look), the set-up folded below (rule 333).
+    - The helpers a Next.js build starts ("processChild.js 2.7 GB") are called "next build" (`NEXT_HELPER`), before the pattern for jest.
+    Tests: scripts/test-account-usage.mjs, test-spend.mjs, test-cpu-look.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 
