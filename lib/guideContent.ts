@@ -428,7 +428,7 @@ The Auto page keeps a **Recent Routes** panel — the last few routing decisions
 - **🎤 Voice in** — click the mic, talk, click again to stop. Browser-native, no API keys. Works on chats, goals, journal, memory, missions, and arena.
 - **🔊 Voice out** — hover any agent reply for a read-aloud button, or flip the speaker toggle (top of the thread) to speak every new reply automatically. Markdown is flattened; code blocks are skipped.
 - **Rendered markdown** — headings, tables, task lists, syntax-styled code. \`[[wikilinks]]\` are clickable and open the note **directly in Obsidian**.
-- **Enter** sends · **Shift+Enter** newline · trash icon clears the chat (and Claude's session).
+- **Enter** sends · **Shift+Enter** newline (on a phone, return starts a new line and **Send** sends) · trash icon clears the chat (and Claude's session).
 - The agent's **avatar pulses** while it's composing, and the whole page's sky wears that agent's color (see *The Deck*).
 
 Long API-LLM chats **self-compact**: past ~16 turns, older messages fold into a rolling summary (you'll see a "context compacted" divider) so conversations never outgrow the model's context.`,

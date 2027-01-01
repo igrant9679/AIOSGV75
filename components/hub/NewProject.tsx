@@ -6,6 +6,8 @@ import type { SessionJob } from "@/lib/sessionActions";
 import { PROJECT_TEMPLATES, starterPrompt } from "@/lib/projectTemplates";
 import { JobBubble, NewSessionPanel, SmallButton, parseToolChoice, sessionsPost, toolChoices } from "./SessionPanel";
 import { useMe } from "./PeoplePanel";
+import WriteBox, { CameBack } from "@/components/ui/WriteBox";
+import { useWords } from "@/components/ui/useWords";
 
 /**
  * New project (rule 79): pick a machine, a name and a starting point (empty, a GitHub repository, or a template
@@ -41,7 +43,7 @@ export function NewProjectPanel({ hub, jobs, reloadJobs, onOpenSession, onClose 
   const [name, setName] = useState("");
   const [start, setStart] = useState<"empty" | "clone" | string>("empty");
   const [repo, setRepo] = useState("");
-  const [describe, setDescribe] = useState("");
+  const [describe, setDescribe, cameBack] = useWords("new-project");
   const [choice, setChoice] = useState("claude");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -226,12 +228,13 @@ export function NewProjectPanel({ hub, jobs, reloadJobs, onOpenSession, onClose 
 
       <div>
         <p className={label}>{start === "clone" ? "First task (optional)" : template ? "Anything to add (optional)" : "What should it build? (optional)"}</p>
-        <textarea
+        <WriteBox
           className={`${field} min-h-[70px]`}
           value={describe}
-          onChange={(e) => setDescribe(e.target.value)}
+          onText={setDescribe}
           placeholder={start === "clone" ? "e.g. Read the code and tell me how it is organised and how to run it." : template ? "e.g. Use a dark theme, and add a sign-in page." : "Describe the app in your own words. Leave empty to only make the folder."}
         />
+        <CameBack at={cameBack} clear={() => setDescribe("")} />
       </div>
 
       {(template || describe.trim()) && (

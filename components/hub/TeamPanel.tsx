@@ -9,6 +9,8 @@ import type { TeamMember, TeamMessage } from "@/lib/team";
 import { toolLabel } from "@/lib/sessionTools";
 import { ago } from "./common";
 import { SmallButton, parseToolChoice, toolChoices } from "./SessionPanel";
+import WriteBox from "@/components/ui/WriteBox";
+import { useWords } from "@/components/ui/useWords";
 
 interface Progress {
   status: string;
@@ -42,7 +44,7 @@ const ACCENT_CYCLE = ["violet", "lime", "amber", "cyan", "magenta", "rose"] as c
  */
 export default function TeamPanel({ hub }: { hub: HubSnapshot | null }) {
   const [view, setView] = useState<TeamView | null>(null);
-  const [text, setText] = useState("");
+  const [text, setText] = useWords("team");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [editing, setEditing] = useState<Partial<TeamMember> | null>(null);
@@ -163,15 +165,11 @@ export default function TeamPanel({ hub }: { hub: HubSnapshot | null }) {
             void send();
           }}
         >
-          <textarea
+          <WriteBox
             value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-                e.preventDefault();
-                void send();
-              }
-            }}
+            onText={setText}
+            onSend={() => void send()}
+            enter="line"
             rows={2}
             placeholder={members.length ? `@${members[0].name} what you need…` : "Add a teammate first"}
             aria-label="Message the team"

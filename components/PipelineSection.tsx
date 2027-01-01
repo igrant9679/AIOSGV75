@@ -12,6 +12,8 @@ import Markdown from "./Markdown";
 import MicButton from "./MicButton";
 import { IconTrash } from "./icons";
 import { useMission } from "./store";
+import WriteBox from "@/components/ui/WriteBox";
+import { useWords } from "@/components/ui/useWords";
 
 const accentVar = (a: Accent): CSSProperties => ({ "--page-accent": ACCENTS[a].base }) as CSSProperties;
 
@@ -34,7 +36,7 @@ const TYPE_ACCENT: Record<ItemType, Accent> = {
 export default function PipelineSection() {
   const { addEvent } = useMission();
   const [items, setItems] = useState<PipelineItem[]>([]);
-  const [input, setInput] = useState("");
+  const [input, setInput] = useWords("pipeline");
   const [detail, setDetail] = useState<PipelineItem | null>(null);
 
   const busy = items.some((i) => i.stage === "classify" || i.stage === "execute");
@@ -90,15 +92,10 @@ export default function PipelineSection() {
             vault; buildable projects wait for your one <span className="text-neon-amber">Approve</span>, then agents build and ship them.
           </p>
           <div className="flex items-start gap-2">
-            <textarea
+            <WriteBox
               value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  capture();
-                }
-              }}
+              onText={setInput}
+              onSend={() => void capture()}
               rows={2}
               placeholder="Drop an idea — agents take it from here…"
               className="min-h-14 w-full resize-none rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-line-bright"

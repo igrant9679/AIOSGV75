@@ -23,6 +23,8 @@ import { canPilot, KEEP_FIRST, KeepGoing } from "./KeepGoing";
 import { PilotCard } from "./Pilot";
 import { promptAnswered, useShowsPrompt } from "./promptsOnPage";
 import { SnoozeButton, type SnoozeMsg } from "./SnoozeButton";
+import WriteBox, { CameBack } from "@/components/ui/WriteBox";
+import { useWords } from "@/components/ui/useWords";
 
 type Done = (msg: SnoozeMsg) => void;
 /** `failed`: nobody answered (a restart, no connection), which says nothing about the question */
@@ -31,7 +33,6 @@ type Read = AskedView & { failed?: true };
 /** Rule 262: the next question is read while this one is being answered (1.5 s each), and what was typed outlives its card. */
 const READ_FOR_MS = 5 * 60_000;
 const read = new Map<string, { at: number; v: Read }>();
-const typed = new Map<string, string>();
 /** rule 310: the steps whose tick a hand set or took away; approving some gives the rest a card of its own, with these kept */
 const byHand = new Map<string, boolean>();
 const known = (id: string): Read | null => {
@@ -124,14 +125,7 @@ function Asked({ item, canAct, owner, onDone, view, onClose, slim }: { item: Boa
   const said = whole && whole !== "asking" ? whole.said : undefined;
   // the notice about a refused step is none of its own words (rule 284)
   const more = !!said && (item.stopped === true || saysMore(said.text, item.detail));
-  const [reply, setText] = useState(() => typed.get(item.id) ?? "");
-  const setReply = (v: string | ((was: string) => string)) =>
-    setText((was) => {
-      const now = typeof v === "string" ? v : v(was);
-      if (now) typed.set(item.id, now);
-      else typed.delete(item.id);
-      return now;
-    });
+  const [reply, setReply, cameBack] = useWords(`card:${item.id}`);
   const offer = isOffer(item);
   // an offer whose words are the owner's to send (they delete, pay or write to people): no button, they go in the box first (rule 263)
   const words = owner && offer && !(item.actions ?? []).some((a) => a.path === "/api/hub/sessions") ? new URLSearchParams(item.href?.split("?")[1] ?? "").get("prompt") : null;
@@ -289,7 +283,8 @@ function Asked({ item, canAct, owner, onDone, view, onClose, slim }: { item: Boa
       )}
       {question && open && canAct && (
         <div className="mt-3 flex flex-col gap-2">
-          <textarea value={reply} onChange={(e) => setReply(e.target.value)} rows={2} placeholder={choices.length ? "Or answer in your own words…" : "Answer it here…"} className="w-full resize-y rounded-xl border border-line bg-transparent px-3 py-2 text-[16px] text-ink outline-none focus:border-[var(--page-accent)]" />
+          <WriteBox value={reply} onText={setReply} onSend={() => busy === null && reply.trim() && void send()} enter="line" rows={2} placeholder={choices.length ? "Or answer in your own words…" : "Answer it here…"} className="w-full resize-y rounded-xl border border-line bg-transparent px-3 py-2 text-[16px] text-ink outline-none focus:border-[var(--page-accent)]" />
+          <CameBack at={cameBack} clear={() => setReply("")} />
           <div className="flex items-center gap-2">
             <MicButton size={9} onFinal={(t) => setReply((x) => appendSpoken(x, t))} />
             <Btn kind="primary" disabled={busy !== null || !reply.trim()} onClick={() => void send()}>

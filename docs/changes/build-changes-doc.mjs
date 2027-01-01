@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.44",
+  version: "6.45",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "What you are writing isn't lost (1 Jan)",
+    intro: "Found by typing a job into the Hub on a phone-sized screen: the return key sent it half-written, the box stayed two lines high, and a choice ran off the screen (rule 342). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "Half-written words stay", date: "1 Jan", what: "A job for the Hub, a reply to a session, an answer in the Inbox, a question an Autopilot run keeps, a new run or project: what isn't sent yet is still there after an update, another page, or a phone that put the page to sleep. A line says since when, and Clear them empties the box. The words are kept in that browser only, for 14 days at most." },
+      { name: "Return doesn't send on a phone", date: "1 Jan", what: "A phone's keyboard has no Shift and Enter, so a job of two lines couldn't be written there. Now return starts a new line and Send sends. At a computer Enter still sends where it did." },
+      { name: "The box grows", date: "1 Jan", what: "It is as high as its words, up to a little under half the screen." },
+      { name: "The Ask card on a phone", date: "1 Jan", what: "With Agent chosen, the list of machines ran off the screen and three tools were hidden. Every choice now has its own line and is visible. Engine is shown only when it matters: not while Hermes answers, and not while the box is empty. Where the job goes is said beside Send." },
+      { name: "A stricter check", date: "1 Jan", what: "The check of every page at phone sizes now also finds buttons and fields that stick out of their own card. It found three more, all put right." },
+    ],
+  },
   {
     title: "Long conversations open at once (1 Jan)",
     intro: "One session's record had grown to 1.4 GB. After every update, and when nobody had looked for an hour, opening it took 5.6 seconds: Daedalus worked through all of it to show the last few hundred steps (rule 341). Built and tested on 1 January, not released yet.",
@@ -2212,6 +2223,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.45: unsent words are kept, return on a phone starts a new line, and the Ask card fits a phone (rule 342)." },
   { date: "1 Jan 2027", change: "6.44: long conversations open from a bookmark at their last steps, also after an update (rule 341)." },
   { date: "1 Jan 2027", change: "6.43: Analytics shows how full each plan is; Networks as cards; the spend page without empty months; a build's helpers are named (rule 340)." },
   { date: "1 Jan 2027", change: "6.42: the Community page opens with what members wrote; Daedalus's own posts are folded and no longer triaged (rule 339)." },

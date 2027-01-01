@@ -38,6 +38,8 @@ import { ago, stamp } from "./common";
 import { ConversationView } from "./Conversation";
 import { actionsFor, answeredByResult, askFromTool, ASK_LABEL, tapAnswers, turnAsk, turnSays } from "@/lib/needsYouRules";
 import { SESSION_TOOLS, SESSION_TOOL_IDS, isSessionTool, resumeCommand, toolLabel, toolRunsOn, toolShort, type SessionTool } from "@/lib/sessionTools";
+import WriteBox, { CameBack } from "@/components/ui/WriteBox";
+import { useWords } from "@/components/ui/useWords";
 
 /**
  * Everything you can DO with a session on the Projects page: read its full
@@ -764,6 +766,7 @@ function Composer({
   toolName,
   whenFree,
   prefill,
+  keep,
   host,
   going,
 }: {
@@ -787,14 +790,16 @@ function Composer({
   whenFree?: { available: boolean; busy: boolean; atWork?: boolean };
   /** text to start the box with (a "Suggested next" prompt), replaced when it changes */
   prefill?: string;
+  /** the box's name for words that aren't sent yet (rule 342) */
+  keep: string;
   /** rule 250: offer to let it keep going after this message; `owner` may also let it put things live */
   going?: { owner: boolean };
 }) {
   const [then, setThen] = useState<GoingPick | "">("");
-  const [text, setText] = useState(prefill ?? "");
+  const [text, setText, cameBack] = useWords(keep, prefill ?? "");
   useEffect(() => {
     if (prefill) setText(prefill);
-  }, [prefill]);
+  }, [prefill, setText]);
   // The owner's defaults (2026-11-28): may edit files where that is allowed, and wait until the session is
   // free where the machine can hold a reply. Each follows what is possible until the owner picks for themselves.
   // four levels (rule 81): answer, plan (a plan and nothing else), edit files, edit files and run commands
@@ -841,15 +846,11 @@ function Composer({
         send();
       }}
     >
-      <textarea
+      <WriteBox
         value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-            e.preventDefault();
-            send();
-          }
-        }}
+        onText={setText}
+        onSend={() => void send()}
+        enter="line"
         onPaste={files.onPaste}
         onDrop={files.onDrop}
         onDragOver={(e) => e.preventDefault()}
@@ -859,6 +860,7 @@ function Composer({
         aria-label={placeholder}
         className="min-h-[70px] w-full resize-y rounded-lg border border-line bg-transparent px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-line-bright disabled:opacity-60"
       />
+      <CameBack at={cameBack} clear={() => setText("")} />
       <AttachChips items={files.items} busy={files.busy} onRemove={files.remove} />
       {files.error && <p className="text-[10.5px]" style={{ color: ACCENTS.amber.base }}>{files.error}</p>}
       <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-ink-dim">
@@ -1246,6 +1248,7 @@ export function SessionDetail({
         placeholder={`Reply to this session…`}
         going={{ owner: !me || me.role === "owner" }}
         prefill={answer ?? prefill}
+        keep={`reply:${s.key}`}
         tool={s.tool}
         toolName={s.tool === "acp" ? s.model : undefined}
         whenFree={{ available: m.local || m.queue, busy, atWork: s.tool === "claude" && s.status === "running" }}
@@ -1300,6 +1303,7 @@ export function NewSessionPanel({
       ))}
       <Composer
         placeholder={`Start a new session in ${project}…`}
+        keep={`new:${project}`}
         tool={tool}
         toolName={tool === "acp" ? agentLabel : undefined}
         allowEdit={m.level === "edit"}

@@ -83,7 +83,7 @@ export default function TalosPanel() {
                   <input type="checkbox" checked={s.events[k]} disabled={!s.notify} onChange={(e) => void save({ events: { [k]: e.target.checked } })} /> {EVENT_LABEL[k]}
                 </label>
               ))}
-              <label className="flex items-center gap-1">
+              <label className="flex flex-wrap items-center gap-1">
                 quiet from <input type="time" value={s.quietFrom} onChange={(e) => void save({ quietFrom: e.target.value })} className={field} /> to <input type="time" value={s.quietTo} onChange={(e) => void save({ quietTo: e.target.value })} className={field} /> (held for the digest)
               </label>
               <label className="flex cursor-pointer items-center gap-1">
@@ -94,7 +94,7 @@ export default function TalosPanel() {
             <div className="flex flex-col gap-1.5 rounded-lg border border-line p-3 font-mono text-[10px] text-ink-dim">
               <p className="text-[12px] font-semibold text-ink">Telegram failover (this machine)</p>
               <p className="text-ink-faint">Only one machine may poll the bot. With this on, THIS machine starts its OpenClaw gateway when the primary has been quiet for the minutes below, and stops it as soon as the primary is back.</p>
-              <label className="flex items-center gap-1">
+              <label className="flex flex-wrap items-center gap-1">
                 primary <input defaultValue={s.failover.primaryHost} key={s.failover.primaryHost} onBlur={(e) => e.target.value !== s.failover.primaryHost && void save({ failover: { primaryHost: e.target.value.trim() } })} placeholder="the computer’s name" className={`${field} w-40`} />
                 after <input type="number" min={3} max={60} defaultValue={s.failover.minutes} key={`m${s.failover.minutes}`} onBlur={(e) => void save({ failover: { minutes: Number(e.target.value) } })} className={`${field} w-14`} /> min
               </label>

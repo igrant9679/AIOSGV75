@@ -15,6 +15,8 @@ import { ago, fmtTokens, SourcePill } from "./common";
 import { useParts } from "./useParts";
 import { JobBubble, SmallButton, parseToolChoice, sessionsPost, toolChoices, useSessionJobs } from "./SessionPanel";
 import { SESSION_TOOL_IDS, isSessionTool, toolLabel, type SessionTool } from "@/lib/sessionTools";
+import WriteBox, { CameBack } from "@/components/ui/WriteBox";
+import { useWords } from "@/components/ui/useWords";
 
 /**
  * Command page panels for running the whole machine group from one place:
@@ -180,7 +182,7 @@ export function useSessionAlerts(): { items: AlertItem[]; dismiss: (ids: string[
 
 export function RunSomewherePanel({ hub }: { hub: HubSnapshot | null }) {
   const product = useProductName(); // this network's product name
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt, cameBack] = useWords("run-somewhere");
   const [project, setProject] = useState("");
   const [choice, setChoice] = useState("claude");
   const { tool, agent, bot } = parseToolChoice(choice);
@@ -242,20 +244,17 @@ export function RunSomewherePanel({ hub }: { hub: HubSnapshot | null }) {
   return (
     <Panel title="Run somewhere">
       <div className="flex flex-col gap-3 p-4">
-        <textarea
+        <WriteBox
           value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-              e.preventDefault();
-              run();
-            }
-          }}
+          onText={setPrompt}
+          onSend={() => void run()}
+          enter="line"
           rows={3}
           placeholder={`Describe a task - ${product} picks the machine that's free, has the project, and has room on its subscription.`}
           aria-label="Task"
           className="min-h-[70px] w-full resize-y rounded-lg border border-line bg-transparent px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-line-bright"
         />
+        <CameBack at={cameBack} clear={() => setPrompt("")} />
         <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-ink-dim">
           <select value={project} onChange={(e) => setProject(e.target.value)} aria-label="Project" className="max-w-[220px] rounded-md border border-line bg-transparent px-1.5 py-1 text-[10px] text-ink">
             <option value="" style={{ background: "var(--color-panel)" }}>

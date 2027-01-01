@@ -13,6 +13,8 @@ import { SmallButton } from "./SessionPanel";
 import AccountPin from "./AccountPin";
 import PickTrack from "./PickTrack";
 import type { PickRecord } from "@/lib/pickTrackRules";
+import WriteBox, { CameBack } from "@/components/ui/WriteBox";
+import { useWords } from "@/components/ui/useWords";
 
 /**
  * Runs — hand over a project; it is planned into tasks, each task is done by a
@@ -437,7 +439,7 @@ export default function RunsSection() {
     return [...out.values()].sort((a, b) => Number(b.folder === "~") - Number(a.folder === "~") || a.label.localeCompare(b.label));
   }, [hub]);
 
-  const [brief, setBrief] = useState("");
+  const [brief, setBrief, cameBack] = useWords("run");
   const [place, setPlace] = useState("");
   const [planner, setPlanner] = useState<"auto" | "claude" | "hermes" | "codex">("auto");
   const [allowEdit, setAllowEdit] = useState(false);
@@ -473,17 +475,18 @@ export default function RunsSection() {
       <HubError error={hubError} />
       <Panel title="Start a run">
         <div className="flex flex-col gap-2.5 p-4">
-          <textarea
+          <WriteBox
             value={brief}
-            onChange={(e) => {
-              setBrief(e.target.value);
+            onText={(v) => {
+              setBrief(v);
               if (msg && !msg.ok) setMsg(null);
             }}
             rows={4}
-            placeholder="Describe the project: what you want, for whom, and what a good result looks like. It will be planned into tasks, and you approve the plan before anything runs."
+            placeholder="What you want, for whom, and what a good result looks like. You approve the plan before anything runs."
             aria-label="Project brief"
             className="w-full resize-y rounded-lg border border-line bg-transparent px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-line-bright"
           />
+          <CameBack at={cameBack} clear={() => setBrief("")} />
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-1.5 font-mono text-[10px] text-ink-faint">
               Works in

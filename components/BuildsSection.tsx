@@ -13,6 +13,8 @@ import MicButton from "./MicButton";
 import { IconTrash } from "./icons";
 import { useMission } from "./store";
 import { ofNet } from "@/lib/pageNet";
+import WriteBox from "@/components/ui/WriteBox";
+import { useWords } from "@/components/ui/useWords";
 
 /** The Builds shelf — commission single-file games & apps, play them in-place. */
 
@@ -33,7 +35,7 @@ function ago(ts: number): string {
 export default function BuildsSection() {
   const { addEvent } = useMission();
   const [builds, setBuilds] = useState<Build[]>([]);
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useWords("build");
   const [kind, setKind] = useState<"game" | "app">("game");
   const [playing, setPlaying] = useState<Build | null>(null);
   const [playHtml, setPlayHtml] = useState("");
@@ -111,15 +113,10 @@ export default function BuildsSection() {
                 </button>
               ))}
             </div>
-            <textarea
+            <WriteBox
               value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  commission();
-                }
-              }}
+              onText={setPrompt}
+              onSend={() => void commission()}
               rows={2}
               placeholder={kind === "game" ? 'Describe a game… "a neon snake that grows through a 3D grid" — press Enter' : 'Describe an app… "a habit tracker with streaks" — press Enter'}
               className="min-h-16 w-full resize-none rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-line-bright"

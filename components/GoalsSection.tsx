@@ -127,7 +127,7 @@ export default function GoalsSection() {
               }}
               placeholder={mic.listening ? "Listening…" : "Add a goal… (Enter to save)"}
               aria-label="New goal"
-              className="h-10 flex-1 bg-transparent px-3 text-[13.5px] text-ink outline-none placeholder:text-ink-faint"
+              className="h-10 min-w-0 flex-1 bg-transparent px-3 text-[13.5px] text-ink outline-none placeholder:text-ink-faint"
             />
             <MicButton onFinal={(t) => setDraft((prev) => (prev ? `${prev.replace(/\s+$/, "")} ${t}` : t))} onState={setMic} />
             <motion.button

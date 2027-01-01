@@ -14,6 +14,8 @@ import { stallStep, stallWhy } from "@/lib/hubFollowRules";
 import type { Board } from "@/lib/board";
 import { isEmbeddingModel } from "@/lib/modelKind";
 import MicButton from "./MicButton";
+import WriteBox, { CameBack, useTouch } from "./ui/WriteBox";
+import { useWords } from "./ui/useWords";
 import { appendSpoken } from "@/lib/voiceRules";
 import HubHistory from "./hub/HubHistory";
 import HubHero from "./hub/HubHero";
@@ -42,9 +44,9 @@ const post = async (url: string, body: unknown, method = "POST") => (await fetch
 
 function Seg<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: { v: T; l: string; title?: string; off?: boolean }[]; onPick: (v: T) => void }) {
   return (
-    <span className="seg-row flex items-center gap-2">
+    <span className="hub-field seg-row flex items-center gap-2">
       <span className="text-[12px] text-ink-faint">{label}</span>
-      <span className="studio-seg" style={{ display: "inline-flex" }} role="group" aria-label={label}>
+      <span className="studio-seg" role="group" aria-label={label}>
         {options.map((o) => (
           <button key={o.v} type="button" aria-pressed={value === o.v} disabled={o.off} title={o.title} onClick={() => onPick(o.v)} style={o.off ? { opacity: 0.4, cursor: "not-allowed" } : undefined}>
             {o.l}
@@ -69,7 +71,8 @@ export default function HubSection() {
   const net = useNetSettings();
   const product = NET_DEFAULTS.productName;
   const { system, agents, registry } = useMission();
-  const [text, setText] = useState("");
+  const [text, setText, cameBack] = useWords("ask");
+  const touch = useTouch();
   const [mode, setMode] = useState<Mode>("auto");
   const [engine, setEngine] = useState("auto");
   const [tier, setTier] = useState<Tier>("auto");
@@ -518,22 +521,18 @@ export default function HubSection() {
           </div>
         )}
         <div className="rounded-xl border border-line p-3 focus-within:border-[color:var(--ac-violet)]">
-          <textarea
+          <WriteBox
             value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                void send();
-              }
-            }}
+            onText={setText}
+            onSend={() => void send()}
             rows={2}
-            placeholder="Ask anything, or give it a job. Enter sends, Shift and Enter adds a line."
+            placeholder={touch ? "Ask anything, or give it a job." : "Ask anything, or give it a job. Enter sends, Shift and Enter adds a line."}
             aria-label={`Ask ${product}`}
             className="w-full resize-none bg-transparent text-[14px] text-ink outline-none placeholder:text-ink-faint"
           />
-          <div className="flex items-center gap-2 pt-2">
-            <span className="hub-where studio-seg" style={{ display: "inline-flex" }} role="group" aria-label="Where it goes">
+          <CameBack at={cameBack} clear={() => setText("")} />
+          <div className="hub-go flex items-center gap-2 pt-2">
+            <span className="hub-where studio-seg" role="group" aria-label="Where it goes">
               {(
                 [
                   ["auto", "Auto", doorReady ? `Hermes answers; work on code or a named machine starts its own session` : `${product} picks: Fleet, Agent or Chat`],
@@ -548,48 +547,47 @@ export default function HubSection() {
                 </button>
               ))}
             </span>
-            <span className="flex-1" />
+            {/* where it goes, said before it is sent */}
+            <span className="min-w-0 flex-1 text-[12px] leading-snug">
+              {mode === "agent" && aimed && (
+                <span className="text-ink-faint">
+                  → on <b className="text-ink-dim">{targetsText(aimed, fleetMs)}</b>
+                  {aimed.all || aimed.hosts.length > 1 ? " (one session on each)" : ""}
+                </span>
+              )}
+              {mode === "agent" && !aimed && homeHit && machine === "auto" && (
+                <span className="text-ink-faint">
+                  → on <b className="text-ink-dim">{homeHit.home.hostLabel ?? homeHit.home.host}</b>, {homeHit.home.name}&apos;s home
+                </span>
+              )}
+              {mode === "auto" && text.trim() && (
+                <span className="text-ink-faint">
+                  → <b className="text-ink-dim">{viaHermes ? (door?.name ?? "Hermes") : route === "fleet" ? "Fleet" : route === "agent" ? "Agent" : "Chat"}</b>
+                  {aimed ? (
+                    <>
+                      {" "}on <b className="text-ink-dim">{targetsText(aimed, fleetMs)}</b>
+                      {aimed.all || aimed.hosts.length > 1 ? " (one session on each)" : ""}
+                    </>
+                  ) : viaHermes ? (
+                    <> on {door?.label}: it has your fleet&apos;s tools</>
+                  ) : (
+                    <>: {guess.why}</>
+                  )}
+                </span>
+              )}
+            </span>
             <MicButton size={8} onFinal={(t) => setText((x) => appendSpoken(x, t))} />
             <button type="button" onClick={() => void send()} disabled={busy || !text.trim()} className="shrink-0 cursor-pointer whitespace-nowrap rounded-lg px-3.5 py-1.5 text-[13px] font-semibold text-white disabled:opacity-40" style={{ background: "var(--ac-violet)" }}>
               Send
             </button>
           </div>
-          {(mode === "agent" || mode === "auto") && text.trim() && (
-          <p className="pt-2">
-            {mode === "agent" && aimed && (
-              <span className="text-[12px] text-ink-faint">
-                → on <b className="text-ink-dim">{targetsText(aimed, fleetMs)}</b>
-                {aimed.all || aimed.hosts.length > 1 ? " (one session on each)" : ""}
-              </span>
-            )}
-            {mode === "agent" && !aimed && homeHit && machine === "auto" && (
-              <span className="text-[12px] text-ink-faint">
-                → on <b className="text-ink-dim">{homeHit.home.hostLabel ?? homeHit.home.host}</b>, {homeHit.home.name}&apos;s home
-              </span>
-            )}
-            {mode === "auto" && text.trim() && (
-              <span className="text-[12px] text-ink-faint">
-                → <b className="text-ink-dim">{viaHermes ? (door?.name ?? "Hermes") : route === "fleet" ? "Fleet" : route === "agent" ? "Agent" : "Chat"}</b>
-                {aimed ? (
-                  <>
-                    {" "}on <b className="text-ink-dim">{targetsText(aimed, fleetMs)}</b>
-                    {aimed.all || aimed.hosts.length > 1 ? " (one session on each)" : ""}
-                  </>
-                ) : viaHermes ? (
-                  <> on {door?.label}: it has your fleet&apos;s tools</>
-                ) : (
-                  <>: {guess.why}</>
-                )}
-              </span>
-            )}
-          </p>
-          )}
         </div>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          {route === "chat" && (
-            <span className="flex min-w-0 max-w-full items-center gap-2">
+          {/* only where a model of your choice answers: not while the box is empty, nor when Hermes takes it */}
+          {route === "chat" && !viaHermes && (mode === "chat" || text.trim()) && (
+            <span className="hub-field flex items-center gap-2">
               <span className="text-[12px] text-ink-faint">Engine</span>
-              <select value={engine} onChange={(e) => setEngine(e.target.value)} aria-label="Engine" className="h-8 min-w-0 max-w-full rounded-lg border border-line bg-transparent px-2 text-[12px] text-ink">
+              <select value={engine} onChange={(e) => setEngine(e.target.value)} aria-label="Engine" className="h-8 rounded-lg border border-line bg-transparent px-2 text-[12px] text-ink">
                 {chatEngines.map((e) => (
                   <option key={e.v} value={e.v} disabled={e.off} style={{ background: "var(--color-panel)" }}>
                     {e.off ? `${e.l} (not ready)` : e.l}
@@ -602,7 +600,7 @@ export default function HubSection() {
             <>
               <Seg label="Tool" value={tool} options={[{ v: "claude", l: "Claude Code" }, { v: "codex", l: "Codex" }, { v: "hermes", l: "Hermes" }, { v: "abacus", l: "Abacus AI" }, { v: "glm", l: "GLM" }, { v: "pi", l: "Pi (Qwen 4)" }]} onPick={setTool} />
               {tool === "hermes" && (
-                <span className="flex items-center gap-2">
+                <span className="hub-field flex items-center gap-2">
                   <span className="text-[12px] text-ink-faint">Bot</span>
                   <select
                     value={bot}
@@ -625,7 +623,7 @@ export default function HubSection() {
                   </select>
                 </span>
               )}
-              <span className="flex items-center gap-2" style={aimed ? { opacity: 0.45 } : undefined} title={aimed ? "The request names its machines" : undefined}>
+              <span className="hub-field flex items-center gap-2" style={aimed ? { opacity: 0.45 } : undefined} title={aimed ? "The request names its machines" : undefined}>
                 <span className="text-[12px] text-ink-faint">Machine</span>
                 <select value={aimed ? "named" : machine} disabled={!!aimed} onChange={(e) => setMachine(e.target.value)} aria-label="Machine" className="h-8 rounded-lg border border-line bg-transparent px-2 text-[12px] text-ink">
                   {aimed && <option value="named" style={{ background: "var(--color-panel)" }}>{targetsText(aimed, fleetMs)} (named in the request)</option>}
@@ -638,7 +636,7 @@ export default function HubSection() {
                 </select>
               </span>
               {accounts.length > 1 && (
-                <span className="flex items-center gap-2">
+                <span className="hub-field flex items-center gap-2">
                   <span className="text-[12px] text-ink-faint">Account</span>
                   <select value={account} onChange={(e) => { setAccount(e.target.value); setMachine("auto"); }} aria-label="Account" className="h-8 rounded-lg border border-line bg-transparent px-2 text-[12px] text-ink">
                     <option value="" style={{ background: "var(--color-panel)" }}>Any account</option>

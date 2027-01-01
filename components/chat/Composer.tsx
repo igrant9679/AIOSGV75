@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import MicButton, { type MicState } from "../MicButton";
 import { IconSend, IconStop } from "../icons";
+import WriteBox from "@/components/ui/WriteBox";
 
 /** Chat composer: auto-sizing textarea, native dictation mic, send/stop. */
 export default function Composer({
@@ -48,16 +49,11 @@ export default function Composer({
         className="flex items-end gap-1.5 rounded-2xl border border-line bg-panel-2 p-1.5 transition-colors focus-within:border-line-bright"
         style={mic.listening ? { borderColor: ACCENTS.rose.border } : undefined}
       >
-        <textarea
+        <WriteBox
           value={mic.listening && mic.interim ? `${text ? text + " " : ""}${mic.interim}` : text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              send();
-            }
-          }}
-          rows={Math.min(5, Math.max(1, text.split("\n").length))}
+          onText={setText}
+          onSend={send}
+          rows={1}
           placeholder={mic.listening ? "Listening…" : placeholder}
           aria-label={placeholder}
           className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-3 py-2 text-[13.5px] leading-6 text-ink outline-none placeholder:text-ink-faint"

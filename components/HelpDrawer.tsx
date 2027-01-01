@@ -13,6 +13,7 @@ import { answerOf, knownItems } from "@/lib/quickFindItems";
 import { quickFind, readItems, type FindIndex } from "@/lib/quickFindRules";
 import { GLOSSARY, HELP_INTRO, HOW_TO, START_HERE, WHICH_PAGE, helpForPath } from "@/lib/helpContent";
 import type { Pointed } from "@/lib/pointRules";
+import { enterSends } from "@/components/ui/WriteBox";
 
 /**
  * The Help panel: a side drawer on every page. Opened by the Help button in the
@@ -566,10 +567,9 @@ function AskTab({ a: { q, setQ, about, busy, res, ask: send }, onPoint }: { a: R
         value={q}
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            void ask();
-          }
+          if (!enterSends(e, "send")) return;
+          e.preventDefault();
+          void ask();
         }}
         rows={3}
         placeholder="e.g. How do I get a report emailed to my phone every Monday?"

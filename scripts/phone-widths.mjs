@@ -1,5 +1,6 @@
 // Rule 57: does every page hold a phone's width? Looks at each page of a RUNNING Daedalus in a browser without a window and names what
-// runs past the screen's edge or is cut off there (a panel hides what sticks out of it, so the page itself measures fine), what is squeezed
+// runs past the screen's edge or is cut off there (a panel hides what sticks out of it, so the page itself measures fine), what you press or
+// fill in that sticks out of its own card or lies half outside a row that cuts it (rule 342), what is squeezed
 // to a few letters' width, and a number with the wrong word ("1 runs", lib/countWords.ts).
 //   node scripts/phone-widths.mjs [http://localhost:3000] [390x844,440x950,852x393] [/work,/runs]
 // It only opens pages and presses nothing. Class names and sizes are printed, of a page's words only the "1 runs". Needs Edge or Chrome.
@@ -56,6 +57,19 @@ function measure() {
   }
   const say = found.map((f) => f.text).slice(0, 5);
   const cls = (e) => `"${String(e.className.baseVal ?? e.className).slice(0, 60)}"`;
+  for (const e of document.querySelectorAll("main :is(button, select, input, textarea)")) {
+    const b = e.getBoundingClientRect();
+    if (!b.width || !b.height || b.right <= 0 || b.left >= W || getComputedStyle(e).position === "absolute" || e.closest("details:not([open]) > :not(summary)")) continue;
+    for (let p = e.parentElement; p && p.tagName !== "MAIN"; p = p.parentElement) {
+      const [s, r] = [getComputedStyle(p), p.getBoundingClientRect()];
+      if (s.overflowX === "auto" || s.overflowX === "scroll") break;
+      const card = parseFloat(s.borderRightWidth) >= 1 && parseFloat(s.borderTopRightRadius) >= 8;
+      if ((card || s.overflowX !== "visible") && b.right > r.right + 1) {
+        say.push(`sticks out of its card by ${Math.round(b.right - r.right)}: ${e.tagName.toLowerCase()} ${cls(e)} in ${cls(p)}`);
+        break;
+      }
+    }
+  }
   for (const e of document.querySelectorAll("main p, main span, main div, main li")) {
     const own = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim();
     const [b, s] = [e.getBoundingClientRect(), getComputedStyle(e)];

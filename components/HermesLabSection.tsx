@@ -158,7 +158,7 @@ export default function HermesLabSection() {
       </div>
       <Panel title="Hermes Lab">
         <div className="flex flex-col gap-3 p-4">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <StatusOrb accent={hermes?.available ? "lime" : "rose"} pulsing={false} size={9} />
             <span className="text-sm text-ink-dim">
               {hermes?.available ? `Hermes online · ${(hermes.version ?? "").split("·")[0].trim()}` : "Hermes offline on this machine"}

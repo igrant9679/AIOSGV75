@@ -5974,6 +5974,17 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       A reader that needs everything (the shared copy, the sums) must not use it.
     - `eachLine` with `fromLine` and `near` takes the same way to a line: a picture among the last steps needs no reading of the whole file.
     Tests: scripts/test-long-files.mjs, test-growing-file.mjs.
+342. **What somebody is writing and hasn't sent yet isn't lost, and a phone's return key doesn't send it.** (2027-01-01, by looking at the Hub at 390 px
+    and typing in it. Return sent half a job: a phone has no Shift+Enter. The box stayed two lines high. Another page, an update, or the phone putting
+    the page to sleep emptied it.)
+    - A box for a job, a reply or an answer is `WriteBox` (components/ui/WriteBox.tsx: it grows with its words, up to 45% of the screen) with `useWords`
+      (components/ui/useWords.ts) instead of `useState("")`: lib/keptWords.ts keeps the words in that browser only, per box, network and person, until
+      they are sent, cleared or 14 days old. `CameBack` under it says since when they wait. Never for a password or a key.
+    - `sendsNow` is the one rule for the Enter key. No `e.key === "Enter" && !e.shiftKey` of your own (the test looks for it).
+    - On a phone a name and its choice (`.hub-field`) have a line of their own; a row of choices wraps there, it doesn't hide its last ones. The Hub
+      offers "Engine" only when a model of the owner's choice answers.
+    - scripts/phone-widths.mjs also finds what sticks out of its own card. A flex row's list or field needs `min-width: 0`.
+    Test: scripts/test-kept-words.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

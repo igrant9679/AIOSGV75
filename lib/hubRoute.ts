@@ -69,5 +69,6 @@ export function hubRoute(
   if (NOTIFIED.test(t)) return { route: "fleet", why: "it asks what you were told (the notifications log)" };
   if (FLEET.test(t) || ctx.namesMachine) return { route: "fleet", why: "it is about your fleet or its work" };
   if (DO.test(t) && t.length > 160) return { route: "agent", why: "it is a longer job" };
-  return { route: "chat", why: "it is a question" };
+  // "Fix the sign-up form": work, but on what?
+  return { route: "chat", why: DO.test(t) ? "no project, files or machine named, so a model answers" : "it is a question" };
 }

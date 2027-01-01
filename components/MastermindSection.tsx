@@ -14,6 +14,8 @@ import Markdown from "./Markdown";
 import MicButton from "./MicButton";
 import { IconTrash, IconPlus } from "./icons";
 import { useMission } from "./store";
+import WriteBox from "@/components/ui/WriteBox";
+import { useWords } from "@/components/ui/useWords";
 
 interface ChatMeta {
   id: string;
@@ -39,7 +41,7 @@ export default function MastermindSection() {
   const [chats, setChats] = useState<ChatMeta[]>([]);
   const [active, setActive] = useState<MastermindChat | null>(null);
   const [room, setRoom] = useState<string[]>([]);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useWords("mastermind");
   const [err, setErr] = useState("");
   const threadRef = useRef<HTMLDivElement>(null);
 
@@ -234,15 +236,10 @@ export default function MastermindSection() {
             </div>
             {err && <p className="mx-4 mb-2 rounded-lg border border-neon-rose/30 bg-neon-rose/10 px-3 py-1.5 font-mono text-[11px] text-neon-rose">{err}</p>}
             <div className="flex items-end gap-2 border-t border-line p-3">
-              <textarea
+              <WriteBox
                 value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    send();
-                  }
-                }}
+                onText={setDraft}
+                onSend={() => void send()}
                 rows={2}
                 placeholder={`Message the room… (tag @${displayedRoom[0] ?? "claude"} to ask one)`}
                 className="min-h-12 w-full resize-none rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-line-bright"

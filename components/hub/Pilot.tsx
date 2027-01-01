@@ -17,6 +17,9 @@ import { DueBy } from "./DueBy";
 import { HowFar, HowMuch, KEEP_FIRST, StaysYours } from "./KeepGoing";
 import { SnoozeButton, type SnoozeMsg } from "./SnoozeButton";
 import { ToTry } from "./ToTry";
+import WriteBox, { CameBack } from "@/components/ui/WriteBox";
+import { useWords } from "@/components/ui/useWords";
+import { forgetWords } from "@/lib/keptWords";
 
 /**
  * Rule 276: a session that goes on until its owner stops it, where the owner sees it: a card in the Inbox for what it keeps
@@ -35,23 +38,12 @@ export const LOOK_AGAIN = "mc-pilots-look";
 const EVERY = "And for every question like it, from now on";
 const link = "min-h-[36px] cursor-pointer text-[12px] text-ink underline disabled:cursor-default disabled:opacity-40";
 
-/** what is typed and not sent yet, by question: a card that is drawn anew (the run goes on, "Later", the list) still has it */
-const typed = new Map<string, string>();
 /** other buttons stand where the finger just was: the second half of a double tap must not hit them */
 const GUARD_MS = 700;
 
 function Box({ hint, busy, onSend, children, about, keep }: { hint: string; busy: boolean; onSend: (text: string, about?: string) => void; children?: React.ReactNode; /** the question it answers, as it stood when the typing began */ about?: string; keep?: string }) {
-  const [text, put] = useState(() => (keep && typed.get(keep)) || "");
+  const [text, setText, cameBack] = useWords(keep ?? null);
   const [began, setBegan] = useState<string | undefined>(undefined);
-  const setText = (v: string | ((was: string) => string)) =>
-    put((was) => {
-      const now = typeof v === "string" ? v : v(was);
-      if (keep) {
-        if (now) typed.set(keep, now);
-        else typed.delete(keep);
-      }
-      return now;
-    });
   const start = () => setBegan((b) => (text ? b : about));
   const send = () => {
     onSend(text.trim(), began ?? about);
@@ -59,7 +51,8 @@ function Box({ hint, busy, onSend, children, about, keep }: { hint: string; busy
   };
   return (
     <div className="mt-2 flex flex-col gap-2">
-      <textarea value={text} onChange={(e) => { start(); setText(e.target.value); }} rows={2} placeholder={hint} aria-label={hint} className="w-full resize-y rounded-xl border border-line bg-transparent px-3 py-2 text-[16px] text-ink outline-none focus:border-[var(--page-accent)]" />
+      <WriteBox value={text} onText={(v) => { start(); setText(v); }} onSend={() => !busy && text.trim() && send()} enter="line" rows={2} placeholder={hint} aria-label={hint} className="w-full resize-y rounded-xl border border-line bg-transparent px-3 py-2 text-[16px] text-ink outline-none focus:border-[var(--page-accent)]" />
+      <CameBack at={cameBack} clear={() => setText("")} />
       <div className="flex items-center gap-3">
         <MicButton size={9} onFinal={(t) => { start(); setText((x) => appendSpoken(x, t)); }} />
         <Btn small kind="primary" disabled={busy || !text.trim()} onClick={send}>
@@ -157,7 +150,7 @@ function Kept({ p, alone, given, onSettled, onDone }: { p: PilotView; /** the on
       window.dispatchEvent(new Event(LOOK_AGAIN));
       return setErr({ id, text: r.error });
     }
-    typed.delete(boxKey(id));
+    forgetWords(boxKey(id));
     const next = { ...did, [id]: r.kept ? `${/[.!?…]["”)]?$/.test(mine) ? mine : `${mine}.`} ${r.said}` : mine };
     setDid(next);
     if (openAsks(p).every((x) => next[x.id] !== undefined)) onSettled?.(r.said ?? "Sent.", can && !r.kept && body.action === "answer" ? { host: p.host, id: p.id, item: id } : undefined);
@@ -170,7 +163,7 @@ function Kept({ p, alone, given, onSettled, onDone }: { p: PilotView; /** the on
     if (r.error) return setErr({ id, text: r.error });
     setDid((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== id)));
   };
-  const boxKey = (id: string) => `${p.host}:${p.id}:${id}`;
+  const boxKey = (id: string) => `pilot:${p.host}:${p.id}:${id}`;
   /** its machine lets an answer be changed (an older version doesn't say what was answered) */
   const can = p.answered !== undefined;
   const anew = given !== undefined;
@@ -557,7 +550,7 @@ export function PilotBar({ sessionKey, onChanged }: { sessionKey: string; onChan
   const [form, setForm] = useState(false);
   const [level, setLevel] = useState<Going>("pc");
   const [keep, setKeep] = useState(KEEP_FIRST);
-  const [say, setSay] = useState("");
+  const [say, setSay, cameBack] = useWords(`pilot-start:${sessionKey}`);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<SnoozeMsg | null>(null);
   const load = useCallback(async () => {
@@ -626,7 +619,8 @@ export function PilotBar({ sessionKey, onChanged }: { sessionKey: string; onChan
               <HowFar now={level} onPick={setLevel} disabled={busy} />
               <HowMuch sessionKey={sessionKey} keep={keep} onPick={setKeep} disabled={busy} />
               <StaysYours level={level} until />
-              <textarea value={say} onChange={(e) => setSay(e.target.value)} rows={2} placeholder="What to start with (optional)…" aria-label="What to start with" className="mt-2 w-full resize-y rounded-xl border border-line bg-transparent px-3 py-2 text-[16px] text-ink outline-none focus:border-[var(--page-accent)]" />
+              <WriteBox value={say} onText={setSay} rows={2} placeholder="What to start with (optional)…" aria-label="What to start with" className="mt-2 w-full resize-y rounded-xl border border-line bg-transparent px-3 py-2 text-[16px] text-ink outline-none focus:border-[var(--page-accent)]" />
+              <CameBack at={cameBack} clear={() => setSay("")} />
               <div className="mt-2 flex">
                 <Btn kind="primary" disabled={busy} onClick={() => void start()}>
                   {busy ? "Starting…" : "Start Autopilot"}
