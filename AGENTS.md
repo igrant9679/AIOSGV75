@@ -6057,6 +6057,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Words given to a reply box (`prefill`) are used once: whoever gave them lets go (`onPrefilled`), an address through `sameAs`. Otherwise they
       come back over what was made of them, or after they were sent.
     - A question asked through a tool is never cut (`asksByTool`): one cut in the middle can't be read as a question, and was folded away as a step.
+    - A conversation is looked at every 4 s only while its session isn't ended; a session that ends, or whose list entry got newer, is looked at once more
+      (`lookOnceMore`). Without it the last words were missing until a reload whenever the list was read before the page had looked again (2027-01-01).
     - Another machine that misses one look keeps its conversation on the page (`keptFrom` in useThread.ts says since when) and is asked again every 20 s. All
       of a long conversation gets 45 s; when that isn't enough the newest part stays. It used to end at "down" for good, with an empty page.
     - A scroll event comes later than the jump it tells of, when the page may have grown again: being away from the end counts as scrolled up only when
