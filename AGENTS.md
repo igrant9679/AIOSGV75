@@ -6086,7 +6086,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     landed on it deleted at once.)
     - A standing agent is a row: its name leads to its page, then how it stands, and the first thing it waits for as a link. Those with something for the
       owner first, then those that can't start yet, switched off ones last (`agentOrder`, `needsStart`, `waitsFor` in lib/agentListRules.ts, pure). What it
-      is for, Ask, Run now and the switch are behind **more**; what is being asked is kept (`useWords`, rule 342).
+      is for, Ask, Run now and the switch are behind **more**; what is being asked is kept (`useWords`, rule 342). An answer takes a minute: words typed
+      on meanwhile stay (`afterSent`), a row closed meanwhile keeps its answer (`opened`), and why it didn't work stands in the row (`failed`, the
+      fourth of `useAgentApi`'s `run`), not above the list.
     - A small button that stands back until the mouse is on its row has the class `uncovered` (app/globals.css): where there is no mouse it is there, big
       enough for a finger. Never `opacity-0 … group-hover:opacity-100` again: the test refuses it. One that deletes is components/ui/RemoveButton.tsx: the
       first press asks "Delete?" for four seconds, and a double tap is not an answer.
