@@ -6090,7 +6090,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     landed on it deleted at once.)
     - A standing agent is a row: its name leads to its page, then how it stands, and the first thing it waits for as a link. Those with something for the
       owner first, then those that can't start yet, switched off ones last (`agentOrder`, `needsStart`, `waitsFor` in lib/agentListRules.ts, pure). What it
-      is for, Ask, Run now and the switch are behind **more**; what is being asked is kept (`useWords`, rule 342).
+      is for, Ask, Run now and the switch are behind **more**; what is being asked is kept (`useWords`, rule 342). An answer takes a minute: words typed
+      on meanwhile stay (`afterSent`), a row closed meanwhile keeps its answer (`opened`), and why it didn't work stands in the row (`failed`, the
+      fourth of `useAgentApi`'s `run`), not above the list.
     - A small button that stands back until the mouse is on its row has the class `uncovered` (app/globals.css): where there is no mouse it is there, big
       enough for a finger. Never `opacity-0 … group-hover:opacity-100` again: the test refuses it. One that deletes is components/ui/RemoveButton.tsx: the
       first press asks "Delete?" for four seconds, and a double tap is not an answer.
@@ -6100,13 +6102,17 @@ manual is `/guide` (source: `lib/guideContent.ts`).
 349. **Fleet opens with the machines; everything else is a line that says how it stands.** (2027-01-01. Twenty panels, all open, were 28,700 pixels on a
     phone, and whether one of them had something to say was only seen by reading it. Folded they are 3,160.)
     - Inside `InFolds` (components/ui/folds.ts) a Panel with a title is one line: its name and its `says`. It opens by a press, by a link to it
-      (/fleet#versions) and from "On this page" (`useFold`). A panel that isn't inside it is as before, so the same component serves Work or /selftest.
+      (/fleet#versions), also one pressed again (`partOfLink`: the address doesn't change then, and nobody is told), and from "On this page" (`useFold`).
+      A panel that isn't inside it is as before, so the same component serves Work or /selftest.
     - `says` comes from the panel's own answer through lib/fleetSaysRules.ts (pure): what is, in a few words. `bad` (amber) is only for what the owner can do
       something about: a machine that is behind and off gets its update when it is back, so it isn't. A panel with no answer yet says "Looking…", never nothing.
+      It claims nothing it doesn't know: a machine that doesn't say its version isn't "something that isn't on GitHub", and one the owner left out of the
+      backup isn't late (`off` in the status it shares).
     - On a phone a machine is a card with a button for each plan it has; the table of machines and plans is for a wider screen (`.fleet-box`, by its own width). The
       sessions of one appear when it is pressed, not by themselves.
     - Remote actions had said "16 requests nobody sent": Email and Work wrote a change down only where it arrived (rule 35 wants both ends). Both write it now,
-      and the doors where each end makes its own id are matched by kind, machine and time (`OWN_ID`, lib/remoteCheck.ts). A new door: send the id along, or
+      and the doors where each end makes its own id are matched by kind, machine and time (`OWN_ID`, lib/remoteCheck.ts; a machine woken through a third
+      one by its name in `what`). A new door: send the id along, or
       add its prefix there.
     - A check that writes (can the outputs folder be used?) gives its file a name of its own each time: two looks at once shared one, and the second said
       "The folder can't be used". A page only shows what was found in the last ten minutes (`folderLook`), since the folder is synced.
@@ -6115,10 +6121,13 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     a phone, a fifth of it the notification settings and the log of what was sent; now 7,300.)
     - `FoldCard` (components/InboxParts.tsx): a title and how it stands. `deviceSays` (lib/alertRouteRules.ts): a computer without notifications is no trouble
       while other devices get them; a phone without them, nobody at all, or a device that fell off the list is amber and stands open (`open`), because the next step is
-      a button inside. `toldSays` / `sentShort` (lib/notifyLogRules.ts): all got through, or how many didn't; the devices' names are a tap away.
+      a button inside. It counts the reader's own devices (an assistant's phone is never told what the owner is), and where the alerts go to Telegram or the Hermes
+      app it says that, and nothing is missing. `toldSays` / `sentShort` (lib/notifyLogRules.ts): all got through, or how many didn't; an alert sent to the phones and
+      to Telegram is one, missed only when neither took it (`alertsTold`). The devices' names are a tap away.
     - A button that is seldom pressed gets `rest: true` where the card is made (lib/agentWaitingRules.ts): the Inbox keeps those behind **more** once there are two. The
       action itself stays in `actions`, so the Board, Talos and the Claude app panel have it as before. What a card is there for is never `rest`.
-    - An Autopilot card shows three of its kept questions (`ASKS_FIRST`) and **Show all N**; several runs that are on are two lines each (`pilotBrief`) until pressed. An
+    - An Autopilot card shows three of its kept questions (`ASKS_FIRST`) and **Show all N**. Which three: `firstAsks` (lib/autopilotViewRules.ts), the one the run
+      stands still on before all others, and never one less that is being answered; several runs that are on are two lines each (`pilotBrief`) until pressed. An
       answer with a long word gets a whole row (`wideWords`). A brief that isn't written yet folds on a phone like a written one.
     Test: scripts/test-inbox-folds.mjs.
 351. **A list shows a screenful, newest or most urgent first, and says how many there are.** (2027-01-01. On a phone GitHub was 26,500 pixels tall,
@@ -6131,12 +6140,13 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Conversations: one agent is one filter however its name was written; a machine goes by the name the owner gave it (`labels`); own chats come before
       imported topics until something is searched; a title or snippet has no list marks, stars or [[links]] in it (`topicTitle`, `plainText`).
     - Timeline: a session's row leads to its page. A session that was never asked anything (no message of anybody's, no name from the owner, not running) is
-      a short run like a program's (`neverAsked` in `isShort`, rule 336).
-    Test: scripts/test-long-lists.mjs.
+      a short run like a program's (`neverAsked` in `isShort`, rule 336). A slash command that starts a turn and a scheduled task of the Claude app ARE messages:
+      `cleanPromptText` (lib/sessions.ts) gives their words, so such a session has a title, a prompt and its place in every list; /model and the like aren't.
+    Tests: scripts/test-long-lists.mjs, scripts/test-own-runs.mjs.
 352. **Settings opens with a field that finds any setting, and each part of it is a line that says how it stands.** (2027-01-01. On a phone Settings
     was 11,800 pixels tall with every form open; now 1,500. A Bot that couldn't answer and a machine signed out of Claude were only seen by reading it all.)
     - The lines are written in lib/settingsSaysRules.ts (pure): amber only for what the owner can put right in that part, "Looking…" before the first
-      answer. A new part needs `says` and a place in SETTING_PLACES (lib/settingsIndex.ts), which the field at the top (components/settings/FindSetting.tsx),
+      answer (the registry's lists are empty until `registryRead`: that isn't "none"). A machine that is off counts too: it isn't "the same everywhere". A new part needs `says` and a place in SETTING_PLACES (lib/settingsIndex.ts), which the field at the top (components/settings/FindSetting.tsx),
       the quick search and lost addresses go by. A link to Settings names the part (`/settings#llm-connections`): the bare page shows closed lines.
     - components/ui/PartGroup.tsx is the heading with folded parts beneath it, here and on Fleet (rule 349). Inside a part, `SetRow`
       (components/settings/SetRow.tsx) is one thing with its fields behind it, and `Adder` the form that adds one more, a button until it is wanted.

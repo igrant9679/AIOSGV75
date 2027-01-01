@@ -61,11 +61,11 @@ const HELPER = "C:\\Users\\pat\\.claude-mem\\observer-sessions\\-21";
   const old = process.cwd();
   process.chdir(home);
   const at = new Date(Date.now() - 3_600_000).toISOString();
-  const say = (id, cwd, entrypoint, prompts) => {
+  const say = (id, cwd, entrypoint, prompts, word = (i) => `Question ${i} about the seeds`) => {
     const dir = path.join(home, ".claude", "projects", cwd.replace(/[^A-Za-z0-9]/g, "-"));
     fs.mkdirSync(dir, { recursive: true });
     const rows = Array.from({ length: prompts }, (_, i) => [
-      { type: "user", uuid: `${id}-${i}u`, sessionId: id, cwd, entrypoint, timestamp: at, message: { role: "user", content: `Question ${i} about the seeds` } },
+      { type: "user", uuid: `${id}-${i}u`, sessionId: id, cwd, entrypoint, timestamp: at, message: { role: "user", content: word(i) } },
       { type: "assistant", uuid: `${id}-${i}a`, sessionId: id, cwd, entrypoint, timestamp: at, message: { role: "assistant", model: "claude-x", content: [{ type: "text", text: "Done." }], usage: { input_tokens: 1, output_tokens: 1 } } },
     ]).flat();
     fs.writeFileSync(path.join(dir, `${id}.jsonl`), rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
@@ -75,19 +75,38 @@ const HELPER = "C:\\Users\\pat\\.claude-mem\\observer-sessions\\-21";
   say(id(2), helper, "sdk-ts", 4);
   say(id(3), vault, "sdk-cli", 1);
   say(id(4), vault, "claude-desktop", 2);
+  // rule 351: begun by a slash command, by a scheduled task of the Claude app, and one in which only the model was picked
+  const command = "<command-message>plant</command-message>\n<command-name>/plant</command-name>\n<command-args>the beans, in rows</command-args>";
+  say(id(5), path.join(home, "garden"), "claude-desktop", 1, () => command);
+  say(id(6), path.join(home, "garden"), "claude-desktop", 1, () => `<scheduled-task name="water-the-beds" file="x">\nWater every bed.\n</scheduled-task>`);
+  say(id(7), path.join(home, "garden"), "claude-desktop", 1, () => "<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>opus</command-args>");
+  say(id(8), path.join(home, "garden"), "claude-desktop", 3, () => command.replace(/plant/g, "loop"));
   try {
     const { vaultInfo } = await lib("vault.ts");
     const { sessionsSnapshot } = await lib("sessions.ts");
     const { needsNaming } = await lib("sessionNaming.ts");
     let list = [];
-    for (let i = 0; i < 40; i++) {
-      const s = await sessionsSnapshot();
-      list = s.sessions.filter((x) => x.tool === "claude");
-      if (list.length === 4 && list.every((x) => !x.indexing)) break;
-      await new Promise((r) => setTimeout(r, 250));
-    }
-    const by = Object.fromEntries(list.map((s) => [s.id[0], s]));
-    assert.equal(list.length, 4);
+    const look = async (good) => {
+      for (let i = 0; i < 40; i++) {
+        const s = await sessionsSnapshot();
+        list = s.sessions.filter((x) => x.tool === "claude");
+        if (list.length === 8 && list.every((x) => !x.indexing) && good(list)) break;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      return Object.fromEntries(list.map((s) => [s.id[0], s]));
+    };
+    const by = await look(() => true);
+    assert.equal(list.length, 8);
+    assert.deepEqual([5, 6, 7, 8].map((k) => by[k].userTurns), [1, 1, 0, 1], "a command that starts a turn is a prompt, /model isn't, and a /loop's rounds are one");
+    assert.deepEqual([5, 6, 7].map((k) => by[k].title), ["/plant the beans, in rows", "Scheduled task: water the beds", "Untitled session"]);
+    assert.deepEqual([5, 6, 7, 8].map((k) => W.isShort(by[k])), [false, false, true, false]);
+    // one that was read before commands counted is read again, once
+    const file = path.join(home, "data", "sessions-cache.json");
+    const kept = JSON.parse(fs.readFileSync(file, "utf8"));
+    const [key, e] = Object.entries(kept.entries).find(([f]) => path.basename(f).startsWith("5555"));
+    kept.entries[key] = { ...e, cmds: undefined, summary: { ...e.summary, userTurns: 0, title: "Untitled session" } };
+    fs.writeFileSync(file, JSON.stringify(kept));
+    assert.equal((await look((l) => l.find((x) => x.id[0] === "5").userTurns === 1))[5].title, "/plant the beans, in rows");
     assert.equal(path.resolve(vaultInfo().root), path.resolve(vault), "the test must use its own vault");
     assert.deepEqual([1, 2, 3, 4].map((k) => by[k].project), ["Garden", "Unsorted", "Unsorted", by[4].project]);
     assert.notEqual(by[4].project, "Unsorted", "a talk in the vault keeps the vault's name");

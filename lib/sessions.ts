@@ -152,6 +152,8 @@ interface CachedEntry {
   samples?: [number, number][];
   /** claude / glm: read since rule 248, so `summary.cwd` is where the session lives now, not where it began */
   lives?: true;
+  /** claude / glm: read since a slash command counts as a prompt (rule 351) */
+  cmds?: true;
   /** claude only: the newest "you've hit your limit" line in this file */
   limitHit?: ClaudeLimitHit;
   /** in which hours it was at work (rule 331); none: read before that rule, and it waits for measureOlder */
@@ -303,9 +305,25 @@ function cleanPrompt(text: string): string {
   return first.replace(/^\*\*|\*\*$/g, "").slice(0, 140);
 }
 
+/**
+ * What a slash command (/watch …, a skill, /loop) and the Claude app's own scheduled task look like in a transcript: their words stand inside tags, as
+ * injected context does, so a session begun by one had "no prompt" and was called Untitled, or not listed at all (rule 351). A command that only
+ * sets something in the window (/model, /clear) has its NAME first, starts no turn, and is no prompt.
+ */
+const COMMAND_RE = /^\s*<command-message>[^<]*<\/command-message>\s*<command-name>\s*(\/[^<\s]+)\s*<\/command-name>(?:\s*<command-args>([\s\S]*?)<\/command-args>)?/;
+const SCHEDULED_RE = /^\s*<scheduled-task\b([^>]*)>/;
+function unwrapped(text: string): string {
+  const c = COMMAND_RE.exec(text);
+  if (c) return `${c[1]} ${(c[2] ?? "").trim()}`.trim() + text.slice(c[0].length);
+  const t = SCHEDULED_RE.exec(text);
+  if (!t) return text;
+  const name = /\bname="([^"]*)"/.exec(t[1])?.[1].replace(/[-_]+/g, " ").trim();
+  return `Scheduled task${name ? `: ${name}` : ""}\n\n${text.slice(t[0].length).replace(/<\/scheduled-task>/, "")}`;
+}
+
 /** The whole human prompt with Mission Control's preamble and injected context blocks removed. */
 export function cleanPromptText(text: string): string {
-  let body = text;
+  let body = unwrapped(text);
   // Runs launched by Mission Control carry profile/memory/vault context first;
   // the real request starts after the OS-verbs hint line.
   const pre = body.indexOf(MC_PREAMBLE_END);
@@ -354,6 +372,8 @@ const CLAUDE_WANTED = ['"type":"user"', '"type":"assistant"', '"type":"ai-title"
 interface ClaudeSums {
   cwds: Set<string>;
   firstPrompt: string;
+  /** the slash command that was the last prompt: /loop writes the same one down at every round */
+  command?: string;
   aiTitle: string;
   customTitle: string;
   startedAt: number;
@@ -413,6 +433,9 @@ function addLine(s: ClaudeSums, line: string): void {
     if (isToolResult) return;
     const prompt = cleanPrompt(textOf(content));
     if (!prompt) return;
+    const command = prompt.startsWith("/") ? prompt : undefined;
+    if (command && command === s.command) return; // the next round of a /loop: nobody asked again
+    s.command = command;
     s.userTurns++;
     markLine(s.work, ts, "prompt");
     if (!s.firstPrompt) s.firstPrompt = prompt;
@@ -451,7 +474,7 @@ async function parseClaude(file: string, tool: SessionTool = "claude"): Promise<
     want: CLAUDE_WANTED,
     fresh: freshSums,
     take: addLine,
-    done: ({ seen: _seen, work, ...s }) => ({ ...s, days: workDays(work), cwds: [...s.cwds], touched: [...s.touched], samples: compactSamples(s.samples) }),
+    done: ({ seen: _seen, command: _command, work, ...s }) => ({ ...s, days: workDays(work), cwds: [...s.cwds], touched: [...s.touched], samples: compactSamples(s.samples) }),
   });
   const { cwds, firstPrompt, aiTitle, customTitle, userTurns, tokensIn, tokensOut, tokensCached, model, origin, samples, touched, limitHit, days } = sums;
   let { startedAt, updatedAt } = sums;
@@ -719,7 +742,7 @@ export async function findSessionFile(key: string): Promise<string | undefined> 
 async function entryOf(f: Pick<Found, "file" | "tool" | "sig">): Promise<CachedEntry> {
   if (f.tool === "claude" || f.tool === "glm") {
     const { samples, limitHit, days, ...summary } = await parseClaude(f.file, f.tool);
-    return { sig: f.sig, summary, samples, limitHit, lives: true, days };
+    return { sig: f.sig, summary, samples, limitHit, lives: true, cmds: true, days };
   }
   const r = await parseCodex(f.file);
   return { sig: f.sig, summary: r.summary, rateLimits: r.rateLimits, openTurn: r.openTurn, samples: r.samples, days: r.days };
@@ -784,8 +807,13 @@ export async function sessionsSnapshot(): Promise<SessionsSnapshot> {
     const e = cache.entries[f.file];
     return !e.lives && (f.tool === "claude" || f.tool === "glm") && !isProjectDirOf(path.basename(path.dirname(f.file)), e.summary.cwd);
   };
+  // something was answered in it and nobody asked: most likely it was begun by a slash command, read before those counted
+  const unasked = (f: { file: string; tool: SessionTool }) => {
+    const e = cache.entries[f.file];
+    return !e.cmds && (f.tool === "claude" || f.tool === "glm") && e.summary.userTurns === 0 && e.summary.tokensOut > 0;
+  };
   // one that is slow to open and was read a moment ago (rule 287): its last summary will do until the next look
-  const pending = found.filter((f) => (cache.entries[f.file]?.sig !== f.sig || movedSince(f)) && !(cache.entries[f.file] && rests(f.file)));
+  const pending = found.filter((f) => (cache.entries[f.file]?.sig !== f.sig || movedSince(f) || unasked(f)) && !(cache.entries[f.file] && rests(f.file)));
   if (pending.length > 0) {
     if (!parsing) {
       parsing = (async () => {

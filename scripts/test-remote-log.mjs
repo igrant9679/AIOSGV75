@@ -86,7 +86,7 @@ const pair = (at, inn, outs) => [
   { v: 1, host: "raider", label: "Raider18", publishedAt: at + 60 * M, coversFrom: at - 600 * M, entries: outs.map((o) => e({ dir: "out", host: "legion", from: "raider", outcome: "sent", ...o })) },
 ];
 const flag = (at, inn, outs) => crossCheck(pair(at, inn, outs), at + 61 * M).find((x) => x.dir === "in").unmatched;
-const LATER = Date.UTC(2027, 0, 5, 9, 0);
+const LATER = Date.UTC(2027, 0, 8, 9, 0);
 t("a door where each end makes its own id is matched by kind, machine and time", () => {
   assert.equal(flag(LATER, { id: "wake-mk3c2a1b", kind: "wake" }, [{ id: "wake-mk3c2a0z", kind: "wake", at: LATER - 800 }]), undefined);
   assert.equal(flag(LATER, { id: "backup-mk3c2a1b", kind: "backup" }, [{ id: "backup-mk3c2a0z-legion", kind: "backup", at: LATER + 100_000 }]), undefined);
@@ -96,6 +96,12 @@ t("... and flagged when nothing of that kind was sent there then", () => {
   assert.match(flag(LATER, { id: "wake-mk3c2a1b", kind: "wake" }, [{ id: "wake-x", kind: "wake", at: LATER - 10 * M }]), /Raider18/);
   assert.match(flag(LATER, { id: "wake-mk3c2a1b", kind: "wake" }, [{ id: "wake-x", kind: "wake", host: "area51", at: LATER }]), /Raider18/);
   assert.match(flag(LATER, { id: "wake-mk3c2a1b", kind: "wake" }, [{ id: "b-x", kind: "backup", at: LATER }]), /Raider18/);
+});
+t("a machine woken through a third one: both name it, and only then", () => {
+  const sent = (what) => [{ id: "wake-mk3c2a0z", kind: "wake", host: "AREA-51", what, at: LATER - 800 }];
+  const inn = { id: "wake-mk3c2a1b", kind: "wake", what: "Wake area-51" };
+  assert.equal(flag(LATER, inn, sent("Wake AREA-51 (sent by Legion7)")), undefined);
+  assert.match(flag(LATER, inn, sent("Wake ATTIC (sent by Legion7)")), /Raider18/);
 });
 t("a request with an id from its sender is never matched by time", () =>
   assert.match(flag(LATER, { id: "sj-mk3c2a1b", kind: "reply" }, [{ id: "sj-other", kind: "reply", at: LATER }]), /Raider18/));

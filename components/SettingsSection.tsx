@@ -56,7 +56,8 @@ function AccentPicker({ value, onChange }: { value: Accent; onChange: (a: Accent
 }
 
 export default function SettingsSection() {
-  const { registry, refreshRegistry, addEvent } = useMission();
+  const { registry, registryRead, refreshRegistry, addEvent } = useMission();
+  const known = registryRead ? registry : null; // before the first answer the lists are empty, and that isn't "none"
   const router = useRouter();
   // rule 352: what went wrong stands in the form it is about, not at the top of the page, far above it
   const [err, setErrText] = useState<{ at: string; text: string } | null>(null);
@@ -188,6 +189,7 @@ export default function SettingsSection() {
 
   const openEdit = (l: (typeof registry.llms)[number]) => {
     setEditingId(l.id);
+    setErr("edit", ""); // what went wrong with another model isn't about this one
     setEdit({
       name: l.name,
       provider: l.provider,
@@ -276,11 +278,11 @@ export default function SettingsSection() {
       <ModelsSettings />
 
       <PartGroup title="Keys and add-ons" note={<FrontNote>Adding a model with a key and MCP servers is done on one of your machines, not here: keys never pass through the web front.</FrontNote>}>
-      <Panel title="LLM Connections" says={modelsSays(registry.llms)}>
+      <Panel title="LLM Connections" says={modelsSays(known?.llms ?? null)}>
         <div className="flex flex-col gap-4 p-4 sm:p-5">
           {/* existing */}
           <div className="grid items-start gap-2 lg:grid-cols-2">
-            {registry.llms.length === 0 && (
+            {known?.llms.length === 0 && (
               <EmptyState accent="cyan" title="No LLM agents" hint="Add Kimi, DeepSeek, Grok, Gemini, or anything OpenAI-compatible." />
             )}
             {registry.llms.map((l) => (
@@ -404,7 +406,7 @@ export default function SettingsSection() {
           </div>
 
           {/* add form */}
-          <Adder label="Add a model" start={registry.llms.length === 0} className="machine-only w-full max-w-2xl">
+          <Adder label="Add a model" start={known?.llms.length === 0} className="machine-only w-full max-w-2xl">
             <p className="text-[11px] leading-4 text-ink-faint">
               Add a key once, on any machine: your primary machine (the Work home) passes it to this network&apos;s other machines over your home network only, and to any that come on later. Each network keeps its own keys. Anthropic and OpenAI keys are never shared (those run on your subscriptions).
             </p>
@@ -462,7 +464,7 @@ export default function SettingsSection() {
 
       <PublishingPanel />
 
-      <Panel title="Command Agents" delay={0.05} says={addedSays(registry.commandAgents.map((a) => a.name))}>
+      <Panel title="Command Agents" delay={0.05} says={addedSays(known?.commandAgents.map((a) => a.name) ?? null)}>
         <div className="flex flex-col gap-4 p-4 sm:p-5">
           <div className="flex flex-col gap-2">
             <p className="text-xs leading-5 text-ink-faint">
@@ -603,7 +605,7 @@ export default function SettingsSection() {
       <NetworkSettingsPanel />
       <PhoneAccessPanel />
       <ClusterPanel />
-      <Panel title="Workspaces" delay={0.1} says={registry.workspaces.length > 1 ? addedSays(registry.workspaces) : { text: "Only the default one" }}>
+      <Panel title="Workspaces" delay={0.1} says={!known || known.workspaces.length > 1 ? addedSays(known?.workspaces ?? null) : { text: "Only the default one" }}>
         <div className="flex flex-wrap items-center gap-3 p-5">
           {registry.workspaces.map((w) => (
             <span key={w} className="flex items-center gap-2 rounded-xl border border-line bg-white/[0.02] px-3 py-2 font-mono text-xs text-ink-dim">
