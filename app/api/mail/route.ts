@@ -2,7 +2,7 @@ import crypto from "crypto";
 import { answerParts } from "@/lib/answerParts";
 import { actorOf } from "@/lib/people";
 import { homeError } from "@/lib/agentHome";
-import { addAppPasswordAccount, answerInvite, mailFolders, moveRule, putRule, removeRule, runRule, saveRule, sendToLevelup, setRuleOn, tryRule, cleanoutApply, cleanoutPutBack, cleanoutScan, decideMany, decidePending, lookDone, tellNextTime, setImportant, putBack, trustAccount, finishMicrosoft, mailHome, mailView, removeAccount, runMail, saveSettings, renameAccount, setAccountEnabled, setFollowUp, startMicrosoft } from "@/lib/mailAgent";
+import { moveOught, addAppPasswordAccount, answerInvite, mailFolders, moveRule, putRule, removeRule, runRule, saveRule, sendToLevelup, setRuleOn, tryRule, cleanoutApply, cleanoutPutBack, cleanoutScan, decideMany, decidePending, lookDone, tellNextTime, setImportant, putBack, trustAccount, finishMicrosoft, mailHome, mailView, removeAccount, runMail, saveSettings, renameAccount, setAccountEnabled, setFollowUp, startMicrosoft } from "@/lib/mailAgent";
 
 export const dynamic = "force-dynamic";
 
@@ -59,6 +59,7 @@ const said = (e: unknown, home: { label: string } | null) => homeError(e, home ?
  *        invite as a calendar event)
  * · { action: "followup", id, status: "done"|"dismissed"|"open" }
  * POST { action: "put-back", id, keepSender? } a filed / trashed message back to the inbox, never moved again (rule 151)
+ * POST { action: "move-ought", ids }   emails moved while their sender couldn't be read, on to where the owner's rule puts them (rule 330)
  * POST { action: "trust", id }   end a new mailbox's trial: it acts by the policy from now on (rule 151)
  * POST { action: "important", id, status: "done"|"dismissed"|"open" }   an important email the agent told you about
  * POST { action: "cleanout-scan", account, days? }   the marketing clear-out: list a mailbox's bulk senders (headers only;
@@ -169,6 +170,8 @@ export async function POST(req: Request) {
         if (!what) return Response.json({ error: "what is important, followup or invite." }, { status: 400 });
         return Response.json({ said: await sendToLevelup(what, String(b.id ?? "")) });
       }
+      case "move-ought":
+        return Response.json(await moveOught(idsOf(b.ids)));
       case "put-back":
         return Response.json({ said: await putBack(String(b.id ?? ""), b.keepSender === true) });
       case "trust":

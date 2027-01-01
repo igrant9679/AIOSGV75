@@ -4,7 +4,8 @@ import crypto from "crypto";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
-import { Imap, IMAP_SERVERS, RCPT_HEADERS } from "./mailImap";
+import { Imap, IMAP_SERVERS, RCPT_HEADERS, type ImapMessage } from "./mailImap";
+import { giveNames, nameless, rowsOf, unreadable } from "./mailNameRules";
 import { GRAPH_SCOPES, answerEvent, createDraft, messageText, folderId, forgetFolders, inInbox, inboxHeaders, inboxIds, inboxSince, inviteEvent, messagesFrom, sendGraphMime, sentRecipients, folderTree, markRead, me as graphMe, moveTo, pollDeviceSignIn, refreshTokens, sendGraphMail, startDeviceSignIn } from "./mailGraph";
 import { findCalendar, localParts, parseIcs, replyIcs, whenText, type Invite } from "./inviteRules";
 import { buildMime } from "./mimeRules";
@@ -145,6 +146,24 @@ export interface Activity {
   undone?: number;
   /** a Yes to a question asked only because the mailbox was on trial */
   trial?: boolean;
+  /** rule 330: it was moved while its sender couldn't be read, and this is what the owner's own settings say about it */
+  ought?: string;
+  /** where one of the owner's rules puts it: a folder, or TRASH */
+  oughtTo?: string;
+}
+const TRASH = "\\Trash";
+
+/** Rule 330: a mailbox whose emails were listed without a sender, and what was put right once they could be read. */
+export interface Mend {
+  at: number;
+  tries: number;
+  /** what had been sorted until then (dropped once it is done) */
+  refs?: string[];
+  done?: number;
+  /** emails that got their sender back, those one of the owner's rules then took, VIP mail and invites found */
+  named: number;
+  ruled: number;
+  found: number;
 }
 
 export interface Pending {
@@ -293,6 +312,8 @@ interface State {
   noes?: { at: number; account: string; from: string }[];
   /** refs already classified (account:id) */
   seen: string[];
+  /** rule 330: per mailbox, the emails that were sorted while their sender couldn't be read */
+  mends?: Record<string, Mend>;
   /** rule 151: Message-IDs the owner put back: never moved again */
   keep?: string[];
   lastReport?: number;
@@ -546,9 +567,16 @@ async function readNew(a: MailAccount, o: { since: number; max: number; text?: b
   await c.select("INBOX");
   const all = (await c.searchSince(since)).filter((uid) => !skip(uid)).sort((x, y) => x - y);
   const got = await c.fetch("INBOX", o.oldest ? all.slice(0, max) : all.slice(-max), text);
-  const msgs = got.map((m): Msg => ({ ref: `${a.id}:${m.uid}`, id: String(m.uid), rcpt: m.rcpt, text: m.text, from: m.from, to: m.to, subject: m.subject, date: m.date, snippet: m.snippet, unsub: parseUnsub(m.listUnsubscribe, m.listUnsubscribePost), messageId: m.messageId, calendarHint: m.calendarHint }));
+  const msgs = got.map((m) => msgOf(a, m));
+  // rule 330: nothing is sorted on a guess. Said like any other mailbox that can't be read, and read again next time.
+  if (unreadable(msgs)) {
+    await c.close().catch(() => {});
+    throw new Error("The mail server's answer couldn't be read: its emails come without a sender. Nothing was sorted or moved.");
+  }
   return { msgs, more: all.length > max, close: () => c.close(), imap: c };
 }
+
+const msgOf = (a: MailAccount, m: ImapMessage): Msg => ({ ref: `${a.id}:${m.uid}`, id: String(m.uid), rcpt: m.rcpt, text: m.text, from: m.from, to: m.to, subject: m.subject, date: m.date, snippet: m.snippet, unsub: parseUnsub(m.listUnsubscribe, m.listUnsubscribePost), messageId: m.messageId, calendarHint: m.calendarHint });
 
 /** mailboxes whose server refused a folder inside the inbox */
 const noInside = new Set<string>();
@@ -787,6 +815,7 @@ async function readMailbox(p: Pass, a: MailAccount): Promise<void> {
   const start = a.seenUntil ?? Date.now() - 2 * 86_400_000;
   if (!o.ledgerOnly) {
     await refreshWroteTo(a, st);
+    await mendNames(p, a).catch((e) => console.error("[mail] the emails without a sender wait for the next pass:", (e as Error).message));
     await dropGone(p, a).catch(() => {}); // tidying the lists must not keep the mail from being read
   }
   if (o.backlogDays) {
@@ -841,6 +870,12 @@ async function readPart(p: Pass, a: MailAccount, since: number): Promise<{ until
     }
     let fresh = conn.msgs.filter((m) => !seen.has(m.ref) && (!o.ledgerOnly || MONEY_RE.test(`${m.subject} ${m.from}`)));
     out.read += fresh.length;
+    // rule 330: one email without a sender and a subject stays where it is, and is listed
+    for (const m of fresh.filter(nameless)) {
+      take(m);
+      if (!o.ledgerOnly && Date.now() - m.date < LOOK_FRESH) noteLook(p, a, m, "unsorted", "Its sender and subject couldn't be read, so it stayed where it is.");
+    }
+    fresh = fresh.filter((m) => !seen.has(m.ref));
     // meeting invites (2026-12-20): listed and told, left in the inbox, never classified or moved
     if (!o.ledgerOnly) {
       for (const m of fresh) {
@@ -948,6 +983,85 @@ async function handleUnsorted(p: Pass, a: MailAccount, imap: Imap | undefined, m
 function noteLook(p: Pass, a: MailAccount, m: Msg, kind: LookKind, why: string): void {
   (p.st.looks ??= []).unshift({ id: `l-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, messageId: m.messageId, from: m.from, subject: m.subject.slice(0, 200), kind, why: why.slice(0, 200), status: "open" });
   p.out.looks++;
+}
+
+/**
+ * Rule 330: emails that were sorted while their sender couldn't be read (every Gmail one, until 31 December 2026). Once
+ * per mailbox: what is listed gets its sender and subject back, wherever the email lies now, and what is still in the
+ * inbox goes past everything that needs a sender: the owner's own rules, VIPs, meeting invites. Nothing rings, Claude
+ * isn't asked again, and what the owner had moved stays where it is: if one of their rules wanted it elsewhere, its row
+ * says so.
+ */
+async function mendNames(p: Pass, a: MailAccount): Promise<void> {
+  const { st, s } = p;
+  if (a.provider === "microsoft") return;
+  const mends = (st.mends ??= {});
+  if (!mends[a.id]) {
+    if (!unreadable(rowsOf(st, a.id))) return;
+    mends[a.id] = { at: Date.now(), tries: 0, refs: st.seen.filter((r) => r.startsWith(`${a.id}:`)).slice(-1000), named: 0, ruled: 0, found: 0 };
+  }
+  const job = mends[a.id];
+  if (job.done || job.tries >= 5) return;
+  job.tries++;
+  const text = needsText(s.rules);
+  const imap = await imapFor(a);
+  try {
+    const read = async (folder: string, uids: number[]) => {
+      await imap.select(folder);
+      const out: ImapMessage[] = [];
+      for (let i = 0; i < uids.length; i += 50) out.push(...(await imap.fetch(folder, uids.slice(i, i + 50), text)));
+      if (unreadable(out)) throw new Error("they still come without a sender");
+      return out.map((m) => msgOf(a, m)).filter((m) => !nameless(m));
+    };
+    const mail = new Map<string, Msg>(); // by the ref each was listed under
+    const moved = st.activity.filter((x) => x.account === a.id && nameless(x) && x.where?.folder && x.where.uid);
+    for (const folder of new Set(moved.map((x) => x.where!.folder!))) {
+      const there = moved.filter((x) => x.where!.folder === folder);
+      const got = new Map((await read(folder, [...new Set(there.map((x) => x.where!.uid!))]).catch((): Msg[] => [])).map((m) => [Number(m.id), m])); // a folder the owner deleted
+      for (const x of there) {
+        const m = got.get(x.where!.uid!);
+        if (!m) continue;
+        mail.set(x.ref, m);
+        if (x.undone || (x.kind !== "filed" && x.kind !== "trashed")) continue;
+        const rule = firstRule(s.rules, ruleMail(a, m));
+        const never = isProtected(m.from, s.protectedSenders);
+        const does = rule && ruleOutcome(rule, { protectedSender: never, vip: isVip(m.from, s.vips), security: looksSecurity(m.subject) });
+        const name = rule ? `Your rule “${ruleLabel(rule).slice(0, 160)}”` : "";
+        if (never) x.ought = "Its sender is on your Never touch list.";
+        else if (!rule || !does || does.kept) continue;
+        else if (does.action === "leave") x.ought = `${name} leaves it in the inbox.`;
+        else if (does.action === "trash" && x.kind !== "trashed") Object.assign(x, { ought: `${name} moves it to Trash.`, oughtTo: TRASH });
+        else if (does.action === "file" && rule.folder && !imapPlaces(a.provider, rule.folder).includes(x.where!.folder!)) Object.assign(x, { ought: `${name} files it in ${rule.folder}.`, oughtTo: rule.folder });
+      }
+    }
+    const here = await read("INBOX", (job.refs ?? []).map((r) => Number(mailId(r))).filter((n) => Number.isInteger(n) && n > 0));
+    for (const m of here) mail.set(m.ref, m);
+    const wrote = st.wroteTo?.[a.id]?.addrs ?? null;
+    job.named += giveNames(st, a.id, mail, (from) => knownSender(from, { wroteTo: wrote, own: [a.address], protectedSenders: s.protectedSenders }));
+    await saveState(st);
+    const keep = new Set(st.keep ?? []);
+    for (const m of here) {
+      if (m.messageId && keep.has(m.messageId)) continue;
+      if (m.calendarHint && !(st.invites ?? []).some((x) => x.account === a.id && x.ref === m.ref) && (await noteInvite(st, a, imap, m, true).catch(() => false))) {
+        job.found++;
+        continue;
+      }
+      const rule = firstRule(s.rules, ruleMail(a, m));
+      const vip = isVip(m.from, s.vips);
+      if ((vip || rule?.tell) && !(st.important ?? []).some((x) => x.ref === m.ref)) {
+        (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: m.subject.slice(0, 200), why: vip ? "from someone on your Always important list" : `your rule: ${ruleLabel(rule!)}`.slice(0, 200), ...(vip ? { vip: true } : {}), status: "open", messageId: m.messageId, toldAt: 0 });
+        job.found++;
+      }
+      if (rule && (await doRule(st, s, a, imap, m, rule, { security: looksSecurity(m.subject), important: (st.important ?? []).some((x) => x.ref === m.ref && x.status === "open" && !x.why.startsWith("your rule: ")), kindFolder: s.folders.promo }))) {
+        job.ruled++;
+        await saveState(st); // moved: a restart must not forget where
+      }
+    }
+    job.done = Date.now();
+    delete job.refs;
+  } finally {
+    await imap.close().catch(() => {});
+  }
 }
 
 /**
@@ -1383,7 +1497,8 @@ export async function decidePending(id: string, yes: boolean, remember?: "always
   if (!p) throw Object.assign(new Error("That is no longer waiting."), { status: 404 });
   const sender = addressOf(p.from);
   if (remember === "never" || (!yes && !remember)) {
-    st.pending = st.pending.filter((x) => (remember === "never" ? !(addressOf(x.from) === sender && x.account === p.account) : x.id !== id));
+    // without a sender "never" can only mean this one: every other email without one isn't from the same person (rule 330)
+    st.pending = st.pending.filter((x) => (remember === "never" && sender ? !(addressOf(x.from) === sender && x.account === p.account) : x.id !== id));
     if (!remember) st.noes = [{ at: Date.now(), account: p.account, from: p.from }, ...(st.noes ?? [])];
     await saveState(st);
     if (remember === "never" && sender) {
@@ -1405,7 +1520,7 @@ export async function decidePending(id: string, yes: boolean, remember?: "always
     always = ` From now on, mail from ${sender} ${rule.action === "trash" ? "goes to Trash" : `is filed in ${rule.folder}`} without asking (the Rules tab to change it).`;
   }
   // with "always", the other emails waiting from this sender in this mailbox, for the same kind of step, go too
-  const batch = remember === "always" ? st.pending.filter((x) => x.account === p.account && addressOf(x.from) === sender && x.action.kind === p.action.kind) : [p];
+  const batch = remember === "always" && sender ? st.pending.filter((x) => x.account === p.account && addressOf(x.from) === sender && x.action.kind === p.action.kind) : [p];
   let r: Awaited<ReturnType<typeof carryOut>>;
   try {
     r = await carryOut(st, a, into ? batch.map(into) : batch);
@@ -1480,6 +1595,7 @@ export async function tellNextTime(id: string): Promise<string> {
   const x = (st.looks ?? []).find((y) => y.id === id);
   if (!x) throw Object.assign(new Error("That email is no longer listed."), { status: 404 });
   const sender = addressOf(x.from);
+  if (!sender) throw Object.assign(new Error("Its sender couldn't be read, so there is nobody to watch for."), { status: 400 });
   const s = await readSettings();
   if (!isVip(x.from, s.tellFailed)) await saveSettings({ tellFailed: [...s.tellFailed, sender] });
   for (const y of st.looks ?? []) if (y.status === "open" && y.kind === "failed" && addressOf(y.from) === sender) y.status = "done";
@@ -1531,6 +1647,8 @@ export async function putBack(id: string, keepSender = false): Promise<string> {
     }
   }
   act.undone = Date.now();
+  delete act.ought;
+  delete act.oughtTo;
   if (act.messageId) st.keep = [...(st.keep ?? []).filter((k) => k !== act.messageId), act.messageId].slice(-2000);
   if (newRef) st.seen.push(newRef);
   st.activity.unshift({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), account: a.id, ref: newRef ?? act.ref, from: act.from, subject: act.subject, kind: "restored", folder: "Inbox", detail: keepSender ? "its sender is now never moved" : undefined, how: "owner" });
@@ -1541,6 +1659,49 @@ export async function putBack(id: string, keepSender = false): Promise<string> {
     if (who && !s.protectedSenders.includes(who)) await saveSettings({ protectedSenders: [...s.protectedSenders, who] });
   }
   return `Back in ${a.label}'s inbox; it won't be moved again${keepSender ? `, and nothing from ${addressOf(act.from)} will be` : ""}.`;
+}
+
+/** Rule 330: emails moved while their sender couldn't be read go on to where the owner's own rule puts them. Put back still works. */
+export async function moveOught(ids: string[]): Promise<{ said: string; done: number }> {
+  const st = await readState();
+  const list = st.activity.filter((x) => ids.includes(x.id) && x.oughtTo && !x.undone && x.where?.folder);
+  if (!list.length) throw Object.assign(new Error("Those are where they belong already."), { status: 404 });
+  const accounts = await readAccounts();
+  const why = new Set<string>();
+  let done = 0, gone = 0;
+  for (const id of new Set(list.map((x) => x.account))) {
+    const a = accounts.find((x) => x.id === id);
+    if (!a || a.provider === "microsoft") continue;
+    const imap = await imapFor(a);
+    try {
+      const ways = new Map<string, Activity[]>();
+      for (const x of list) if (x.account === id) ways.set(`${x.where!.folder}\n${x.oughtTo}`, [...(ways.get(`${x.where!.folder}\n${x.oughtTo}`) ?? []), x]);
+      for (const g of ways.values())
+        try {
+          await imap.select(g[0].where!.folder!);
+          const at = (await stillHere(imap, g.map((x) => ({ id: String(x.where!.uid ?? ""), messageId: x.messageId })), g.length)).at;
+          const there = g.filter((x) => at.has(String(x.where!.uid ?? "")));
+          const trash = g[0].oughtTo === TRASH;
+          const folder = trash ? await imap.trashFolder(IMAP_SERVERS[a.provider].trash) : await imapFolder(a, imap, g[0].oughtTo!);
+          const went = await imap.moveEach([...new Set(there.map((x) => at.get(String(x.where!.uid))!))].sort((x, y) => x - y), folder);
+          for (const x of g) {
+            if (there.includes(x)) Object.assign(x, { kind: trash ? "trashed" : "filed", folder: trash ? "Trash" : shownFolder(folder), where: { folder, uid: went.get(at.get(String(x.where!.uid))!) }, detail: "moved on to where your rule puts it" });
+            delete x.ought;
+            delete x.oughtTo;
+          }
+          done += there.length;
+          gone += g.length - there.length;
+          await saveState(st);
+        } catch (e) {
+          why.add((e as Error).message);
+        }
+    } finally {
+      await imap.close().catch(() => {});
+    }
+  }
+  const n = (k: number) => `${k} email${k === 1 ? "" : "s"}`;
+  if (!done && !gone) throw new Error([...why][0] ?? "That mailbox was removed.");
+  return { done, said: [`${n(done)} moved to where your rules put ${done === 1 ? "it" : "them"}.`, gone ? `${n(gone)} you had already moved or deleted.` : "", why.size ? `Some couldn't be moved: ${[...why][0]}` : ""].filter(Boolean).join(" ") };
 }
 
 /** Ends a mailbox's trial: from now on it acts by the owner's policy (new mailboxes start on trial). */
@@ -1966,6 +2127,8 @@ export async function mailView() {
     }),
     looks: (st.looks ?? []).filter((x) => x.status === "open").slice(0, 100).map((x) => ({ id: x.id, at: x.at, account: x.account, from: x.from, subject: x.subject, kind: x.kind, why: x.why })),
     troubles: mailTroubles(accounts),
+    /** rule 330: for three days, what was put right in a mailbox whose senders couldn't be read */
+    mended: Object.entries(st.mends ?? {}).flatMap(([account, m]) => (m.done && Date.now() - m.done < 3 * 86_400_000 && accounts.some((a) => a.id === account) ? [{ account, at: m.done, named: m.named, ruled: m.ruled, found: m.found, ought: st.activity.filter((x) => x.account === account && x.ought && !x.undone).length }] : [])),
     invites: liveInvites(st).slice(0, 50).map((x) => ({ id: x.id, at: x.at, account: x.account, from: x.from, subject: x.subject, title: x.title, start: x.start, end: x.end, allDay: x.allDay, day: x.day, location: x.location, organizer: x.organizer, when: whenText(x), status: x.status, levelup: x.levelup, error: x.error, unknownZone: x.unknownZone, inCalendar: !!x.eventId })),
     answeredInvites: (st.invites ?? []).filter((x) => x.status === "accepted" || x.status === "declined").slice(0, 10).map((x) => ({ id: x.id, title: x.title, when: whenText(x), status: x.status, how: x.how, levelup: x.levelup })),
     levelup: { connected: await import("./levelup").then((m) => m.levelupConnected()).catch(() => false), moneySent: st.moneySent ?? null },

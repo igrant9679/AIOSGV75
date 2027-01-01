@@ -10,13 +10,13 @@ import FolderPicker, { useMailFolders, type FolderLists } from "./FolderPicker";
 import MailRulesTab, { type RuleRun, type RuleSeed } from "./MailRulesTab";
 import type { SuggestView } from "./MailSuggestions";
 import { howMany } from "@/lib/mailHabitRules";
-import { MailLooks, MailPending, MailTrials, MailTroubles, type Look, type MailTroubleRow, type Pending } from "./MailToday";
+import { MailLooks, MailMended, MailPending, MailTrials, MailTroubles, addr, type Look, type Mended, type MailTroubleRow, type Pending } from "./MailToday";
 import { SmallButton } from "./SessionPanel";
 import Choices from "../ui/Choices";
 
 type Policy = "auto" | "ask" | "off";
 type Account = { id: string; label: string; provider: "gmail" | "icloud" | "microsoft"; address: string; enabled: boolean; lastRun?: number; lastError?: string; signedIn: boolean; trial?: boolean; calendar?: boolean; behind?: boolean };
-type Activity = { id: string; at: number; account: string; from: string; subject: string; kind: string; folder?: string; detail?: string; how: string; canPutBack?: boolean };
+type Activity = { id: string; at: number; account: string; from: string; subject: string; kind: string; folder?: string; detail?: string; how: string; canPutBack?: boolean; /** rule 330: what the owner's own settings say about a move made while the sender couldn't be read */ ought?: string; oughtTo?: string };
 type FollowUp = { id: string; at: number; account: string; kind: "paid" | "due" | "asked"; from: string; subject: string; text: string; amount?: string; by?: string; stranger?: boolean; repeats?: string; autopay?: boolean; levelup?: string; levelupError?: string };
 type Important = { id: string; at: number; account: string; from: string; subject: string; why: string; vip?: boolean; levelup?: string; ask?: { id: string; text: string; by?: string } };
 type Invite = { id: string; at: number; account: string; from: string; subject: string; title: string; when: string; location: string; organizer: { email: string; name: string } | null; levelup?: string; error?: string; unknownZone?: string; inCalendar?: boolean };
@@ -37,6 +37,7 @@ type View = {
   important?: Important[];
   looks?: Look[];
   troubles?: MailTroubleRow[];
+  mended?: Mended[];
   invites?: Invite[];
   answeredInvites?: { id: string; title: string; when: string; status: string; how?: string; levelup?: string }[];
   levelup?: { connected: boolean; moneySent: { hash: string; at: number; error?: string } | null };
@@ -55,7 +56,6 @@ type View = {
 
 const input = "w-full rounded-md border border-line bg-transparent px-2 py-1.5 text-[13px] text-ink";
 const when = (t: number) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-const addr = (from: string) => (/<([^>]+)>/.exec(from)?.[1] ?? from).trim();
 const PROVIDER = { gmail: "Gmail", icloud: "Apple (iCloud)", microsoft: "Microsoft (Outlook, Hotmail, Office 365)" };
 const KIND_LABEL: Record<string, string> = { filed: "Filed", trashed: "Moved to Trash", unsubscribed: "Unsubscribed", "unsubscribe-link": "Unsubscribe needs you", failed: "Couldn't", restored: "Put back", read: "Marked as read", kept: "Left in the inbox" };
 
@@ -83,6 +83,8 @@ export default function MailSection() {
   const [cleanDays, setCleanDays] = useState(180);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [only, setOnly] = useState("");
+  /** only what the owner's settings wanted elsewhere (rule 330) */
+  const [elsewhere, setElsewhere] = useState(false);
   const [seed, setSeed] = useState<RuleSeed | null>(null);
   const clearSeed = useCallback(() => setSeed(null), []);
   const lists = useMailFolders(post, tab === "settings");
@@ -153,7 +155,7 @@ export default function MailSection() {
   };
 
   const s = v?.settings;
-  const did = (v?.activity ?? []).filter((a) => !only || a.account === only);
+  const did = (v?.activity ?? []).filter((a) => (!only || a.account === only) && (!elsewhere || a.ought));
   const kinds = Object.entries(s?.folders ?? {}).filter(([, f]) => f);
   const inside = kinds.length > 0 && kinds.every(([, f]) => f.startsWith("Inbox/"));
   /** the sorting folders inside or beside the inbox, their names kept */
@@ -219,6 +221,15 @@ export default function MailSection() {
       {tab === "today" && v && !(v.error && !v.accounts) && (
         <>
           <MailTroubles list={v?.troubles ?? []} open={() => setTab("settings")} />
+          <MailMended
+            list={v?.mended ?? []}
+            name={name}
+            show={(id) => {
+              setOnly(id);
+              setElsewhere(true);
+              setTab("activity");
+            }}
+          />
           <div className="panel flex flex-col p-0" style={v?.important?.length ? { borderColor: "var(--ac-rose)" } : undefined}>
             <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Important</p>
             {!v?.important?.length ? (
@@ -351,7 +362,13 @@ export default function MailSection() {
       {tab === "activity" && (
         <div className="panel flex flex-col p-0">
           <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
-            <p className="min-w-0 flex-1 text-sm font-semibold text-ink">What it did (newest first)</p>
+            <p className="min-w-0 flex-1 basis-48 text-sm font-semibold text-ink">{elsewhere ? "Moved, but your settings want it elsewhere" : "What it did (newest first)"}</p>
+            {elsewhere && did.filter((a) => a.oughtTo).length > 1 && (
+              <SmallButton accent disabled={busy === "ought"} onClick={() => void run("ought", { action: "move-ought", ids: did.filter((a) => a.oughtTo).slice(0, 100).map((a) => a.id) }, (j) => String(j.said ?? "Moved."))}>
+                {busy === "ought" ? "Moving…" : `Move ${did.filter((a) => a.oughtTo).length > 100 ? "the first 100" : `all ${did.filter((a) => a.oughtTo).length}`} there`}
+              </SmallButton>
+            )}
+            {elsewhere && <SmallButton onClick={() => setElsewhere(false)}>Show everything</SmallButton>}
             {(v?.accounts?.length ?? 0) > 1 && (
               <select className="rounded-md border border-line bg-transparent px-2 py-1.5 text-[13px] text-ink" value={only} onChange={(e) => setOnly(e.target.value)} aria-label="Which mailbox">
                 <option value="">Every mailbox</option>
@@ -374,16 +391,24 @@ export default function MailSection() {
                   {when(a.at)} · {addr(a.from)} · {name(a.account)} · {a.how === "auto" ? "by itself" : a.how === "rule" ? "by your rule" : "you said yes"}
                   {a.detail ? ` · ${a.detail.replace(/^your rule: /, "")}` : ""}
                 </p>
+                {a.ought && <p className="text-[12px]" style={{ color: "var(--ac-amber)" }}>{a.ought}</p>}
                 {a.kind !== "restored" && (
                   <div className="mt-1 flex flex-wrap gap-2">
+                    {a.oughtTo && (
+                      <SmallButton accent disabled={busy === `mo-${a.id}` || busy === "ought"} onClick={() => void run(`mo-${a.id}`, { action: "move-ought", ids: [a.id] }, (j) => String(j.said ?? "Moved."))}>
+                        Move it there
+                      </SmallButton>
+                    )}
                     {a.canPutBack && (
                       <>
                         <SmallButton disabled={busy === `pb-${a.id}`} onClick={() => void run(`pb-${a.id}`, { action: "put-back", id: a.id }, (j) => String(j.said ?? "Put back."))}>
                           Put back
                         </SmallButton>
-                        <SmallButton disabled={busy === `pbk-${a.id}`} onClick={() => void run(`pbk-${a.id}`, { action: "put-back", id: a.id, keepSender: true }, (j) => String(j.said ?? "Put back."))}>
-                          Put back, never move {addr(a.from)}
-                        </SmallButton>
+                        {addr(a.from).includes("@") && (
+                          <SmallButton disabled={busy === `pbk-${a.id}`} onClick={() => void run(`pbk-${a.id}`, { action: "put-back", id: a.id, keepSender: true }, (j) => String(j.said ?? "Put back."))}>
+                            Put back, never move {addr(a.from)}
+                          </SmallButton>
+                        )}
                       </>
                     )}
                     <SmallButton title="Make a rule by sender, subject, recipient or words" onClick={() => makeRule(a.from, a.subject, a.kind === "filed" ? a.folder : undefined)}>

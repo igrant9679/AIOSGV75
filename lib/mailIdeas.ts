@@ -18,7 +18,7 @@ const RECENT = 400;
 const RECENT_ALL = 600;
 const THEIRS = 300;
 /** a mailbox with hundreds of folders on a slow server: what was found until then is shown, and said to be a part */
-const PATIENCE = 35_000;
+const PATIENCE = 12_000;
 
 export interface Ideas {
   mails: HabitMail[];
@@ -70,35 +70,75 @@ async function outlook(a: MailAccount, want: ReturnType<typeof lookFor>): Promis
   };
 }
 
-async function imap(a: MailAccount, want: ReturnType<typeof lookFor>): Promise<Part> {
-  const until = Date.now() + PATIENCE;
+type Conn = Awaited<ReturnType<typeof imapFor>>;
+type Headed = Awaited<ReturnType<Conn["briefs"]>>[number];
+const asMail = (a: MailAccount, m: Headed, place: string): HabitMail => ({ account: a.id, from: m.from, to: m.rcpt, subject: m.subject, date: m.date, read: m.seen, place });
+async function withImap<T>(a: MailAccount, use: (c: Conn) => Promise<T>): Promise<T> {
   const c = await imapFor(a);
   try {
-    const list = await imapPlacesOf(c);
-    const out: Part = { mails: [], recent: [], partial: false };
-    const seen = new Set<string>();
-    for (const f of list) {
-      if (Date.now() > until || out.mails.length >= THEIRS) {
-        out.partial = !!want;
-        break;
-      }
-      if (f.place !== "inbox" && !want) break; // the inbox is the first of them
-      await c.select(f.name);
-      const as = (m: Awaited<ReturnType<typeof c.briefs>>[number]): HabitMail => ({ account: a.id, from: m.from, to: m.rcpt, subject: m.subject, date: m.date, read: m.seen, place: f.place });
-      if (f.place === "inbox") out.recent = (await c.briefs((await c.searchSince(Date.now() - RECENT_DAYS * DAY)).sort((x, y) => x - y).slice(-RECENT))).map(as);
-      if (!want) continue;
-      const uids = (await c.searchFrom(want.who)).sort((x, y) => x - y).slice(-THEIRS);
-      for (const m of uids.length ? await c.briefs(uids) : []) {
-        const id = m.messageId?.trim();
-        if (!want.fits(addressOf(m.from)) || m.date < Date.now() - HABIT_DAYS * DAY || (id && seen.has(id))) continue;
-        if (id) seen.add(id);
-        out.mails.push(as(m));
-      }
-    }
-    return out;
+    return await use(c);
   } finally {
     await c.close().catch(() => {});
   }
+}
+
+/** The inbox lately and one sender's mail, each on a connection of its own: one after the other took twice as long. */
+async function imap(a: MailAccount, want: ReturnType<typeof lookFor>): Promise<Part> {
+  const [recent, theirs] = await Promise.all([
+    hold(`recent|${a.id}`, 180_000, () =>
+      withImap(a, async (c) => {
+        await c.select("INBOX");
+        return (await c.briefs((await c.searchSince(Date.now() - RECENT_DAYS * DAY)).sort((x, y) => x - y).slice(-RECENT))).map((m) => asMail(a, m, "inbox"));
+      }),
+    ),
+    want ? withImap(a, (c) => imapTheirs(a, c, want)) : { mails: [], partial: false },
+  ]);
+  return { recent, ...theirs };
+}
+
+/**
+ * One sender's mail in every folder. Gmail keeps every message once and says its labels (rule 330): "All Mail" answers
+ * for a hundred labels at a time. Any other server is asked folder by folder.
+ */
+async function imapTheirs(a: MailAccount, c: Conn, want: NonNullable<ReturnType<typeof lookFor>>): Promise<{ mails: HabitMail[]; partial: boolean }> {
+  const until = Date.now() + PATIENCE;
+  const list = await hold(`places|${a.id}`, 600_000, () => imapPlacesOf(c));
+  const mails: HabitMail[] = [];
+  const seen = new Set<string>();
+  const read = async (folder: string, placeOf: (m: Headed) => string | null, labels = false) => {
+    await c.select(folder);
+    const uids = (await c.searchFrom(want.who)).sort((x, y) => x - y).slice(-THEIRS);
+    for (const m of uids.length ? await c.briefs(uids, labels) : []) {
+      const id = m.messageId?.trim();
+      if (!want.fits(addressOf(m.from)) || m.date < Date.now() - HABIT_DAYS * DAY || (id && seen.has(id))) continue;
+      const place = placeOf(m);
+      if (place === null) continue;
+      if (id) seen.add(id);
+      mails.push(asMail(a, m, place));
+    }
+    return uids.length >= THEIRS;
+  };
+  const all = c.saysLabels ? list.find((f) => f.place === "archive") : undefined;
+  if (all) {
+    let partial = await read(
+      all.name,
+      (m) => {
+        const has = new Set((m.labels ?? []).map((l) => l.toLowerCase()));
+        if (has.has("\\inbox")) return "inbox";
+        const folder = list.find((f) => f.rank === 1 && has.has(f.name.toLowerCase())); // the deepest is the first
+        return folder ? folder.place : has.has("\\sent") || has.has("\\draft") || has.has("\\drafts") ? null : "archive";
+      },
+      true,
+    );
+    // what is in the Trash isn't in All Mail
+    for (const f of list) if (f.place === "trash") partial = (await read(f.name, () => "trash")) || partial;
+    return { mails, partial };
+  }
+  for (const f of list) {
+    if (Date.now() > until || mails.length >= THEIRS) return { mails, partial: true };
+    await read(f.name, () => f.place);
+  }
+  return { mails, partial: false };
 }
 
 export async function ruleIdeas(from: unknown): Promise<Ideas> {

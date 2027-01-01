@@ -75,6 +75,13 @@ export interface AgentFacts {
 const DAY = 86_400_000;
 const PLACEHOLDER = /\[(what we agreed|next steps)\]/i;
 const nameOf = (from: string) => (/^\s*"?([^"<]+?)"?\s*</.exec(from.slice(0, 300))?.[1] ?? from).trim().slice(0, 60);
+/** "Harbour Bank: Your statement", or in words what couldn't be read of it (rule 330) */
+const mailTitle = (from: string, subject: string, max = 110) => {
+  const who = nameOf(from), what = subject.trim().slice(0, max);
+  return who || what ? `${who || "Sender not known"}: ${what || "(no subject)"}` : "An email whose sender and subject couldn't be read";
+};
+/** somebody "always", "never" and "next time" can be said about */
+const named = (from: string) => from.includes("@");
 /** draftHref in lib/draftRules.ts, written out: this file imports nothing (scripts/test-drafts.mjs keeps them the same) */
 const toDraft = (ref: string) => ((u) => (u.length > 200 ? "/inbox" : u))(`/inbox?draft=${encodeURIComponent(ref)}`);
 const board = (id: string): AgentAction => ({ label: "Dismiss", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [id] } });
@@ -92,8 +99,8 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       id: `agent:mail:pending:${newest.id}`,
       about: "mail:pending",
       kindLabel: "Email agent",
-      title: pend.length === 1 ? `An email waits for your OK: ${newest.subject.slice(0, 80)}` : `${pend.length} emails wait for your OK`,
-      detail: pend.slice(0, 3).map((p) => `${nameOf(p.from)}: ${p.subject.slice(0, 60)} (${p.why.slice(0, 60)})`).join(" · "),
+      title: pend.length === 1 ? `An email waits for your OK${newest.subject.trim() ? `: ${newest.subject.slice(0, 80)}` : ""}` : `${pend.length} emails wait for your OK`,
+      detail: pend.slice(0, 3).map((p) => `${mailTitle(p.from, p.subject, 60)} (${p.why.slice(0, 60)})`).join(" · "),
       at: newest.at,
       href: "/mail",
       ...(pend.length === 1 ? { also: ruleFrom(newest.id) } : {}),
@@ -101,9 +108,9 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
         pend.length === 1
           ? [
               { label: "Just this once", style: "primary", method: "POST", path: "/api/mail", body: { action: "decide", id: newest.id, yes: true } },
-              { label: "Always for this sender", method: "POST", path: "/api/mail", body: { action: "decide", id: newest.id, yes: true, remember: "always" } },
+              ...(named(newest.from) ? [{ label: "Always for this sender", method: "POST" as const, path: "/api/mail", body: { action: "decide", id: newest.id, yes: true, remember: "always" } }] : []),
               { label: "No", method: "POST", path: "/api/mail", body: { action: "decide", id: newest.id, yes: false } },
-              { label: "Never for this sender", method: "POST", path: "/api/mail", body: { action: "decide", id: newest.id, yes: false, remember: "never" } },
+              ...(named(newest.from) ? [{ label: "Never for this sender", method: "POST" as const, path: "/api/mail", body: { action: "decide", id: newest.id, yes: false, remember: "never" } }] : []),
             ]
           : [],
     });
@@ -121,19 +128,22 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
     });
   // email: something of the owner's reported a failure (one item per sender, the newest five)
   const broke = new Map<string, NonNullable<NonNullable<AgentFacts["mail"]>["failed"]>>();
-  for (const x of [...(f.mail?.failed ?? [])].sort((a, b) => b.at - a.at)) broke.set(x.from.toLowerCase(), [...(broke.get(x.from.toLowerCase()) ?? []), x]);
+  for (const x of [...(f.mail?.failed ?? [])].sort((a, b) => b.at - a.at)) {
+    const who = x.from.trim().toLowerCase() || x.id; // two without a sender aren't from the same one
+    broke.set(who, [...(broke.get(who) ?? []), x]);
+  }
   for (const l of [...broke.values()].slice(0, 5))
     push({
       id: `agent:mail:failed:${l[0].id}`,
       kindLabel: "Failure notice (email)",
-      title: `${nameOf(l[0].from)}: ${l[0].subject.slice(0, 110) || "(no subject)"}`,
+      title: mailTitle(l[0].from, l[0].subject),
       detail: `${l[0].why.slice(0, 160)}${l.length > 1 ? `${l[0].why ? " · " : ""}and ${l.length - 1} more from there` : ""}` || undefined,
       at: l[0].at,
       href: "/mail",
       also: ruleFrom(l[0].id),
       actions: [
         { label: "Done", style: "primary", method: "POST", path: "/api/mail", body: { action: "look-done", ids: l.map((x) => x.id).slice(0, 100) }, said: "Off the list. The email stays in your inbox." },
-        { label: "Tell me next time", method: "POST", path: "/api/mail", body: { action: "look-tell", id: l[0].id } },
+        ...(named(l[0].from) ? [{ label: "Tell me next time", method: "POST" as const, path: "/api/mail", body: { action: "look-tell", id: l[0].id } }] : []),
       ],
     });
   // email: important mail (the newest eight), left in the inbox
@@ -141,7 +151,7 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
     push({
       id: `agent:mail:important:${x.id}`,
       kindLabel: "Important email",
-      title: `${nameOf(x.from)}: ${x.subject.slice(0, 110) || "(no subject)"}`,
+      title: mailTitle(x.from, x.subject),
       detail: (x.ask ? `Asked of you: ${x.ask.text.slice(0, 160)}${x.ask.by ? `, by ${x.ask.by}` : ""}${x.why ? ` · ${x.why.slice(0, 160)}` : ""}` : x.why.slice(0, 160)) || undefined,
       at: x.at,
       href: "/mail",

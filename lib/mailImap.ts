@@ -175,6 +175,12 @@ export class Imap {
     });
   }
 
+  /** UID FETCH: one entry per message the server sent, whatever order it puts the parts in (rule 330). */
+  private async rows(uids: number[], what: string, timeoutMs = 120_000): Promise<FetchedRow[]> {
+    const r = await this.cmd(`UID FETCH ${uids.join(",")} (UID ${what})`, timeoutMs);
+    return r.lines.map((l) => fetchedRow(l, r.literals)).filter((x): x is FetchedRow => !!x);
+  }
+
   /** Every folder, with its flags (\Trash, \Junk, \Sent… where the server says). */
   async folders(): Promise<{ name: string; flags: string[] }[]> {
     const r = await this.cmd(`LIST "" "*"`);
@@ -206,15 +212,8 @@ export class Imap {
    */
   async messageIds(uids: number[]): Promise<Map<number, string>> {
     const out = new Map<number, string>();
-    for (let i = 0; i < uids.length; i += 400) {
-      const r = await this.cmd(`UID FETCH ${uids.slice(i, i + 400).join(",")} (UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])`, 120_000);
-      for (const line of r.lines) {
-        if (!/^\* \d+ FETCH/i.test(line)) continue;
-        const uid = Number(/UID (\d+)/i.exec(line)?.[1]);
-        const lit = /\{#(\d+)\}/.exec(line);
-        if (Number.isFinite(uid)) out.set(uid, parseHeaders(lit ? r.literals[Number(lit[1])]?.toString("utf8") ?? "" : "")["message-id"] ?? "");
-      }
-    }
+    for (let i = 0; i < uids.length; i += 400)
+      for (const x of await this.rows(uids.slice(i, i + 400), "BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)]")) out.set(x.uid, parseHeaders(x.head)["message-id"] ?? "");
     return out;
   }
 
@@ -227,22 +226,15 @@ export class Imap {
   /** Headers and the first few KB of the body (30 KB with `text`), without marking anything read. */
   async fetch(folder: string, uids: number[], text = false): Promise<ImapMessage[]> {
     if (!uids.length) return [];
-    const r = await this.cmd(`UID FETCH ${uids.join(",")} (UID FLAGS INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM TO CC DELIVERED-TO X-ORIGINAL-TO X-FORWARDED-TO ENVELOPE-TO SUBJECT DATE MESSAGE-ID LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST CONTENT-TYPE CONTENT-TRANSFER-ENCODING)] BODY.PEEK[TEXT]<0.${text ? 30000 : 8000}>)`, 120_000);
+    const got = await this.rows(uids, `FLAGS INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM TO CC DELIVERED-TO X-ORIGINAL-TO X-FORWARDED-TO ENVELOPE-TO SUBJECT DATE MESSAGE-ID LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST CONTENT-TYPE CONTENT-TRANSFER-ENCODING)] BODY.PEEK[TEXT]<0.${text ? 30000 : 8000}>`);
     const out: ImapMessage[] = [];
-    for (const line of r.lines) {
-      if (!/^\* \d+ FETCH/i.test(line)) continue;
-      const uid = Number(/UID (\d+)/i.exec(line)?.[1]);
-      const flags = /FLAGS \(([^)]*)\)/i.exec(line)?.[1] ?? "";
-      const date = Date.parse(/INTERNALDATE "([^"]+)"/i.exec(line)?.[1] ?? "") || Date.now();
-      const lits = [...line.matchAll(/\{#(\d+)\}/g)].map((m) => r.literals[Number(m[1])]?.toString("utf8") ?? "");
-      const head = lits[0] ?? "";
-      const body = lits[1] ?? "";
+    for (const { uid, date, seen, head, text: body } of got) {
       const h = parseHeaders(head);
       const plain = mailText(body, h["content-type"] ?? "", h["content-transfer-encoding"] ?? "");
       out.push({
         uid,
         folder,
-        date,
+        date: date || Date.now(),
         from: decodeWords(h["from"] ?? ""),
         to: decodeWords(h["to"] ?? ""),
         subject: decodeWords(h["subject"] ?? ""),
@@ -252,7 +244,7 @@ export class Imap {
         rcpt: RCPT_HEADERS.map((k) => h[k]).filter(Boolean).map((x) => decodeWords(x)).join(", "),
         snippet: plain.slice(0, 1200),
         ...(text ? { text: plain } : {}),
-        seen: /\\Seen/i.test(flags),
+        seen,
         calendarHint: /text\/calendar|application\/ics|method=request|BEGIN:VCALENDAR|\.ics\b/i.test(`${h["content-type"] ?? ""}\n${body}`),
       });
     }
@@ -261,27 +253,16 @@ export class Imap {
 
   /** One whole message (headers and body, at most `max` bytes), without marking it read: an invite's calendar part. */
   async fetchRaw(uid: number, max = 400_000): Promise<string> {
-    const r = await this.cmd(`UID FETCH ${uid} (UID BODY.PEEK[]<0.${max}>)`, 120_000);
-    for (const line of r.lines) {
-      if (!/^\* \d+ FETCH/i.test(line)) continue;
-      const m = /\{#(\d+)\}/.exec(line);
-      if (m) return r.literals[Number(m[1])]?.toString("utf8") ?? "";
-    }
-    return "";
+    return (await this.rows([uid], `BODY.PEEK[]<0.${max}>`)).find((x) => x.uid === uid)?.all ?? "";
   }
 
   /** The To and Cc lines of these messages in the selected folder (the owner's sent mail), nothing else. */
   async recipients(uids: number[]): Promise<string[]> {
     if (!uids.length) return [];
-    const r = await this.cmd(`UID FETCH ${uids.join(",")} (UID BODY.PEEK[HEADER.FIELDS (TO CC)])`, 120_000);
-    const out: string[] = [];
-    for (const line of r.lines) {
-      if (!/^\* \d+ FETCH/i.test(line)) continue;
-      const lit = /\{#(\d+)\}/.exec(line);
-      const h = parseHeaders(lit ? r.literals[Number(lit[1])]?.toString("utf8") ?? "" : "");
-      out.push([h["to"], h["cc"]].filter(Boolean).map((x) => decodeWords(x!)).join(", "));
-    }
-    return out;
+    return (await this.rows(uids, "BODY.PEEK[HEADER.FIELDS (TO CC)]")).map((x) => {
+      const h = parseHeaders(x.head);
+      return [h["to"], h["cc"]].filter(Boolean).map((y) => decodeWords(y!)).join(", ");
+    });
   }
 
   /**
@@ -291,32 +272,28 @@ export class Imap {
   async headers(uids: number[]): Promise<{ uid: number; from: string; subject: string; date: number; listUnsubscribe?: string; listUnsubscribePost?: string; raw: string }[]> {
     const out: { uid: number; from: string; subject: string; date: number; listUnsubscribe?: string; listUnsubscribePost?: string; raw: string }[] = [];
     for (let i = 0; i < uids.length; i += 400) {
-      const part = uids.slice(i, i + 400);
-      const r = await this.cmd(`UID FETCH ${part.join(",")} (UID INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST LIST-ID PRECEDENCE FEEDBACK-ID X-CAMPAIGN X-MAILCHIMP-ID X-SES-OUTGOING X-MAILGUN-SID X-SG-EID)])`, 180_000);
-      for (const line of r.lines) {
-        if (!/^\* \d+ FETCH/i.test(line)) continue;
-        const uid = Number(/UID (\d+)/i.exec(line)?.[1]);
-        const date = Date.parse(/INTERNALDATE "([^"]+)"/i.exec(line)?.[1] ?? "") || 0;
-        const lit = /\{#(\d+)\}/.exec(line);
-        const raw = lit ? r.literals[Number(lit[1])]?.toString("utf8") ?? "" : "";
+      const got = await this.rows(uids.slice(i, i + 400), "INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST LIST-ID PRECEDENCE FEEDBACK-ID X-CAMPAIGN X-MAILCHIMP-ID X-SES-OUTGOING X-MAILGUN-SID X-SG-EID)]", 180_000);
+      for (const { uid, date, head: raw } of got) {
         const h = parseHeaders(raw);
-        if (!Number.isFinite(uid)) continue;
         out.push({ uid, date, from: decodeWords(h["from"] ?? ""), subject: decodeWords(h["subject"] ?? ""), listUnsubscribe: h["list-unsubscribe"], listUnsubscribePost: h["list-unsubscribe-post"], raw });
       }
     }
     return out;
   }
 
+  /** Gmail says a message's labels with it (rule 330): all its folders from one place, not one folder after another */
+  get saysLabels(): boolean {
+    return this.caps.includes("X-GM-EXT-1");
+  }
+
   /** Rule 245: who, to whom, what and whether it was opened, for these messages in the selected folder. No text. */
-  async briefs(uids: number[]): Promise<{ from: string; rcpt: string; subject: string; date: number; seen: boolean; messageId?: string }[]> {
+  async briefs(uids: number[], labels = false): Promise<{ from: string; rcpt: string; subject: string; date: number; seen: boolean; messageId?: string; labels?: string[] }[]> {
     const out: Awaited<ReturnType<Imap["briefs"]>> = [];
     for (let i = 0; i < uids.length; i += 400) {
-      const r = await this.cmd(`UID FETCH ${uids.slice(i, i + 400).join(",")} (UID FLAGS INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM ${RCPT_HEADERS.join(" ").toUpperCase()} SUBJECT MESSAGE-ID)])`, 120_000);
-      for (const line of r.lines) {
-        if (!/^\* \d+ FETCH/i.test(line)) continue;
-        const lit = /\{#(\d+)\}/.exec(line);
-        const h = parseHeaders(lit ? r.literals[Number(lit[1])]?.toString("utf8") ?? "" : "");
-        out.push({ from: decodeWords(h["from"] ?? ""), rcpt: RCPT_HEADERS.map((k) => h[k]).filter(Boolean).map((x) => decodeWords(x)).join(", "), subject: decodeWords(h["subject"] ?? ""), date: Date.parse(/INTERNALDATE "([^"]+)"/i.exec(line)?.[1] ?? "") || 0, seen: /\\Seen/i.test(/FLAGS \(([^)]*)\)/i.exec(line)?.[1] ?? ""), messageId: h["message-id"] });
+      const got = await this.rows(uids.slice(i, i + 400), `FLAGS INTERNALDATE ${labels ? "X-GM-LABELS " : ""}BODY.PEEK[HEADER.FIELDS (FROM ${RCPT_HEADERS.join(" ").toUpperCase()} SUBJECT MESSAGE-ID)]`);
+      for (const { date, seen, head, labels: has } of got) {
+        const h = parseHeaders(head);
+        out.push({ from: decodeWords(h["from"] ?? ""), rcpt: RCPT_HEADERS.map((k) => h[k]).filter(Boolean).map((x) => decodeWords(x)).join(", "), subject: decodeWords(h["subject"] ?? ""), date, seen, messageId: h["message-id"], ...(labels ? { labels: has } : {}) });
       }
     }
     return out;
@@ -390,6 +367,46 @@ export class Imap {
     this.sock?.destroy();
     this.sock = null;
   }
+}
+
+interface FetchedRow {
+  uid: number;
+  /** when the server got it, 0 when it didn't say */
+  date: number;
+  seen: boolean;
+  /** Gmail's labels, its own ones as \Inbox, \Sent… */
+  labels: string[];
+  head: string;
+  text: string;
+  all: string;
+}
+const LABELS = /X-GM-LABELS \(((?:"(?:[^"\\]|\\.)*"|[^()"])*)\)/i;
+const SECTIONS = /BODY\[([^\]]*)\](?:<\d+>)? +(?:\{#(\d+)\}|"((?:[^"\\]|\\.)*)"|NIL)/gi;
+
+/**
+ * Rule 330: one FETCH answer, each part found by its NAME. A server sends the parts in an order of its own (Gmail puts
+ * the text before the headers), as a literal, in quotes when it is short, or as NIL. By place, every Gmail message had
+ * its text read as its headers: no sender, no subject, and none of the owner's rules for it. What lies inside a part is
+ * skipped before the UID, date and flags are looked for. Null for a line that carries no part: a server also tells of a
+ * flag that changed meanwhile.
+ */
+export function fetchedRow(line: string, literals: Buffer[]): FetchedRow | null {
+  if (!/^\* \d+ FETCH/i.test(line)) return null;
+  const parts = [...line.matchAll(SECTIONS)].map((m) => ({ name: m[1].trim().toUpperCase(), value: m[2] !== undefined ? literals[Number(m[2])]?.toString("utf8") ?? "" : (m[3] ?? "").replace(/\\(.)/g, "$1") }));
+  const rest = line.replace(SECTIONS, " ");
+  const uid = Number(/\bUID (\d+)/i.exec(rest)?.[1]);
+  if (!parts.length || !Number.isInteger(uid)) return null;
+  const labels = [...(LABELS.exec(rest)?.[1] ?? "").matchAll(/"((?:[^"\\]|\\.)*)"|\{#(\d+)\}|([^\s"]+)/g)].map((m) => fromImapName(m[2] !== undefined ? literals[Number(m[2])]?.toString("utf8") ?? "" : m[1] !== undefined ? m[1].replace(/\\(.)/g, "$1") : m[3]));
+  const part = (is: (name: string) => boolean) => parts.find((x) => is(x.name))?.value ?? "";
+  return {
+    uid,
+    date: Date.parse(/INTERNALDATE "([^"]+)"/i.exec(rest)?.[1] ?? "") || 0,
+    seen: /\\Seen\b/i.test(/FLAGS \(([^)]*)\)/i.exec(rest)?.[1] ?? ""),
+    labels,
+    head: part((n) => n.startsWith("HEADER")),
+    text: part((n) => n === "TEXT"),
+    all: part((n) => n === ""),
+  };
 }
 
 /** Header block → lower-case name → value (folded lines unfolded; the first of a repeated header kept). */

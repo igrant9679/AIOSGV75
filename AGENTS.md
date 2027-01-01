@@ -92,6 +92,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `closeIdle.ts` + `claudeLoadRules.ts` (a machine slowed by Claude sessions: the Board's "Close the idle sessions", the owner's tap; rules 98, 118),
   `buildShare.ts` + `buildShareRules.ts` (rules 124, 240: a machine takes the finished build from one that runs it already),
   `rollout.ts` + `rolloutRules.ts` (rule 128: Update all as a staged rollout, the biggest machine first),
+  `mailNameRules.ts` (emails whose sender couldn't be read, and how their rows get it back; rule 330),
   `mailFilterRules.ts` (the owner's own rules for their mail: sender, recipient, subject, words; rule 243; what stays, what is listed and what is told: `mailRules.ts`, rule 244),
   `mailIdeas.ts` + `mailIdeaRules.ts` (what a mail rule could be: whole rules, words for its fields, folders to make; rule 328; the form is
   `components/hub/MailRuleForm.tsx` + `MailIdeas.tsx` + `useRuleIdeas.ts`, its styles app/mail-ideas.css),
@@ -5824,6 +5825,20 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - What turns for ever turns in steps: the emblem redrew the page 60 times a second (18% of a core without a graphics card, 3% in steps of 2°).
       Anything else moves a few times and stands still; none of it moves with Animation reduced or off.
     Tests: scripts/test-labyrinth.mjs, scripts/test-fleet-picture.mjs, scripts/test-glyphs.mjs.
+330. **An answer is read by its names, and mail without a sender isn't sorted.** (2026-12-31, seen on the live Email page: every Gmail row without
+    sender and subject.) A mail server sends the parts of a message in an order of its own; Gmail puts the text before the headers. Read by place, the
+    text stood in for the headers: no rule of the owner's, no VIP, "never touch" or invite could count there, and the questions asked about nobody.
+    - `fetchedRow` (lib/mailImap.ts) finds each part by its name, as a literal, in quotes or as NIL, and looks for the UID, flags and date only outside
+      of them: what an email says can't pass for the server's answer. Every new FETCH goes through `rows`.
+    - Most of a mailbox's emails without a sender (`unreadable`, lib/mailNameRules.ts) is a mailbox that can't be read: an error, nothing sorted. One
+      such email stays in the inbox and is listed. "Always", "Never" and "Tell me next time" aren't offered without a sender: they had meant all
+      others without one.
+    - `mendNames` (lib/mailAgent.ts) puts right what was listed, once per mailbox (`mends` in the state): names back by the ref (`where` for what was
+      moved), then rules, VIPs and invites for what is still in the inbox. It rings about nothing and doesn't ask Claude again. What the owner had moved
+      stays there; where a rule of theirs wants it elsewhere the row says so (`ought`), and `moveOught` moves it on their press.
+    - lib/mailIdeas.ts asks Gmail for the labels of a message (`X-GM-LABELS`) in All Mail: three places opened instead of every label, which had
+      taken over half a minute on a mailbox with many; and the inbox and the sender are read side by side.
+    Tests: scripts/test-gmail-order.mjs (the real agent against a stand-in IMAP server).
 
 ## Dev cycle (production server auto-starts at login)
 

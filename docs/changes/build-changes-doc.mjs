@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.32",
+  version: "6.33",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Gmail emails show who they are from (31 Dec)",
+    intro: "Found while checking the new mail rules on real mail: every Gmail email was listed without sender and subject, so your rules, your lists of senders and meeting invites didn't count there (rule 330). Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "Sender and subject are read", date: "31 Dec", what: "Gmail sends an email's text before its sender and subject, and Daedalus took the one for the other. It now goes by the name of each part, in whatever order a mail server sends them." },
+      { name: "What was listed is put right", date: "31 Dec", what: "Once, by itself: the emails already listed get their sender and subject back. Your own rules are then used on what is still in the inbox, and mail from people you marked as always important, and meeting invites, are looked for. Nothing rings for it. A line on **Email → Today** says what was done." },
+      { name: "Moved, but a rule wants it elsewhere", date: "31 Dec", what: "Emails you had filed before stay where they are. If one of your rules says another folder, the email says so under **What it did**, with **Move it there**, or all of them at once." },
+      { name: "Nothing is moved on a guess", date: "31 Dec", what: "An email whose sender can't be read stays in the inbox and is listed. If most of a mailbox comes that way, nothing there is sorted and you are told. **Always** and **Never** are only offered when there is a sender: without one they had counted for every other such email." },
+      { name: "Suggestions from Gmail without the wait", date: "31 Dec", what: "On a mailbox with many labels, looking up where a sender's mail lies took about 36 seconds, so **Make a rule** went on without it. Daedalus opened every label; now it asks Gmail for the labels of each email instead, in three places." },
+    ],
+  },
   {
     title: "Mail rules that suggest themselves, and a livelier look (31 Dec)",
     intro: "You asked for a more intelligent \"Make a rule\", with folders to create and words for the fields, and for an app that is more interesting to look at (rules 328 and 329). Built, tested and put live by Autopilot on 31 December (1214741).",
@@ -2090,6 +2101,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.33: Gmail emails are read with their sender and subject, and what was listed without them is put right (rule 330)." },
   { date: "31 Dec 2026", change: "6.32: mail rules that suggest themselves, with folders to create (rule 328), and the vivid look (rule 329)." },
   { date: "31 Dec 2026", change: "6.31: an answer that holds for every question like it (rule 325), a short list of things to try (rule 326), and taps that go through while a machine updates (rule 327)." },
   { date: "31 Dec 2026", change: "6.30: a scheduled run that can't be done at its time is written elsewhere or waits (rule 323), and the Overview agrees with the Inbox (rule 324)." },

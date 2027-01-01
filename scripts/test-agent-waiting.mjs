@@ -232,3 +232,13 @@ t("rule 328: an email's card leads to a rule for it, by its id alone", () => {
   const asked = R.agentItems({ mail: { pending: [], asked: [{ id: "f1", at: NOW, from: "x@y.example", text: "send it" }] } }, NOW);
   assert.match(asked[0].also.href, /email=f1$/);
 });
+t("rule 330: an email without a readable sender is said in words, never lumped with others, and nothing is offered about nobody", () => {
+  const no = { from: "", subject: "", why: "the site is down" };
+  const l = R.agentItems({ mail: { pending: [{ id: "p", at: 9, ...no }], asked: [], failed: [{ id: "a", at: 5, ...no }, { id: "b", at: 4, ...no }], important: [{ id: "c", at: 3, from: "Tess <tess@quay.example>", subject: "", why: "" }] } }, NOW);
+  const of = (k) => l.filter((x) => x.kindLabel === k);
+  assert.equal(of("Email agent")[0].title, "An email waits for your OK");
+  assert.deepEqual(of("Email agent")[0].actions.map((a) => a.label), ["Just this once", "No"]);
+  assert.deepEqual(of("Failure notice (email)").map((x) => x.title), Array(2).fill("An email whose sender and subject couldn't be read"));
+  assert.deepEqual(of("Failure notice (email)")[0].actions.map((a) => a.label), ["Done"]);
+  assert.equal(of("Important email")[0].title, "Tess: (no subject)");
+});

@@ -1,0 +1,347 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { EventEmitter } from "node:events";
+import { spawnSync } from "node:child_process";
+import { registerHooks } from "node:module";
+import { fileURLToPath } from "node:url";
+
+// Rule 330: a mail server sends the parts of a message in an order of its own (Gmail the text before the headers). The
+// real email agent (lib/mailAgent.ts, mailImap.ts) against a stand-in IMAP server, with a pretend Claude.
+// Run: node --experimental-transform-types scripts/test-gmail-order.mjs
+const ME = fileURLToPath(import.meta.url);
+const LIB = path.join(path.dirname(ME), "..", "lib");
+if (!process.env.GMAIL_ORDER_TEST) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mc-gmail-"));
+  const r = spawnSync(process.execPath, ["--experimental-transform-types", "--no-warnings", ME], { cwd: dir, stdio: "inherit", env: { ...process.env, GMAIL_ORDER_TEST: dir, VAULT_DIR: dir, USERPROFILE: dir, HOME: dir, PORT: "9" } });
+  fs.rmSync(dir, { recursive: true, force: true });
+  process.exit(r.status ?? 1);
+}
+
+// ── the stand-in server ──
+const DAY = 86_400_000;
+const now = Math.floor(Date.now() / 1000) * 1000;
+const W = (globalThis.__w = { order: "text-first", boxes: {}, next: {}, log: [], asked: [], verdict: () => ({}) });
+const month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const imapTime = (t) => ((d) => `${String(d.getUTCDate()).padStart(2, " ")}-${month[d.getUTCMonth()]}-${d.getUTCFullYear()} ${d.toISOString().slice(11, 19)} +0000`)(new Date(t));
+const put = (box, m) => {
+  const uid = (W.next[box] = (W.next[box] ?? 100) + 1);
+  (W.boxes[box] ??= new Map()).set(uid, { seen: false, ...m });
+  return uid;
+};
+const email = (from, subject, hoursAgo, o = {}) => ({
+  date: now - hoursAgo * 3_600_000,
+  head: o.noHead ? "" : [`From: ${from}`, "To: sam@harbour.example", `Subject: ${subject}`, `Message-ID: <${o.id ?? subject.replace(/\W/g, "")}@mail.example>`, ...(o.type ? [`Content-Type: ${o.type}`] : []), ...(o.unsub ? ["List-Unsubscribe: <https://news.example/u>"] : []), "", ""].join("\r\n"),
+  text: o.text ?? `Hello Sam,\r\nthis is about ${subject}.\r\n`,
+});
+const literal = (s) => `{${Buffer.byteLength(s)}}\r\n${s}`;
+const quoted = (s) => `"${s.replace(/(["\\])/g, "\\$1")}"`;
+/** one message's answer, its parts the way this server likes them */
+function answer(n, uid, m, what) {
+  const parts = [];
+  const head = /BODY\.PEEK\[(HEADER\.FIELDS \(([^)]*)\))\]/.exec(what);
+  if (head) {
+    const want = head[2].toLowerCase().split(" ");
+    const lines = m.head.split("\r\n").filter((l) => want.includes(l.split(":")[0].toLowerCase()));
+    parts.push(`BODY[${head[1]}] ${literal(`${lines.join("\r\n")}${lines.length ? "\r\n" : ""}\r\n`)}`);
+  }
+  const text = /BODY\.PEEK\[TEXT\]<0\.(\d+)>/.exec(what);
+  if (text) parts.push(`BODY[TEXT]<0> ${m.text === "" ? "NIL" : W.order === "quoted" && !/[\r\n]/.test(m.text) ? quoted(m.text) : literal(m.text.slice(0, Number(text[1])))}`);
+  if (/BODY\.PEEK\[\]</.test(what)) parts.push(`BODY[]<0> ${literal(m.head + m.text)}`);
+  if (W.order !== "head-first") parts.reverse();
+  if (/X-GM-LABELS/.test(what)) parts.splice(1, 0, `X-GM-LABELS (${(m.labels ?? []).map((l) => (/^[\w/]+$/.test(l) ? l : quoted(l))).join(" ")})`);
+  const flags = `FLAGS (${m.seen ? "\\Seen" : ""})`;
+  const rest = [`UID ${uid}`, ...(/FLAGS/.test(what) ? [flags] : []), ...(/INTERNALDATE/.test(what) ? [`INTERNALDATE "${imapTime(m.date)}"`] : [])];
+  return `* ${n} FETCH (${(W.order === "quoted" ? [...parts, ...rest] : [...rest, ...parts]).join(" ")})\r\n`;
+}
+class Sock extends EventEmitter {
+  constructor() {
+    super();
+    this.at = "INBOX";
+    this.wait = Promise.resolve();
+    queueMicrotask(() => this.say("* OK ready\r\n"));
+  }
+  /** in uneven pieces, as a network does */
+  say(s) {
+    const b = Buffer.from(s, "utf8");
+    this.wait = this.wait.then(async () => {
+      for (let i = 0; i < b.length; ) {
+        const n = 1 + Math.floor(Math.random() * 900);
+        this.emit("data", b.subarray(i, i + n));
+        i += n;
+        if (Math.random() < 0.2) await new Promise((r) => setImmediate(r));
+      }
+    });
+  }
+  destroy() {}
+  write(raw) {
+    const line = String(raw).replace(/\r\n$/, "");
+    const [, tag, c] = /^(\S+) (.*)$/s.exec(line);
+    W.log.push(c.replace(/^LOGIN .*/, "LOGIN"));
+    const ok = (s = "") => this.say(`${s}${tag} OK done\r\n`);
+    const box = () => (W.boxes[this.at] ??= new Map());
+    let m;
+    // as Gmail does it: what it can is said when asked, not with the sign-in
+    if (/^LOGIN/.test(c)) return ok();
+    if (/^CAPABILITY/.test(c)) return ok(`* CAPABILITY IMAP4rev1 UIDPLUS MOVE${W.gm ? " X-GM-EXT-1" : ""}\r\n`);
+    if ((m = /^SELECT "?(.*?)"?$/.exec(c))) return W.boxes[m[1]] ? ((this.at = m[1]), ok()) : this.say(`${tag} NO no such folder\r\n`);
+    if (/^LIST/.test(c)) return ok(Object.keys(W.boxes).map((b) => `* LIST (${b.includes("Trash") ? "\\Trash" : b.includes("Sent") ? "\\Sent" : b.includes("All Mail") ? "\\All" : ""}) "/" "${b}"\r\n`).join(""));
+    if ((m = /^CREATE "?(.*?)"?$/.exec(c))) return (W.boxes[m[1]] ??= new Map()), ok();
+    if (/^SUBSCRIBE|^LOGOUT|^NOOP/.test(c)) return ok();
+    if ((m = /^UID SEARCH SINCE (.*)$/.exec(c))) return ok(`* SEARCH ${[...box()].filter(([, x]) => x.date >= Date.parse(`${m[1]} UTC`) - DAY).map(([u]) => u).join(" ")}\r\n`);
+    if ((m = /^UID SEARCH HEADER Message-ID "(.*)"$/i.exec(c))) return ok(`* SEARCH ${[...box()].filter(([, x]) => x.head.includes(m[1])).map(([u]) => u).join(" ")}\r\n`);
+    if ((m = /^UID SEARCH FROM "(.*)"$/.exec(c))) return ok(`* SEARCH ${[...box()].filter(([, x]) => /^From: (.*)$/m.exec(x.head)?.[1].toLowerCase().includes(m[1].toLowerCase())).map(([u]) => u).join(" ")}\r\n`);
+    if ((m = /^UID FETCH (\S+) \((.*)\)$/.exec(c))) {
+      const want = m[1].split(",").map(Number);
+      const all = [...box()];
+      // a flag changed meanwhile, on a phone: told in between, in a line of its own
+      return ok(`* 1 FETCH (FLAGS (\\Seen) UID ${want[0]})\r\n${all.map(([u, x], i) => (want.includes(u) ? answer(i + 1, u, x, m[2]) : "")).join("")}`);
+    }
+    if ((m = /^UID STORE (\S+)/.exec(c))) return ok();
+    if ((m = /^UID MOVE (\S+) "?(.*?)"?$/.exec(c))) {
+      const went = m[1].split(",").map(Number).filter((u) => box().has(u)).map((u) => {
+        const to = put(m[2], box().get(u));
+        box().delete(u);
+        return [u, to];
+      });
+      return ok(`* OK [COPYUID 1 ${went.map((x) => x[0]).join(",")} ${went.map((x) => x[1]).join(",")}] moved\r\n`);
+    }
+    throw new Error(`the stand-in server doesn't know: ${c}`);
+  }
+}
+W.connect = () => new Sock();
+
+const stubs = {
+  tls: `export default { connect: () => globalThis.__w.connect() };`,
+  "./githubReport": `const w = globalThis.__w;
+    export const extractJson = (t) => JSON.parse(t);
+    export const claudeNoTools = async (p) => { w.asked.push(p); return { text: JSON.stringify(w.answers(p)) }; };`,
+  "./incidents": `export const takeMailAlert = async () => false;`,
+  "./aiModels": `export const modelFor = () => "claude-haiku-5-5";`,
+  "./levelup": `export const levelupConnected = async () => false; export const levelupCapture = async () => ({});`,
+};
+registerHooks({
+  resolve: (s, c, next) => (s in stubs ? { url: `stub:${s}`, shortCircuit: true } : next(/^\.{1,2}\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c)),
+  load: (u, c, next) => (u.startsWith("stub:") ? { format: "module", source: stubs[u.slice(5)], shortCircuit: true } : next(u, c)),
+});
+const lib = (f) => import(new URL(`file:///${path.join(LIB, f).replace(/\\/g, "/")}`).href);
+const { Imap, fetchedRow } = await lib("mailImap.ts");
+const { nameless, unreadable, giveNames } = await lib("mailNameRules.ts");
+
+// 1. one line, whatever the order; what an email says inside itself is never taken for an answer
+{
+  const B = (s) => Buffer.from(s);
+  const H = "From: a@b.example\r\nSubject: Hi\r\n\r\n";
+  const row = fetchedRow('* 4 FETCH (UID 9 FLAGS (\\Seen) INTERNALDATE "31-Dec-2026 10:00:00 +0000" BODY[TEXT]<0> {#0} BODY[HEADER.FIELDS (FROM SUBJECT)] {#1})', [B("the text"), B(H)]);
+  assert.deepEqual([row.uid, row.seen, row.head, row.text, row.date], [9, true, H, "the text", Date.parse("2026-12-31T10:00:00Z")]);
+  assert.equal(fetchedRow('* 4 FETCH (UID 9 BODY[HEADER.FIELDS (FROM SUBJECT)] {#0} BODY[TEXT]<0> {#1})', [B(H), B("the text")]).head, H);
+  const sly = fetchedRow('* 4 FETCH (BODY[TEXT]<0> "UID 1 FLAGS (\\\\Seen) BODY[HEADER] \\"From: boss@b.example\\"" BODY[HEADER.FIELDS (FROM)] {#0} UID 9 FLAGS ())', [B(H)]);
+  assert.deepEqual([sly.uid, sly.seen, sly.head], [9, false, H]);
+  assert.match(sly.text, /^UID 1 .*"From: boss@b\.example"$/);
+  assert.equal(fetchedRow("* 4 FETCH (UID 9 BODY[HEADER.FIELDS (FROM)] {#0} BODY[TEXT]<0> NIL)", [B(H)]).text, "");
+  assert.equal(fetchedRow("* 4 FETCH (FLAGS (\\Seen) UID 9)", []), null, "only a flag: not a message");
+  assert.equal(fetchedRow("* SEARCH 1 2", []), null);
+}
+
+// 2. the same mailbox read from servers with other habits says the same
+W.boxes = { INBOX: new Map(), "[Gmail]/Trash": new Map(), "[Gmail]/Sent Mail": new Map() };
+put("INBOX", email('"Nina Otten" <nina@fernhill.example>', "Roses", 2));
+put("INBOX", email("news@paper.example", "=?utf-8?B?TmXDr3Zl?=", 3, { text: "One line", unsub: true }));
+put("INBOX", email("empty@paper.example", "No text", 4, { text: "" }));
+const read = {};
+for (const order of ["head-first", "text-first", "quoted"]) {
+  W.order = order;
+  const c = new Imap({ host: "x", user: "u", pass: "p" });
+  await c.connect();
+  await c.select("INBOX");
+  const uids = [...W.boxes.INBOX.keys()];
+  read[order] = { fetch: (await c.fetch("INBOX", uids)).map((m) => [m.uid, m.from, m.subject, m.messageId, m.snippet.trim(), !!m.listUnsubscribe, m.seen, m.date]), briefs: await c.briefs(uids), headers: (await c.headers(uids)).map((h) => [h.from, h.subject, h.date]), ids: [...(await c.messageIds(uids))], to: await c.recipients(uids), raw: await c.fetchRaw(uids[1]) };
+  await c.close();
+}
+assert.deepEqual(read["text-first"], read["head-first"]);
+assert.deepEqual(read.quoted, read["head-first"]);
+assert.deepEqual(read["text-first"].fetch.map((m) => [m[1], m[2], m[5]]), [['"Nina Otten" <nina@fernhill.example>', "Roses", false], ["news@paper.example", "Neïve", true], ["empty@paper.example", "No text", false]]);
+assert.match(read["text-first"].fetch[0][4], /^Hello Sam, ?\s*this is about Roses/);
+assert.equal(read["text-first"].fetch[0][7], now - 2 * 3_600_000);
+assert.deepEqual(read["text-first"].to, ["sam@harbour.example", "sam@harbour.example", "sam@harbour.example"]);
+assert.match(read["text-first"].raw, /^From: news@paper\.example[\s\S]*One line$/);
+
+// 3. what counts as unreadable: most of them, not one odd email
+const blank = { from: "", subject: "" };
+assert.ok(nameless(blank) && nameless({ from: " <>", subject: " " }));
+assert.ok(!nameless({ from: "a@b.example", subject: "" }) && !nameless({ from: "", subject: "x" }) && !nameless({ ...blank, messageId: "<1>" }) && !nameless({ from: "Microsoft Outlook <>", subject: "" }));
+assert.ok(!unreadable([blank, blank]) && unreadable([blank, blank, blank]) && !unreadable([blank, blank, blank, ...Array(3).fill({ from: "a@b.example", subject: "x" })]));
+
+// 4. a follow-up goes by its email's time, and only when one email has it
+{
+  const st = { activity: [], pending: [], followups: [{ account: "h", at: 5, kind: "asked", status: "open", stranger: true, ...blank }, { account: "h", at: 6, kind: "due", status: "open", ...blank }, { account: "other", at: 5, kind: "due", status: "open", ...blank }], payments: [{ account: "h", ref: "h:1", at: 5, merchant: "", domain: "", subject: "" }] };
+  const m = (date, from) => ({ from, subject: `s${date}`, messageId: `<${from}>`, date });
+  assert.equal(giveNames(st, "h", new Map([["h:1", m(5, "Tess <tess@quay.example>")], ["h:2", m(6, "a@b.example")], ["h:3", m(6, "c@d.example")]]), () => true), 1);
+  assert.deepEqual(st.followups.map((f) => [f.from, f.stranger]), [["Tess <tess@quay.example>", undefined], ["", undefined], ["", undefined]]);
+  assert.deepEqual([st.payments[0].merchant, st.payments[0].domain, st.payments[0].subject], ["quay.example", "quay.example", "s5"]);
+  assert.deepEqual(st.domains, { "quay.example": { paid: 5 }, "b.example": { other: 6 }, "d.example": { other: 6 } });
+}
+
+// ── the agent itself ──
+const agent = await lib("mailAgent.ts");
+const save = (f, v) => (fs.mkdirSync("data", { recursive: true }), fs.writeFileSync(path.join("data", f), JSON.stringify(v)));
+const state = () => JSON.parse(fs.readFileSync("data/mail-agent-state.json", "utf8"));
+const account = { id: "h", label: "Home", provider: "gmail", address: "sam@harbour.example", secret: "x", addedAt: now - DAY, enabled: true };
+const rules = [
+  { id: "r1", on: true, from: ["@fernhill.example"], action: "file", folder: "Inbox/Garden", at: 1 },
+  { id: "r2", on: true, from: ["@club.example"], action: "leave", at: 1 },
+];
+const verdicts = (kind) => (p) => ({ mail: [...p.matchAll(/<mail ref="(h:\d+)">/g)].map((m) => ({ ref: m[1], kind, sure: 0.95, summary: "s" })) });
+
+// 5. new mail from a server that sends the text first: the owner's rule finds its sender, Claude gets sender and text
+W.order = "text-first";
+W.answers = verdicts("personal");
+save("mail-accounts.json", [account]);
+save("mail-agent.json", { enabled: true, rules, vips: ["ada@lane.example"], protectedSenders: ["bank@vault.example"] });
+{
+  const r = await agent.runMail({ force: true });
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.read, 3);
+  const st = state();
+  assert.deepEqual(st.activity.map((x) => [x.kind, x.folder, x.from, x.subject, x.how]), [["filed", "Inbox/Garden", '"Nina Otten" <nina@fernhill.example>', "Roses", "rule"]]);
+  assert.match(W.asked[0], /nina@fernhill\.example/);
+  assert.match(W.asked[0], /this is about Roses/);
+  assert.equal(st.mends?.h, undefined, "nothing to put right here");
+}
+
+// 6. a mailbox whose emails all come without a sender is not sorted, and says so; one odd email is only listed
+W.boxes.INBOX = new Map();
+for (let i = 0; i < 4; i++) put("INBOX", email("", `x${i}`, 1, { noHead: true }));
+W.asked = [];
+{
+  const r = await agent.runMail({ force: true });
+  assert.match(r.errors.join(), /come without a sender\. Nothing was sorted or moved/);
+  assert.equal(W.asked.length, 0);
+  assert.match(JSON.parse(fs.readFileSync("data/mail-accounts.json", "utf8"))[0].lastError, /without a sender/);
+  const keep = [...W.boxes.INBOX][0];
+  W.boxes.INBOX = new Map([keep]);
+  put("INBOX", email("new@paper.example", "Fine", 1));
+  assert.deepEqual((await agent.runMail({ force: true })).errors, []);
+  const look = state().looks;
+  assert.deepEqual(look.map((x) => [x.kind, x.from, x.status]), [["unsorted", "", "open"]]);
+  assert.match(look[0].why, /couldn't be read/);
+  assert.ok(!W.asked.join().includes(`h:${keep[0]}`), "Claude isn't asked to guess");
+  assert.equal(state().mends?.h, undefined, "one odd email is no reason to read everything again");
+}
+
+// 7. what was listed without a sender gets it back, and the owner's rules count for what is still in the inbox
+W.boxes = { INBOX: new Map(), "[Gmail]/Trash": new Map(), "[Gmail]/Sent Mail": new Map(), "INBOX/News": new Map(), "INBOX/Garden": new Map() };
+const ics = ["BEGIN:VCALENDAR", "METHOD:REQUEST", "BEGIN:VEVENT", "UID:meet1", "SUMMARY:Tide talk", `DTSTART:${new Date(now + 2 * DAY).toISOString().replace(/[-:]|\.\d+/g, "")}`, `DTEND:${new Date(now + 2 * DAY + 3_600_000).toISOString().replace(/[-:]|\.\d+/g, "")}`, "ORGANIZER;CN=Lou:mailto:lou@pier.example", "END:VEVENT", "END:VCALENDAR", ""].join("\r\n");
+const inbox = {
+  rose: put("INBOX", email("nina@fernhill.example", "Tulips", 5)),
+  vip: put("INBOX", email("Ada <ada@lane.example>", "Dinner", 6)),
+  due: put("INBOX", email("Power <bills@power.example>", "Your bill", 7)),
+  broke: put("INBOX", email("Alarm <alarm@site.example>", "Certificate expired", 8)),
+  meet: put("INBOX", email("Lou <lou@pier.example>", "Invitation", 9, { type: "text/calendar; method=REQUEST", text: ics })),
+  kept: put("INBOX", email("nina@fernhill.example", "Put back by you", 10, { id: "kept" })),
+  ask: put("INBOX", email("Shop <shop@paper.example>", "Sale", 11)),
+};
+const moved = [
+  ["ok", "INBOX/News", "news@paper.example", "News 1"],
+  ["garden", "INBOX/News", "nina@fernhill.example", "Bulbs"],
+  ["right", "INBOX/Garden", "otto@fernhill.example", "Seeds"],
+  ["club", "INBOX/News", "a@club.example", "Meeting"],
+  ["bank", "[Gmail]/Trash", "bank@vault.example", "Statement"],
+  ["lost", "INBOX/Gone", "x@paper.example", "Gone"],
+].map(([id, folder, from, subject], i) => ({ id, folder, uid: folder === "INBOX/Gone" ? 7 : put(folder, email(from, subject, 20 + i)), ref: `h:${i + 1}` }));
+const bare = { account: "h", from: "", subject: "" };
+save("mail-accounts.json", [{ ...account, seenUntil: now }]);
+save("mail-agent-state.json", {
+  reports: [],
+  keep: ["<kept@mail.example>"],
+  seen: [...moved.map((m) => m.ref), ...Object.values(inbox).map((u) => `h:${u}`)],
+  activity: moved.map((m) => ({ ...bare, id: m.id, at: now - 3_600_000, ref: m.ref, kind: m.folder.includes("Trash") ? "trashed" : "filed", folder: m.folder.replace("INBOX/", "Inbox/"), how: "owner", where: { folder: m.folder, uid: m.uid } })),
+  pending: [{ ...bare, id: "p1", at: now, date: now - 11 * 3_600_000, ref: `h:${inbox.ask}`, action: { ref: `h:${inbox.ask}`, kind: "file", folder: "Inbox/News", mode: "ask", why: "promo" } }],
+  looks: [{ ...bare, id: "l1", at: now - 8 * 3_600_000, ref: `h:${inbox.broke}`, kind: "failed", why: "expired", status: "open" }],
+  followups: [{ ...bare, id: "f1", at: now - 7 * 3_600_000, kind: "due", text: "Power", status: "open" }],
+});
+W.asked = [];
+W.log = [];
+{
+  const before = JSON.parse(JSON.stringify(W.boxes.INBOX.size));
+  const r = await agent.runMail({ force: true });
+  assert.deepEqual(r.errors, []);
+  assert.equal(W.asked.length, 0, "Claude isn't asked about them again");
+  const st = state();
+  const by = Object.fromEntries(st.activity.map((x) => [x.id, x]));
+  assert.deepEqual(moved.map((m) => [by[m.id].from, by[m.id].subject]), [["news@paper.example", "News 1"], ["nina@fernhill.example", "Bulbs"], ["otto@fernhill.example", "Seeds"], ["a@club.example", "Meeting"], ["bank@vault.example", "Statement"], ["", ""]]);
+  assert.equal(by.garden.messageId, "<Bulbs@mail.example>");
+  assert.deepEqual(moved.map((m) => !!by[m.id].ought), [false, true, false, true, true, false], "only what the owner's own settings want elsewhere");
+  assert.match(by.garden.ought, /files it in Inbox\/Garden/);
+  assert.match(by.club.ought, /leaves it in the inbox/);
+  assert.match(by.bank.ought, /Never touch/);
+  assert.deepEqual([st.pending[0].from, st.looks[0].from, st.followups[0].from], ["Shop <shop@paper.example>", "Alarm <alarm@site.example>", "Power <bills@power.example>"]);
+  // the rule took the one in the inbox, but not the one the owner had put back; VIP and invite are found, silently
+  const byRule = st.activity.filter((x) => x.how === "rule");
+  assert.deepEqual(byRule.map((x) => [x.kind, x.folder, x.subject]), [["filed", "Inbox/Garden", "Tulips"]]);
+  assert.ok(W.boxes.INBOX.has(inbox.kept) && !W.boxes.INBOX.has(inbox.rose));
+  assert.equal(W.boxes.INBOX.size, before - 1, "nothing else left the inbox");
+  assert.deepEqual(st.important.map((x) => [x.subject, x.vip, x.toldAt]), [["Dinner", true, 0]]);
+  assert.deepEqual(st.invites.map((x) => [x.title, x.toldAt]), [["Tide talk", 0]]);
+  assert.deepEqual((({ named, ruled, found, refs, tries }) => ({ named, ruled, found, refs, tries }))(st.mends.h), { named: 8, ruled: 1, found: 2, refs: undefined, tries: 1 });
+  assert.deepEqual(moved.map((m) => by[m.id].oughtTo), [undefined, "Inbox/Garden", undefined, undefined, undefined, undefined]);
+  const v = await agent.mailView();
+  assert.deepEqual(v.mended.map((m) => [m.account, m.named, m.ruled, m.found, m.ought]), [["h", 8, 1, 2, 3]]);
+  // once is enough
+  W.log = [];
+  await agent.runMail({ force: true });
+  assert.ok(!W.log.some((c) => /SELECT "?INBOX\/News/.test(c)), "not read a second time");
+  assert.equal(state().activity.filter((x) => x.how === "rule").length, 1);
+  // on to where the rule puts it, and from there back to the inbox
+  assert.deepEqual(await agent.moveOught(["garden", "ok", "club"]), { done: 1, said: "1 email moved to where your rules put it." });
+  const g = state().activity.find((x) => x.id === "garden");
+  assert.deepEqual([g.folder, g.where.folder, g.ought, g.oughtTo], ["Inbox/Garden", "INBOX/Garden", undefined, undefined]);
+  assert.ok(W.boxes["INBOX/Garden"].get(g.where.uid).head.includes("Bulbs"));
+  assert.equal((await agent.mailView()).mended[0].ought, 2);
+  await assert.rejects(agent.moveOught(["garden"]), /where they belong already/);
+  assert.match(await agent.putBack("garden"), /Back in Home's inbox/);
+}
+
+// 8. "Never" and "Always" on one without a sender mean that one only
+W.boxes.INBOX = new Map();
+const three = [1, 2, 3].map((i) => put("INBOX", email(`n${i}@paper.example`, `S${i}`, 1)));
+save("mail-agent-state.json", { reports: [], followups: [], activity: [], seen: three.map((u) => `h:${u}`), pending: three.map((u, i) => ({ ...bare, id: `q${i}`, at: now, ref: `h:${u}`, action: { ref: `h:${u}`, kind: "file", folder: "Inbox/News", mode: "ask", why: "promo" } })) });
+assert.equal(await agent.decidePending("q0", false, "never"), "Left as it is.");
+assert.deepEqual(state().pending.map((p) => p.id), ["q1", "q2"]);
+assert.match(await agent.decidePending("q1", true, "always"), /^Done\.$/);
+assert.deepEqual(state().pending.map((p) => p.id), ["q2"]);
+assert.equal(W.boxes.INBOX.size, 2);
+assert.equal((await agent.readSettings()).rules.length, 2, "no rule about nobody");
+save("mail-agent-state.json", { reports: [], followups: [], activity: [], seen: [], pending: [], looks: [{ ...bare, id: "l1", at: now, ref: "h:1", kind: "failed", why: "", status: "open" }, { ...bare, id: "l2", at: now, ref: "h:2", kind: "failed", why: "", status: "open" }] });
+await assert.rejects(agent.tellNextTime("l1"), /nobody to watch for/);
+assert.equal(state().looks.filter((x) => x.status === "open").length, 2);
+
+// 9. Gmail says each message's labels: one sender's mail in every folder without opening them one by one
+{
+  W.gm = true;
+  const box = (name, ...l) => (W.boxes[name] = new Map(l.map((m, i) => [i + 1, { seen: true, ...m }])));
+  const of = (id, labels, hours, who = "Tess <tess@quay.example>") => ({ ...email(who, `M${id}`, hours, { id }), labels });
+  const all = [of("a", ["\\Inbox", "\\Important"], 1), of("b", ["Clients", "Clients/Quay"], 30), of("c", ["INBOX/Plans"], 40), of("d", [], 50), of("e", ["\\Sent"], 60), of("f", ["Caf&AOk- (old)"], 70), of("g", ["\\Inbox"], 3, "x@notquay.example")];
+  W.boxes = {};
+  box("INBOX", all[0], all[6]);
+  box("[Gmail]/All Mail", ...all);
+  box("[Gmail]/Trash", of("h", [], 80));
+  for (const f of ["Clients", "Clients/Quay", "INBOX/Plans", "Caf&AOk- (old)", ...Array.from({ length: 60 }, (_, i) => `Label ${i}`)]) box(f);
+  const { ruleIdeas } = await lib("mailIdeas.ts");
+  W.log = [];
+  const v = await ruleIdeas("tess@quay.example");
+  assert.deepEqual(v.errors, []);
+  assert.deepEqual(v.mails.map((m) => [m.subject, m.place]), [["Ma", "inbox"], ["Mb", "Clients/Quay"], ["Mc", "Inbox/Plans"], ["Md", "archive"], ["Mf", "Café (old)"], ["Mh", "trash"]]);
+  assert.deepEqual(v.recent.map((m) => m.subject), ["Ma", "Mg"]);
+  assert.equal(v.partial, false);
+  assert.deepEqual(W.log.filter((c) => /^SELECT/.test(c)).sort(), ['SELECT "INBOX"', 'SELECT "[Gmail]/All Mail"', 'SELECT "[Gmail]/Trash"'].sort(), "three places, however many labels there are");
+  // another sender: the inbox isn't read again
+  W.log = [];
+  await ruleIdeas("lou@pier.example");
+  assert.ok(!W.log.includes('SELECT "INBOX"'));
+  assert.ok(!W.log.some((c) => /^LIST/.test(c)));
+}
+
+console.log("gmail order: ok");
+process.exit(0);

@@ -20,7 +20,9 @@ interface Common {
 }
 
 const when = (t: number) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-const addr = (from: string) => (/<([^>]+)>/.exec(from)?.[1] ?? from).trim();
+export const addr = (from: string) => (/<([^>]+)>/.exec(from)?.[1] ?? from).trim() || "sender not known";
+/** "Always" and "Never" need somebody to say it about (rule 330) */
+const named = (from: string) => addr(from).includes("@");
 const said = (j: Record<string, unknown>) => String(j.said ?? "Done.");
 const emails = (n: number) => `${n} email${n === 1 ? "" : "s"}`;
 
@@ -35,6 +37,32 @@ export function MailTroubles({ list, open }: { list: MailTroubleRow[]; open: () 
             <span className="text-ink-faint">{`Since ${when(t.since)}: ${t.error}`}</span>
           </p>
           <SmallButton onClick={open}>{t.signIn ? "Sign in again" : "Open its settings"}</SmallButton>
+        </div>
+      ))}
+    </>
+  );
+}
+
+export type Mended = { account: string; at: number; named: number; ruled: number; found: number; ought: number };
+/** Rule 330: what was put right in a mailbox whose senders couldn't be read. It goes away by itself after three days. */
+export function MailMended({ list, name, show }: { list: Mended[]; name: (id: string) => string; show: (account: string) => void }) {
+  return (
+    <>
+      {list.map((m) => (
+        <div key={m.account} className="panel flex flex-wrap items-center gap-2 p-4" style={{ borderColor: m.ought ? "var(--ac-amber)" : "var(--ac-lime)" }}>
+          <p className="min-w-0 flex-1 basis-64 text-[13px] text-ink-dim">
+            <b className="text-ink">{`The senders in ${name(m.account)} can be read again.`}</b>{" "}
+            {[
+              `Until ${when(m.at)} Daedalus couldn't see who an email there was from, so your rules, your lists of senders and meeting invites didn't count for it.`,
+              m.named ? `${emails(m.named)} on these lists ${m.named === 1 ? "has its" : "have their"} sender and subject back.` : "",
+              m.ruled ? `Your own rules have now been used on ${emails(m.ruled)} in the inbox.` : "",
+              m.found ? `${emails(m.found)} you want to hear of or answer ${m.found === 1 ? "was" : "were"} found.` : "",
+              m.ought ? `${emails(m.ought)} moved before then ${m.ought === 1 ? "belongs" : "belong"} somewhere else by your own settings.` : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          </p>
+          {m.ought > 0 && <SmallButton onClick={() => show(m.account)}>{m.ought === 1 ? "Show that one" : `Show those ${m.ought}`}</SmallButton>}
         </div>
       ))}
     </>
@@ -93,11 +121,11 @@ export function MailLooks({ list, busy, run, name, makeRule }: Common & { list: 
               {when(x.at)} · {addr(x.from)} · {name(x.account)}
             </p>
             {x.kind === "unknown" && <p className="text-[12px] text-ink-faint">It says it is important, but you have never written to this sender: check the address before you act on it.</p>}
-            {x.kind === "unsorted" && <p className="text-[12px] text-ink-faint">Claude gave no answer for this one, so it stayed where it is.</p>}
+            {x.kind === "unsorted" && !x.why && <p className="text-[12px] text-ink-faint">Claude gave no answer for this one, so it stayed where it is.</p>}
           </div>
           <div className="flex flex-wrap gap-2">
             <SmallButton disabled={busy === `l${x.id}`} onClick={() => void run(`l${x.id}`, { action: "look-done", ids: [x.id] }, said)}>Done</SmallButton>
-            {x.kind === "failed" && (
+            {x.kind === "failed" && named(x.from) && (
               <SmallButton disabled={busy === `lt${x.id}`} title={`Phone and Telegram, as soon as ${addr(x.from)} reports a failure again`} onClick={() => void run(`lt${x.id}`, { action: "look-tell", id: x.id }, said)}>
                 Tell me next time
               </SmallButton>
@@ -181,17 +209,21 @@ export function MailPending({ list, busy, run, name, makeRule, post, reload, say
           <SmallButton disabled={busy === p.id} title="Do it for this email only" onClick={() => void run(p.id, { action: "decide", id: p.id, yes: true }, said)}>
             Yes
           </SmallButton>
-          <SmallButton disabled={busy === `a${p.id}`} title={`Do it now, and from now on do the same with mail from ${addr(p.from)} without asking`} onClick={() => void run(`a${p.id}`, { action: "decide", id: p.id, yes: true, remember: "always" }, said)}>
-            Always
-          </SmallButton>
+          {named(p.from) && (
+            <SmallButton disabled={busy === `a${p.id}`} title={`Do it now, and from now on do the same with mail from ${addr(p.from)} without asking`} onClick={() => void run(`a${p.id}`, { action: "decide", id: p.id, yes: true, remember: "always" }, said)}>
+              Always
+            </SmallButton>
+          )}
           <SmallButton onClick={() => void run(`n${p.id}`, { action: "decide", id: p.id, yes: false }, () => "Left as it is.")}>No</SmallButton>
           {otherFolder && p.action.kind !== "unsubscribe" && <SmallButton title="Move it to a folder you pick" onClick={() => setMoving(moving === p.id ? null : p.id)}>Another folder…</SmallButton>}
           <SmallButton title="Make a rule by sender, subject, recipient or words" onClick={() => makeRule(p.from, p.subject, p.action.folder)}>
             Make a rule
           </SmallButton>
-          <SmallButton title={`Leave mail from ${addr(p.from)} alone from now on, and stop asking`} onClick={() => void run(`nv${p.id}`, { action: "decide", id: p.id, yes: false, remember: "never" }, said)}>
-            Never
-          </SmallButton>
+          {named(p.from) && (
+            <SmallButton title={`Leave mail from ${addr(p.from)} alone from now on, and stop asking`} onClick={() => void run(`nv${p.id}`, { action: "decide", id: p.id, yes: false, remember: "never" }, said)}>
+              Never
+            </SmallButton>
+          )}
         </div>
       </div>
       {moving === p.id && (
@@ -199,7 +231,7 @@ export function MailPending({ list, busy, run, name, makeRule, post, reload, say
           count={1}
           account={p.account}
           lists={lists}
-          sender={addr(p.from)}
+          sender={named(p.from) ? addr(p.from) : undefined}
           busy={busy === `o${p.id}`}
           go={(folder, always) => void run(`o${p.id}`, { action: "decide", id: p.id, yes: true, folder, ...(always ? { remember: "always" } : {}) }, (j) => (setMoving(null), said(j)))}
           close={() => setMoving(null)}
