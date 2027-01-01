@@ -11,10 +11,11 @@ import { BANDS, WINDOWS, bandOf, inWindow, tuck, type BandId } from "@/lib/sessi
 import { isShort } from "@/lib/workHoursRules";
 import ShortRuns from "./ShortRuns";
 import { launchSurface } from "@/lib/launchSurface";
-import { PREFILL_MAX } from "@/lib/cardRules";
 import { useHub, SourcePill, ViaTag, StatusDot, HubError, IndexingNote, ago, fmtTokens, timesTitle } from "./common";
 import { SessionDetail, useSessionJobs } from "./SessionPanel";
 import { useParts } from "./useParts";
+import { stubFromLive } from "./liveStub";
+import { useOwnPage } from "./useOwnPage";
 import { FleetSearch, useSessionFilter } from "./ProjectTools";
 
 const WINDOW_KEY = "mc-sessions-window";
@@ -30,26 +31,6 @@ interface Row {
   next?: NextStep;
 }
 
-/** A session the live feed knows about but the session index hasn't caught up with yet. */
-function stubFromLive(l: LiveSession): SessionSummary {
-  return {
-    key: l.key,
-    id: l.key.slice(l.key.indexOf(":") + 1),
-    tool: l.tool,
-    title: l.title,
-    cwd: l.cwd,
-    project: l.project,
-    host: l.host,
-    startedAt: l.since ?? l.lastActivity,
-    updatedAt: l.lastActivity,
-    userTurns: 0,
-    tokensIn: 0,
-    tokensOut: 0,
-    tokensCached: 0,
-    status: l.status,
-  };
-}
-
 /**
  * Sessions: every conversation on every machine in this network, newest first, in time bands: what needs you, what
  * is running now, then what ran within the last 1, 4, 8, 12 and 24 hours, then days (the owner, 2026-12-02). Click
@@ -59,6 +40,7 @@ export default function SessionsSection() {
   const { hub, error, reload } = useHub(30_000);
   const { jobs, reloadJobs } = useSessionJobs();
   const sf = useSessionFilter(hub);
+  const toOwnPage = useOwnPage();
   const [win, setWin] = useState("24h");
   const [q, setQ] = useState("");
   const [openKey, setOpenKey] = useState<string | null>(null);
@@ -68,7 +50,7 @@ export default function SessionsSection() {
   const [live, setLive] = useState<LiveSession[]>([]);
   const [needs, setNeeds] = useState<NeedsItem[]>([]);
   const [suggestions, setSuggestions] = useState<SessionEvent[]>([]);
-  // a "Suggested next" clicked (or ?prompt= from the Board): the reply box starts with it
+  // a "Suggested next" clicked: the reply box starts with it
   const [prefill, setPrefill] = useState<{ key: string; text: string } | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
@@ -78,14 +60,6 @@ export default function SessionsSection() {
       if (w && WINDOWS.some((x) => x.id === w)) setWin(w);
     } catch {
       /* private window */
-    }
-    // /sessions?session=<key>: open that session
-    const k = new URLSearchParams(window.location.search).get("session");
-    if (k) {
-      setOpenKey(k);
-      setWin("all");
-      const pr = new URLSearchParams(window.location.search).get("prompt");
-      if (pr) setPrefill({ key: k, text: pr.slice(0, PREFILL_MAX) });
     }
   }, []);
   const pickWindow = (id: string) => {
@@ -176,7 +150,7 @@ export default function SessionsSection() {
   }, [shown]);
 
   const openSession = (key: string) => {
-    if (!(hub?.sessions ?? []).some((s) => s.key === key)) return;
+    if (!(hub?.sessions ?? []).some((s) => s.key === key) || toOwnPage(key)) return;
     setOpenKey(key);
     if (!shown.some((r) => r.s.key === key)) pickWindow("all");
     setTimeout(() => document.getElementById("fs-" + key)?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
@@ -272,7 +246,7 @@ export default function SessionsSection() {
                   const open = openKey === s.key;
                   const inIndex = (hub?.sessions ?? []).some((x) => x.key === s.key && x.host === s.host);
                   const status = r.needsYou ? "waiting" : r.running ? "running" : s.status === "ended" ? "done" : s.status;
-                  const toggle = () => setOpenKey(open ? null : s.key);
+                  const toggle = () => void ((!open && toOwnPage(s.key)) || setOpenKey(open ? null : s.key));
                   return (
                     <div key={`${s.host}|${s.key}`} id={"fs-" + s.key} className="border-b border-line last:border-b-0">
                       <div
@@ -316,6 +290,7 @@ export default function SessionsSection() {
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
+                                if (toOwnPage(s.key, r.next!.prompt)) return;
                                 setPrefill({ key: s.key, text: r.next!.prompt });
                                 setOpenKey(s.key);
                               }}

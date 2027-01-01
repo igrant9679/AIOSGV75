@@ -71,6 +71,7 @@ const PAGES: Record<string, Glyph> = {
   "/teams-updates": AGENTS.teams,
   "/selftest": g("flask", "cyan"),
   "/watcher": g("eye", "cyan"),
+  "/session": g("chat", "violet"),
 };
 export const pageGlyph = (path: string): Glyph | null => PAGES[path] ?? null;
 

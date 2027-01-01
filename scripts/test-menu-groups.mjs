@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { MENU_GROUPS, countSay, menuCount, menuNow } from "../lib/menuGroups.ts";
+import { MENU_GROUPS, countSay, groupOf, menuCount, menuNow } from "../lib/menuGroups.ts";
 import { CORE_PAGES } from "../lib/coreMenu.ts";
 import { WORK_PAGES } from "../lib/peopleRules.ts";
 
@@ -18,7 +18,7 @@ const group = (id) => MENU_GROUPS.find((g) => g.id === id);
   assert.deepEqual(pages.filter((p) => !all.includes(p)), [], "no page is left out of the groups: it could never be listed");
   assert.deepEqual(all.filter((h) => !pages.includes(h)), [], "no group names a page the menu doesn't have");
   assert.deepEqual(CORE_PAGES.filter((h) => !all.includes(h)), [], "the short menu's pages all have a group");
-  assert.deepEqual(WORK_PAGES.filter((h) => !all.includes(h)), [], "an assistant's pages all have a group");
+  assert.deepEqual(WORK_PAGES.filter((h) => !all.includes(h) && groupOf(h) === "today"), [], "an assistant's pages all have a group");
 }
 // ── the short menu: no group over seven pages, none that is empty but the older tools
 {

@@ -1,6 +1,7 @@
 "use client";
 
 import Product from "@/components/Product";
+import { sessionHref } from "@/lib/sessionAddress";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import AccountPin from "./AccountPin";
 import OutputsPanel from "./OutputsPanel";
@@ -715,7 +716,7 @@ function TaskCard({ t, places, act, busy, showStatus, area }: { t: RepoTask; pla
             </div>
           )}
           {t.result.key && (
-            <a href={`/projects?session=${encodeURIComponent(t.result.key)}`} className="font-mono text-[10px] underline" style={{ color: ACCENTS.magenta.base }}>
+            <a href={sessionHref(t.result.key)} className="font-mono text-[10px] underline" style={{ color: ACCENTS.magenta.base }}>
               open the session
             </a>
           )}

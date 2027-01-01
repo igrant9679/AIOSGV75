@@ -1,6 +1,7 @@
 "use client";
 
 import { counted } from "@/lib/countWords";
+import { sessionHref } from "@/lib/sessionAddress";
 import Link from "next/link";
 import { useProductName } from "../useNetSettings";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -32,7 +33,6 @@ const dur = (ms: number) => {
   return `${Math.floor(m / 60)} h ${m % 60} min`;
 };
 
-export const sessionHref = (key: string) => `/projects?session=${encodeURIComponent(key)}`;
 
 function usePoll<T extends object>(url: string, ms: number, what: string): { data: T | null; error: string | null; reload: () => Promise<void> } {
   const [data, setData] = useState<T | null>(null);

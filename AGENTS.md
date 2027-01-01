@@ -114,6 +114,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `answerPartsRules.ts` + `answerParts.ts` (a page that looks again gets only the parts that changed; the page's side is components/hub/useParts.ts; rule 286),
   `growingFile.ts` (a session's transcript is read on from where the last reading stopped; every reader of one goes through it; rule 287),
   `longFiles.ts` (bookmarks at the last steps of very long transcripts; rule 341),
+  `sessionAddress.ts` + `threadStepsRules.ts` + `components/hub/SessionPage.tsx` + `ThreadEntries.tsx` + `useThread.ts` + `useEnd.ts` (a session's own
+  page: its address, its steps folded, its conversation, and how it stays at the newest words; rule 343),
   `threadPartsRules.ts` (the session page's conversation: what is folded away is left out, and only its blocks that changed travel; rule 318),
   `runQuiet.ts` + `onPath.ts` + `computerName.ts` (another program is run, or looked for, without the server waiting for it; rule 295),
   `plainStart.ts` (a program that is given someone's words gets them exactly as they are, with no shell in between; rule 314),
@@ -5985,6 +5987,21 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       offers "Engine" only when a model of the owner's choice answers.
     - scripts/phone-widths.mjs also finds what sticks out of its own card. A flex row's list or field needs `min-width: 0`.
     Test: scripts/test-kept-words.mjs.
+343. **A session opens on a page of its own, at its newest words.** (2027-01-01, by opening a session from an alert at 390 px. It stood 1,600 px down a page
+    called Projects, under eight buttons, in a box that scrolled inside the page; each step had a row of its own, so a turn of 40 steps hid the
+    sentence before it; the reply box was further down still.)
+    - `/session?key=…[&prompt=…]` (components/hub/SessionPage.tsx). EVERY link to a session goes through `sessionHref` (lib/sessionAddress.ts; a file that
+      must stay without imports writes `/session?key=` out). next.config.ts sends the old `/projects?session=` and `/sessions?session=` there: alerts and
+      notes that are already out keep working.
+    - Steps that follow each other are ONE row (`rowsOf`, lib/threadStepsRules.ts): how many, how many didn't work, the last one's words. A step of an
+      add-on is named in plain words (`rowWords`); its exact name is inside.
+    - The page opens at the end and follows it only while the reader is there (components/hub/useEnd.ts). Nothing that opens, loads or arrives moves what
+      somebody reads.
+    - The reply box stands at the foot of the screen; what else can be done is behind **More**. Several questions an Autopilot run keeps are one line
+      there, unless the run waits for an answer (`asksFolded`): they pushed the newest words off the screen.
+    - In a list a session still opens in its place at a desk; on a phone the row leads to the page (`useOwnPage`).
+    - A page about ONE thing names itself in the bar and on the browser's tab: `useNamePage` (components/usePageName.ts).
+    Test: scripts/test-session-page.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

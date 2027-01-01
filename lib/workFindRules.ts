@@ -56,7 +56,7 @@ const who = (t: FindableTask) =>
 export function whereItIs(t: FindableTask): string {
   const parts: string[] = [];
   if (t.result?.text) parts.push(`Its result is on the Work page (open the task${t.archived ? " under Archived" : ""}).`);
-  if (t.result?.key) parts.push(`The session that did it opens from Sessions or Projects (/sessions?session=${t.result.key}).`);
+  if (t.result?.key) parts.push(`The session that did it opens on a page of its own (/session?key=${t.result.key}).`);
   if (t.result?.error) parts.push(`It failed: ${t.result.error.slice(0, 200)}`);
   if (!t.job && !t.result) {
     const marked = (t.history ?? []).find((h) => /→ done|done in LevelUp/.test(h.what));

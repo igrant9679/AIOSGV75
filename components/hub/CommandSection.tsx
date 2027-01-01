@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { sessionHref } from "@/lib/sessionAddress";
 import { useMemo } from "react";
 import Panel from "../ui/Panel";
 import GlowTile from "../ui/GlowTile";
@@ -42,8 +43,8 @@ export default function CommandSection() {
     const needs: { key: string; label: string; detail: string; ts: number; href: string; accent: "amber" | "rose" | "lime"; eventIds?: string[] }[] = [
       ...alerts.items,
       ...waitingSessions
-        .filter((i) => !alerted.has(`/projects?session=${encodeURIComponent(i.id)}`))
-        .map((i) => ({ key: i.id, label: `${i.agent} is waiting for you`, detail: i.title, ts: i.ts, href: `/projects?session=${encodeURIComponent(i.id)}`, accent: "amber" as const })),
+        .filter((i) => !alerted.has(sessionHref(i.id)))
+        .map((i) => ({ key: i.id, label: `${i.agent} is waiting for you`, detail: i.title, ts: i.ts, href: sessionHref(i.id), accent: "amber" as const })),
       ...hub.attention.map((a) => ({
         key: `${a.kind}:${a.id}`,
         label: a.label,

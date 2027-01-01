@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { sessionHref } from "@/lib/sessionAddress";
 import Link from "next/link";
 import BuiltinAgents from "./hub/BuiltinAgents";
 import Markdown from "./Markdown";
@@ -276,7 +277,7 @@ export default function AgentsFleetSection() {
                 {open === a.id && last?.summary && (
                   <div className="max-h-64 overflow-y-auto rounded-lg border border-line px-3 py-2 text-[12px]">
                     <Markdown>{last.summary}</Markdown>
-                    {last.key && <Link href={`/projects?session=${encodeURIComponent(last.key)}`} className="text-[11px] underline">open the session</Link>}
+                    {last.key && <Link href={sessionHref(last.key)} className="text-[11px] underline">open the session</Link>}
                   </div>
                 )}
                 <div className="flex flex-wrap items-center gap-2 pt-1">

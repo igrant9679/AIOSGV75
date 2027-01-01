@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties, ReactNode } from "react";
+import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { MotionConfig } from "framer-motion";
 import { useAppearance } from "./useAppearance";
@@ -29,6 +29,7 @@ import VersionWatch from "./VersionWatch";
 import { ModuleGate } from "./useModules";
 import { PersonGate } from "./hub/PeoplePanel";
 import AppChrome from "./AppChrome";
+import { noteHere } from "./usePageName";
 
 /** Agent chat routes get a FULL theme takeover — the whole sky in their color. */
 const TAKEOVER_ROUTES = new Set(["/auto", "/claude", "/openclaw", "/hermes"]);
@@ -40,6 +41,7 @@ const TAKEOVER_ROUTES = new Set(["/auto", "/claude", "/openclaw", "/hermes"]);
 function DeckFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { registry } = useMission();
+  useEffect(() => noteHere(pathname), [pathname]); // for a page's way back (rule 343)
 
   const agentId = pathname.startsWith("/agent/") ? pathname.split("/")[2] : null;
   let accent: Accent | undefined = ROUTE_ACCENTS[pathname];

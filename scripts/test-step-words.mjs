@@ -57,5 +57,10 @@ for (const x of [undefined, null, 3, "text", [], { file_path: 4 }, { command: nu
 // a session's page keeps the tool's name and the exact call where nothing describes it
 assert.equal(rowWords("Bash", { command: "npm test", description: "run all tests" }, "Bash: npm test"), "Bash: Run all tests");
 assert.equal(rowWords("Bash", { command: "npm test" }, "Bash: npm test"), "Bash: npm test");
+// rule 343: a connector's step is named by what it asks for, not by its number
+assert.equal(rowWords("mcp__1ffeb963-4944-481c-9522-5d1beb5570d9__daedalus_versions", { network: "x" }, "mcp__1ffeb963-4944-481c-9522-5d1beb5570d9__daedalus_versions"), "Asking Daedalus: versions");
+assert.equal(rowWords("mcp__1ffeb963-4944-481c-9522-5d1beb5570d9__ask_daedalus", {}, "x"), "Asking Daedalus");
+assert.equal(rowWords("mcp__1ffeb963-4944-481c-9522-5d1beb5570d9__list_labels", {}, "x"), "Using a connected app: list labels");
+assert.equal(rowWords("mcp__Claude_Browser__navigate", { url: "http://localhost:3000/x" }, "x"), "Opening localhost:3000 in a browser");
 assert.equal(rowWords("Agent", { description: "x", prompt: "y" }, "Agent: x"), "Agent: x");
 console.log("step-words: ok");

@@ -1,6 +1,7 @@
 "use client";
 
 import Product from "@/components/Product";
+import { sessionHref } from "@/lib/sessionAddress";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Markdown from "./Markdown";
@@ -490,7 +491,7 @@ export default function HubSection() {
                         {it.key && (
                           <>
                             {" · "}
-                            <Link href={`/sessions?session=${encodeURIComponent(it.key)}`} className="text-[11px] text-ink-faint underline">
+                            <Link href={sessionHref(it.key)} className="text-[11px] text-ink-faint underline">
                               thread
                             </Link>
                           </>
@@ -508,7 +509,7 @@ export default function HubSection() {
                     {t.job.key && (
                       <>
                         {" · "}
-                        <Link href={`/projects?session=${encodeURIComponent(t.job.key)}`} className="underline">
+                        <Link href={sessionHref(t.job.key)} className="underline">
                           open the session
                         </Link>
                       </>

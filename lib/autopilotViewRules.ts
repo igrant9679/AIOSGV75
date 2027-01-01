@@ -83,6 +83,8 @@ export const openAsks = (p: Pick<PilotView, "forMe">): PilotView["forMe"] => p.f
 export const isOn = (p: Pick<PilotView, "state">): boolean => p.state === "running" || p.state === "held";
 /** it can't go on before the owner does something */
 export const isBlocked = (p: PilotView): boolean => isOn(p) && p.rest?.kind === "you" && !under(p.sent) && !p.forMe.some((x) => under(x.sent) && x.sent!.what === "answer");
+/** rule 343: on a session's own page its newest words stand just above the questions it keeps: several are one line there, unless it waits for an answer */
+export const asksFolded = (p: PilotView): boolean => openAsks(p).length > 1 && !isBlocked(p);
 /** Rule 305: it stands still, and nothing but the owner ends that. */
 export const SHUT = "Close that window";
 export const isStuck = (p: PilotView): boolean => p.state === "running" && !p.rest && Boolean(p.stuck) && !under(p.sent);
@@ -341,7 +343,7 @@ export function pilotItems(pilots: PilotView[], now: number) {
     const at = { host: p.host, id: p.id };
     const quiet = isQuiet(p, now);
     const asks = openAsks(p);
-    const base = { kind: "agent" as const, title: p.title, machine: p.label, href: p.key ? `/projects?session=${encodeURIComponent(p.key)}` : `/workbench?folder=${encodeURIComponent(p.folder)}&host=${encodeURIComponent(p.host)}` };
+    const base = { kind: "agent" as const, title: p.title, machine: p.label, href: p.key ? `/session?key=${encodeURIComponent(p.key)}` : `/workbench?folder=${encodeURIComponent(p.folder)}&host=${encodeURIComponent(p.host)}` };
     const stop = post("Stop", { action: "stop", ...at }, "Autopilot stopped. A turn already running finishes; nothing new is sent.", "danger");
     if (isOn(p)) {
       const blocked = isBlocked(p);

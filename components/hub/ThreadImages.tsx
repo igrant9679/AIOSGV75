@@ -35,8 +35,8 @@ function Lightbox({ src, caption, onClose }: { src: string; caption?: string; on
   );
 }
 
-/** Thumbnails of one entry's pictures; click one to see it full size. */
-export function ThreadImages({ refs, base, caption }: { refs: string[]; base?: string | null; caption?: string }) {
+/** Thumbnails of one entry's pictures; click one to see it full size. `small`, `more`: those of a closed row of steps (rule 343). */
+export function ThreadImages({ refs, base, caption, small, more }: { refs: string[]; base?: string | null; caption?: string; small?: boolean; more?: string }) {
   const [open, setOpen] = useState<string | null>(null);
   if (!refs.length) return null;
   if (!base) {
@@ -53,10 +53,11 @@ export function ThreadImages({ refs, base, caption }: { refs: string[]; base?: s
         return (
           <button key={r} type="button" onClick={() => setOpen(src)} title="Click to enlarge" className="cursor-zoom-in overflow-hidden rounded-lg border border-line bg-black/[0.08]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={src} alt={caption ?? "Picture from the session"} loading="lazy" className="block max-h-44 max-w-[320px] object-contain" />
+            <img src={src} alt={caption ?? "Picture from the session"} loading="lazy" className={small ? "block h-20 w-28 object-cover object-top" : "block max-h-44 max-w-[min(320px,100%)] object-contain"} />
           </button>
         );
       })}
+      {more && <span className="self-end text-[11px] text-ink-faint">{more}</span>}
       {open && <Lightbox src={open} caption={caption} onClose={() => setOpen(null)} />}
     </div>
   );

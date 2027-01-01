@@ -10,6 +10,7 @@ import { APPEARANCE_EVENT } from "@/lib/appearance";
 import { metaForPath } from "@/lib/accents";
 import { MeBadge } from "./hub/PeoplePanel";
 import { usePastHeader } from "./usePastHeader";
+import { usePageName } from "./usePageName";
 
 /**
  * The Studio frame's top bar (Appearance → Frame → Studio): the page's title, one search box that opens the
@@ -21,6 +22,8 @@ import { usePastHeader } from "./usePastHeader";
 export default function TopBar() {
   const pathname = usePathname();
   const meta = metaForPath(pathname);
+  // a page about one thing bears that thing's name (rule 343)
+  const name = usePageName();
   const { system, agents } = useMission();
   const [theme, setTheme] = useState("light");
 
@@ -49,7 +52,7 @@ export default function TopBar() {
   const missing = system ? engines.filter((e) => !e.ok) : [];
   return (
     <div className="studio-only studio-bar" data-past={past ? "" : undefined}>
-      <h1 className="studio-bar-title">{meta.title}</h1>
+      <h1 className="studio-bar-title" title={name ?? undefined}>{name ?? meta.title}</h1>
       <MeBadge />
       <span className="flex-1" />
       <button type="button" className="studio-search" onClick={() => window.dispatchEvent(new Event("mc-open-palette"))} aria-label="Find anything, or ask how">

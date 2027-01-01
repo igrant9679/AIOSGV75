@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.45",
+  version: "6.46",
 };
 
 const SUMMARY = [
@@ -47,6 +47,18 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "A session has a page of its own (1 Jan)",
+    intro: "Found by opening a session from an alert on a phone-sized screen: it stood far down a page called Projects, under eight buttons, and its newest words and the reply box were further down still (rule 343). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "It opens like a conversation", date: "1 Jan", what: "At its newest words, with its name at the top and the reply box at the foot of the screen. While you read further up nothing moves; a button leads back to the newest words." },
+      { name: "Steps are one row", date: "1 Jan", what: "What a session does between two sentences is one row: how many steps, how many didn't work, and the last one in words. A tap shows each of them, with its pictures." },
+      { name: "Every link leads there", date: "1 Jan", what: "Cards in the Inbox, alerts, the Hub, the quick search, Work and the Autopilot runs. Older links still work. On a phone a tap on a session in a list opens its page; at a computer it opens in its place, with a link to the page." },
+      { name: "The rest is behind More", date: "1 Jan", what: "Rename, move to another machine, stop, open its folder and the other buttons. What it may do, the model and when it gets your reply stand behind one button beside the reply box, which says what is chosen." },
+      { name: "An Autopilot run's questions", date: "1 Jan", what: "Several questions it keeps for you are one line on this page, so the newest words stay in sight. They stand open when the run waits for your answer, and in the Inbox as before." },
+      { name: "A message that stood there as unread", date: "1 Jan", what: "A reply the session had read long ago could still be shown as waiting for its turn to end, when the conversation was too long to be shown whole. Put right." },
+    ],
+  },
   {
     title: "What you are writing isn't lost (1 Jan)",
     intro: "Found by typing a job into the Hub on a phone-sized screen: the return key sent it half-written, the box stayed two lines high, and a choice ran off the screen (rule 342). Built and tested on 1 January, not released yet.",
@@ -2223,6 +2235,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.46: a session opens on a page of its own, at its newest words (rule 343)." },
   { date: "1 Jan 2027", change: "6.45: unsent words are kept, return on a phone starts a new line, and the Ask card fits a phone (rule 342)." },
   { date: "1 Jan 2027", change: "6.44: long conversations open from a bookmark at their last steps, also after an update (rule 341)." },
   { date: "1 Jan 2027", change: "6.43: Analytics shows how full each plan is; Networks as cards; the spend page without empty months; a build's helpers are named (rule 340)." },

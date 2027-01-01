@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { sessionHref } from "@/lib/sessionAddress";
 import Link from "next/link";
 import Markdown from "../Markdown";
 import { ago } from "./common";
@@ -178,7 +179,7 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
                       {e.job.key && (
                         <>
                           {" · "}
-                          <Link href={`/projects?session=${encodeURIComponent(e.job.key)}`} className="underline">
+                          <Link href={sessionHref(e.job.key)} className="underline">
                             open the session
                           </Link>
                         </>
@@ -193,7 +194,7 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
                           {it.key && (
                             <>
                               {" · "}
-                              <Link href={`/sessions?session=${encodeURIComponent(it.key)}`} className="text-[11px] text-ink-faint underline">
+                              <Link href={sessionHref(it.key)} className="text-[11px] text-ink-faint underline">
                                 thread
                               </Link>
                             </>

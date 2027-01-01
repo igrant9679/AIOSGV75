@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { sessionHref } from "@/lib/sessionAddress";
 import Link from "next/link";
 import type { FlowRequest, FlowStage, StepState } from "@/lib/flowRules";
 
@@ -61,7 +62,7 @@ export function RequestTrail({ r, compact }: { r: FlowRequest; compact?: boolean
       )}
       <div className="flex flex-wrap gap-3 text-[11px]">
         {r.result?.sessionKey && (
-          <Link href={`/sessions?session=${encodeURIComponent(r.result.sessionKey)}`} className="text-ink-dim underline hover:text-ink">
+          <Link href={sessionHref(r.result.sessionKey)} className="text-ink-dim underline hover:text-ink">
             Open the thread
           </Link>
         )}

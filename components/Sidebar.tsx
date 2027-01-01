@@ -173,7 +173,7 @@ export default function Sidebar() {
   };
 
   const renderItem = (item: NavItem) => {
-    const active = pathname === item.href;
+    const active = pathname === item.href || (item.href === "/sessions" && pathname === "/session");
     const c = ACCENTS[item.accent];
     const Icon = item.icon;
     const mark = markFor(item);

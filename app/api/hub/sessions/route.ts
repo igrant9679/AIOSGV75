@@ -79,7 +79,7 @@ export async function GET(req: Request) {
           const entry = r.entry ?? (r.entries ? entryOf({ entries: r.entries, total: r.total ?? r.entries.length }, step, at) : null);
           return entry ? Response.json({ entry }) : NO_STEP();
         }
-        return threadFor(url, await peerFetch<Thread>(host, `${ask}${url.searchParams.get("light") ? "&light=1" : ""}`, { timeoutMs: 8_000 }));
+        return threadFor(url, await peerFetch<Thread>(host, `${ask}${url.searchParams.get("light") ? "&light=1" : ""}${url.searchParams.get("limit") === "0" ? "&limit=0" : ""}`, { timeoutMs: 8_000 }));
       } catch (e) {
         const lan = e instanceof PeerUnavailable;
         return Response.json({ error: (e as Error).message, lan: !lan }, { status: lan ? 503 : 502 });

@@ -108,12 +108,14 @@ const start = (s: string | undefined) => String(s ?? "").replace(/\s+/g, " ").tr
 /**
  * What went into a session's window and stands nowhere in its thread yet, because the session hasn't read it (rule 293): its page
  * shows it below the thread until then. A long step can take minutes, and the message seemed to be gone. `typed` = the messages in
- * its thread, `working` = it is in a turn (an idle one reads it within seconds).
+ * its thread, `working` = it is in a turn (an idle one reads it within seconds). `from` = the time of the oldest entry the page has, when it
+ * hasn't all of them: where a message from before that stands can't be seen, and it was read long ago (rule 343).
  */
-export function unreadOf<J extends HandedJob & { prompt?: string; origin?: string }>(jobs: J[], key: string, typed: { ts: number; text: string }[], working: boolean, now: number): J[] {
+export function unreadOf<J extends HandedJob & { prompt?: string; origin?: string }>(jobs: J[], key: string, typed: { ts: number; text: string }[], working: boolean, now: number, from = 0): J[] {
   return jobs.filter((j) => {
     if (!handedOver(j) || j.key !== key || j.readAt || j.origin === "autopilot") return false;
     const sent = j.finishedAt ?? j.createdAt ?? 0;
+    if (sent < from) return false;
     const own = start(j.prompt);
     // a skill ("/name …") stands in the record in other words
     if (now - sent > (working && !own.startsWith("/") ? LONGEST_MS : 60_000)) return false;

@@ -17,6 +17,7 @@ import { BulkBar, FleetSearch, useSessionFilter } from "./ProjectTools";
 import { NewProjectPanel } from "./NewProject";
 import { ProjectHomesPanel } from "./ProjectHomes";
 import { useParts } from "./useParts";
+import { useOwnPage } from "./useOwnPage";
 import { Sparkbars, perWeek } from "./Charts";
 import { isShort } from "@/lib/workHoursRules";
 import { clip } from "@/lib/notifyLogRules";
@@ -177,7 +178,7 @@ export default function ProjectsSection() {
   const sessionSort = useSort<SessionSummary>("project-sessions", SESSION_SORTS);
   const sf = useSessionFilter(hub);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [pendingOpen, setPendingOpen] = useState<string | null>(null);
+  const toOwnPage = useOwnPage();
   // sessions waiting on you (a permission prompt, or a reply that asked you to sign in / approve / answer: rule 68)
   const [waiting, setWaiting] = useState<Map<string, NeedsItem>>(new Map());
   const askEvents = useParts<Partial<EventsView>>("/api/hub/events", "session alerts");
@@ -195,10 +196,8 @@ export default function ProjectsSection() {
     };
   }, [askEvents]);
 
-  // /projects?session=<key> (links from Command, alerts, notifications): open that session
+  // /projects?session=<key>, as links said before, leads to the session's own page (rule 343, next.config.ts)
   useEffect(() => {
-    const k = new URLSearchParams(window.location.search).get("session");
-    if (k) setPendingOpen(k);
     // /projects?project=<name> (the quick search): that project
     const p = new URLSearchParams(window.location.search).get("project");
     if (p) setSelected(p);
@@ -270,20 +269,14 @@ export default function ProjectsSection() {
   /** Jump to a session (e.g. one a reply forked into): select its project and open it. */
   const openSession = (key: string) => {
     const s = hub?.sessions.find((x) => x.key === key);
-    if (!s) return false;
+    if (!s || toOwnPage(key)) return;
     if (s.hidden) setShowHidden(true);
     if (isShort(s)) setShowShort(true);
     if (sf.active && !sf.apply([s]).length) sf.clear();
     setSelected(s.project);
     setOpenKey(key);
     setTimeout(() => document.getElementById("session-" + key)?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
-    return true;
   };
-
-  useEffect(() => {
-    if (pendingOpen && hub && openSession(pendingOpen)) setPendingOpen(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingOpen, hub]);
 
   const projectAction = async (what: "terminal" | "folder" | "editor") => {
     setProjMsg("…");
@@ -542,17 +535,18 @@ export default function ProjectsSection() {
                   <p className="pb-2 font-mono text-[10px] text-ink-faint">Click a session to open it: full thread, reply, open in a terminal or its folder, move or hide.</p>
                   {visible.map((s) => {
                     const open = openKey === s.key;
+                    const toggle = () => void ((!open && toOwnPage(s.key)) || setOpenKey(open ? null : s.key));
                     return (
                     <div key={s.key} id={"session-" + s.key} className="border-b border-line last:border-b-0">
                       <div
                         role="button"
                         tabIndex={0}
                         aria-expanded={open}
-                        onClick={() => setOpenKey(open ? null : s.key)}
+                        onClick={toggle}
                         onKeyDown={(e) => {
                           if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
                             e.preventDefault();
-                            setOpenKey(open ? null : s.key);
+                            toggle();
                           }
                         }}
                         className="-mx-2 flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 transition-colors hover:bg-white/[0.03]"

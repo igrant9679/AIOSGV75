@@ -86,6 +86,7 @@ test("every page has its title and can be found by its name", () => {
   const chatPages = ["/auto", "/claude", "/openclaw", "/hermes"];
   for (const p of fixed) {
     assert.ok(ROUTE_META[p], `${p} has no title in lib/accents.ts`);
+    if (p === "/session") continue; // one session's page: found by the session's own name (rule 343)
     assert.ok(chatPages.includes(p) || FIND_PAGES.some((x) => x.href === p), `${p} isn't in lib/quickFindItems.ts`);
   }
   assert.equal(metaForPath("/_not-found").title, metaForPath("/email").title, "the server's page and the browser's say the same");

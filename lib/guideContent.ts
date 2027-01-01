@@ -235,7 +235,7 @@ Settings are stored in this browser (\`localStorage\`: \`mc-appearance\`, theme 
 - **Filters** — open/closed, machine, tool, where it was started; **Save filter** keeps one as a chip ("Open sessions on IdrisLegion7").
 - **Select** sessions with their checkboxes to hide, unhide or move them to a project together.
 - **Move to another machine…** (a Claude Code session on this machine) / **Bring to this machine…** (one on another machine) — copies the whole conversation into Claude Code there, with folder paths changed to where the project lives on that machine, optionally opens it in a terminal there, and hides the original. The project files aren't copied: the folder must exist there.
-- Links like /projects?session=<id> (from alerts and notifications) open that session directly.
+- A session also opens on a page of its own (rule 343): "Open on its own page", and every link, alert and card that names a session leads there. It opens at its newest words, with the reply box at the foot of the screen; **More** at the top holds the buttons above. On a phone a tap on a session in a list goes there at once.
 
 **What the other machine must allow** — replies, new sessions, full threads, Stop and moving sessions all need **Replies from my other machines** turned on on the machine that has the session (Fleet → Sharing): **Answers only** or **Answers + file edits**. Each machine only acts on its own sessions and folders and never grants more than its setting.
 

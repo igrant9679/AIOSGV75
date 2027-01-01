@@ -1,6 +1,7 @@
 "use client";
 
 import { counted } from "@/lib/countWords";
+import { sessionHref } from "@/lib/sessionAddress";
 import { BypassPermissions } from "./BypassPermissions";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useProductName } from "../useNetSettings";
@@ -569,7 +570,7 @@ export function SessionAlertsWatcher() {
           note.onclick = () => {
             window.focus();
             // a question: the Inbox with it on top (rule 258); a finished one: the session itself
-            window.location.href = n.reason === "waiting" ? askHref({ id: `needs:${n.id}`, sessionKey: n.key }) : `/projects?session=${encodeURIComponent(n.key)}`;
+            window.location.href = n.reason === "waiting" ? askHref({ id: `needs:${n.id}`, sessionKey: n.key }) : sessionHref(n.key);
           };
         }
         localStorage.setItem("mc-alerts-seen", JSON.stringify([...seen.current].slice(-300)));

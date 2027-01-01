@@ -623,7 +623,7 @@ async function routes(): Promise<Record<string, Handler>> {
         if (!entry) throw Object.assign(new Error("That step isn't in the session any more."), { status: 404 });
         return { entry };
       }
-      const t = await actions.localThread(q.get("key") ?? "");
+      const t = await actions.localThread(q.get("key") ?? "", q.get("limit") === "0" ? 0 : undefined);
       if (!t) throw Object.assign(new Error("That session isn't on this machine."), { status: 404 });
       return q.get("light") ? { ...t, entries: t.entries.map(lighten) } : t;
     },

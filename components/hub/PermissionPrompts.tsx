@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { sessionHref } from "@/lib/sessionAddress";
 import { ACCENTS } from "@/lib/accents";
 import type { PermissionRequest } from "@/lib/permissions";
 import { foldedSaid, inTurn, leftSaid, onThisClock, PROMPTS_WIDE, standing } from "@/lib/promptCardRules";
@@ -169,7 +170,7 @@ export default function PermissionPrompts() {
               >
                 Deny
               </button>
-              <a href={`/projects?session=${encodeURIComponent(p.key)}`} className="flex h-11 items-center px-1 font-mono text-[10px] text-ink-faint underline sm:h-8">
+              <a href={sessionHref(p.key)} className="flex h-11 items-center px-1 font-mono text-[10px] text-ink-faint underline sm:h-8">
                 session
               </a>
               {i === 0 && (

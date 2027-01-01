@@ -75,6 +75,11 @@ await t("it says since when, not for the minute an update takes; and doesn't cla
   assert.match(V.pilotItems([run({ quiet: now - 14 * MIN })], now)[0].detail, /^Kitchen hasn't answered since 7:46 PM\. What you see here is from then\. /);
   assert.match(V.pilotLines([run({ quiet: now - 14 * MIN })], now)[0], /Kitchen hasn't answered since 7:46 PM\. .*It keeps 2 questions for the owner\.$/);
 });
+await t("rule 343: several questions are one line on the session's own page, one question or a run that waits for its answer isn't", () => {
+  assert.equal(V.asksFolded(run()), true);
+  assert.equal(V.asksFolded(run({ forMe: [q("f-aaaa1")] })), false);
+  assert.equal(V.asksFolded(run({ state: "held", rest: { kind: "you", why: "It can't go on before you answer.", at: now } })), false);
+});
 await t("what was answered meanwhile is off the list and says so; what wasn't taken there comes back with the reason", () => {
   const row = (more) => ({ host: "PC2", id: "ap-abcd12", item: "f-aaaa1", what: "answer", text: "12 euros", at: now - 8 * MIN, ...more });
   const [p] = V.withSent([run({ quiet: now - 14 * MIN })], [row({ here: true })]);

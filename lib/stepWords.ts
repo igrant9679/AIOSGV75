@@ -126,8 +126,17 @@ export function stepWords(name: string, input: unknown): string {
   return words ? `Using ${from}: ${words}` : `Using ${from}`;
 }
 
-/** The line in a session's page: the tool, then its description when it has one; `exact` is what stands there without one. */
+/**
+ * The line in a session's page: the tool, then its description when it has one; `exact` is what stands there without one.
+ * A tool of an add-on in plain words (rule 343): "mcp__1ffeb963-…__daedalus_versions" filled the line with a number. Its exact
+ * name stands under the line once it is opened.
+ */
 export function rowWords(name: string, input: unknown, exact: string): string {
   const d = obj(input).description;
+  if (addOn(name)) {
+    const says = stepWords(name, input);
+    const what = /^(?:ask_)?daedalus_?(.*)$/i.exec(addOn(name)!.what)?.[1].replace(/[_-]+/g, " ").trim();
+    return says === "Asking Daedalus" && what ? `${says}: ${what}` : says;
+  }
   return /^(Bash|PowerShell)$/.test(name) && typeof d === "string" && d.trim() ? `${name}: ${clip(first(flat(d)), 160)}` : exact;
 }

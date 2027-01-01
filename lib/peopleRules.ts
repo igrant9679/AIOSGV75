@@ -37,7 +37,7 @@ export const ROLE_WHAT: Record<Role, string> = {
  * The pages a member or viewer is shown: the work. Everything else is the owner's and leaves their menu.
  * This is tidiness, not protection: what they may CHANGE is `roleAllows`, enforced on the machine.
  */
-export const WORK_PAGES = ["/projects", "/workbench", "/inbox", "/work", "/sessions", "/city", "/flow", "/tools", "/github", "/guide"];
+export const WORK_PAGES = ["/projects", "/workbench", "/inbox", "/work", "/sessions", "/session", "/city", "/flow", "/tools", "/github", "/guide"];
 /** Where a member or viewer starts. */
 export const WORK_HOME = "/projects";
 export function pageShown(role: Role | undefined, href: string): boolean {

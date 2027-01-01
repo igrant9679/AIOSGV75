@@ -134,7 +134,7 @@ t("nothing was changed is said only when that is known", () => {
 
 t("change it first opens the session with the words in the box, when they fit", () => {
   const u = new URL(`http://x${C.changeItHref(job())}`);
-  assert.equal(u.searchParams.get("session"), "claude:25d3");
+  assert.equal(u.pathname + u.searchParams.get("key"), "/sessionclaude:25d3");
   assert.equal(u.searchParams.get("prompt"), words);
   assert.equal(C.changeItHref(job({ prompt: "x".repeat(C.PREFILL_MAX + 1) })), null, "never cut off without a word");
   assert.equal(C.changeItHref(job({ mode: "new" })), null);

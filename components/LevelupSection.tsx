@@ -1,6 +1,7 @@
 "use client";
 
 import Product from "@/components/Product";
+import { sessionHref } from "@/lib/sessionAddress";
 import { FrontNote } from "@/components/FrontFlag";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -120,7 +121,7 @@ export default function LevelupSection() {
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   {g.title === "Needs your approval" && <button type="button" className={primary} style={{ background: "var(--ac-violet)" }} disabled={busy === `ap-${t.id}`} onClick={() => void act(`ap-${t.id}`, { action: "approve", id: t.id }, "Approved: it starts within a minute, or on its day.")}>Approve</button>}
                   {g.title === "Ready for your review" && <button type="button" className={primary} style={{ background: "var(--ac-violet)" }} disabled={busy === `ok-${t.id}`} onClick={() => void act(`ok-${t.id}`, { action: "update", id: t.id, status: "done" }, "Accepted. LevelUp is told within a minute.")}>Accept</button>}
-                  {t.result?.key && <Link href={`/projects?session=${encodeURIComponent(t.result.key)}`} className="text-[11px] text-ink-faint underline">open the session</Link>}
+                  {t.result?.key && <Link href={sessionHref(t.result.key)} className="text-[11px] text-ink-faint underline">open the session</Link>}
                   <span className="ml-auto text-[11px] text-ink-faint">{t.history?.length ? t.history[t.history.length - 1].what : ""}</span>
                 </div>
               </div>

@@ -160,8 +160,8 @@ const look = (page, body) => {
 }
 {
   const src = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
-  const panel = src("components/hub/SessionPanel.tsx");
-  assert.ok(!/key=\{i\}|key=\{e\.id \+ i\}/.test(panel.slice(panel.indexOf("function ThreadEntries"), panel.indexOf("function ThreadView"))), "a row is named by its place in the session, not in the window");
+  const rows = src("components/hub/ThreadEntries.tsx"), panel = src("components/hub/useThread.ts");
+  assert.ok(rows.includes("key={r.at}") && !/key=\{i\}|key=\{e\.id \+ i\}/.test(rows.slice(rows.indexOf("const StepsEntry"))), "a row is named by its place in the session, not in the window");
   assert.equal((panel.match(/\/api\/hub\/sessions\?(?:lanThread|thread|jobThread)=[^`]*`/g) ?? []).filter((u) => !u.includes("${known}")).length, 3, "every look at the thread is a light one (the other three are a row's own)");
   assert.ok(/entry=/.test(src("lib/peer.ts")) || /get\("entry"\)/.test(src("lib/peer.ts")));
   ok("the page asks the light way everywhere");

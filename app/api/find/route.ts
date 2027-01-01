@@ -1,4 +1,5 @@
 import { sessionsSnapshot } from "@/lib/sessions";
+import { sessionHref } from "@/lib/sessionAddress";
 import { mergeRemoteSessions } from "@/lib/sessionShare";
 import { findNamed, worthAsking, type FindRow } from "@/lib/quickFindRules";
 import { toolLabel } from "@/lib/sessionTools";
@@ -23,7 +24,7 @@ export async function GET(req: Request) {
       if (s.indexing || s.hidden) continue;
       const project = s.project && s.project !== "Unsorted" ? s.project : "";
       const machine = label.get(s.host.toLowerCase());
-      rows.push({ id: s.key, kind: "session", label: s.title, hint: [project, toolLabel(s.tool), machine].filter(Boolean).join(" · "), href: `/sessions?session=${encodeURIComponent(s.key)}`, at: s.updatedAt || s.startedAt, minor: s.userTurns < 2 || s.hub === true });
+      rows.push({ id: s.key, kind: "session", label: s.title, hint: [project, toolLabel(s.tool), machine].filter(Boolean).join(" · "), href: sessionHref(s.key), at: s.updatedAt || s.startedAt, minor: s.userTurns < 2 || s.hub === true });
       if (!project) continue;
       const p = projects.get(project);
       if (!p) projects.set(project, { id: `project:${project}`, kind: "project", label: project, hint: "1 conversation", href: `/projects?project=${encodeURIComponent(project)}`, at: s.updatedAt, words: "1" });

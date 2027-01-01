@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { sessionHref } from "@/lib/sessionAddress";
 import { ACCENTS } from "@/lib/accents";
-import { answerSay, canStand, isBlocked, isGone, isOn, isSparing, isStuck, openAsks, pilotDone, pilotHow, pilotNow, pilotSaid, pilotStory, quietSay, sentSay, SHUT, type PilotView, type Sent } from "@/lib/autopilotViewRules";
+import { answerSay, asksFolded, canStand, isBlocked, isGone, isOn, isSparing, isStuck, openAsks, pilotDone, pilotHow, pilotNow, pilotSaid, pilotStory, quietSay, sentSay, SHUT, type PilotView, type Sent } from "@/lib/autopilotViewRules";
 import type { BoardItem } from "@/lib/board";
 import { glyphOf } from "@/lib/glyphRules";
 import { sureWords, twoTaps } from "@/lib/needsYouRules";
+import { counted } from "@/lib/countWords";
 import type { Going } from "@/lib/keepGoingRules";
 import { appendSpoken } from "@/lib/voiceRules";
 import MicButton from "../MicButton";
@@ -533,7 +535,7 @@ export function PilotsOn({ pilots, onDone }: { pilots: PilotView[]; onDone: (m: 
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Buttons p={p} onDone={onDone} />
             {p.key && (
-              <CardLink href={`/projects?session=${encodeURIComponent(p.key)}`} className="flex min-h-[36px] items-center rounded-xl border border-line px-3 text-[12px] text-ink-dim">
+              <CardLink href={sessionHref(p.key)} className="flex min-h-[36px] items-center rounded-xl border border-line px-3 text-[12px] text-ink-dim">
                 Open
               </CardLink>
             )}
@@ -545,8 +547,11 @@ export function PilotsOn({ pilots, onDone }: { pilots: PilotView[]; onDone: (m: 
 }
 
 /** On a session's own page: put it on Autopilot, or see how it is getting on and stop it. The owner's. */
-export function PilotBar({ sessionKey, onChanged }: { sessionKey: string; onChanged: () => void }) {
+/** `beside`: it stands under the conversation itself, which shows what it does and what it wrote (rule 343). */
+export function PilotBar({ sessionKey, onChanged, beside }: { sessionKey: string; onChanged: () => void; beside?: "working" | "resting" }) {
   const [p, setP] = useState<PilotView | null | undefined>(undefined);
+  const page = Boolean(beside);
+  const [folded, setFolded] = useState<boolean | undefined>(undefined);
   const [form, setForm] = useState(false);
   const [level, setLevel] = useState<Going>("pc");
   const [keep, setKeep] = useState(KEEP_FIRST);
@@ -555,8 +560,12 @@ export function PilotBar({ sessionKey, onChanged }: { sessionKey: string; onChan
   const [msg, setMsg] = useState<SnoozeMsg | null>(null);
   const load = useCallback(async () => {
     const r = (await fetch(`/api/autopilot?key=${encodeURIComponent(sessionKey)}`).then((x) => x.json()).catch(() => null)) as { runs?: PilotView[] } | null;
-    if (r?.runs) setP(r.runs.find(isOn) ?? null);
-  }, [sessionKey]);
+    if (!r?.runs) return;
+    const run = r.runs.find(isOn) ?? null;
+    setP(run);
+    // settled as the page opens: the list doesn't close under a finger because one of its questions was answered
+    if (run) setFolded((f) => f ?? (page && asksFolded(run)));
+  }, [sessionKey, page]);
   useEffect(() => {
     setP(undefined);
     setForm(false);
@@ -587,6 +596,7 @@ export function PilotBar({ sessionKey, onChanged }: { sessionKey: string; onChan
   };
   if (p === undefined) return null;
   const now = Date.now();
+  const kept = p && <Kept p={p} onSettled={(text) => heard({ text })} onDone={heard} />;
   return (
     <div className="rounded-xl border border-line px-3 py-2" style={p || form ? { borderColor: ACCENTS.violet.border } : undefined}>
       {p ? (
@@ -596,9 +606,19 @@ export function PilotBar({ sessionKey, onChanged }: { sessionKey: string; onChan
           </p>
           <Quiet p={p} />
           <OnItsWay p={p} sent={p.sent} onDone={heard} />
-          <p className="mt-1 break-words text-[12px] leading-relaxed text-ink-dim">{pilotNow(p, now)}</p>
-          <Said p={p} />
-          <Kept p={p} onSettled={(text) => heard({ text })} onDone={heard} />
+          {beside !== "working" && <p className="mt-1 break-words text-[12px] leading-relaxed text-ink-dim">{pilotNow(p, now)}</p>}
+          {!beside && <Said p={p} />}
+          {folded && p.forMe.length ? (
+            <details className="mt-1">
+              <summary className="min-h-[32px] cursor-pointer py-1.5 text-[13px] font-medium" style={{ color: ACCENTS.amber.base }}>
+                {openAsks(p).length ? `It keeps ${counted(openAsks(p).length, "question")} for you` : "What you told it is on its way"}
+              </summary>
+              <DueBy due={openAsks(p).reduce<number | undefined>((d, q) => (q.due && q.due > now && (!d || q.due < d) ? q.due : d), undefined)} className="pt-1" />
+              {kept}
+            </details>
+          ) : (
+            kept
+          )}
           <Stands p={p} onDone={heard} />
           <Answered p={p} onDone={heard} />
           <div className="mt-2 flex flex-wrap items-center gap-2">

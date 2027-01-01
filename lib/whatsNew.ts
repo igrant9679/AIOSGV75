@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 343, day: "2027-01-01", title: "Every session has a page of its own", say: "A link, a card or an alert about a session now opens it like a conversation: at its newest words, with the reply box at the foot of the screen and the steps in between folded into one row. On a phone a tap on a session in a list does the same; everything else you can do with it is behind More.", href: "/sessions" },
   { rule: 342, day: "2027-01-01", title: "What you are writing isn't lost", say: "A half-written job, reply or answer is still in its box after an update, another page, or when your phone put Daedalus to sleep. On a phone the return key now starts a new line instead of sending, the box grows with your words, and every choice of the Hub's Ask card fits the screen.", href: "/" },
   { rule: 341, day: "2027-01-01", title: "Long conversations open at once", say: "A session that has worked for weeks took up to six seconds to open after an update, or when nobody had looked for an hour. Daedalus now remembers where its last steps begin and starts there.", href: "/sessions" },
   { rule: 340, day: "2027-01-01", title: "See how full each plan is", say: "Analytics shows a ring for each Claude and ChatGPT login: how much is used, how much of the week has passed, and whether it lasts. Networks now fits your phone, and the spend page leaves out empty months.", href: "/analytics" },

@@ -23,6 +23,9 @@ const nextConfig: NextConfig = {
   // `next start` never reads the file trace (only standalone output does), but tracing the whole project took a
   // third of a cold build: scoped, 24 "whole project was traced" warnings became 1 (2026-12-11)
   outputFileTracingExcludes: { "*": [".next/**", ".git/**", "data/**", "dist/**", "docs/**", "installer/**", "claude-mods/**", "front/**", "scripts/**"] },
+  // Rule 343: a session has a page of its own. The addresses it had before stand in alerts on phones, in notes and in the quick search's
+  // list of what was opened last. What else the address says (prompt=…) goes along by itself.
+  redirects: async () => ["/projects", "/sessions"].map((source) => ({ source, has: [{ type: "query" as const, key: "session", value: "(?<key>.+)" }], destination: "/session?key=:key", permanent: false })),
   experimental: {
     turbopackFileSystemCacheForBuild: process.env.MC_BUILD_CACHE !== "0",
     // turbopackMemoryLimit was a third of memory under 12 GB; measured, it changed nothing (rule 110)

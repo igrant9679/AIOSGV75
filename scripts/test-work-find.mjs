@@ -37,7 +37,7 @@ const r = findTasks(all, "daedalus panel refresh")[0];
 assert.equal(r.id, "t2");
 assert.equal(r.result, "Fixed in abc123.");
 assert.match(r.where, /Work page/);
-assert.match(r.where, /sessions\?session=claude:k1/);
+assert.match(r.where, /\(\/session\?key=claude:k1\)/);
 
 assert.deepEqual(findTasks(all, "nothing like this"), []);
 assert.deepEqual(findTasks(all, "the"), []);

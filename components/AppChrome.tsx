@@ -45,7 +45,7 @@ export default function AppChrome() {
   }, []);
 
   const tabs = TABS.filter((t) => pageShown(me?.role, t.href === "/" ? "/hub" : t.href) || (t.href === "/" && (!me || me.role === "owner")));
-  const active = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
+  const active = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`) || (href === "/sessions" && pathname === "/session"));
   return (
     <>
       <nav className="phone-tabs md:hidden" aria-label="Main">

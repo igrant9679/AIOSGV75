@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { sessionHref } from "@/lib/sessionAddress";
 import type { Batch, LoginMeta, TesterApp } from "@/lib/testerRules";
 import { agentInput, ago, AMBER, ROSE, useAgentApi } from "./useAgentApi";
 import { ofNet } from "@/lib/pageNet";
@@ -113,7 +114,7 @@ export default function TesterSection() {
                   </div>
                 )}
                 {b.shots.length > 0 && remote && <p className="text-[11px] text-ink-faint">{b.shots.length} screenshot{b.shots.length === 1 ? "" : "s"} on that machine (open this page there to see them).</p>}
-                {b.session && <a className="text-[11px] text-ink-faint underline" href={`/projects?session=${encodeURIComponent(b.session)}`}>The tester&apos;s own session</a>}
+                {b.session && <a className="text-[11px] text-ink-faint underline" href={sessionHref(b.session)}>The tester&apos;s own session</a>}
               </div>
             )}
           </div>

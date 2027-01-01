@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { sessionHref } from "@/lib/sessionAddress";
 import { useCallback, useEffect, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
 import type { AskedView } from "@/lib/asked";
@@ -385,7 +386,7 @@ export function AskedCard({ asked, listed, ready, left, canAct, owner, onDone, o
       {v?.note && <p className="mt-1 text-[12px] text-ink-dim">{v.note}</p>}
       {v?.key && (
         <div className="mt-3 flex">
-          <Link href={`/projects?session=${encodeURIComponent(v.key)}`} className="flex min-h-[36px] items-center rounded-xl border border-line px-3 text-[12px] text-ink-dim">
+          <Link href={sessionHref(v.key)} className="flex min-h-[36px] items-center rounded-xl border border-line px-3 text-[12px] text-ink-dim">
             Open the session
           </Link>
         </div>

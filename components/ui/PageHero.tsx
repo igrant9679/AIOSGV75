@@ -8,6 +8,7 @@ import { groupOf } from "@/lib/menuGroups";
 import { PageIcon } from "../Sidebar";
 import { GlyphPicture } from "./Glyph";
 import Labyrinth from "./Labyrinth";
+import { usePageName } from "../usePageName";
 
 /**
  * Slim page-identity strip rendered above every page's content: accent title,
@@ -25,13 +26,14 @@ export default function PageHero() {
   const pathname = usePathname();
   const meta = metaForPath(pathname);
   const own = pageGlyph(pathname);
+  const name = usePageName();
   return (
     <motion.div
       key={pathname}
       initial={{ opacity: 0, y: -6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-      className={`page-hero relative mb-4 overflow-hidden px-1 ${pathname === "/" ? "hero-hidden" : ""}`}
+      className={`page-hero relative mb-4 overflow-hidden px-1 ${pathname === "/" || pathname === "/session" ? "hero-hidden" : ""}`}
       data-hue={groupOf(pathname)}
     >
       <div data-page-header className="vivid-only hero-night">
@@ -72,7 +74,7 @@ export default function PageHero() {
       <div className="calm-only relative flex items-baseline justify-between gap-3">
         <div className="flex min-w-0 items-baseline gap-3">
           <h2 className="label-caps shrink-0 font-display text-xl font-bold tracking-[0.12em]" style={{ color: ACCENT }}>
-            {meta.title}
+            {name ?? meta.title}
           </h2>
           <p className="label-caps truncate font-mono text-[10px] tracking-[0.24em] text-ink-faint">{meta.tagline}</p>
         </div>

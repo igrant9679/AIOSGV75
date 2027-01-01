@@ -73,6 +73,8 @@ t("until it was read, its page keeps the message in sight", () => {
   assert.equal(shown(mine, [], false, 20_000), 1);
   assert.equal(shown(mine, [], false), 0, "an idle session has read it long ago");
   assert.equal(shown({ ...mine, prompt: "/review the shop" }), 0, "a skill stands there in other words");
+  const since = (from) => unreadOf([mine], key, [], true, T + 5 * min, from).length;
+  assert.deepEqual([since(0), since(T - min), since(T + 2 * min)], [1, 1, 0], "older than everything the page has: where it was read can't be seen (rule 343)");
   for (const x of [{ key: "claude:s-2" }, { origin: "autopilot" }, { status: "error" }, { live: undefined, reply: "The box is blue." }]) assert.equal(shown({ ...mine, ...x }), 0, JSON.stringify(x));
 });
 t("the end of that same turn is what came of it", () => {

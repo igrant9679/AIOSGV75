@@ -1,10 +1,13 @@
 "use client";
 
 import { counted } from "@/lib/countWords";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useProductName } from "../useNetSettings";
 import Markdown from "../Markdown";
-import { ThreadImages, LatestImageStrip, imageBase } from "./ThreadImages";
+import { LatestImageStrip } from "./ThreadImages";
+import { ThreadEntries, when, type TapAnswer } from "./ThreadEntries";
+import { useThread } from "./useThread";
+import { sessionsPost } from "./sessionsPost";
 import { AttachButton, AttachChips, CLAUDE_MODELS, SkillPicker, useAttachments } from "./ComposerExtras";
 
 /** What a message carries beyond its words and access (rule 81). */
@@ -17,26 +20,23 @@ export interface SendMore {
 }
 import type { SessionSummary } from "@/lib/sessions";
 import type { SessionJob } from "@/lib/sessionActions";
-import type { ThreadEntry } from "@/lib/sessionThread";
-import { threadOf, type LightEntry, type LightThread } from "@/lib/threadPartsRules";
-import { haveOf, mergeParts } from "@/lib/answerPartsRules";
-import { readAnswer } from "@/lib/apiAnswer";
 import type { HubSnapshot } from "@/lib/activity";
 import { ACCENTS } from "@/lib/accents";
 import { ownerWords } from "@/lib/frontDoorRules";
 import { mergeList, sameSource } from "@/lib/deltaRules";
-import { unreadOf } from "@/lib/liveReplyRules";
-import { GOING_WORDS, goingIn, goingLabel, goingWordsOf, pilotFoot, saysNo, sentLine, shortGoing, toldLine, withGoing, type GoingPick, type GoingTold } from "@/lib/keepGoingRules";
-import { canPilot, KEEP_FIRST, KeepGoing } from "./KeepGoing";
+import { GOING_WORDS, shortGoing, withGoing, type GoingPick } from "@/lib/keepGoingRules";
+import { canPilot } from "./KeepGoing";
 import { PilotBar } from "./Pilot";
 import { post } from "../InboxParts";
 import { useMe } from "./PeoplePanel";
 import MicButton from "../MicButton";
 import Choices from "../ui/Choices";
 import { appendSpoken } from "@/lib/voiceRules";
-import { ago, stamp } from "./common";
+import { ago, stamp, StatusDot } from "./common";
+import Link from "next/link";
+import { useEnd } from "./useEnd";
+import { sessionHref } from "@/lib/sessionAddress";
 import { ConversationView } from "./Conversation";
-import { actionsFor, answeredByResult, askFromTool, ASK_LABEL, tapAnswers, turnAsk, turnSays } from "@/lib/needsYouRules";
 import { SESSION_TOOLS, SESSION_TOOL_IDS, isSessionTool, resumeCommand, toolLabel, toolRunsOn, toolShort, type SessionTool } from "@/lib/sessionTools";
 import WriteBox, { CameBack } from "@/components/ui/WriteBox";
 import { useWords } from "@/components/ui/useWords";
@@ -51,14 +51,7 @@ import { useWords } from "@/components/ui/useWords";
 type Level = "off" | "answer" | "edit";
 const ACTIVE = ["queued", "sent", "running"];
 
-export async function sessionsPost(body: object): Promise<{ ok?: boolean; error?: string; message?: string; job?: SessionJob }> {
-  try {
-    const r = await fetch("/api/hub/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    return await r.json();
-  } catch (e) {
-    return { error: (e as Error).message };
-  }
-}
+export { sessionsPost };
 
 /**
  * Rule 291: the job list as this page has it. Every later look asks only for what changed: the whole list is a third of a
@@ -150,370 +143,29 @@ export function SmallButton({ onClick, children, title, disabled, accent }: { on
   );
 }
 
-const when = (ts: number) => (ts ? new Date(ts).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "");
-
-// ─── the thread ───
-
-/** `step`: where its input and result are asked for, `at`: its place in the whole session (rule 318). */
-const ToolEntry = memo(function ToolEntry({ e, at, onAnswer, imgBase, step }: { e: Extract<LightEntry, { kind: "tool" }>; at: number; onAnswer?: (text: string) => void; imgBase?: string | null; step?: string | null }) {
-  const [opened, setOpened] = useState(false);
-  // a record that lost its oldest lines puts another step in this row: what was fetched for the one before isn't shown under it
-  const which = `${e.id} ${e.ts}`;
-  const [had, setGot] = useState<{ which: string; input: string; output?: string } | null>(null);
-  const got = had?.which === which ? had : null;
-  const [bad, setBad] = useState<string | null>(null);
-  const [again, setAgain] = useState(0);
-  const finished = e.output !== undefined;
-  useEffect(() => {
-    if (!opened || !e.more || !step) return;
-    let left = false;
-    setBad(null);
-    void readAnswer(fetch(`${step}&entry=${encodeURIComponent(e.id)}&at=${at}`), "a session's steps").then((j) => {
-      if (left) return;
-      if (j.entry && typeof j.entry === "object") setGot({ ...(j.entry as { input: string; output?: string }), which });
-      else setBad(typeof j.error === "string" ? j.error : "Its input and result didn't come.");
-    });
-    return () => {
-      left = true;
-    };
-  }, [opened, e.more, e.id, which, at, step, finished, again]); // `finished`: opened while it ran, its result comes later
-  // a question asked through a tool (the Claude app's wrap-up card, AskUserQuestion): show the question, not "TOOL"
-  const ask = askFromTool(e.name, e.input);
-  const [picks, setPicks] = useState<Record<number, string>>({});
-  if (ask) {
-    const qs = ask.questions ?? [{ text: ask.text, options: ask.options }];
-    // still open: its result is the answer and none came yet (a wrap-up card's result is not an answer)
-    const open = !!onAnswer && !(answeredByResult(ask.tool) && e.output !== undefined);
-    // a choice goes into the reply box (sent as a reply, which the session reads as the answer); with several
-    // questions, one line per question, in order
-    const pick = (qi: number, o: string) => {
-      const next = { ...picks, [qi]: o };
-      setPicks(next);
-      onAnswer?.(qs.length === 1 ? o : qs.map((q, i) => (next[i] ? `${i + 1}. ${next[i]}` : "")).filter(Boolean).join("\n"));
-    };
-    return (
-      <div className="flex flex-col gap-1.5 rounded-lg border px-2.5 py-1.5" style={{ borderColor: ACCENTS.amber.border }}>
-        {qs.map((q, qi) => (
-          <div key={qi}>
-            <p className="flex items-center gap-2 font-mono text-[10.5px]">
-              <span className="shrink-0 rounded px-1 py-px text-[9px] font-bold" style={{ background: ACCENTS.amber.soft, color: ACCENTS.amber.base }}>
-                {qs.length > 1 ? `QUESTION ${qi + 1}` : "QUESTION"}
-              </span>
-              <span className="min-w-0 flex-1 text-ink">{q.text}</span>
-            </p>
-            {q.options.length > 0 && (
-              <p className="flex flex-wrap gap-1.5 pt-1.5 pl-[3.6rem]">
-                {q.options.map((o) =>
-                  open ? (
-                    <button
-                      key={o}
-                      type="button"
-                      onClick={() => pick(qi, o)}
-                      title="Put this answer in the reply box"
-                      className="cursor-pointer rounded-md border px-2 py-0.5 text-[10.5px] transition-colors hover:bg-white/[0.06]"
-                      style={picks[qi] === o ? { borderColor: ACCENTS.amber.base, color: ACCENTS.amber.base, background: ACCENTS.amber.soft } : { borderColor: "var(--color-line)", color: "var(--color-ink-dim)" }}
-                    >
-                      {o}
-                    </button>
-                  ) : (
-                    <span key={o} className="rounded-md border border-line px-2 py-0.5 text-[10.5px] text-ink-dim">
-                      {o}
-                    </span>
-                  ),
-                )}
-              </p>
-            )}
-          </div>
-        ))}
-        {open && qs.some((q) => q.options.length) && <p className="pl-[3.6rem] text-[10px] text-ink-faint">Pick an answer: it goes into the reply box below; press Send.</p>}
-      </div>
-    );
-  }
-  const tone = e.isError ? ACCENTS.rose : ACCENTS.cyan;
-  const whole = e.more ? got : e;
-  const failed = bad && <>{bad} <button type="button" className="cursor-pointer underline" onClick={() => setAgain((n) => n + 1)}>Try again</button></>;
-  return (
-    <>
-    <details className="group rounded-lg border border-line bg-black/[0.06]" onToggle={(ev) => setOpened(ev.currentTarget.open)}>
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-2.5 py-1.5 font-mono text-[10.5px] text-ink-dim hover:text-ink">
-        <span className="shrink-0 rounded px-1 py-px text-[9px] font-bold" style={{ background: tone.soft, color: tone.base }}>
-          {e.isError ? "ERROR" : "TOOL"}
-        </span>
-        <span className="min-w-0 flex-1 truncate">{e.summary}</span>
-        {e.output === undefined && <span className="shrink-0 text-ink-faint">no result</span>}
-        <span className="shrink-0 text-ink-faint group-open:rotate-90">›</span>
-      </summary>
-      {!whole ? (
-        <p className="border-t border-line px-2.5 py-2 text-[11px] text-ink-dim">
-          {failed || "Loading its input and result…"}
-        </p>
-      ) : (
-      <div className="flex flex-col gap-2 border-t border-line px-2.5 py-2">
-        <div>
-          <p className="pb-0.5 font-mono text-[9px] uppercase tracking-wider text-ink-faint">Input</p>
-          <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-md bg-black/[0.12] p-2 font-mono text-[10.5px] leading-4 text-ink-dim">{whole.input}</pre>
-        </div>
-        {whole.output !== undefined && (
-          <div>
-            <p className="pb-0.5 font-mono text-[9px] uppercase tracking-wider text-ink-faint">Result</p>
-            <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md bg-black/[0.12] p-2 font-mono text-[10.5px] leading-4 text-ink-dim">
-              {whole.output || "(empty)"}
-            </pre>
-          </div>
-        )}
-        {whole.output === undefined && finished && <p className="text-[11px] text-ink-dim">{failed || "Loading its result…"}</p>}
-      </div>
-      )}
-    </details>
-    {/* the pictures this call returned (a screenshot, an image it read): shown without opening the row (rule 77) */}
-    {e.images?.length ? <ThreadImages refs={e.images} base={imgBase} caption={e.summary} /> : null}
-    </>
-  );
-});
-
-/**
- * The end of a thread whose last reply asks the owner to sign in, approve, answer or do something (rule 68): shown
- * like a TOOL row, in amber, so a session that is idle but waiting on you says so where you read it. A question that
- * one word answers has its answers here, each sent in one tap (rule 242): an alert opens this page.
- */
-function WaitingEntry({ label, text, taps: named, told, onTap, offer }: { /** nothing waits: a finished reply named the words that take it further (rule 263) */ offer?: boolean; label: string; text: string; taps?: string[]; told?: GoingTold | null; onTap?: (answer: string, going: GoingPick, told?: GoingTold | null, keep?: number) => Promise<string | undefined> }) {
-  const me = useMe();
-  const owner = !me || me.role === "owner"; // until it answers, the owner is the usual case (rule 84); the words are shown either way
-  // "push the release now" is the owner's to say (rule 263)
-  const taps = owner ? named : actionsFor(named?.map((w) => ({ path: "/api/hub/sessions", body: { action: "reply", answers: 1, prompt: w } })), "member", offer ? text : undefined)?.map((a) => a.body.prompt);
-  const [picked, setPicked] = useState<GoingPick | null>(null);
-  const going: GoingPick = picked ?? (told && (owner || told.level === "pc") ? told.level : "ask"); // rule 250
-  const [forever, setForever] = useState(false); // rule 276: until the owner stops it
-  const [keep, setKeep] = useState(KEEP_FIRST); // rule 278: the percent of the plan it leaves them
-  const until = forever && owner && going !== "ask";
-  const [sent, setSent] = useState<{ text: string; bad?: boolean; busy?: boolean } | null>(null);
-  const tap = async (answer: string) => {
-    if (!onTap || sent?.busy) return;
-    setSent({ text: `Sending "${answer}"…`, busy: true });
-    const starts = until && !saysNo(answer);
-    const err = await onTap(answer, going, told, starts ? keep : undefined);
-    setSent(err ? { text: err, bad: true } : { text: starts ? `Sent "${answer}". It is on Autopilot until you stop it.` : sentLine(answer, going, told) });
-  };
-  return (
-    <div className={`rounded-lg border px-2.5 py-1.5 text-[10.5px] ${offer ? "border-line" : ""}`} style={offer ? undefined : { borderColor: ACCENTS.amber.border, background: ACCENTS.amber.soft }}>
-      <div className="flex flex-wrap items-center gap-2 font-mono">
-        {!offer && (
-          <span className="shrink-0 rounded px-1 py-px text-[9px] font-bold" style={{ background: ACCENTS.amber.soft, color: ACCENTS.amber.base }}>
-            WAITING
-          </span>
-        )}
-        <span className={`shrink-0 font-semibold ${offer ? "text-ink-dim" : ""}`} style={offer ? undefined : { color: ACCENTS.amber.base }}>{label}</span>
-        <span className="min-w-[12rem] flex-1 break-words text-ink-dim">{text}</span>
-      </div>
-      {told && !(onTap && taps?.length) && <p className="pt-1 text-[12px] leading-snug text-ink-dim">{toldLine(told, ago(told.at))}</p>}
-      {onTap && taps?.length && (!sent || sent.bad || sent.busy) ? (
-        <div className="pt-2">
-          <KeepGoing pick={going} onPick={setPicked} until={forever} onUntil={owner ? setForever : undefined} keep={keep} onKeep={setKeep} told={told} owner={owner} disabled={sent?.busy} />
-        </div>
-      ) : null}
-      {onTap && taps?.length && (!sent || sent.bad || sent.busy) ? (
-        <div className="flex flex-wrap gap-2 pb-1 pt-2">
-          {taps.map((o) => (
-            <button
-              key={o}
-              type="button"
-              disabled={sent?.busy}
-              onClick={() => void tap(o)}
-              className="min-h-[44px] min-w-[5.5rem] cursor-pointer rounded-xl border px-4 py-2 text-[14px] font-medium leading-snug transition-opacity disabled:cursor-default disabled:opacity-40"
-              style={{ borderColor: ACCENTS.violet.border, background: ACCENTS.violet.soft, color: ACCENTS.violet.base }}
-            >
-              {goingLabel(o, going, until)}
-            </button>
-          ))}
-        </div>
-      ) : null}
-      {sent && <p className="pt-1 text-[12px] leading-snug" style={{ color: sent.bad ? ACCENTS.rose.base : "var(--color-ink-dim)" }}>{sent.text}</p>}
-    </div>
-  );
-}
-
-/** Send a one-tap answer to the question asked at `askedAt` (rule 242); resolves to what went wrong, if anything. `keep`: it goes on until it is stopped, leaving that percent of the plan. */
-type TapAnswer = (answer: string, askedAt: number, going: GoingPick, told?: GoingTold | null, keep?: number) => Promise<string | undefined>;
-
-/** One message of the thread. An entry that didn't change is the same object at the next look, so its row isn't worked out again. */
-const SaidEntry = memo(function SaidEntry({ e, name, imgBase }: { e: Exclude<LightEntry, { kind: "tool" }>; name: string; imgBase?: string | null }) {
-  if (e.kind === "user") {
-    return (
-      <div className="ml-6 rounded-xl px-3 py-2" style={{ background: "color-mix(in srgb, var(--page-accent) 12%, transparent)" }}>
-        <p className="pb-1 font-mono text-[10px] font-semibold" style={{ color: "var(--page-accent)" }}>
-          {pilotFoot(e.text) ? "Autopilot, for you" : "You"} <span className="font-normal text-ink-faint">· {when(e.ts)}</span>
-        </p>
-        {e.text && (
-          <div className="text-xs">
-            <Markdown>{shortGoing(e.text)}</Markdown>
-          </div>
-        )}
-        {goingWordsOf(e.text) && (
-          // rule 250: the added words are the same each time: folded, there to read
-          <details className="pt-1 text-[11px] text-ink-dim">
-            <summary className="cursor-pointer">The words it got</summary>
-            <p className="whitespace-pre-wrap break-words pt-1 leading-relaxed">{goingWordsOf(e.text)}</p>
-          </details>
-        )}
-        {e.images?.length ? <ThreadImages refs={e.images} base={imgBase} caption="You attached it" /> : null}
-      </div>
-    );
-  }
-  if (e.kind === "assistant") {
-    return (
-      <div className="mr-6 rounded-xl border border-line px-3 py-2">
-        <p className="pb-1 font-mono text-[10px] font-semibold text-ink">
-          {name} <span className="font-normal text-ink-faint">· {when(e.ts)}</span>
-        </p>
-        <div className="text-xs">
-          <Markdown>{e.text}</Markdown>
-        </div>
-      </div>
-    );
-  }
-  return (
-    <p className="py-1 text-center font-mono text-[10px] italic text-ink-faint">
-      {e.text} · {when(e.ts)}
-    </p>
-  );
-});
-
-function ThreadEntries({ thread, tool, showTools, running, onAnswer, onTap, imgBase, step }: { thread: LightThread; tool: string; showTools: boolean; running?: boolean; onAnswer?: (text: string) => void; onTap?: TapAnswer; imgBase?: string | null; step?: string | null }) {
-  const name = toolShort(tool);
-  // rule 250: told to keep going, and not taken back since
-  const told = useMemo(() => goingIn(thread.entries.filter((e) => e.kind === "user")), [thread.entries]);
-  // the turn ended with Claude's words (nothing after them but notes) and they ask something of the owner
-  const ask = useMemo(() => (running ? null : turnAsk(thread.entries, Boolean(told))), [thread.entries, running, told]);
-  // nothing waits, but its last message names the words that take it further (rule 263)
-  const says = useMemo(() => (running || ask ? null : turnSays(thread.entries)), [thread.entries, running, ask]);
-  // everything this page has seen: an answer goes to the question at its end, so anything newer refuses it (a reply's
-  // last lines are written within the same second or two)
-  const seenTo = useMemo(() => Math.max(0, ...thread.entries.map((e) => e.ts || 0)) + 2_000, [thread.entries]);
-  return (
-    <div className="flex flex-col gap-2">
-      {thread.entries.map((e, i) => {
-        // named by its place in the whole session: an opened row stays open, and the same row, when newer ones come (rule 318)
-        const key = thread.from + i;
-        if (e.kind !== "tool") return <SaidEntry key={key} e={e} name={name} imgBase={imgBase} />;
-        return showTools || askFromTool(e.name, e.input) ? <ToolEntry key={key} e={e} at={key} onAnswer={onAnswer} imgBase={imgBase} step={step} /> : null;
-      })}
-      {ask && <WaitingEntry key={seenTo} label={ASK_LABEL[ask.reason]} text={ask.options?.length ? `${ask.text} (${ask.options.join(" / ")})` : ask.text} taps={tapAnswers(ask)} told={told} onTap={onTap && seenTo > 2_000 ? (a, g, t, u) => onTap(a, seenTo, g, t, u) : undefined} />}
-      {says && onTap && seenTo > 2_000 && <WaitingEntry key={`says${seenTo}`} offer label="Suggested next" text={says.text} taps={says.say} told={told} onTap={(a, g, t, u) => onTap(a, seenTo, g, t, u)} />}
-    </div>
-  );
-}
-
 /**
  * Full thread. On this machine it's read live (and refreshed while the session
  * is active); for another machine's session it shows the shared conversation
  * and can fetch the full thread through the vault.
+ * `page`: on the session's own page (rule 343) it stands in the page itself, which scrolls; in a list it has a box of its own.
  */
-function ThreadView({ s, local, level, machineLabel, refresh, jobs, reloadJobs, onAnswer, onTap }: {
+function ThreadView({ s, t, local, level, machineLabel, page, onAnswer, onTap }: {
   onAnswer?: (text: string) => void;
   onTap?: TapAnswer;
   s: SessionSummary;
+  t: ReturnType<typeof useThread>;
   local: boolean;
   level: Level;
   machineLabel: string;
-  refresh: number;
-  jobs: SessionJob[];
-  reloadJobs: () => void;
+  page?: boolean;
 }) {
-  const [thread, setThread] = useState<LightThread | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [all, setAll] = useState(false);
-  const [showTools, setShowTools] = useState(true);
-  const [asking, setAsking] = useState<string | null>(null);
+  const { thread, fetched, unread, lan, live } = t;
   const box = useRef<HTMLDivElement>(null);
   const scrolled = useRef(false);
-
-  // a full thread fetched from another machine
-  const fetched = useMemo(
-    () => jobs.filter((j) => j.mode === "thread" && j.key === s.key).sort((a, b) => b.createdAt - a.createdAt)[0],
-    [jobs, s.key],
-  );
-
-  // another machine's session: read it straight over the LAN when that works (live)
-  const [lan, setLan] = useState<"unknown" | "up" | "down">("unknown");
-  useEffect(() => setLan("unknown"), [s.key]);
-
-  /** which thread is on the page: asked with it, only its blocks that changed are sent (rule 318; a machine on an older version
-   *  sends the whole of it with a `tag`, or "the same": rule 258) */
-  const have = useRef<{ of: string; answer: Record<string, unknown> } | null>(null);
-  const showing = useRef("");
-  showing.current = `${s.key}|${all}`;
-  const load = useCallback(async () => {
-    setLoading(true);
-    const page = `${s.key}|${all}`;
-    const look = (of: string) => {
-      const base = have.current?.of === of ? have.current : null;
-      return {
-        known: `&light=1&have=${encodeURIComponent(typeof base?.answer.tag === "string" ? base.answer.tag : haveOf(base?.answer))}`,
-        take: (b: Record<string, unknown>) => {
-          // the page shows another session by now, or another look came in first and these are changes to what it no longer has
-          if (b.same || showing.current !== page || (base && have.current !== base)) return;
-          const answer = mergeParts<Record<string, unknown>>(base?.answer ?? null, b);
-          if (answer === base?.answer) return;
-          have.current = { of, answer };
-          setThread(threadOf(answer));
-        },
-      };
-    };
-    try {
-      if (!local && lan !== "down") {
-        const { known, take } = look(`${page}|lan`);
-        const r = await fetch(`/api/hub/sessions?lanThread=${encodeURIComponent(s.key)}&host=${encodeURIComponent(s.host)}&limit=600${known}`);
-        if (r.ok) {
-          take((await r.json()) as Record<string, unknown>);
-          setError(null);
-          setLan("up");
-          return;
-        }
-        setLan("down");
-      }
-      const { known, take } = look(local ? page : `${page}|${fetched?.id}`);
-      const url = local
-        ? `/api/hub/sessions?thread=${encodeURIComponent(s.key)}&limit=${all ? 0 : 600}${known}`
-        : fetched?.status === "done"
-          ? `/api/hub/sessions?jobThread=${encodeURIComponent(fetched.id)}${known}`
-          : null;
-      if (!url) {
-        setThread(null);
-        have.current = null;
-        return;
-      }
-      const r = await fetch(url);
-      const b = (await r.json()) as Record<string, unknown> & { error?: string };
-      if (r.ok) {
-        take(b);
-        setError(null);
-      } else setError(b.error ?? `HTTP ${r.status}`);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setLoading(false);
-    }
-  }, [local, lan, s.key, s.host, all, fetched?.id, fetched?.status]);
-
   useEffect(() => {
     scrolled.current = false;
   }, [s.key]);
-  useEffect(() => {
-    load();
-  }, [load, refresh]);
-  // live sessions - on this machine, or another one over the LAN: keep the thread current
-  const live = s.status !== "ended" && (local || lan === "up");
-  useEffect(() => {
-    if (!live) return;
-    const t = setInterval(() => {
-      if (document.visibilityState === "visible") void load();
-    }, 4_000);
-    return () => clearInterval(t);
-  }, [live, load]);
-  // rule 293: sent into its window, and not read yet (another machine's session shows the message itself, below)
-  const unread = local && thread ? unreadOf(jobs, s.key, thread.entries.filter((e) => e.kind === "user").map((e) => ({ ts: e.ts, text: e.text })), s.status === "running", Date.now()) : [];
-  // follow new entries while the reader is at the bottom
+  // follow new entries while the reader is at the bottom of the box
   useEffect(() => {
     const el = box.current;
     if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 120) el.scrollTop = el.scrollHeight;
@@ -524,69 +176,48 @@ function ThreadView({ s, local, level, machineLabel, refresh, jobs, reloadJobs, 
       scrolled.current = true;
     }
   }, [thread]);
-
-  const askRemote = async () => {
-    setAsking("Asking…");
-    const r = await sessionsPost({ action: "thread", key: s.key });
-    setAsking(r.error ?? null);
-    reloadJobs();
-  };
-
-  const tools = thread?.entries.filter((e) => e.kind === "tool").length ?? 0;
-  const msgs = thread ? thread.entries.length - tools : 0;
-  // pictures are read where the session lives: here, or over the LAN; a thread fetched through the vault has none
-  const imgBase = local ? imageBase(s.key) : lan === "up" ? imageBase(s.key, s.host) : null;
-  const step = local
-    ? `/api/hub/sessions?thread=${encodeURIComponent(s.key)}`
-    : lan === "up"
-      ? `/api/hub/sessions?lanThread=${encodeURIComponent(s.key)}&host=${encodeURIComponent(s.host)}`
-      : fetched ? `/api/hub/sessions?jobThread=${encodeURIComponent(fetched.id)}` : null;
+  const fetching = Boolean(fetched && ACTIVE.includes(fetched.status));
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-ink-faint">
-        <span className="panel-title">Thread</span>
+      <div className={`flex flex-wrap items-center gap-2 font-mono text-[10px] text-ink-faint ${page ? "justify-center" : ""}`}>
+        {!page && <span className="panel-title">Thread</span>}
         {thread && (
           <span>
-            {counted(msgs, "message")} · {counted(tools, "tool call")}
+            {counted(t.msgs, "message")} · {counted(t.tools, "step")}
             {thread.truncated ? ` · newest ${thread.entries.length} of ${thread.total}` : ""}
             {!local && lan !== "up" && fetched?.finishedAt ? ` · fetched from ${machineLabel} ${ago(fetched.finishedAt)} ago` : ""}
           </span>
         )}
-        {live && (
+        {live && !page && (
           <span className="flex items-center gap-1" style={{ color: ACCENTS.cyan.base }} title="Refreshes every few seconds while the session is open">
             <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full" style={{ background: ACCENTS.cyan.base }} />
             live{!local ? ` from ${machineLabel} over the LAN` : ""}
           </span>
         )}
-        {loading && (!live || !thread) && <span>loading…</span>}
-        <span className="flex-1" />
-        {thread && (
-          <label className="flex cursor-pointer items-center gap-1">
-            <input type="checkbox" checked={showTools} onChange={(e) => setShowTools(e.target.checked)} /> tool calls
-          </label>
-        )}
-        {local && thread?.truncated && <SmallButton onClick={() => setAll(true)}>Load all {thread.total}</SmallButton>}
-        {local && <SmallButton onClick={load}>Refresh</SmallButton>}
-        {!local && lan === "up" && <SmallButton onClick={load}>Refresh</SmallButton>}
-        {!local && level !== "off" && lan !== "up" && (
-          <SmallButton onClick={askRemote} disabled={Boolean(fetched && ACTIVE.includes(fetched.status))}>
-            {fetched && ACTIVE.includes(fetched.status) ? "Fetching…" : thread ? "Fetch again" : `Load full thread from ${machineLabel}`}
+        {t.loading && !thread && <span>{page ? "Opening the conversation…" : "loading…"}</span>}
+        {t.loading && thread && !live && !page && <span>loading…</span>}
+        {!page && <span className="flex-1" />}
+        {(local || lan === "up") && thread?.truncated && !t.all && <SmallButton onClick={t.loadAll}>{page ? "Show it from the beginning" : `Load all ${thread.total}`}</SmallButton>}
+        {(local || lan === "up") && !page && <SmallButton onClick={() => void t.load()}>Refresh</SmallButton>}
+        {!local && level !== "off" && lan === "down" && (
+          <SmallButton onClick={() => void t.askRemote()} disabled={fetching}>
+            {fetching ? "Fetching…" : thread ? "Fetch again" : `Load full thread from ${machineLabel}`}
           </SmallButton>
         )}
       </div>
-      {error && <p className="text-[11px] text-ink-faint">{error}</p>}
-      {asking && <p className="text-[11px] text-ink-faint">{asking}</p>}
-      {!local && fetched && ACTIVE.includes(fetched.status) && (
+      {t.error && <p className="text-[11px] text-ink-faint">{t.error}</p>}
+      {t.asking && <p className="text-[11px] text-ink-faint">{t.asking}</p>}
+      {!local && fetched && fetching && (
         <p className="text-[11px] text-ink-faint">
           Asked {machineLabel} for the full thread {ago(fetched.createdAt)} ago - it arrives through OneDrive, usually within a minute or two.
         </p>
       )}
       {!local && fetched && (fetched.status === "error" || fetched.status === "expired") && <p className="text-[11px] text-ink-faint">{fetched.error}</p>}
-      {live && s.status !== "idle" && <LatestImageStrip thread={thread} base={imgBase} when={when} />}
+      {!page && live && s.status !== "idle" && <LatestImageStrip thread={thread} base={t.imgBase} when={when} />}
       {thread ? (
-        <div ref={box} className="max-h-[62vh] overflow-y-auto rounded-xl border border-line bg-black/[0.04] p-3">
-          {thread.entries.length === 0 ? <p className="text-[11px] text-ink-faint">Nothing in this session yet.</p> : <ThreadEntries thread={thread} tool={s.tool} showTools={showTools} running={s.status === "running"} onAnswer={onAnswer} onTap={onTap} imgBase={imgBase} step={step} />}
+        <div ref={page ? undefined : box} className={page ? "talk-words" : "max-h-[62vh] overflow-y-auto rounded-xl border border-line bg-black/[0.04] p-3"}>
+          {thread.entries.length === 0 ? <p className="text-[11px] text-ink-faint">Nothing in this session yet.</p> : <ThreadEntries thread={thread} tool={s.tool} running={s.status === "running"} onAnswer={onAnswer} onTap={onTap} imgBase={t.imgBase} step={t.step} />}
           {unread.map((j) => (
             <div key={j.id} className="ml-6 mt-2 rounded-xl border border-dashed px-3 py-2" style={{ borderColor: "color-mix(in srgb, var(--page-accent) 40%, transparent)" }}>
               <p className="pb-1 text-[11px] font-semibold" style={{ color: "var(--page-accent)" }}>
@@ -597,12 +228,12 @@ function ThreadView({ s, local, level, machineLabel, refresh, jobs, reloadJobs, 
           ))}
         </div>
       ) : (
-        !local && (
+        !local && lan === "down" && (
           <>
             <p className="text-[11px] leading-4 text-ink-faint">
               {level === "off"
-                ? `This session is on ${machineLabel}. Below is the conversation it shares (messages only). To see tool calls too, or to reply, turn on "Replies from my other machines" on ${machineLabel} (Fleet → Sharing).`
-                : `This session is on ${machineLabel}. Below is the conversation it shares (messages only) - load the full thread for tool calls and results.`}
+                ? `This session is on ${machineLabel}. Below is the conversation it shares (messages only). To see its steps too, or to reply, turn on "Replies from my other machines" on ${machineLabel} (Fleet → Sharing).`
+                : `This session is on ${machineLabel}. Below is the conversation it shares (messages only) - load the full thread for its steps and their results.`}
             </p>
             <ConversationView sessionKey={s.key} />
           </>
@@ -769,7 +400,10 @@ function Composer({
   keep,
   host,
   going,
+  bar,
 }: {
+  /** on the session's own page (rule 343): one line at the foot of the screen, and how it is sent behind one button */
+  bar?: boolean;
   placeholder: string;
   tool: string;
   allowEdit: boolean;
@@ -818,6 +452,9 @@ function Composer({
   const held = atWork || (Boolean(whenFree?.available) && (heldPick ?? !fork));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  /** the bar: written in, or its choices opened */
+  const [used, setUsed] = useState(false);
+  const [how, setHow] = useState(false);
   useEffect(() => setFork(forkDefault), [forkDefault]);
 
   const send = async () => {
@@ -835,36 +472,38 @@ function Composer({
       setText("");
       setThen("");
       files.clear();
+      setHow(false);
     }
   };
 
-  return (
-    <form
-      className="flex flex-col gap-2 rounded-xl border border-line p-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        send();
-      }}
-    >
-      <WriteBox
-        value={text}
-        onText={setText}
-        onSend={() => void send()}
-        enter="line"
-        onPaste={files.onPaste}
-        onDrop={files.onDrop}
-        onDragOver={(e) => e.preventDefault()}
-        disabled={Boolean(disabledReason)}
-        rows={3}
-        placeholder={disabledReason ?? placeholder}
-        aria-label={placeholder}
-        className="min-h-[70px] w-full resize-y rounded-lg border border-line bg-transparent px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-line-bright disabled:opacity-60"
-      />
+  const box = (className: string, rows: number) => (
+    <WriteBox
+      value={text}
+      onText={setText}
+      onSend={() => void send()}
+      enter="line"
+      onPaste={files.onPaste}
+      onDrop={files.onDrop}
+      onDragOver={(e) => e.preventDefault()}
+      onFocus={() => setUsed(true)}
+      disabled={Boolean(disabledReason)}
+      rows={rows}
+      placeholder={disabledReason ?? placeholder}
+      aria-label={placeholder}
+      className={`${className} rounded-lg border border-line text-ink outline-none placeholder:text-ink-faint focus:border-line-bright disabled:opacity-60`}
+    />
+  );
+  const mic = !disabledReason && <MicButton size={8} onFinal={(t) => setText((x) => appendSpoken(x, t))} />;
+  const attach = <AttachButton onFiles={(f) => void files.add(f)} disabled={Boolean(disabledReason)} />;
+  const came = (
+    <>
       <CameBack at={cameBack} clear={() => setText("")} />
       <AttachChips items={files.items} busy={files.busy} onRemove={files.remove} />
       {files.error && <p className="text-[10.5px]" style={{ color: ACCENTS.amber.base }}>{files.error}</p>}
-      <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-ink-dim">
-        {!disabledReason && <MicButton size={8} onFinal={(t) => setText((x) => appendSpoken(x, t))} />}
+    </>
+  );
+  const choices = (
+    <>
         {extra}
         <select
           value={level}
@@ -917,7 +556,7 @@ function Composer({
             </option>
           </select>
         )}
-        <AttachButton onFiles={(f) => void files.add(f)} disabled={Boolean(disabledReason)} />
+        {!bar && attach}
         {claudeLike && <SkillPicker host={host} disabled={Boolean(disabledReason)} onPick={(sk) => setText((t) => `/${sk} ${t.replace(/^\/[\w:.-]+\s*/, "")}`)} />}
         {atWork && (
           <Choices
@@ -952,6 +591,64 @@ function Composer({
             {!forkLocked && openElsewhere && !fork && !held ? <span className="text-ink-faint"> · the session is open elsewhere: that window shows this reply after it is reopened</span> : null}
           </label>
         )}
+    </>
+  );
+  const under = then && access === "edit" && <p className="whitespace-pre-wrap break-words rounded-lg border border-line px-2 py-1.5 text-[11px] leading-4 text-ink-dim">{`Added under your message:\n${GOING_WORDS[then]}`}</p>;
+  const branch = fork || (forkLocked && !held);
+  const explained = branch ? "A copy of this session goes on with your message, in the same folder. The session itself stays as it was and doesn't see this reply." : !atWork ? hint : later ? "It finishes what it is doing, then reads this." : "It reads this between two steps, as if you had typed it in its window. A session on an older Claude Code reads it when its turn is over.";
+  const wrong = err && (
+    <p className="text-[11px]" style={{ color: ACCENTS.rose.base }}>
+      {err}
+    </p>
+  );
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void send();
+  };
+
+  if (bar) {
+    const may = { answer: "Answer only", plan: "Plan first", edit: "Can edit files", auto: "Edits files and runs commands" }[level];
+    const goes = branch ? "as a new branch" : atWork ? (later ? "when its turn is over" : "at its next step") : held ? "when it's free" : "now";
+    return (
+      <form className="talk-bar" onSubmit={submit}>
+        {how && !disabledReason && (
+          <div className="talk-how">
+            <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-ink-dim">{choices}</div>
+            {under}
+            <p className="break-words text-[11px] leading-4 text-ink-faint">{explained}</p>
+          </div>
+        )}
+        {came}
+        {wrong}
+        <div className="flex items-end gap-2">
+          {box("talk-box min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-sm", 1)}
+          <button type="submit" disabled={busy || files.busy || !text.trim() || Boolean(disabledReason)} className="talk-send">
+            {busy ? "Sending…" : "Send"}
+          </button>
+        </div>
+        {!disabledReason && (used || how || Boolean(text) || files.items.length > 0) && (
+          <div className="flex items-center gap-2 font-mono text-[10px] text-ink-dim">
+            {mic}
+            {attach}
+            <button type="button" aria-expanded={how} onClick={() => setHow((x) => !x)} title="What it may do, which model, and when it reads this" className="talk-goes">
+              <span className="truncate">
+                {may} · {goes}
+              </span>
+              <span aria-hidden>{how ? "▾" : "▸"}</span>
+            </button>
+          </div>
+        )}
+      </form>
+    );
+  }
+
+  return (
+    <form className="flex flex-col gap-2 rounded-xl border border-line p-3" onSubmit={submit}>
+      {box("min-h-[70px] w-full resize-y bg-transparent px-3 py-2 text-sm", 3)}
+      {came}
+      <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-ink-dim">
+        {mic}
+        {choices}
         <span className="flex-1" />
         <span className="text-ink-faint">Ctrl+Enter</span>
         <button
@@ -963,13 +660,9 @@ function Composer({
           {busy ? "Sending…" : atWork ? "Send" : held ? "Send when free" : `Send to ${toolName ?? toolShort(tool)}`}
         </button>
       </div>
-      {then && access === "edit" && <p className="whitespace-pre-wrap break-words rounded-lg border border-line px-2 py-1.5 text-[11px] leading-4 text-ink-dim">{`Added under your message:\n${GOING_WORDS[then]}`}</p>}
-      <p className="break-words text-[10px] leading-4 text-ink-faint">{fork || (forkLocked && !held) ? "A copy of this session goes on with your message, in the same folder. The session itself stays as it was and doesn't see this reply." : !atWork ? hint : later ? "It finishes what it is doing, then reads this." : "It reads this between two steps, as if you had typed it in its window. A session on an older Claude Code reads it when its turn is over."}</p>
-      {err && (
-        <p className="text-[11px]" style={{ color: ACCENTS.rose.base }}>
-          {err}
-        </p>
-      )}
+      {under}
+      <p className="break-words text-[10px] leading-4 text-ink-faint">{explained}</p>
+      {wrong}
     </form>
   );
 }
@@ -1068,7 +761,10 @@ export function SessionDetail({
   projectNames,
   onOpenSession,
   prefill,
+  page,
 }: {
+  /** on its own page (rule 343): its way back, and what is said beside its state */
+  page?: { back: ReactNode; /** its machine, by name: on a phone "this machine" is none */ where: string; step?: string; since?: number };
   s: SessionSummary;
   hub: HubSnapshot | null;
   jobs: SessionJob[];
@@ -1135,12 +831,22 @@ export function SessionDetail({
   };
 
   const busy = s.status !== "ended";
-  return (
-    <div className="flex flex-col gap-3 pb-4 pt-1" onClick={(e) => e.stopPropagation()}>
+  const t = useThread({ s, local: m.local, refresh, jobs, reloadJobs });
+  const whole = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  const { away, toEnd } = useEnd(whole, Boolean(page) && (Boolean(t.thread) || t.lan === "down"), s.key, t.thread?.from ?? 0);
+
+  const manage = (
+    <>
       <div className="flex flex-wrap items-center gap-1.5">
+        {!page && (
+          <Link href={sessionHref(s.key)} className="small-btn rounded-md border px-2 py-1 font-mono text-[10px] transition-colors hover:bg-white/[0.06]" style={{ borderColor: "var(--page-accent)", color: "var(--page-accent)" }} title="The whole conversation, with the reply box always at hand">
+            Open on its own page
+          </Link>
+        )}
         {m.local ? (
           <span className="machine-only flex flex-wrap items-center gap-1.5">
-            <SmallButton accent onClick={() => act({ action: "open", what: "terminal", key: s.key })} title={`Opens a terminal in ${s.cwd} running: ${resume}`}>
+            <SmallButton onClick={() => act({ action: "open", what: "terminal", key: s.key })} title={`Opens a terminal in ${s.cwd} running: ${resume}`}>
               Open in terminal
             </SmallButton>
             <SmallButton onClick={() => act({ action: "open", what: "folder", key: s.key })} title={s.folder || s.cwd}>
@@ -1235,17 +941,29 @@ export function SessionDetail({
         <br />
         {s.cwd}
       </p>
+    </>
+  );
+  const now = page && s.status === "running" && (
+    <p className="talk-now" role="status">
+      <StatusDot status="running" /> <span className="min-w-0 break-words">{page.since ? `At work for ${ago(page.since)}` : "At work"}{page.step ? `: ${page.step}` : ""}</span>
+    </p>
+  );
+  const talk = (
+    <>
+      <ThreadView s={s} t={t} page={Boolean(page)} local={m.local} level={m.level} machineLabel={m.label} onAnswer={setAnswer} onTap={s.tool === "claude" && (m.local || m.level !== "off") ? tapAnswer : undefined} />
+      {now}
 
-      <ThreadView s={s} local={m.local} level={m.level} machineLabel={m.label} refresh={refresh} jobs={jobs} reloadJobs={reloadJobs} onAnswer={setAnswer} onTap={s.tool === "claude" && (m.local || m.level !== "off") ? tapAnswer : undefined} />
-
-      {(!me || me.role === "owner") && canPilot(s.key) && (m.local || m.level === "edit") && <PilotBar key={s.key} sessionKey={s.key} onChanged={reloadJobs} />}
+      {(!me || me.role === "owner") && canPilot(s.key) && (m.local || m.level === "edit") && <PilotBar key={s.key} sessionKey={s.key} onChanged={reloadJobs} beside={page ? (s.status === "running" ? "working" : "resting") : undefined} />}
 
       {showJobs.map((j) => (
         <JobBubble key={j.id} job={j} onOpenSession={onOpenSession} knownKeys={knownKeys} />
       ))}
-
+    </>
+  );
+  const reply = (
       <Composer
-        placeholder={`Reply to this session…`}
+        bar={Boolean(page)}
+        placeholder={page ? "Reply…" : `Reply to this session…`}
         going={{ owner: !me || me.role === "owner" }}
         prefill={answer ?? prefill}
         keep={`reply:${s.key}`}
@@ -1263,9 +981,57 @@ export function SessionDetail({
         onSend={async (prompt, access, fork, held, more) => {
           const r = await sessionsPost({ action: "reply", key: s.key, prompt, access, fork, same: !fork, whenFree: held, ...more });
           reloadJobs();
+          if (page) toEnd();
           return r.error;
         }}
       />
+  );
+
+  if (page) {
+    const state = { running: "Working", waiting: "Waits for your permission", idle: "Open", ended: "Closed" }[s.status];
+    return (
+      <div ref={whole} className="talk">
+        <div className="talk-head">
+          {page.back}
+          <StatusDot status={s.status === "ended" ? "done" : s.status} />
+          <span className="min-w-0 flex-1 truncate text-[12px] text-ink-dim" title={page.step}>
+            <span className="font-semibold text-ink">{state}</span> · {page.where}
+            {s.project && s.project !== "Unsorted" ? (
+              <>
+                {" · "}
+                <Link href={`/projects?project=${encodeURIComponent(s.project)}`} className="hover:text-ink hover:underline">
+                  {s.project}
+                </Link>
+              </>
+            ) : null}
+          </span>
+          <button type="button" aria-expanded={more} onClick={() => setMore((x) => !x)} className="talk-more">
+            {more ? "Less" : "More"}
+          </button>
+          {more && (
+            <div className="talk-manage">
+              <p className="text-[13px] font-semibold text-ink">{s.title}</p>
+              {manage}
+            </div>
+          )}
+        </div>
+        <div className="talk-body">{talk}</div>
+        <div className="talk-foot">
+          {away && (
+            <button type="button" onClick={toEnd} className="talk-newest">
+              ↓ To the newest
+            </button>
+          )}
+          {reply}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-3 pb-4 pt-1" onClick={(e) => e.stopPropagation()}>
+      {manage}
+      {talk}
+      {reply}
     </div>
   );
 }

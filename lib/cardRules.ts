@@ -221,6 +221,6 @@ export function againBody(j: FailedAsk): Record<string, unknown> | null {
 /** It ended before the tool did anything: started, over within seconds, and not a word or a step came from it. */
 export const nothingDone = (j: FailedAsk): boolean => j.status === "error" && typeof j.startedAt === "number" && typeof j.finishedAt === "number" && j.finishedAt - j.startedAt < 5000 && !j.progress && !j.liveKey && !j.reply;
 
-/** The longest message that travels in a link to the Sessions page, ready to be changed (components/hub/SessionsSection.tsx). */
+/** The longest message that travels in a link to a session's page, ready to be changed (components/hub/SessionPage.tsx). */
 export const PREFILL_MAX = 4000;
-export const changeItHref = (j: FailedAsk): string | null => (j.mode === "reply" && j.key && j.prompt && j.prompt.length <= PREFILL_MAX ? `/sessions?session=${encodeURIComponent(j.key)}&prompt=${encodeURIComponent(j.prompt)}` : null);
+export const changeItHref = (j: FailedAsk): string | null => (j.mode === "reply" && j.key && j.prompt && j.prompt.length <= PREFILL_MAX ? `/session?key=${encodeURIComponent(j.key)}&prompt=${encodeURIComponent(j.prompt)}` : null);
