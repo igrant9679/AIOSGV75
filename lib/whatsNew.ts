@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 362, day: "2027-01-01", title: "Codex, Gemini and ZCode can know what was done", say: "Switch it on under Fleet → Session notes, and a new session in Codex, Gemini CLI or ZCode starts with what earlier sessions did in its project, as Claude Code's do. Codex asks you once on each machine to approve it.", href: "/fleet#session-notes" },
   { rule: 361, day: "2027-01-01", title: "Your own Codex, Gemini and ZCode sessions", say: "A session you run directly in Codex, Gemini CLI or ZCode (GLM) is followed like one of Claude Code's: what it is doing, its steps and pictures, a message when it asks you something, and a note in the shared memory. An open Codex window takes your answer from Daedalus.", href: "/sessions" },
   { rule: 353, day: "2027-01-01", title: "Command tells what is wrong on which machine", say: "Press a machine under Health to read what is wrong there and how to put it right; before, it was only a number. Each open session stands there once, and your plans, the Team and the pause are a line each that opens.", href: "/command" },
   { rule: 352, day: "2027-01-01", title: "Settings on two screens, with a search on top", say: "Type a word at the top and go to any setting of the app. Each part of Settings is one line that says how it stands, in amber when something needs you there, such as a sign-in that ran out; press it to open it.", href: "/settings" },

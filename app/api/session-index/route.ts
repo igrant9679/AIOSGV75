@@ -57,7 +57,8 @@ export async function GET(req: Request) {
       );
     }
     const semantic = await import("@/lib/semanticIndex").then((m) => m.semanticStatus()).catch(() => null);
-    return Response.json({ ...(await notesStatus()), semantic });
+    const memory = await import("@/lib/startMemory").then((m) => m.startMemoryView()).catch(() => null);
+    return Response.json({ ...(await notesStatus()), semantic, memory });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
   }
@@ -74,7 +75,10 @@ export async function POST(req: Request) {
         idleMinutes: typeof b.idleMinutes === "number" ? b.idleMinutes : cur.idleMinutes,
         model: b.model === "sonnet" || b.model === "haiku" || b.model === "opus" ? b.model : cur.model,
         startContext: typeof b.startContext === "boolean" ? b.startContext : cur.startContext,
+        startContextOthers: typeof b.startContextOthers === "boolean" ? b.startContextOthers : cur.startContextOthers,
       });
+      // rule 362: here at once; the other machines follow within ten minutes
+      if (typeof b.startContextOthers === "boolean") await import("@/lib/startMemory").then((m) => m.keepStartMemory()).catch((e) => console.warn(`[start memory] ${(e as Error).message}`));
       return Response.json({ settings: next });
     }
     return Response.json({ error: "Unknown action." }, { status: 400 });
