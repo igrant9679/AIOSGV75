@@ -94,7 +94,7 @@ Settings are stored in this browser (\`localStorage\`: \`mc-appearance\`, theme 
 - **Claude Code** — \`~/.claude/projects/**/*.jsonl\` (one file per session) and \`~/.claude/sessions/*.json\` (which sessions are open right now, busy or idle).
 - **Codex** — \`~/.codex/sessions/**/rollout-*.jsonl.zst\` plus \`session_index.jsonl\` for thread titles. Codex also records your ChatGPT plan's **usage limits**, which power its subscription meter.
 - **Gemini CLI** — \`~/.gemini/tmp/<project>/chats/\`, and **ZCode** (Z.ai's own program for GLM) — \`~/.zcode/cli/db/db.sqlite\`.
-- A session you run directly in one of these is in the list within a minute, with what it is doing, its steps and pictures, and it is found by the search. Daedalus tells you when it asks you something, and about 45 minutes after it goes quiet it gets a note in the shared memory. **Codex** takes your answer from here, also while its window is open (from Codex 0.148 on); **Gemini CLI** and **ZCode** take no messages from outside, so you answer those at that machine.
+- A session you run directly in one of these is in the list within a minute, with what it is doing, its steps and pictures, and it is found by the search. Daedalus tells you when it asks you something, and about 45 minutes after it goes quiet it gets a note in the shared memory. **Codex** takes your answer from here, also while its window is open (from Codex 0.148 on); **Gemini CLI** and **ZCode** take no messages from outside, so you answer those at that machine. When one of the three asks for your **permission** before a step, only its own window shows it: none of them writes that down, so Daedalus can't tell you. What Gemini CLI asks reaches you about two minutes after its turn is over, because only the quiet tells that it is.
 - A new session in one of the three can also be **told at its start** what earlier sessions did in that project, as Claude Code's are. It is off until you switch it on: **Fleet → Session notes**. Daedalus then puts one line into each program's own settings file on every machine of the network, and takes it out again when you switch it off. **Codex** runs it only after you have approved it, once on each machine: **Review hooks** in its app (or Settings → Hooks), or \`/hooks\` in its terminal window.
 - Not there: chats on a website or a phone (chatgpt.com, claude.ai, gemini.google.com). No computer of yours keeps them. ChatGPT's and Claude's can be brought in with a data export (**Import**).
 - **Mission Control** — chats, missions, orchestrations, approvals, Needs Attention, and \`Memory.md\`.
@@ -1152,7 +1152,7 @@ EMBED_MODEL=…
 \`\`\`
 and retrieval becomes hybrid keyword + meaning, with vectors cached on disk and silent fallback if the endpoint fails.
 
-**Memory vs the User Profile** — two different things, kept apart on purpose. Memory facts are discrete and *retrieved by relevance* (top ~8 for the current message). The [User Profile](#user-profile) is a single coherent note injected **whole, on every call**. Putting profile prose into the fact list would let it crowd out the specific fact a question actually needed.`,
+**Memory vs the User Profile** — two different things, kept apart on purpose. Memory facts are discrete and *retrieved by relevance* (top ~8 for the current message). The [User Profile](#guide-user-profile) is a single coherent note injected **whole, on every call**. Putting profile prose into the fact list would let it crowd out the specific fact a question actually needed.`,
   },
   {
     id: "user-profile",

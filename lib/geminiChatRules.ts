@@ -131,6 +131,7 @@ export function geminiSession(text: string, cwd: string, clean: (text: string) =
         entries.push({ kind: "assistant", ts, text: t });
       }
       const done = Array.isArray(m.toolCalls) ? m.toolCalls : [];
+      if (!t && !done.length) continue; // only its thoughts so far: no answer, so no end
       for (const c of done) {
         calls++;
         const out = wordsOf(c.result) || (typeof c.resultDisplay === "string" ? c.resultDisplay : "");
