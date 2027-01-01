@@ -65,6 +65,7 @@ export const SOURCE_META: Record<ActivitySource | "kimi" | "gemini", { label: st
   hermes: { label: "Hermes", accent: "amber" },
   acp: { label: "Agent", accent: "cyan" },
   glm: { label: "GLM", accent: "lime" },
+  zcode: { label: "ZCode", accent: "lime" },
   pi: { label: "Pi", accent: "rose" },
   kimi: { label: "Kimi", accent: "rose" },
   chat: { label: "Chat", accent: "cyan" },

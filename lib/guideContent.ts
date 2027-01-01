@@ -90,11 +90,14 @@ Settings are stored in this browser (\`localStorage\`: \`mc-appearance\`, theme 
     id: "second-brain",
     title: "Second Brain — Command, Timeline, Projects, Fleet, Board",
     keywords: "second brain hub command center timeline activity stream projects fleet board sessions claude code codex kimi subscriptions usage limits rate limits native sessions machines accounts manager worker reviewer roles reply resume continue session full thread tool calls open terminal vs code folder hide move new session fork branch remote replies other machines",
-    body: `The **Work** group in the menu is one place for *all* your AI activity — not just what runs through Mission Control, but the Claude Code and Codex sessions you run anywhere on this machine (terminal, desktop app, IDE).
+    body: `The **Work** group in the menu is one place for *all* your AI activity — not just what runs through Mission Control, but the sessions you run yourself, anywhere on this machine: in Claude Code and Codex (terminal, desktop app, IDE), Gemini CLI and ZCode (GLM).
 
 **Where the data comes from (read-only)**
 - **Claude Code** — \`~/.claude/projects/**/*.jsonl\` (one file per session) and \`~/.claude/sessions/*.json\` (which sessions are open right now, busy or idle).
 - **Codex** — \`~/.codex/sessions/**/rollout-*.jsonl.zst\` plus \`session_index.jsonl\` for thread titles. Codex also records your ChatGPT plan's **usage limits**, which power its subscription meter.
+- **Gemini CLI** — \`~/.gemini/tmp/<project>/chats/\`, and **ZCode** (Z.ai's own program for GLM) — \`~/.zcode/cli/db/db.sqlite\`.
+- A session you run directly in one of these is in the list within a minute, with what it is doing, its steps and pictures, and it is found by the search. Daedalus tells you when it asks you something, and about 45 minutes after it goes quiet it gets a note in the shared memory. **Codex** takes your answer from here, also while its window is open (from Codex 0.148 on); **Gemini CLI** and **ZCode** take no messages from outside, so you answer those at that machine.
+- Not there: chats on a website or a phone (chatgpt.com, claude.ai, gemini.google.com). No computer of yours keeps them. ChatGPT's and Claude's can be brought in with a data export (**Import**).
 - **Mission Control** — chats, missions, orchestrations, approvals, Needs Attention, and \`Memory.md\`.
 - Login files are never opened: not \`~/.claude/.credentials.json\`, not the \`.key\` files in \`~/.claude/sessions\`. The one exception is \`~/.codex/auth.json\`: only the account's id is taken from it, to tell your ChatGPT accounts apart (kept as a fingerprint).
 - Session history can be gigabytes, so summaries are cached in \`data/sessions-cache.json\` (per machine, safe to delete — it rebuilds). The first visit indexes newest-first for a few seconds per refresh; older sessions fill in over the next refreshes.

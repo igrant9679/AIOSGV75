@@ -21,7 +21,7 @@ import { jobAnswerFinal } from "./reachRules";
 import { describeJob, logRemote } from "./remoteLog";
 import { exportSession, importSession, type HandoffPackage } from "./handoff";
 import { setHidden } from "./sessionNaming";
-import { SESSION_KEY_RE, SESSION_TOOLS, asSessionTool, hermesToolsets, resumeCommand as resumeTool, toolLabel, toolOfKey } from "./sessionTools";
+import { SESSION_KEY_RE, SESSION_TOOLS, asSessionTool, hermesToolsets, onlyFollowed, resumeCommand as resumeTool, toolLabel, toolOfKey } from "./sessionTools";
 import { isModelId } from "./nousModels";
 import { findCheck } from "./projectChecks";
 import { buildInfo, isSchedulerInstance, launchUpdate, readUpdateStatus, scriptAlive, updateBlockers } from "./selfUpdate";
@@ -702,6 +702,7 @@ export async function startJob(input: StartInput): Promise<SessionJob> {
     case "thread": {
       if (!s) throw new Error("That session isn't in the list any more.");
       const local = s.host === me();
+      if (input.mode === "reply" && onlyFollowed(s.tool)) throw Object.assign(new Error(onlyFollowed(s.tool, labelOf(s.host))!), { status: 409 });
       if (input.mode === "thread" && local) throw new Error("This session is on this machine - read it directly.");
       job = {
         ...base,
@@ -1682,6 +1683,21 @@ async function runToolInner(job: SessionJob, maxPrompt = MAX_PROMPT): Promise<Pa
       return done({ status: "done", live: true, fork: false, resultKey: job.key, reply: "Sent into the open session, as if you had typed it there. It answers in that window, and the answer appears in this thread as it is written. What it may do is that window's own setting, not the choice made here." });
     }
   }
+  // rule 361: the same for a Codex session that its app or a terminal has open, by Codex's own command for it
+  if (job.mode === "reply" && job.tool === "codex" && !job.isolated && !(await codexOwnRun(job))) {
+    const { codexListens, tellCodex } = await import("./codexWindow");
+    const takes = await codexListens(job.sessionId);
+    // Codex lets one program write a session: a second one beside the window ends with an error nobody understands
+    if (takes === false) return done({ status: "error", error: `Codex has this session open on ${job.hostLabel}, and the Codex there is too old to take a message from outside. Close the session in Codex and send this again, or bring Codex up to date (Settings → Claude & Codex → Versions).` });
+    if (takes) {
+      try {
+        await tellCodex(job.sessionId!, job.prompt, homeOr(job.cwd));
+      } catch (e) {
+        return done({ status: "error", error: `Codex has this session open and didn't take the message: ${(e as Error).message}` });
+      }
+      return done({ status: "done", live: true, fork: false, resultKey: job.key, reply: "Sent into the open session, as if you had typed it there. Codex answers in that window when the turn under way is over, and the answer appears in this thread as it is written. What it may do is that window's own setting, not the choice made here." });
+    }
+  }
   if (job.mode === "local") {
     // One plain completion on this machine's local model: no folder, no tools, no shared memory (rule 23)
     const pref = await localChoice();
@@ -1982,6 +1998,12 @@ async function runAcp(job: SessionJob, cwd: string, setPid: (pid?: number) => vo
  *  - the session is open now (a terminal, the app, or a run of another tool); a branch waits only for a reply being written
  *  - its login is at its limit on this machine (until the reset)
  */
+/** Is it a run without a window that has this Codex session now (Daedalus's own, a script's `codex exec`)? It ends with its turn and takes no message. */
+async function codexOwnRun(job: SessionJob): Promise<boolean> {
+  if ((await listJobs()).some((x) => x.id !== job.id && x.host === me() && x.status === "running" && x.tool === "codex" && !x.live && (x.key === job.key || x.resultKey === job.key))) return true;
+  return /exec/i.test((await sessionsSnapshot()).sessions.find((x) => x.key === job.key)?.origin ?? "");
+}
+
 async function waitReasons(jobs: SessionJob[]): Promise<Look> {
   const out = new Map<string, string>();
   const waiting = jobs.filter((j) => j.host === me() && j.status === "queued" && j.whenFree && j.mode === "reply");
@@ -1998,7 +2020,7 @@ async function waitReasons(jobs: SessionJob[]): Promise<Look> {
     const s = snap.sessions.find((x) => x.key === j.key);
     // an open session whose own window is listening takes the message itself: nothing to wait for (rule 59)
     // …and a branch only for the reply that is being written (rule 304)
-    const takes = Boolean(s && s.status !== "ended") && !j.forkAsked && j.tool === "claude" && (await (await import("./sessionInbox")).listening(j.sessionId));
+    const takes = Boolean(s && s.status !== "ended") && !j.forkAsked && (j.tool === "claude" ? await (await import("./sessionInbox")).listening(j.sessionId) : j.tool === "codex" && !(await codexOwnRun(j)) && (await (await import("./codexWindow")).codexListens(j.sessionId)) === true);
     if (takes) continue;
     if (s && sessionHolds(s.status, j, takes)) {
       out.set(j.id, j.forkAsked ? "the reply it is writing now" : windowWait(s.status));

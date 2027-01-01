@@ -34,9 +34,49 @@ function bareCommand(v: unknown): string {
     s = t;
   }
   s = s.replace(/\s*-?\s*<<-?\s*['"]?\w+['"]?.*$/, " (a short script)"); // the script itself follows
+  s = s.replace(/^\(([^()]+)\)[.\w]*/, "$1").replace(/^(?:[&.]\s+)?[({\s]+(?=[\w.])/, ""); // PowerShell's brackets around the first command say nothing
   // a long path says nothing on a phone: its last part does
   return clip(s.replace(/(?:[A-Za-z]:|~)?(?:[\\/][^\\/\s"';&|]+){3,}/g, (p) => p.split(/[\\/]/).pop()!), 80);
 }
+
+/** Other programs' names for the same tools: Gemini CLI's and ZCode's (rule 361). */
+const SAME: Record<string, string> = {
+  edit: "Edit", replace: "Edit", multiedit: "Edit", write: "Write", read: "Read", read_many_files: "Read", grep: "Grep", glob: "Grep", grep_search: "Grep", search_file_content: "Grep",
+  webfetch: "WebFetch", web_fetch: "WebFetch", websearch: "WebSearch", google_web_search: "WebSearch", task: "Task", skill: "Skill", activate_skill: "Skill", todowrite: "TodoWrite", write_todos: "TodoWrite",
+  ask_user: "AskUserQuestion", question: "AskUserQuestion", request_user_input: "AskUserQuestion", request_user_input_async: "AskUserQuestion", exit_plan_mode: "ExitPlanMode",
+  load_workspace_dependencies: "ToolSearch", codex_app__load_workspace_dependencies: "ToolSearch", tool_search: "ToolSearch",
+};
+
+/** One string as it is written in a program: "…", '…' or `…`. */
+const TEXT = "\"(?:[^\"\\\\]|\\\\[^])*\"|'(?:[^'\\\\]|\\\\[^])*'|`(?:[^`\\\\]|\\\\[^])*`";
+const unquote = (s: string): string => s.slice(1, -1).replace(/\\([^])/g, (_, c: string) => (c === "n" || c === "r" ? "\n" : c === "t" ? "\t" : c));
+/**
+ * Codex writes its steps as a small program, `tools.exec_command({cmd: "npm test"})`, under the one name "exec" (rule 361). The step
+ * in it, by its own name and with what its words need; null = nothing there that we know.
+ */
+function inCode(code: string): { name: string; input: unknown } | null {
+  const m = /\btools\.([A-Za-z_]\w*)\s*\(/.exec(code);
+  const rest = code.slice(m ? m.index + m[0].length : 0, (m ? m.index : 0) + 6_000);
+  const at = (key: string): string | undefined => {
+    const v = new RegExp(`(?:^|[{,\\s])["']?${key}["']?\\s*:\\s*(${TEXT})`).exec(rest);
+    return v ? unquote(v[1]) : undefined;
+  };
+  if (!m) {
+    // a helper it made itself earlier on and kept under a name: load("sh"))(`npm test`)
+    const v = new RegExp(`\\bload\\(\\s*["'](\\w{1,30})["']\\s*\\)\\s*\\)\\s*\\(\\s*(${TEXT})`).exec(rest);
+    if (!v) return null;
+    return /^(?:sh|cmd|run|exec|bash|ps|shell)$/i.test(v[1]) ? { name: "exec_command", input: { cmd: unquote(v[2]) } } : { name: "js", input: { title: `Running its own “${v[1]}”` } };
+  }
+  const name = m[1];
+  if (name === "apply_patch") return { name, input: rest };
+  if (name === "web__run") {
+    const query = at("q");
+    return query ? { name: "WebSearch", input: { query } } : { name: "WebFetch", input: {} };
+  }
+  return { name, input: { cmd: at("cmd") ?? at("command"), title: at("title"), path: at("path"), description: at("description") } };
+}
+/** The files a patch changes, from its own headings. */
+const patched = (text: unknown): string[] => [...new Set((typeof text === "string" ? text : "").match(/\*\*\* (?:Update|Add|Delete) File: [^\n\\"`]+/g) ?? [])].map((l) => fileOf(l.slice(l.indexOf(":") + 1).trim())).filter(Boolean);
 
 /** A tool that comes from an add-on: "mcp__Claude_Browser__read_page" → its add-on and what it is asked for. */
 function addOn(name: string): { from: string; what: string } | null {
@@ -48,23 +88,43 @@ const BROWSER = /browser|chrome|playwright|puppeteer/i;
 const SCREEN = /^windows-mcp$|computer-use/i;
 
 export function stepWords(name: string, input: unknown): string {
+  if (name === "exec" && typeof input === "string") {
+    const step = inCode(input);
+    return step ? stepWords(step.name, step.input) : "Running a small program of its own";
+  }
   const i = obj(input);
   const said = typeof i.description === "string" ? clip(first(flat(i.description))) : "";
   const command = i.command ?? i.cmd ?? (typeof input === "string" ? input : undefined);
-  const plain = name.replace(/^functions\./, "");
-  if (/^(Bash|PowerShell|shell|shell_command|exec_command|local_shell|terminal|run_command)$/i.test(plain)) {
+  const bare = name.replace(/^functions\./, "");
+  const plain = Object.prototype.hasOwnProperty.call(SAME, bare) ? SAME[bare] : bare;
+  if (/^(Bash|PowerShell|shell|shell_command|run_shell_command|exec_command|local_shell|terminal|run_command)$/i.test(plain)) {
     if (said) return said;
     const c = bareCommand(command);
     return c ? `Running ${c}` : "Running a command";
   }
-  const file = fileOf(i.file_path ?? i.notebook_path ?? i.path);
+  const file = fileOf(i.file_path ?? i.filePath ?? i.absolute_path ?? i.notebook_path ?? i.path);
   switch (plain) {
     case "Edit":
     case "MultiEdit":
     case "NotebookEdit":
     case "apply_patch":
-    case "patch":
+    case "patch": {
+      const all = patched(typeof input === "string" ? input : (i.input ?? i.patch ?? i.patchText));
+      if (all.length) return all.length === 1 ? `Changing ${all[0]}` : `Changing ${all[0]} and ${all.length - 1} more`;
       return file ? `Changing ${file}` : "Changing files";
+    }
+    case "list_directory":
+    case "list":
+      return "Looking through the files";
+    case "view_image":
+      return file ? `Looking at ${file}` : "Looking at a picture";
+    case "write_stdin":
+      return "Going on with a command that is running";
+    case "wait":
+      return "Waiting for a command to end";
+    case "js":
+    case "mcp__node_repl__js":
+      return typeof i.title === "string" && i.title.trim() ? clip(first(flat(i.title))) : "Running a small program of its own";
     case "Write":
     case "write_file":
       return file ? `Writing ${file}` : "Writing a file";
@@ -132,6 +192,15 @@ export function stepWords(name: string, input: unknown): string {
  * name stands under the line once it is opened.
  */
 export function rowWords(name: string, input: unknown, exact: string): string {
+  // Codex's own programs, and what it waits for, in words; the program itself stands under the line (rule 361)
+  if ((name === "exec" && typeof input === "string") || /^(?:wait|write_stdin|js|view_image)$/.test(name)) return stepWords(name, input);
+  // the small-letter names of Gemini CLI's, ZCode's and Codex's tools say less than the words do ("read_file: C:/work/garden/beds.md")
+  if (!/^request_user_input/.test(name) && (Object.prototype.hasOwnProperty.call(SAME, name) || /^(?:read_file|write_file|list_directory|list|bash|run_shell_command|shell_command|exec_command|apply_patch)$/.test(name))) return stepWords(name, input);
+  if (/^request_user_input/.test(name)) {
+    const q = obj((obj(input).questions as unknown[] | undefined)?.[0]);
+    const asks = q.question ?? q.title;
+    return typeof asks === "string" && asks.trim() ? `Asking you: ${clip(flat(asks), 200)}` : "Asking you a question";
+  }
   const d = obj(input).description;
   if (addOn(name)) {
     const says = stepWords(name, input);
