@@ -101,7 +101,7 @@ const SECTIONS = [
   },
   {
     title: "The Hub says what got done (1 Jan)",
-    intro: "Three sessions had finished 51 things in a day, each with a plain line about it, and the Hub said 3 (rule 345). Built and tested on 1 January, not released yet.",
+    intro: "Three sessions had finished 51 things in a day, each with a plain line about it, and the Hub said 3 (rule 345). Built, tested and put live by Autopilot on 1 January (253f92b).",
     items: [
       { name: "What got done", date: "1 Jan", what: "A new panel on the Hub: a block for each session with what it finished in the last 24 hours, in its own words, the newest first. It says how many lines are new since you were last here and marks them. A session you stop keeps its lines for that day." },
       { name: "In the brief", date: "1 Jan", what: "The Inbox's brief has one line for each session: the newest thing it finished, and how many more there are." },
