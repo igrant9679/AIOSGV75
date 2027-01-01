@@ -22,6 +22,21 @@ export interface LightThread {
   from: number;
 }
 
+/** how the list of sessions describes the one whose conversation is on the page */
+export interface Listed {
+  key: string;
+  /** when something was last written in it */
+  at: number;
+  /** the page looks again every few seconds */
+  live: boolean;
+}
+/**
+ * Must the page look once more, though nobody looks every few seconds any more? A session ends the moment its last words are written: when
+ * the list said so before the page had looked again, the conversation stayed without them until it was reloaded. The same for one that
+ * went on for a moment in its own program, between two readings of the list.
+ */
+export const lookOnceMore = (was: Listed, is: Listed) => was.key === is.key && !is.live && (was.live || was.at !== is.at);
+
 /** together this short, they come with the line: asking again would cost more */
 const SHORT = 300;
 export function lighten(e: LightEntry): LightEntry {
