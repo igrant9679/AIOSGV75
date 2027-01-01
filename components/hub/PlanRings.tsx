@@ -82,7 +82,9 @@ function Ring({ a, now }: { a: AccountUsage; now: number }) {
   const min = windowMinutes(a.windowLabel);
   const early = !limited && !!a.projectedFullAt && a.projectedFullAt > now;
   const by = !limited && a.resetsAt && min && a.observedAt ? usedByReset(used, a.observedAt, a.resetsAt, min) : undefined;
-  const tone = limited ? "var(--ac-rose)" : early || used >= 80 ? "var(--ac-amber)" : "var(--ac-lime)";
+  // seen days ago: the moment it would be full may have gone by, and the pace still says that it runs out first
+  const over = !early && by !== undefined && by >= 100;
+  const tone = limited ? "var(--ac-rose)" : early || over || used >= 80 ? "var(--ac-amber)" : "var(--ac-lime)";
   const period = a.windowLabel ? windowWords(a.windowLabel) : "its limit";
   const usedIn = a.windowLabel?.startsWith("weekly") ? `Used this week${a.windowLabel.slice(6)}` : a.windowLabel?.startsWith("daily") ? "Used today" : min ? `Used in these ${period}` : "Used so far";
   const others = a.windows.filter((w) => w.label !== a.windowLabel && w.label);
@@ -122,6 +124,8 @@ function Ring({ a, now }: { a: AccountUsage; now: number }) {
         )}
         {early ? (
           <span className="text-neon-amber">At this pace it is full in {until(a.projectedFullAt)}.</span>
+        ) : over ? (
+          <span className="text-neon-amber">At this pace it is full before then.</span>
         ) : by !== undefined && by > used ? (
           <span>At this pace about {by}% by then.</span>
         ) : null}

@@ -496,6 +496,7 @@ export default function WorkbenchSection() {
                   />
                 ) : (
                   <NewSessionPanel
+                    key={`${place.host}|${place.folder}`}
                     project={place.name}
                     folder={place.folder}
                     host={place.host}
