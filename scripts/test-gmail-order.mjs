@@ -582,7 +582,7 @@ const tick = async () => {
   W.site = () => ({ ok: false, what: "it says 503" });
   later(1);
   assert.match(phone(await tick())[0][1], /shop\.example doesn't answer Daedalus either \(it says 503, /);
-  assert.deepEqual((await open()).map((x) => [x.site.row, x.times]), [[0, 4]], "four incidents in a week, and it says so");
+  assert.deepEqual((await open()).map((x) => [x.site.row, x.times]), [[0, undefined]], "four numbers within minutes are one outage (rule 358)");
   // a second alert about it while the first is open: one look is for both, and one message when it is over
   shop(1030, 0.025, "barn.example");
   W.site = () => ({ ok: false, what: "it says 503" });
@@ -638,6 +638,44 @@ const tick = async () => {
   later(6 * 60);
   assert.deepEqual(phone(await tick()).map((t) => t[0]), ["The certificate of garden.example was renewed"]);
   W.site = () => null;
+}
+
+// 13. rule 358: a website that keeps going down is told as one matter, once, when its last outage is over
+{
+  const MIN = 60_000, H = 60 * MIN;
+  const say = (n, h, back = false) => put("INBOX", email(LOOKOUT, `shop.example Went Down Incident #${n} - critical`, h, { id: `k${n}${back}`, text: back ? "shop.example is back" : "shop.example is down" }));
+  const habit = (told) => told.filter((t) => /keeps going down/.test(t[1]));
+  const view = async () => (await agent.mailView()).keeps;
+  save("mail-agent-state.json", { seen: [], reports: [], activity: [], pending: [], followups: [] });
+  W.boxes.INBOX = new Map();
+  W.site = () => null;
+  for (const [n, h] of [[301, 9], [302, 6]]) (say(n, h), say(n, h - 0.5, true));
+  assert.deepEqual(habit(await tick()), []);
+  assert.deepEqual(await view(), [], "twice is no habit");
+  // the third is still on: its own card says how often, and the matter is listed without a message
+  say(303, 0.5);
+  let told = await tick();
+  assert.deepEqual(habit(told), []);
+  assert.ok(told.some((t) => t[1] === "Important email · Home"));
+  let v = await agent.mailView();
+  assert.deepEqual(v.keeps.map((k) => [k.host, k.list.length, k.open]), [["shop.example", 3, true]]);
+  assert.equal(v.important.find((x) => x.subject.includes("#303")).times, 3);
+  // over: one message on the phone and one on Telegram, and not again
+  say(303, 0.1, true);
+  told = habit(await tick());
+  assert.deepEqual(told.map((t) => t[1].split("\n")[0]), ["shop.example keeps going down", "🔁 shop.example keeps going down"]);
+  assert.match(told[0][2], /^shop\.example was reported down 3 times since [A-Z][a-z]{2} \d+\. For 24 min to 30 min at a time, 1 h 24 min in all\. The last report came /);
+  assert.deepEqual(habit(await tick()), []);
+  v = await agent.mailView();
+  assert.deepEqual(v.keeps.map((k) => [k.host, k.list.length, k.open, k.list.every((o) => o.end > o.at)]), [["shop.example", 3, undefined, true]]);
+  assert.match(agent.reportText({ ...state(), keeps: v.keeps }, [{ id: "h", label: "Home" }], now - DAY), /\nKeeps going down:\n- shop\.example was reported down 3 times since /);
+  // Done: gone, and only this one's own; a later mail round leaves it so
+  await assert.rejects(agent.keepsDownDone("barn.example"), (e) => e.status === 404);
+  assert.match(await agent.keepsDownDone("shop.example"), /^Done\. It comes back if shop\.example is reported down three more times within a week\.$/);
+  assert.deepEqual(await view(), []);
+  assert.deepEqual(habit(await tick()), []);
+  assert.deepEqual(await view(), []);
+  W.boxes.INBOX = new Map();
 }
 
 console.log("gmail order: ok");

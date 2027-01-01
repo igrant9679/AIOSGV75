@@ -13,6 +13,8 @@ import { howMany } from "@/lib/mailHabitRules";
 import { payDay, shortDay } from "@/lib/spendRules";
 import { MailLooks, MailMended, MailOver, MailPending, MailTrials, MailTroubles, addr, type Look, type Mended, type MailTroubleRow, type OverRow, type Pending } from "./MailToday";
 import type { SiteLook } from "@/lib/siteLookRules";
+import MailKeepsDown from "./MailKeepsDown";
+import type { DownHabit } from "@/lib/outageRules";
 import MailRow, { BuildLine, FirstFew, SiteLine, type BuildStands } from "./MailRow";
 import { SmallButton } from "./SessionPanel";
 import Choices from "../ui/Choices";
@@ -43,6 +45,8 @@ type View = {
   troubles?: MailTroubleRow[];
   mended?: Mended[];
   over?: OverRow[];
+  /** rule 358 */
+  keeps?: (DownHabit & { open?: boolean })[];
   invites?: Invite[];
   answeredInvites?: { id: string; title: string; when: string; status: string; how?: string; levelup?: string }[];
   levelup?: { connected: boolean; moneySent: { hash: string; at: number; error?: string } | null };
@@ -160,6 +164,7 @@ export default function MailSection() {
   };
 
   const s = v?.settings;
+  const again = (v?.keeps ?? []).filter((h) => !h.open).length; // one with a report still open stands under Important already
   const did = (v?.activity ?? []).filter((a) => (!only || a.account === only) && (!elsewhere || a.ought));
   const kinds = Object.entries(s?.folders ?? {}).filter(([, f]) => f);
   const inside = kinds.length > 0 && kinds.every(([, f]) => f.startsWith("Inbox/"));
@@ -184,7 +189,7 @@ export default function MailSection() {
           <div className="tab-row" role="tablist" aria-label="Email">
             {(
               [
-                ["today", "Today", (v?.important?.length ?? 0) + (v?.invites?.length ?? 0) + (v?.looks?.length ?? 0) + (v?.pending?.length ?? 0), [v?.important?.length ? `${v.important.length} important` : "", v?.invites?.length ? `${v.invites.length} invite${v.invites.length === 1 ? "" : "s"}` : "", v?.looks?.length ? `${v.looks.length} to look at` : "", v?.pending?.length ? `${v.pending.length} waiting` : ""].filter(Boolean).join(" · ")],
+                ["today", "Today", (v?.important?.length ?? 0) + (v?.invites?.length ?? 0) + (v?.looks?.length ?? 0) + (v?.pending?.length ?? 0) + again, [v?.important?.length ? `${v.important.length} important` : "", v?.invites?.length ? `${v.invites.length} invite${v.invites.length === 1 ? "" : "s"}` : "", v?.looks?.length ? `${v.looks.length} to look at` : "", v?.pending?.length ? `${v.pending.length} waiting` : "", again ? `${again} ${again === 1 ? "keeps" : "keep"} going down` : ""].filter(Boolean).join(" · ")],
                 ["rules", "Rules", v?.suggest?.items.length ? howMany(v.suggest.items) : 0, "suggested"],
                 ["activity", "What it did", 0, ""],
                 ["cleanout", "Clear out marketing", 0, ""],
@@ -327,6 +332,7 @@ export default function MailSection() {
               <p className="border-t border-line px-4 py-2 text-[12px] text-ink-faint">Accept and Decline send your answer to the organizer, only when you press them.{lu ? " Accept also puts it on your LevelUp calendar." : ""} Dismiss tells nobody.</p>
             </div>
           )}
+          <MailKeepsDown list={v?.keeps ?? []} busy={busy} run={run} say={setMsg} />
           <MailTrials list={(v?.accounts ?? []).filter((a) => a.trial)} busy={busy} run={run} />
           <MailPending list={v?.pending ?? []} busy={busy} run={run} name={name} makeRule={makeRule} post={post} reload={load} say={setMsg} otherFolder={v?.otherFolder} />
           <MailLooks list={v?.looks ?? []} busy={busy} run={run} name={name} makeRule={makeRule} />
@@ -371,7 +377,7 @@ export default function MailSection() {
               </div>
             );
           })}
-          {!v.important?.length && !v.invites?.length && !v.pending?.length && !v.looks?.length && !v.followups?.length && (
+          {!v.important?.length && !v.invites?.length && !v.pending?.length && !v.looks?.length && !v.followups?.length && !v.keeps?.length && (
             <div className="panel p-0">
               <Nothing of={{ icon: "check", hue: "violet" }} seed="no email waits" className="px-4 py-3 text-[13px] text-ink-faint">{v.accounts?.length ? "Nothing in your mail waits for you." : "No mailbox is connected yet. Add one under Mailboxes & settings."}</Nothing>
             </div>

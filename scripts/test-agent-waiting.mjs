@@ -155,6 +155,15 @@ t("rule 152: a certificate warning is a Board item and a brief line even at medi
   const d = R.agentDay(f, at(8));
   assert.ok(d.lines.some((l) => l.startsWith("🔒 meyousocial.com: its certificate expires in 22 days")));
 });
+t("a website that keeps going down: one item, with its own Done, and a line in the brief (rule 358)", () => {
+  const f = { mail: { pending: [], asked: [], keeps: [{ host: "garden.example", at: NOW, title: "garden.example was reported down 4 times since Dec 30", says: "Each time for about 15 min." }] } };
+  const [it, ...more] = R.agentItems(f, NOW);
+  assert.equal(more.length, 0);
+  assert.deepEqual([it.id, it.kindLabel, it.href], ["agent:mail:keeps:garden.example", "Website", "/mail#keeps-going-down"]);
+  assert.match(it.detail, /^Each time for about 15 min\. Its times are on the Email page/);
+  assert.deepEqual(it.actions.map((a) => [a.label, a.path, a.body]), [["Done", "/api/mail", { action: "keeps-down-done", host: "garden.example" }]]);
+  assert.match(R.agentDay(f, NOW).lines.join("\n"), /🔁 garden\.example was reported down 4 times since Dec 30/);
+});
 t("important email: one item each, with Done / Dismiss, and a brief line", () => {
   const it = R.agentItems({ mail: { pending: [], asked: [], important: [{ id: "i1", at: NOW, from: '"Sam Lee" <sam@client.com>', subject: "Contract to sign", why: "Sign by Friday" }] } }, NOW);
   assert.equal(it.length, 1);

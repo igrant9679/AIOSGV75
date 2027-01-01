@@ -98,6 +98,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `siteLook.ts` + `siteLookRules.ts` (does the website an alert is about answer now? rule 355), `signInGroupRules.ts` + `components/hub/SignInsCard.tsx` (the same
   sign-in on several machines as one card; rule 356), `reportList.ts` + `components/ReportView.tsx` (the ready-made reports and one of them on its own),
   `appearanceSaysRules.ts` (how each part of Appearance is set), `skillText.ts` (what a skill says about itself); rule 357,
+  `outageRules.ts` + `components/hub/MailKeepsDown.tsx` (a website that keeps going down, as one matter; rule 358),
   `mailNameRules.ts` (emails whose sender couldn't be read, and how their rows get it back; rule 330),
   `mailFilterRules.ts` (the owner's own rules for their mail: sender, recipient, subject, words; rule 243; what stays, what is listed and what is told: `mailRules.ts`, rule 244),
   `mailIdeas.ts` + `mailIdeaRules.ts` (what a mail rule could be: whole rules, words for its fields, folders to make; rule 328; the form is
@@ -6212,7 +6213,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - What ended is a mark with `looked` (its heading, "garden.example answers again"). It is no email: `ownAllClear`, `alarmOf` and the count of alarms pass it
       over, and the service's own all-clear stays silent after it (`saidOver`), even when that was written first. One website is one message, an outage
       of over a day ago none, and neither is a second one within the hour for an alert that never rang.
-    - Reported down three times in seven days is said on the row (`timesDown`; an incident with a number counts once).
+    - Reported down three times in seven days is said on the row (counted by `outagesOf`, rule 358).
     Tests: scripts/test-site-look.mjs, scripts/test-gmail-order.mjs (12, the real agent; `./siteLook` is a stand-in there, so no test asks the internet).
 
 356. **One reason is one message.** (2027-01-01: one machine's Claude sign-in ran out; the 6:00 self-test failed on that alone and rang, nine minutes later the
@@ -6250,6 +6251,18 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Tools: your saved results come second on a phone. What a skill says about itself is `skillDescription` (lib/skillText.ts): a description written as a YAML block
       (`description: >`) showed as ">" for a dozen skills.
     Tests: scripts/test-report-list.mjs, test-session-reports.mjs, test-appearance-says.mjs, test-skill-text.mjs, test-quick-find.mjs, test-task-board.mjs.
+
+358. **A website that keeps going down is one matter.** (2027-01-01: one website went down six times in three days, 15 minutes to an hour each time. Every outage had a card of its own, and
+    since each leaves by itself once the website answers (rule 355), and a short one never rings, nothing would have shown that they belong together.)
+    - lib/outageRules.ts (pure): `reportsOf` gives every email that said "down" its end (the first all-clear about the same matter, or Daedalus's own look, whichever was
+      earlier); `outagesOf` makes outages of them: one number is one outage, reports within half an hour of each other are one, and a service without numbers that writes
+      again within a day while nothing said it was over only reminds. `downHabits`: three outages in seven days. What hangs together with that week is told with it.
+    - TOLD ONCE, WHEN THE LAST ONE IS OVER (`tellKeepsDown`, lib/mailAgent.ts; again only after a week): while one goes on, its own alert is what rings. Held through quiet
+      hours and by the same switch as the other alerts. In the Inbox and the brief it is one item (`keeps`, kindLabel "Website"), also only while none of its reports is open.
+    - Email -> Today -> **Keeps going down** (components/hub/MailKeepsDown.tsx, /mail#keeps-going-down): how often, how long, every time, and **Copy the times** for whoever
+      hosts the website. Daedalus sends it to nobody. **Done** (`keeps-down-done`) is kept per website with its moment: it is listed again after three MORE outages.
+    - An end nobody wrote is said ("no word on when it was back"), never guessed.
+    Tests: scripts/test-outages.mjs, test-gmail-order.mjs (13), test-agent-waiting.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

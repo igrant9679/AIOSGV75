@@ -57,7 +57,8 @@ import {
 } from "./mailRules";
 import { howMany } from "./mailHabitRules";
 import { alarmOf, byMatter, byRule, heardOver, looksOver, matterOf, ownAllClear, saidOver, settled, spanWords, TOGETHER, type OverMark } from "./mailMatterRules";
-import { alertKind, afterLook, backWords, isBack, lookDue, mayBeBack, siteIn, siteSays, timesDown, type SiteAsked, type SiteLook } from "./siteLookRules";
+import { downHabits, habitSays, habitTitle, outagesOf, reportsOf, toTell, type DownHabit, type DownMarks } from "./outageRules";
+import { alertKind, afterLook, backWords, isBack, lookDue, mayBeBack, siteIn, siteSays, type SiteAsked, type SiteLook } from "./siteLookRules";
 import { fromMonitor } from "./incidentRules";
 import { buildNotice, keptSubject } from "./buildNoticeRules";
 import { paysItself } from "./spendRules";
@@ -348,6 +349,8 @@ interface State {
   looks?: Look[];
   /** rule 334: emails that said something is over, or that a payment went through (30 days) */
   overs?: OverMark[];
+  /** rule 358: per website that keeps going down: when the owner was told, and when they said Done */
+  downs?: DownMarks;
   /** messages Claude gave no answer about, and how many passes tried */
   tries?: Record<string, number>;
   /** the last money list sent to LevelUp (a hash of it, so an unchanged list isn't sent again) */
@@ -1941,6 +1944,37 @@ async function tellImportant(st: State, s: MailSettings, accounts: MailAccount[]
   return true;
 }
 
+/** Rule 358: every email that said a website is down, whatever became of it since, with when it was over. */
+const downReports = (st: State) =>
+  reportsOf([...(st.important ?? []), ...(st.looks ?? [])].flatMap((x) => ((s) => (s?.kind === "down" ? [{ account: x.account, messageId: x.messageId, from: x.from, subject: x.subject, at: x.at, host: s.host, ...(x.status === "over" && x.over ? { over: x.over.at } : {}) }] : []))(aboutSite(x))), st.overs ?? []);
+/** The websites that keep going down; `open`: one of its reports still waits on its own card, which says how often. */
+function keepsDown(st: State, now = Date.now()): (DownHabit & { open?: true })[] {
+  const open = new Set([...(st.important ?? []), ...(st.looks ?? [])].flatMap((x) => ((s) => (s?.kind === "down" ? [s.host] : []))(x.status === "open" ? aboutSite(x) : null)));
+  return downHabits(downReports(st), st.downs ?? {}, now).map((h) => (open.has(h.host) ? { ...h, open: true as const } : h));
+}
+/** Told once, when the last outage is over: while one goes on, its own alert is what rings. */
+async function tellKeepsDown(st: State, s: MailSettings): Promise<boolean> {
+  const tell = s.alerts ? toTell(keepsDown(st).filter((h) => !h.open), st.downs ?? {}, Date.now()) : [];
+  if (!tell.length) return false;
+  const { readTalosSettings, inQuiet } = await import("./talosNotify");
+  const t = await readTalosSettings().catch(() => null);
+  if (t && inQuiet(new Date(), t.quietFrom, t.quietTo)) return false;
+  const title = tell.length === 1 ? `${tell[0].host} keeps going down` : `${tell.length} websites keep going down`;
+  const line = (h: DownHabit) => `${habitTitle(h)}. ${habitSays(h, Date.now())}`;
+  await import("./push").then((m) => m.sendPush({ title, body: line(tell[0]).slice(0, 280) + (tell.length > 1 ? ` (and ${tell.length - 1} more)` : ""), tag: "mail-keeps-down", url: "/mail#keeps-going-down" })).catch(() => {});
+  await import("./telegram").then((m) => m.sendTelegram([`🔁 ${title}`, ...tell.slice(0, 8).map((h) => `- ${line(h)}`)].join("\n"), { pushed: true })).catch(() => {});
+  for (const h of tell) (st.downs ??= {})[h.host] = { ...st.downs?.[h.host], told: Date.now() };
+  return true;
+}
+/** The owner knows: off the lists until the website was reported down three more times. */
+export async function keepsDownDone(host: string): Promise<string> {
+  const st = await readState();
+  if (!keepsDown(st).some((h) => h.host === host)) throw Object.assign(new Error("That website is no longer listed."), { status: 404 });
+  (st.downs ??= {})[host] = { ...st.downs?.[host], done: Date.now() };
+  await saveState(st);
+  return `Done. It comes back if ${host} is reported down three more times within a week.`;
+}
+
 /** Rule 334: the all-clear, once, to who was alarmed: held through quiet hours like the alarm, and under a day old. */
 async function tellOver(st: State, s: MailSettings): Promise<boolean> {
   const fresh = (st.overs ?? []).filter((x) => x.was && x.toldAt === undefined);
@@ -2231,7 +2265,7 @@ async function syncLevelupMoney(st: State, s: MailSettings, accounts: MailAccoun
 
 // ─── the daily report ───
 
-export function reportText(st: Pick<State, "activity" | "pending" | "followups" | "important" | "looks">, accounts: (Pick<MailAccount, "id" | "label"> & Partial<MailAccount>)[], since: number, suggested = 0): string {
+export function reportText(st: Pick<State, "activity" | "pending" | "followups" | "important" | "looks"> & { keeps?: DownHabit[] }, accounts: (Pick<MailAccount, "id" | "label"> & Partial<MailAccount>)[], since: number, suggested = 0): string {
   const name = (id: string) => accounts.find((a) => a.id === id)?.label ?? "a removed mailbox";
   const recent = st.activity.filter((x) => x.at >= since);
   const count = (k: Activity["kind"]) => recent.filter((x) => x.kind === k);
@@ -2249,6 +2283,7 @@ export function reportText(st: Pick<State, "activity" | "pending" | "followups" 
   const unread = mailTroubles(accounts.map((a) => ({ ...a, enabled: a.enabled !== false })));
   const lines: string[] = [`Email, the last ${Math.round((Date.now() - since) / 3_600_000)} hours: ${unread.length ? `${unread.map((t) => t.label).join(", ")} not read (${unread.some((t) => t.signIn) ? "sign in again" : "no answer"}), ` : ""}${important.length ? `${important.length} important, ` : ""}${looks.length ? `${looks.length} to look at, ` : ""}${filed.length} filed, ${trashed.length} moved to Trash, ${unsub.length} unsubscribed, ${st.pending.length} waiting for you.`];
   if (important.length) lines.push("", "Important:", ...important.slice(0, 15).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"${x.why ? `: ${(byRule(x.why) && x.says ? x.says : x.why).slice(0, 120)}` : ""}${asks.has(x.id) ? `. Asked of you: ${asks.get(x.id)!.text}${asks.get(x.id)!.by ? ` (by ${asks.get(x.id)!.by})` : ""}` : ""}`), ...(important.length > 15 ? [`- and ${important.length - 15} more`] : []));
+  if (st.keeps?.length) lines.push("", "Keeps going down:", ...st.keeps.slice(0, 5).map((h) => `- ${habitTitle(h)}. ${habitSays(h, Date.now())}`));
   if (solved.length) lines.push("", "Over by itself:", ...solved.slice(0, 15).map((x) => `- ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"${x.over?.says ? `: ${x.over.says.slice(0, 120)}` : ""}`), ...(solved.length > 15 ? [`- and ${solved.length - 15} more`] : []));
   if (unread.length) lines.push("", "Not being read:", ...unread.map((t) => `- ${t.label}, since ${new Date(t.since).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}: ${t.error.slice(0, 160)}`));
   if (looks.length) lines.push("", "May need a look (left in the inbox):", ...looks.slice(0, 15).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"${x.kind === "failed" ? `: ${x.why.slice(0, 120)}` : x.kind === "unknown" ? ": says it is important, from someone you never wrote to" : ": couldn't be sorted"}`), ...(looks.length > 15 ? [`- and ${looks.length - 15} more`] : []));
@@ -2286,16 +2321,17 @@ export async function mailTick(): Promise<void> {
   const late = !reading && settleOver(st) > 0;
   const told = !reading && (await tellImportant(st, s, accs).catch(() => false));
   const toldOver = !reading && (await tellOver(st, s).catch(() => false));
+  const toldDowns = !reading && (await tellKeepsDown(st, s).catch(() => false));
   const toldInv = await tellInvites(st, s, accs).catch(() => false);
   const money = paused ? false : await syncLevelupMoney(st, s, accs).catch((e: Error) => (console.error(`[mission-control] mail → LevelUp: ${e.message}`), false));
-  if (late || told || toldOver || toldInv || money) await saveState(st);
+  if (late || told || toldOver || toldDowns || toldInv || money) await saveState(st);
   // the daily report, once, after the hour
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), s.reportHour).getTime();
   if (now.getTime() >= today && (st.lastReport ?? 0) < today && (await readAccounts()).length) {
     const since = Math.max(st.lastReport ?? 0, today - 86_400_000);
     const suggested = await habits.habitsView(habitsOf(s, accs, st)).then((x) => howMany(x.items.filter((i) => (i.at ?? 0) >= since))).catch(() => 0);
-    const text = reportText(st, await readAccounts(), since, suggested);
+    const text = reportText({ ...st, keeps: keepsDown(st) }, await readAccounts(), since, suggested);
     st.lastReport = Date.now();
     st.reports.unshift({ at: Date.now(), text });
     await saveState(st);
@@ -2335,10 +2371,10 @@ export async function mailView() {
   // rule 334: where a rule of the owner's put it, so nobody looks for it in the inbox
   const went = new Map(st.activity.filter((x) => (x.kind === "filed" || x.kind === "trashed") && !x.undone).map((x) => [x.ref, x.kind === "trashed" ? "Trash" : x.folder ?? ""]));
   const over = [...(st.important ?? []).map((x) => ({ x, look: false })), ...(st.looks ?? []).map((x) => ({ x, look: true }))].filter(({ x }) => x.status === "over" && Date.now() - foundOut(x.over) < 3 * 86_400_000).sort((a, b) => foundOut(b.x.over) - foundOut(a.x.over));
-  // rule 355: a website that keeps going down; the all-clears among the emails don't count
-  const alarms = [...(st.important ?? []), ...(st.looks ?? [])].filter((x) => !(st.overs ?? []).some((o) => !o.amount && !o.looked && sameMail(o, x)));
+  // rule 355: how often the website of an alert was reported down lately, counted as in `keeps` (rule 358)
+  const reports = downReports(st);
   const downs = (x: Important | Look) => {
-    const s = aboutSite(x), n = s?.kind === "down" ? timesDown(alarms, s.host, matterOf, Date.now()) : 0;
+    const s = aboutSite(x), n = s?.kind === "down" ? outagesOf(reports.filter((r) => r.host === s.host && Date.now() - r.at < 7 * 86_400_000)).length : 0;
     return n > 2 ? { times: n } : {};
   };
   return {
@@ -2355,6 +2391,8 @@ export async function mailView() {
     over: over.slice(0, 30).map(({ x }) => ({ id: x.id, at: x.at, account: x.account, from: x.from, subject: x.subject, overAt: x.over!.at, says: x.over!.says, ...(x.over!.since ? { since: x.over!.since } : {}), ...(x.over!.url ? { url: x.over!.url } : {}) })),
     looks: (st.looks ?? []).filter((x) => x.status === "open").slice(0, 100).map((x) => ({ id: x.id, at: x.at, account: x.account, from: x.from, subject: x.subject, kind: x.kind, why: x.why, ...(x.build ? { build: x.build } : {}), ...(x.site ? { site: x.site } : {}), ...downs(x) })),
     troubles: mailTroubles(accounts),
+    /** rule 358: websites that keep going down, each as one matter with all its times */
+    keeps: keepsDown(st),
     /** rule 330: for three days, what was put right in a mailbox whose senders couldn't be read */
     mended: Object.entries(st.mends ?? {}).flatMap(([account, m]) => (m.done && Date.now() - m.done < 3 * 86_400_000 && accounts.some((a) => a.id === account) ? [{ account, at: m.done, named: m.named, ruled: m.ruled, found: m.found, ought: st.activity.filter((x) => x.account === account && x.ought && !x.undone).length }] : [])),
     invites: liveInvites(st).slice(0, 50).map((x) => ({ id: x.id, at: x.at, account: x.account, from: x.from, subject: x.subject, title: x.title, start: x.start, end: x.end, allDay: x.allDay, day: x.day, location: x.location, organizer: x.organizer, when: whenText(x), status: x.status, levelup: x.levelup, error: x.error, unknownZone: x.unknownZone, inCalendar: !!x.eventId })),

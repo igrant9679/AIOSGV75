@@ -57,6 +57,8 @@ export interface AgentFacts {
     failed?: { id: string; at: number; from: string; subject: string; why: string; stands?: boolean; site?: string }[];
     /** rule 244: mailboxes that can't be read (the owner was told once) */
     troubles?: { id: string; label: string; since: number; error: string; signIn: boolean }[];
+    /** rule 358: websites that keep going down and aren't down now (then the alert's own card says how often) */
+    keeps?: { host: string; at: number; title: string; says: string }[];
     /** LevelUp is connected where the agent runs (Add to LevelUp buttons only then) */
     levelup?: boolean;
     /** rule 238: the newest daily report's first line; today's is a line of the morning message */
@@ -140,6 +142,17 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       at: t.since,
       href: t.signIn ? "/mail?tab=settings" : "/mail",
       actions: [],
+    });
+  // email: a website that keeps going down, as one matter; its times are on the Email page, to copy
+  for (const k of f.mail?.keeps ?? [])
+    push({
+      id: `agent:mail:keeps:${k.host}`,
+      kindLabel: "Website",
+      title: k.title,
+      detail: `${k.says} Its times are on the Email page, ready to send to whoever hosts it.`,
+      at: k.at,
+      href: "/mail#keeps-going-down",
+      actions: [{ label: "Done", method: "POST", path: "/api/mail", body: { action: "keeps-down-done", host: k.host }, said: "Done. It comes back if it happens three more times within a week." }],
     });
   // email: something of the owner's reported a failure (one item per sender, the newest five)
   const broke = new Map<string, NonNullable<NonNullable<AgentFacts["mail"]>["failed"]>>();
@@ -341,6 +354,7 @@ export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
   if (imp) asks.push(`${many(imp, "important email", "important emails")} open`);
   const broke = f.mail?.failed?.length ?? 0;
   if (broke) asks.push(`${many(broke, "failure notice", "failure notices")} in your mail`);
+  for (const k of f.mail?.keeps ?? []) lines.push(`🔁 ${k.title}: its times are on the Email page, for whoever hosts it`);
   const inv = f.mail?.invites?.length ?? 0;
   if (inv) asks.push(`${many(inv, "meeting invite", "meeting invites")} to answer`);
   const pend = f.mail?.pending.length ?? 0;

@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 1 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 January 2027",
-  version: "6.60",
+  version: "6.61",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "A website that keeps going down (1 Jan)",
+    intro: "One of the monitored websites went down six times in three days. Each outage was short and its alert left by itself, so nothing showed that they belong together (rule 358). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "Told as one matter", date: "1 Jan", what: "After three outages within a week, Daedalus says so once, when the last one is over: how often it was, since when and for how long. It is one item in the Inbox and a line in the morning brief, however many emails the monitoring service sent." },
+      { name: "The times, ready to hand on", date: "1 Jan", what: "Email, Today, **Keeps going down** lists every outage with its beginning and end. **Copy the times** gives you a text for whoever hosts the website, who can look up in the server's log what happened then. Daedalus sends it to nobody." },
+      { name: "Done means done", date: "1 Jan", what: "**Done** takes the website off the list. It comes back only if it is reported down three more times within a week." },
+    ],
+  },
   {
     title: "Reports, Tasks, Appearance and Tools on a phone (1 Jan)",
     intro: "These were the last long pages: on a phone Appearance was fourteen screens long and Reports seven. Going through them also brought real faults to light (rule 357). Built and tested on 1 January, not released yet.",
@@ -2381,6 +2390,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.61: a website that keeps going down is told once as one matter, with its times ready to copy (rule 358)." },
   { date: "1 Jan 2027", change: "6.60: a ready-made report opens on its own page and counts only real sessions; Tasks, Appearance and Tools are short on a phone (rule 357)." },
   { date: "1 Jan 2027", change: "6.59: the same sign-in on several machines is one card in the Inbox, and the daily self-test doesn't message you a second time about it (rule 356)." },
   { date: "1 Jan 2027", change: "6.58: Daedalus looks at a website itself when an email says it is down, before the phone rings and while the alert is open (rule 355)." },

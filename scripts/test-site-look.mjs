@@ -149,14 +149,4 @@ assert.deepEqual(R.siteIn({ subject: "garden.example went down", from: LOOKOUT }
   assert.equal(R.backWords(s).title, "garden.example answers again");
 }
 
-// 5. how often: an incident is one however many emails it sends
-{
-  const matter = (s) => ((m) => (m ? `incident ${m[1]}` : s.toLowerCase()))(/#(\d+)/.exec(s));
-  const m = (subject, hoursAgo) => ({ at: now - hoursAgo * H, subject, from: LOOKOUT });
-  const n = (list, host = "garden.example") => R.timesDown(list, host, matter, now);
-  assert.equal(n([m("garden.example Went Down Incident #1", 3), m("garden.example Went Down Incident #1", 2), m("garden.example Went Down Incident #2", 1), m("barn.example Went Down Incident #3", 1)]), 2);
-  assert.equal(n([m("[DOWN] garden.example", 3), m("[DOWN] garden.example", 2.9), m("[DOWN] garden.example", 1)]), 2);
-  assert.equal(n([m("garden.example Went Down Incident #1", 24 * 8), m("Certificate of garden.example ends soon", 1)]), 0);
-  assert.equal(n([]), 0);
-}
 console.log("site look: ok");

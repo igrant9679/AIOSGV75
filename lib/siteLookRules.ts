@@ -189,24 +189,3 @@ export const siteWords = (s: SiteLook | undefined, times: number | undefined, no
 /** The line for the phone once it is over, and its heading. */
 export const backWords = (s: SiteLook): { title: string; says: string } =>
   s.kind === "cert" ? { title: `The certificate of ${s.host} was renewed`, says: `It was renewed: ${s.what}` } : { title: `${s.host} answers again`, says: "It answers again, Daedalus looked" };
-
-/**
- * How often was this website reported down in the last seven days? An incident with a number is one however many emails
- * it sends; without one, reports less than half an hour apart are one.
- */
-export function timesDown(list: { at: number; subject: string; from: string }[], host: string, matter: (subject: string) => string, now: number): number {
-  const numbered = new Set<string>();
-  let loose = 0, last = -Infinity;
-  for (const x of [...list].sort((a, b) => a.at - b.at)) {
-    if (now - x.at > 7 * DAY || x.at > now) continue;
-    const s = siteIn({ subject: x.subject, from: x.from, whole: true });
-    if (s?.host !== host || s.kind !== "down" || s.part) continue;
-    const m = matter(x.subject);
-    if (/^[a-z]+ [a-z]*-?\d+$/.test(m)) numbered.add(m);
-    else {
-      if (x.at - last >= H / 2) loose++;
-      last = x.at;
-    }
-  }
-  return numbered.size + loose;
-}
