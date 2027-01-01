@@ -14,7 +14,7 @@
  * execute() in lib/sessionActions.ts that runs it. Nothing else should need to
  * know the tool exists.
  */
-export type SessionTool = "claude" | "codex" | "hermes" | "abacus" | "acp" | "glm" | "pi";
+export type SessionTool = "claude" | "codex" | "hermes" | "abacus" | "acp" | "glm" | "pi" | "gemini" | "zcode";
 
 export interface SessionToolInfo {
   id: SessionTool;
@@ -32,6 +32,8 @@ export interface SessionToolInfo {
   canFork: boolean;
   /** sessions can be moved to another machine (handoff) */
   canMove: boolean;
+  /** a message can be sent to its sessions, and new ones started, from Daedalus; false = they are only followed (rule 361) */
+  answers: boolean;
   /** live view: has a process list / hooks that say whether a session is waiting on you */
   hasLiveStatus: boolean;
 }
@@ -46,6 +48,7 @@ export const SESSION_TOOLS: Record<SessionTool, SessionToolInfo> = {
     cli: "claude",
     canFork: true,
     canMove: true,
+    answers: true,
     hasLiveStatus: true,
   },
   codex: {
@@ -57,6 +60,7 @@ export const SESSION_TOOLS: Record<SessionTool, SessionToolInfo> = {
     cli: "codex",
     canFork: false,
     canMove: false,
+    answers: true,
     hasLiveStatus: false,
   },
   hermes: {
@@ -69,6 +73,7 @@ export const SESSION_TOOLS: Record<SessionTool, SessionToolInfo> = {
     cli: "hermes",
     canFork: false,
     canMove: false,
+    answers: true,
     hasLiveStatus: false,
   },
   // Abacus AI's command-line agent (lib/abacusSessions.ts). Paid from the plan's monthly credits.
@@ -81,6 +86,7 @@ export const SESSION_TOOLS: Record<SessionTool, SessionToolInfo> = {
     cli: "abacusai",
     canFork: false,
     canMove: false,
+    answers: true,
     hasLiveStatus: false,
   },
   // Claude Code running on Z.ai's GLM Coding Plan (lib/glm.ts, rule 74): its own config folder (no Claude sign-in
@@ -96,6 +102,7 @@ export const SESSION_TOOLS: Record<SessionTool, SessionToolInfo> = {
     cli: "claude",
     canFork: false,
     canMove: false,
+    answers: true,
     hasLiveStatus: false,
   },
   // Pi (lib/piAgent.ts, rule 180): a lean coding agent run on this machine's own Qwen 4 through llama.cpp. Free.
@@ -109,6 +116,35 @@ export const SESSION_TOOLS: Record<SessionTool, SessionToolInfo> = {
     cli: "pi",
     canFork: false,
     canMove: false,
+    answers: true,
+    hasLiveStatus: false,
+  },
+  // Gemini CLI, run by the owner in a terminal (lib/geminiChats.ts, rule 361): its sessions are listed and read, no more.
+  // Work given to Gemini from here goes through its ACP agent below.
+  gemini: {
+    id: "gemini",
+    label: "Gemini CLI",
+    short: "Gemini",
+    runsOn: "Gemini CLI's Google sign-in",
+    resume: (id) => `gemini --resume ${id}`,
+    cli: "gemini",
+    canFork: false,
+    canMove: false,
+    answers: false,
+    hasLiveStatus: false,
+  },
+  // ZCode, Z.ai's own app for GLM (lib/zcodeSessions.ts, rule 361): its sessions are listed and read, no more. Work given to
+  // GLM from here runs as "glm" above.
+  zcode: {
+    id: "zcode",
+    label: "ZCode (GLM)",
+    short: "ZCode",
+    runsOn: "Z.ai sign-in",
+    resume: () => "",
+    cli: "",
+    canFork: false,
+    canMove: false,
+    answers: false,
     hasLiveStatus: false,
   },
   // Any agent that speaks the Agent Client Protocol (Gemini CLI, Kimi CLI, Goose, Qwen Code, …),
@@ -124,6 +160,7 @@ export const SESSION_TOOLS: Record<SessionTool, SessionToolInfo> = {
     cli: "",
     canFork: false,
     canMove: false,
+    answers: true,
     hasLiveStatus: false,
   },
 };
@@ -144,8 +181,14 @@ export function isSessionTool(v: unknown): v is SessionTool {
 
 /** For request bodies: a known tool, or the fallback — never a silent "everything else is Codex". */
 export function asSessionTool(v: unknown, fallback: SessionTool = "claude"): SessionTool {
-  return isSessionTool(v) ? v : fallback;
+  return isSessionTool(v) && SESSION_TOOLS[v].answers ? v : fallback;
 }
+
+/** The tools Daedalus can start a session in: what a tool picker offers. The others it only follows (rule 361). */
+export const START_TOOL_IDS = SESSION_TOOL_IDS.filter((t) => SESSION_TOOLS[t].answers);
+/** Why a message can't go to a session that is only followed; undefined = it can. */
+export const onlyFollowed = (tool: string, machine?: string): string | undefined =>
+  isSessionTool(tool) && !SESSION_TOOLS[tool].answers ? `${SESSION_TOOLS[tool].label} takes no messages from outside. Go on with it in its own window${machine ? ` on ${machine}` : ""}.` : undefined;
 
 /** Tools whose sessions are Claude Code transcripts (read, searched and noted the same way). */
 export const claudeTranscript = (tool: string | undefined): boolean => tool === "claude" || tool === "glm";

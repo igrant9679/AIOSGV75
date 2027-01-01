@@ -118,7 +118,7 @@ export interface Spot {
   minutes: number;
 }
 /** Tools whose transcripts tell every step's time; of the others only the prompts are known. */
-const TIMED = new Set(["claude", "codex", "glm"]);
+const TIMED = new Set(["claude", "codex", "glm", "gemini"]);
 export const isTimed = (tool: string): boolean => TIMED.has(tool);
 
 /** When a session worked. One that wasn't measured yet has its prompts at its last activity, and no time. */

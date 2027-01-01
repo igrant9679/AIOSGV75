@@ -1,0 +1,78 @@
+import path from "path";
+import { codexOpen } from "./codexFile";
+import { keepTold, toldByHook, toTell, type EndedTurn } from "./directRules";
+import { launchSurface } from "./launchSurface";
+import { readStored, replaceFile } from "./safeWrite";
+import { directStates, sessionsSnapshot, type DirectState } from "./sessions";
+
+/**
+ * Rule 361: when a turn ends in a session the owner runs directly in Codex, Gemini CLI or ZCode, it is told like one of Claude Code's:
+ * it asks something (Board, Inbox, phone), offers a next step, or is done. Claude Code tells Daedalus itself (its hooks); these
+ * programs don't, or only when their settings are changed, which are the owner's. So this machine reads it from what they keep.
+ * Each turn once, and nothing that ended before following began.
+ */
+const FILE = path.join(process.cwd(), "data", "direct-turns.json");
+interface Told {
+  since: number;
+  told: Record<string, number>;
+  /** a question standing in Codex's own window that was told */
+  asked?: Record<string, number>;
+}
+
+let busy = false;
+export async function directTurnsTick(): Promise<void> {
+  if (busy) return;
+  busy = true;
+  try {
+    const now = Date.now();
+    await sessionsSnapshot(); // reads what has changed since the last look
+    const direct = (await directStates()).filter((s) => launchSurface(s.origin) !== "background");
+    let was: Told;
+    try {
+      was = (await readStored(FILE)) as Told;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") return; // busy: at the next look
+      await replaceFile(FILE, JSON.stringify({ since: now, told: {} } satisfies Told));
+      return;
+    }
+    const since = typeof was.since === "number" ? was.since : now;
+    const told = was.told ?? {};
+    const asked = was.asked ?? {};
+    const byKey = new Map(direct.map((s) => [s.key, s]));
+    const ended: EndedTurn[] = direct.filter((s) => s.last).map((s) => ({ key: s.key, at: s.last!.at, stopped: s.last!.stopped, unsure: s.unsure, open: s.open }));
+    const fresh = toTell(ended, told, since, now);
+    const standing = direct.filter((s) => s.open && s.asking && s.asking.at > Math.max(since, asked[s.key] ?? 0) && now - s.asking.at < 6 * 3600_000);
+    if (!fresh.length && !standing.length) return;
+    const { ingestHook, ownEvents } = await import("./sessionEvents");
+    const events = await ownEvents(300);
+    for (const t of fresh) {
+      const s = byKey.get(t.key) as DirectState;
+      told[t.key] = t.at;
+      if (toldByHook(t.at, events.filter((e) => e.key === t.key))) continue;
+      const turn = s.last!;
+      await ingestHook({
+        source: s.tool,
+        at: t.at,
+        payload: {
+          type: turn.stopped && !turn.text ? "turn-stopped" : "agent-turn-complete",
+          "thread-id": s.id,
+          cwd: s.cwd,
+          "last-assistant-message": turn.text,
+          "turn-ms": turn.began ? Math.max(0, turn.at - turn.began) : undefined,
+          "tool-calls": turn.calls,
+        },
+      });
+    }
+    if (standing.length) {
+      const { open } = await codexOpen();
+      for (const s of standing) {
+        asked[s.key] = s.asking!.at;
+        if (!open.has(s.id.toLowerCase())) continue; // nobody can answer it: its program is closed
+        await ingestHook({ source: s.tool, at: s.asking!.at, payload: { type: "turn-asks", "thread-id": s.id, cwd: s.cwd, "last-assistant-message": s.asking!.text + (s.asking!.options.length ? ` (${s.asking!.options.join(" / ")})` : "") } });
+      }
+    }
+    await replaceFile(FILE, JSON.stringify({ since, told: keepTold(told, now), asked: keepTold(asked, now) } satisfies Told));
+  } finally {
+    busy = false;
+  }
+}
