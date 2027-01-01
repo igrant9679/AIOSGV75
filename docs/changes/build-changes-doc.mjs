@@ -68,7 +68,7 @@ const SECTIONS = [
   },
   {
     title: "What the fleet did, in pictures (31 Dec)",
-    intro: "The Overview said \"0 runs today\" and \"Scanning for activity\" while your machines had worked for hours: it counted only chats and runs of Daedalus's own, and the work is in sessions. Now it shows the work itself, and so do Reports and Analytics (rule 331). Built and tested on 31 December, not released yet.",
+    intro: "The Overview said \"0 runs today\" and \"Scanning for activity\" while your machines had worked for hours: it counted only chats and runs of Daedalus's own, and the work is in sessions. Now it shows the work itself, and so do Reports and Analytics (rule 331). Built, tested and put live by Autopilot on 31 December (7535f0e).",
     items: [
       { name: "What the fleet did", date: "31 Dec", what: "Stands first on **Reports**, the **Overview** and **Analytics**. Today is drawn on a clock of 24 hours and held against a usual day at this hour. Beside it every day has a column in which each machine has its own colour. Below: which projects it went to, and at which hours of the week it happened." },
       { name: "7, 30 or 90 days, time or prompts", date: "31 Dec", what: "Two switches above the charts change all of them at once. Point at a column for its numbers, or at a machine's name to see that one alone; on a phone, tap. Every number also stands in a table under the charts." },
