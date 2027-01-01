@@ -124,7 +124,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   page: its address, its steps folded, its conversation, and how it stays at the newest words; rule 343),
   `scheduleWeekRules.ts` + `components/hub/WeekAhead.tsx` (the seven days ahead on the Schedule page), `components/ui/HowItWorks.tsx`, `FewFirst.tsx` (rule 344),
   `directRules.ts` + `directTurns.ts` + `codexFile.ts` + `codexWindow.ts` + `geminiChats.ts` + `geminiChatRules.ts` + `zcodeSessions.ts` + `zcodeRules.ts` + `components/hub/Followed.tsx` (sessions run
-  directly in Codex, Gemini CLI and ZCode; rule 361),
+  directly in Codex, Gemini CLI and ZCode; rule 361), `startMemory.ts` + `startMemoryRules.ts` (the line in those programs' settings that gives a new session the shared memory; rule 362),
   `threadPartsRules.ts` (the session page's conversation: what is folded away is left out, and only its blocks that changed travel; rule 318),
   `runQuiet.ts` + `onPath.ts` + `computerName.ts` (another program is run, or looked for, without the server waiting for it; rule 295),
   `plainStart.ts` (a program that is given someone's words gets them exactly as they are, with no shell in between; rule 314),
@@ -2263,7 +2263,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     resumed or compacted sessions (source must be startup or clear), for background rows without `viaJob`, or for a
     folder too general to be one project (drive root, home, Documents, Desktop, Downloads). Adding the event makes
     every machine's hook status "outdated", so each reinstalls by itself after its update (where session alerts are
-    on). Fleet → Session notes → "New sessions are told past work" switches it off fleet-wide (`startContext` in the
+    on). Fleet → Session notes → "New Claude Code sessions are told past work" switches it off fleet-wide (`startContext` in the
     vault's session-notes settings). claude-mem itself is switched off only through Claude's own CLI (rule 33).
 140. **The website watcher reads public pages, judges changes in the owner's words, and never bids, pays or beats a
     robot check.** The owner asked (2026-12-10) for a watcher of pages they name, "particularly bidding and auction
@@ -6361,6 +6361,19 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - The shared memory gets them by the ordinary way: `turnsOf` (lib/sessionDigest.ts) and `scanDirect` (lib/sessionIndex.ts) feed the session notes, `textsOfDirect` the search.
     - Chats on a website or a phone are on no machine: only ChatGPT's and Claude's come in, by their export (/import). The Sessions page says so under "What is followed".
     Test: scripts/test-direct-sessions.mjs.
+
+362. **A new session in Codex, Gemini CLI or ZCode is told what earlier ones did in its project, when the owner has switched it on.** (The owner, 2027-01-01: "Will these new additions to Daedalus also build
+    on its 'shared' memory/brain?") Rule 139 did this for Claude Code alone. Each of the three runs a command of its owner's when a session starts and takes the same answer
+    (`hookSpecificOutput.additionalContext`); all read in their source and tried with the real programs against stand-in servers.
+    - `scripts/mc-hook.mjs context <codex|gemini|zcode>` asks /api/hub/session-context with `program`; `sessionContext` says nothing while `startContextOthers` is off. The text leaves out the "ask" tool, which they don't have.
+    - The line goes into ANOTHER program's settings file, so only behind a switch of its own, off until the owner presses it (Fleet → Session notes). lib/startMemoryRules.ts (pure) puts it in and takes it out of ~/.codex/hooks.json,
+      ~/.gemini/settings.json and ~/.zcode/cli/config.json; lib/startMemory.ts does it on each machine with the session hooks (`keepStartMemory`, every ten minutes). The owner's own entries stay at their places: Codex knows a hook by its place.
+      A file that isn't plain JSON is never changed; a switch that can't be read changes nothing.
+    - Codex runs a new hook only after its owner approved it on that machine (Review hooks in the app, /hooks in a terminal). That is a safety check: Daedalus READS `hooks.state` in config.toml and never writes it, nor uses
+      `--dangerously-bypass-hook-trust`. A changed line needs a new approval (`stale`).
+    - ZCode runs no hook until `hooks.enabled` is true in its file (tried). It is set with our line only when no hook of the owner's stands there: one that doesn't run now must not begin to because of ours.
+    - Every machine shares one word a program (`startMemory` in its summary); Settings → Left to set up names the machines where Codex waits for the owner.
+    Test: scripts/test-start-memory.mjs (made-up home; runs the real mc-hook.mjs with what each program really sends).
 
 ## Dev cycle (production server auto-starts at login)
 

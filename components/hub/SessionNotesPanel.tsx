@@ -9,15 +9,52 @@ import { ago } from "./common";
 
 /** Session record and notes (rule 66): every machine's complete session list, and a short note of each session. */
 
-type Settings = { enabled: boolean; perDay: number; idleMinutes: number; model: "haiku" | "sonnet" | "opus"; startContext?: boolean };
+type Settings = { enabled: boolean; perDay: number; idleMinutes: number; model: "haiku" | "sonnet" | "opus"; startContext?: boolean; startContextOthers?: boolean };
 type Machine = { host: string; label: string; updatedAt: number; sessions: number; gone: number; noted: number; waiting: number; open: number };
 type View = {
   settings: Settings;
   here: { host: string; today: number; lastAt?: number; lastTitle?: string; lastError?: string; pausedUntil?: number; pausedWhy?: string; fromBackups: number };
   machines: Machine[];
+  /** rule 362: how it stands in Codex, Gemini CLI and ZCode; null = couldn't be read */
+  memory?: { lines: { id: string; label: string; says: string; yours: boolean }[]; asked: { id: string; at: number; told: boolean }[] } | null;
   semantic?: { model?: string; passages: number; pending: number; updatedAt?: number } | null;
   error?: string;
 };
+
+/** Rule 362: the same memory for sessions started in Codex, Gemini CLI or ZCode, by a line in their own settings files. */
+function OtherPrograms({ on, memory, busy, press }: { on: boolean; memory: NonNullable<View["memory"]>; busy: boolean; press: (on: boolean) => void }) {
+  const names = memory.lines.map((l) => l.label);
+  const all = names.length < 2 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-line p-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="min-w-0 flex-1 text-ink">{on ? `New sessions in ${all} are told past work too` : `New sessions in ${all} aren't told yet`}</span>
+        <SmallButton disabled={busy} onClick={() => press(!on)}>
+          {on ? "Switch off" : "Switch on"}
+        </SmallButton>
+      </div>
+      {on ? (
+        <ul className="flex flex-col gap-1">
+          {memory.lines.map((l) => {
+            const asked = memory.asked.find((a) => a.id === l.id);
+            return (
+              <li key={l.id} style={l.yours ? { color: "var(--ac-amber)" } : undefined}>
+                <span className="font-semibold">{l.label}</span>: {l.says}
+                {asked ? ` · last asked on this machine ${ago(asked.at)} ago${asked.told ? "" : ", nothing to tell yet in that folder"}` : ""}
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p>
+          This puts one line into each program&apos;s own settings file, on every machine of this network; switching it off takes the line out again. Each new session then starts with a short text (about 1,500 tokens at most) from the notes of its project.
+          {names.includes("Codex") ? " Codex asks you once on each machine to approve it." : ""}
+        </p>
+      )}
+      {on && memory.lines.some((l) => l.yours) && <p>Codex runs a new hook only after you have approved it, once on each machine. In the Codex app press Review hooks (or Settings → Hooks); in its terminal window type /hooks.</p>}
+    </div>
+  );
+}
 
 export default function SessionNotesPanel() {
   const [v, setV] = useState<View | null>(null);
@@ -55,7 +92,7 @@ export default function SessionNotesPanel() {
             onClick={() => void save({ startContext: s.startContext === false })}
             title="When a Claude Code session starts in a project folder on any of your machines, it is told what earlier sessions did in that project (their notes and the project page), as claude-mem did on one machine."
           >
-            {s.startContext === false ? "New sessions aren't told: switch on" : "New sessions are told past work: switch off"}
+            {s.startContext === false ? "New Claude Code sessions aren't told: switch on" : "New Claude Code sessions are told past work: switch off"}
           </SmallButton>
           <label className="flex items-center gap-1.5">
             <span className="text-ink-faint">a day per machine</span>
@@ -73,6 +110,7 @@ export default function SessionNotesPanel() {
             {v.here.fromBackups ? ` · ${v.here.fromBackups} from backups` : ""}
           </span>
         </div>
+        {Boolean(v.memory?.lines.length) && <OtherPrograms on={s.startContextOthers === true} memory={v.memory!} busy={busy} press={(on) => void save({ startContextOthers: on })} />}
         {v.here.pausedUntil && (
           <p style={{ color: "var(--ac-amber)" }}>
             Waiting until {new Date(v.here.pausedUntil).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}: {v.here.pausedWhy}.
