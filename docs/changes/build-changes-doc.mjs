@@ -93,7 +93,7 @@ const SECTIONS = [
   },
   {
     title: "Whose memory it is (31 Dec)",
-    intro: "One of your machines had 87% of its memory in use, and Health could only say \"start-server.js, 8.0 GB\". That was a project's test server, which a coding session had started and left running. When the memory is full, Windows ends programs, coding sessions among them (rule 332). Built and tested on 31 December, not released yet.",
+    intro: "One of your machines had 87% of its memory in use, and Health could only say \"start-server.js, 8.0 GB\". That was a project's test server, which a coding session had started and left running. When the memory is full, Windows ends programs, coding sessions among them (rule 332). Built and tested on 31 December, put live by Autopilot on 1 January (936b6b5).",
     items: [
       { name: "Test servers have names", date: "31 Dec", what: "**Health → Memory** and **Fleet** name them by project, with everything they started counted in, for how long they have run and which session started them." },
       { name: "The session is told first", date: "31 Dec", what: "When the memory has been short for ten minutes, a session on Autopilot hears that its server is in the way, at its next step: stop it, or stop it and start it again. You aren't rung for that." },
