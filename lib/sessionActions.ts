@@ -1998,10 +1998,14 @@ async function runAcp(job: SessionJob, cwd: string, setPid: (pid?: number) => vo
  *  - the session is open now (a terminal, the app, or a run of another tool); a branch waits only for a reply being written
  *  - its login is at its limit on this machine (until the reset)
  */
-/** Is it a run without a window that has this Codex session now (Daedalus's own, a script's `codex exec`)? It ends with its turn and takes no message. */
+/**
+ * Is it a run without a window that has this Codex session now (Daedalus's own, a script's `codex exec`)? It ends with its turn and takes
+ * no message. Where the session BEGAN says little: one of Daedalus's that the owner opened in Codex since is held while its turn is over.
+ */
 async function codexOwnRun(job: SessionJob): Promise<boolean> {
   if ((await listJobs()).some((x) => x.id !== job.id && x.host === me() && x.status === "running" && x.tool === "codex" && !x.live && (x.key === job.key || x.resultKey === job.key))) return true;
-  return /exec/i.test((await sessionsSnapshot()).sessions.find((x) => x.key === job.key)?.origin ?? "");
+  const s = (await sessionsSnapshot()).sessions.find((x) => x.key === job.key);
+  return /exec/i.test(s?.origin ?? "") && !(s!.status === "idle" && Date.now() - s!.updatedAt > 20_000);
 }
 
 async function waitReasons(jobs: SessionJob[]): Promise<Look> {
