@@ -56,7 +56,7 @@ import {
   type MoneyRow,
 } from "./mailRules";
 import { howMany } from "./mailHabitRules";
-import { alarmOf, byMatter, byRule, heardOver, looksOver, matterOf, ownAllClear, saidOver, sameMatter, settled, spanWords, TOGETHER, type OverMark } from "./mailMatterRules";
+import { alarmOf, byMatter, byRule, heardOver, looksOver, matterOf, ownAllClear, saidOver, settled, spanWords, TOGETHER, type OverMark } from "./mailMatterRules";
 import { alertKind, afterLook, backWords, isBack, lookDue, mayBeBack, siteIn, siteSays, timesDown, type SiteAsked, type SiteLook } from "./siteLookRules";
 import { fromMonitor } from "./incidentRules";
 import { buildNotice, keptSubject } from "./buildNoticeRules";
@@ -243,6 +243,8 @@ export interface Important {
   /** rule 355: the website it says is down, and what Daedalus found when it looked */
   about?: SiteAsked;
   site?: SiteLook;
+  /** the last look that found nothing out (this machine's own connection was out, a certificate that couldn't be read) */
+  tried?: number;
 }
 
 /** Rule 334: the email that settled it: when it came, what it says, and its mark's id. Rule 338: or GitHub did, with where to see it. */
@@ -311,6 +313,7 @@ export interface Look {
   build?: BuildStands;
   about?: SiteAsked;
   site?: SiteLook;
+  tried?: number;
 }
 
 /** Rule 145: every payment the classifier saw (the spend agent's ledger), kept two years. */
@@ -1037,7 +1040,7 @@ async function noteLook(p: Pass, a: MailAccount, imap: Imap | undefined, m: Msg,
 async function siteOf(a: MailAccount, imap: Imap | undefined, m: Msg, wanted: boolean): Promise<{ about?: SiteAsked }> {
   if (!(wanted || fromMonitor(m.from)) || !alertKind({ subject: m.subject, text: m.snippet })) return {};
   const text = await fullTextOf(a, imap, m).catch(() => "");
-  const about = siteIn({ subject: m.subject, text: text || m.snippet, from: m.from });
+  const about = siteIn({ subject: m.subject, text: text || m.snippet, from: m.from, whole: !!text && !!(imap || a.provider === "microsoft") });
   return about ? { about } : {};
 }
 
@@ -1108,19 +1111,19 @@ export async function settleBuilds(): Promise<number> {
   return over;
 }
 
-/** What is open and about a website; one listed by an earlier version says so in its subject. */
+/** What is open and about a website; one listed by an earlier version says so in its subject: not the whole email, so nothing ends by it. */
 const aboutSite = (x: Important | Look): SiteAsked | null => x.about ?? (fromMonitor(x.from) || (x.id.startsWith("i-") && byRule(x.why)) ? siteIn({ subject: x.subject, from: x.from }) : null);
 
 /**
  * Rule 355: an alert that a website is down is looked at before it rings, and for as long as it is open: does the site
- * answer now? Twice in a row, and the alert is over, whether the service's own all-clear comes or not. The state is read
- * again after the looking, as in settleBuilds.
+ * answer now? Twice in a row, and the alert is over, whether the service's own all-clear comes or not. One look is for
+ * every open alert about that website. The state is read again after the looking, as in settleBuilds.
  */
 export async function settleSites(): Promise<number> {
   if (busy().pass) return 0;
   const key = (s: SiteAsked) => `${s.kind} ${s.host}`;
-  const due = (st: State) => [...(st.important ?? []), ...(st.looks ?? [])].flatMap((x) => ((about) => (about && lookDue(x, Date.now()) ? [{ x, about }] : []))(x.status === "open" ? aboutSite(x) : null));
-  const sites = new Map(due(await readState()).map(({ about }) => [key(about), about]));
+  const open = (st: State) => [...(st.important ?? []), ...(st.looks ?? [])].flatMap((x) => ((about) => (about ? [{ x, about }] : []))(x.status === "open" ? aboutSite(x) : null));
+  const sites = new Map(open(await readState()).filter(({ x, about }) => lookDue(x, Date.now(), about.kind)).map(({ about }) => [key(about), about]));
   if (!sites.size) return 0;
   const { lookAtSite } = await import("./siteLook");
   const found = new Map(await Promise.all([...sites].slice(0, 8).map(async ([k, s]) => [k, await lookAtSite(s).catch(() => null)] as const)));
@@ -1128,16 +1131,27 @@ export async function settleSites(): Promise<number> {
   const st = await readState(), now = Date.now();
   let over = 0, changed = false;
   const told = new Set<string>();
-  for (const { x, about } of due(st)) {
-    const f = found.get(key(about));
-    if (!f) continue; // not asked this time, or this machine's own connection is out
+  const all = open(st);
+  /** what was known of a website before this look, for an alert that came since: a look from before it says nothing about it */
+  const known = new Map<string, SiteLook>();
+  for (const { x, about } of all) if (x.site && x.site.at > (known.get(key(about))?.at ?? 0)) known.set(key(about), x.site);
+  for (const { x, about } of all) {
+    const k = key(about), f = found.get(k);
+    if (f === undefined) continue; // not asked this time
     changed = true;
-    x.site = afterLook(x.site, about, f, now);
+    if (!f) {
+      x.tried = now; // nothing found out: not asked again at once
+      continue;
+    }
+    delete x.tried;
+    const before = known.get(k);
+    x.site = afterLook(x.site ?? (before && before.at >= x.at ? before : undefined), about, f, now);
     if (x.kept || !isBack(x.site)) continue;
     over++;
     const w = backWords(x.site), wants = wantsAllClear(x);
     Object.assign(x, { status: "over", over: { at: x.site.ok!, seen: now, says: w.says, by: "look" } satisfies Solved });
-    if (!wants || (st.overs ?? []).some((o) => o.looked && o.at === x.site!.ok && sameMatter(o, x))) continue;
+    // heard within the hour, and this one never rang: the same news
+    if (!wants || (!(x as Important).toldAt && (st.overs ?? []).some((o) => o.looked === w.title && now - (o.toldAt || o.at) < 3_600_000))) continue;
     // one website is one message; an outage of days ago is none
     const say = !told.has(key(about)) && now - x.at < 86_400_000;
     if (say) told.add(key(about));

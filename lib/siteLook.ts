@@ -30,8 +30,8 @@ async function ask(url: string): Promise<Found> {
       cur = new URL(to, cur).toString();
       continue;
     }
-    // a page that asks for a sign-in, or refuses a program, is a page that is there
-    return { ok: r.status < 500 && r.status !== 404 && r.status !== 410, what: `it says ${r.status}` };
+    // a page that refuses a program may be there for everybody else, or the trouble itself: nothing is concluded from it
+    return { ok: r.status < 400, what: `it says ${r.status}`, ...(r.status >= 400 && r.status < 500 && r.status !== 404 && r.status !== 410 ? { unsure: true } : {}) };
   }
   return { ok: false, what: "it sends you in circles" };
 }
@@ -43,11 +43,11 @@ const wordsFor = (e: unknown): string => {
   return x.name === "TimeoutError" || /TIMEOUT|TIMEDOUT/.test(code) ? `no answer in ${LIMIT / 1000} seconds` : CODES[code] ?? "no connection";
 };
 
-function certEnds(host: string): Promise<number | null> {
+function certEnds(host: string): Promise<{ until: number; valid: boolean } | null> {
   return new Promise((resolve) => {
     const s = tls.connect({ host, port: 443, servername: host, timeout: LIMIT, rejectUnauthorized: false }, () => {
       const t = Date.parse(s.getPeerCertificate().valid_to ?? "");
-      resolve(Number.isFinite(t) ? t : null);
+      resolve(Number.isFinite(t) ? { until: t, valid: s.authorized } : null);
       s.end();
     });
     s.on("timeout", () => (resolve(null), s.destroy()));
@@ -58,13 +58,13 @@ function certEnds(host: string): Promise<number | null> {
 /** Null: nothing can be said, because this machine's own connection is out (rule 31) or the certificate couldn't be read. */
 export async function lookAtSite(s: SiteAsked): Promise<Found | null> {
   if (s.kind === "cert") {
-    const until = (await isPublic(s.host).catch(() => false)) ? await certEnds(s.host) : null;
-    return until ? { ok: false, what: "", until } : null;
+    const c = (await isPublic(s.host).catch(() => false)) ? await certEnds(s.host) : null;
+    return c ? { ok: false, what: "", ...c } : null;
   }
-  const first = await ask(`https://${s.host}/`).catch((e) => ({ ok: false, what: wordsFor(e) }));
-  if (first.ok) return first;
+  const first = await ask(`https://${s.host}/`).catch((e): Found => ({ ok: false, what: wordsFor(e) }));
+  if (first.ok || first.unsure) return first;
   // a slow moment isn't an outage: once more; a site that never had https is asked without
-  const again = await ask(`http${first.what === CODES.ECONNREFUSED ? "" : "s"}://${s.host}/`).catch((e) => ({ ok: false, what: wordsFor(e) }));
-  if (again.ok) return again;
+  const again = await ask(`http${first.what === CODES.ECONNREFUSED ? "" : "s"}://${s.host}/`).catch((e): Found => ({ ok: false, what: wordsFor(e) }));
+  if (again.ok || again.unsure) return again;
   return (await (await import("./steady")).internetAnswers()) ? again : null;
 }

@@ -562,9 +562,18 @@ const tick = async () => {
   assert.deepEqual(phone(await tick()), []);
   assert.equal((await open()).length, 0);
 
-  // back before anybody was rung about: no alarm at all, only that it is over
+  // back before anybody was rung about, and heard of a moment ago: not a word
   shop(102, 0.04);
   assert.deepEqual(phone(await tick()), [], "it waits for the second look");
+  later(1);
+  assert.deepEqual(phone(await tick()), [], "the same news twice within the hour");
+  assert.equal((await open()).length, 0);
+  // hours later it is news: no alarm at all, only that it is over
+  const hours = state();
+  for (const o of hours.overs) Object.assign(o, { at: o.at - 3 * 3_600_000, ...(o.toldAt ? { toldAt: o.toldAt - 3 * 3_600_000 } : {}) });
+  save("mail-agent-state.json", hours);
+  shop(1020, 0.035);
+  assert.deepEqual(phone(await tick()), []);
   later(1);
   assert.deepEqual(phone(await tick()).map((t) => t[0]), ["shop.example answers again"]);
   // it answered once, and then it didn't: the alarm rings after all
@@ -573,7 +582,20 @@ const tick = async () => {
   W.site = () => ({ ok: false, what: "it says 503" });
   later(1);
   assert.match(phone(await tick())[0][1], /shop\.example doesn't answer Daedalus either \(it says 503, /);
-  assert.deepEqual((await open()).map((x) => [x.site.row, x.times]), [[0, 3]], "three incidents in a week, and it says so");
+  assert.deepEqual((await open()).map((x) => [x.site.row, x.times]), [[0, 4]], "four incidents in a week, and it says so");
+  // a second alert about it while the first is open: one look is for both, and one message when it is over
+  shop(1030, 0.025, "barn.example");
+  W.site = () => ({ ok: false, what: "it says 503" });
+  assert.equal(phone(await tick()).length, 1);
+  shop(1031, 0.02, "barn.example");
+  assert.equal(phone(await tick()).length, 1);
+  W.looked = [];
+  W.site = (x) => (x.host === "barn.example" ? { ok: true, what: "it says 200" } : { ok: false, what: "it says 503" });
+  later(6);
+  await tick();
+  later(1);
+  assert.deepEqual(phone(await tick()).map((t) => t[0]), ["barn.example answers again"]);
+  assert.deepEqual([W.looked.filter((x) => x === "down barn.example").length, (await open()).filter((x) => x.subject.includes("barn")).length], [2, 0]);
   // the owner opened one again: looked at, never taken away
   await agent.setImportant((await open()).map((x) => x.id), "open");
   W.site = () => ({ ok: true, what: "it says 200" });
@@ -584,9 +606,12 @@ const tick = async () => {
   W.site = () => null;
   shop(104, 0.02, "barn.example");
   assert.match(phone(await tick())[0][1], /\(The website doesn't answer\)$/);
+  W.looked = [];
+  await tick();
+  assert.deepEqual(W.looked, [], "a look that found nothing out isn't tried again the next minute");
   // an outage of days ago that nobody settled leaves without a word
   const st = state();
-  st.important.unshift({ ...st.important.find((x) => x.subject.includes("barn")), id: "i-days", at: now - 2 * DAY, subject: "barn.example Went Down Incident #109 - critical", messageId: "<days@mail.example>", ref: "h:950", toldAt: now - 2 * DAY, about: undefined });
+  st.important.unshift({ ...st.important.find((x) => x.subject.includes("barn")), id: "i-days", at: now - 2 * DAY, subject: "barn.example Went Down Incident #109 - critical", messageId: "<days@mail.example>", ref: "h:950", toldAt: now - 2 * DAY, about: undefined, tried: undefined });
   st.important = st.important.filter((x) => !x.subject.includes("#104"));
   save("mail-agent-state.json", st);
   W.boxes["[Gmail]/Trash"].set(950, { ...email(LOOKOUT, "barn.example Went Down Incident #109 - critical", 48, { id: "days" }), seen: true });
@@ -594,7 +619,9 @@ const tick = async () => {
   await tick();
   later(60);
   assert.deepEqual(phone(await tick()), []);
-  assert.equal((await open()).length, 0);
+  // only its subject is known: it says how the front page is, and leaves by the owner's Done
+  assert.deepEqual((await open()).map((x) => [x.site.part, x.site.row]), [[true, 2]]);
+  await agent.setImportant((await open()).map((x) => x.id), "done");
   // what somebody writes to the owner about a website is no reason to look at it
   W.looked = [];
   put("INBOX", email("Nina Otten <nina@fernhill.example>", "fernhill-shop.example is down", 0.01, { id: "n1", text: "fernhill-shop.example is down, can you look?" }));
