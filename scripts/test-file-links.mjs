@@ -79,4 +79,14 @@ test("the address, and back", () => {
   assert.deepEqual(R.foldersOf("cart.ts"), [""]);
 });
 
+test("a picture is known by how it begins, not by its name", () => {
+  const kind = (...b) => R.pictureType(Buffer.from(b));
+  assert.equal(kind(137, 80, 78, 71, 13, 10, 26, 10), "image/png");
+  assert.equal(kind(0xff, 0xd8, 0xff, 0xe0), "image/jpeg");
+  assert.equal(R.pictureType(Buffer.from("GIF89a")), "image/gif");
+  assert.equal(R.pictureType(Buffer.from("RIFF\0\0\0\0WEBPVP8 ")), "image/webp");
+  // a sound is a RIFF file too; a page named .png is still a page
+  for (const x of ["RIFF\0\0\0\0WAVEfmt ", "<html>", "<svg xmlns", "", "GIF"]) assert.equal(R.pictureType(Buffer.from(x)), null, x);
+});
+
 console.log(`\n${n} passed`);

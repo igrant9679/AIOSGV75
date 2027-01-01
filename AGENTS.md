@@ -6412,6 +6412,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - The machine still decides: a file goes through /api/code like any other (inside the project only, files of keys hidden; rule 80).
     - components/workbench/FilesView.tsx: only the LAST file asked for may answer (`asked`), and an answer about the project before this one is let go;
       what was named may be a folder, which is then opened; a phone shows the list or the file, never one under the other.
+    - `codeFile` (lib/codeOps.ts) gives a picture as `image` (png, jpeg, gif, webp, told by its first bytes: `pictureType`; 4 MB at most, whole or not
+      at all, because it travels as JSON, over the web front too); any other file that is no text says where it lies. An older machine still says `binary`.
     Tests: scripts/test-file-links.mjs.
 
 ## Dev cycle (production server auto-starts at login)

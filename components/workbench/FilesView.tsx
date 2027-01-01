@@ -21,6 +21,8 @@ interface FileBody {
   text?: string;
   size: number;
   binary?: boolean;
+  image?: string;
+  bigPicture?: boolean;
   truncated?: boolean;
   hidden?: string;
 }
@@ -216,7 +218,18 @@ export function FilesView({ place, changed, refreshKey, want, onShow }: { place:
               </p>
             )}
             {file.hidden && <p className="px-3 py-4 text-xs text-ink-dim">{file.hidden}</p>}
-            {file.binary && <p className="px-3 py-4 text-xs text-ink-dim">This file isn&apos;t text, so it can&apos;t be shown here.</p>}
+            {file.image && (
+              <div className="max-h-[70vh] overflow-auto p-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={file.image} alt={file.path} className="mx-auto block max-w-full rounded-md" />
+              </div>
+            )}
+            {file.binary && (
+              <p className="px-3 py-4 text-xs leading-5 text-ink-dim">
+                {file.bigPicture ? "This picture is over 4 MB, too big to be shown here." : "This file is neither text nor a picture, so it can't be shown here."} It lies on {place.label}:{" "}
+                <span className="select-all break-all font-mono text-[11px] text-ink">{[place.folder.replace(/[\\/]+$/, ""), ...file.path.split("/")].join(place.folder.includes("\\") ? "\\" : "/")}</span>
+              </p>
+            )}
             {file.text !== undefined && (
               <div ref={body} className="relative max-h-[70vh] overflow-auto">
                 <table className="border-collapse font-mono text-[11px] leading-[18px]">

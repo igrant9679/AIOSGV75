@@ -122,5 +122,14 @@ export function fileHref(a: FileAt, session?: { key: string; cwd: string }): str
   return `/workbench?${q}`;
 }
 
+/** A picture a browser shows, by how the file begins and not by its name. */
+export function pictureType(head: Uint8Array): string | null {
+  const is = (at: number, ...bytes: number[]) => bytes.every((x, i) => head[at + i] === x);
+  if (is(0, 0x89, 0x50, 0x4e, 0x47)) return "image/png";
+  if (is(0, 0xff, 0xd8, 0xff)) return "image/jpeg";
+  if (is(0, 0x47, 0x49, 0x46, 0x38)) return "image/gif";
+  return is(0, 0x52, 0x49, 0x46, 0x46) && is(8, 0x57, 0x45, 0x42, 0x50) ? "image/webp" : null;
+}
+
 /** Every folder a file lies in, from the top: "src/shop/cart.ts" → ["", "src", "src/shop"]. */
 export const foldersOf = (file: string): string[] => file.split("/").slice(0, -1).reduce((all, part) => [...all, all.at(-1) ? `${all.at(-1)}/${part}` : part], [""]);

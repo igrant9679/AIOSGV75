@@ -52,6 +52,7 @@ const SECTIONS = [
     intro: "Sessions name the files they worked on, and pressing such a name led nowhere (rule 364). Built and tested on 1 January, not released yet.",
     items: [
       { name: "It opens at its line", date: "1 Jan", what: "In a session's conversation and in a project run's results, a file's name is a link to the Workbench. The file opens under **Files** with the named lines marked, and the folders above it are open in the list. In the Workbench itself it opens beside the conversation." },
+      { name: "Pictures too", date: "1 Jan", what: "**Files** in the Workbench said of every picture that it isn't text. It now shows pictures up to 4 MB. For a video clip or another program's file it says where the file lies, to copy." },
       { name: "What stays as it was", date: "1 Jan", what: "You read, you don't edit. Files that hold keys stay hidden, and a machine that lets no other one in shows none of its files. A name that belongs to no project folder is plain text." },
       { name: "It says what is missing", date: "1 Jan", what: "A file that is no longer in the project is named with that message, and so is a line the file no longer has." },
       { name: "Files on a phone", date: "1 Jan", what: "The Workbench showed a file below the whole list of files. A phone now shows one or the other, with **← Files** to go back." },

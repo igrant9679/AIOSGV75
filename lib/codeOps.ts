@@ -3,6 +3,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { cleanEnv } from "./runners";
+import { pictureType } from "./fileLinkRules";
 import { inside, isProjectFolder, samePath } from "./projectFolders";
 
 /**
@@ -36,6 +37,8 @@ async function cpPrefix(folder: string): Promise<string> {
 const CP_KEEP = 40;
 const MAX_PATCH = 1_500_000;
 const MAX_FILE = 400_000;
+/** a picture goes whole or not at all */
+const MAX_PICTURE = 4 * 1024 * 1024;
 const MAX_LINES_PER_FILE = 2500;
 export const BRANCH_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/;
 const CP_ID_RE = /^[a-z0-9]{6,14}$/;
@@ -424,8 +427,8 @@ export async function codeTree(folderIn: unknown, dir: unknown): Promise<{ dir: 
   return { dir: path.relative(folder, abs).replace(/\\/g, "/"), entries, ...(all.length > 1500 ? { more: true } : {}) };
 }
 
-/** One text file (the first 400 KB). A file that looks like a key store is not shown. */
-export async function codeFile(folderIn: unknown, rel: unknown): Promise<{ path: string; text?: string; size: number; binary?: boolean; truncated?: boolean; hidden?: string }> {
+/** One text file (the first 400 KB) or a picture (up to 4 MB). A file that looks like a key store is not shown. */
+export async function codeFile(folderIn: unknown, rel: unknown): Promise<{ path: string; text?: string; size: number; binary?: boolean; image?: string; bigPicture?: boolean; truncated?: boolean; hidden?: string }> {
   const folder = await resolveFolder(folderIn);
   const abs = await insidePath(folder, rel);
   const st = await fsp.stat(abs).catch(() => null);
@@ -438,6 +441,9 @@ export async function codeFile(folderIn: unknown, rel: unknown): Promise<{ path:
   try {
     const buf = Buffer.alloc(Math.min(st.size, MAX_FILE));
     await fh.read(buf, 0, buf.length, 0);
+    const picture = pictureType(buf);
+    if (picture && st.size > MAX_PICTURE) return { path: p, size: st.size, binary: true, bigPicture: true };
+    if (picture) return { path: p, size: st.size, image: `data:${picture};base64,${(st.size > MAX_FILE ? await fsp.readFile(abs) : buf).toString("base64")}` };
     if (buf.subarray(0, 8000).includes(0)) return { path: p, size: st.size, binary: true };
     return { path: p, size: st.size, text: buf.toString("utf8"), ...(st.size > MAX_FILE ? { truncated: true } : {}) };
   } finally {

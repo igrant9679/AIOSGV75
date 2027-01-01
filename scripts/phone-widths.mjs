@@ -73,7 +73,7 @@ function measure() {
   for (const e of document.querySelectorAll("main p, main span, main div, main li")) {
     const own = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim();
     const [b, s] = [e.getBoundingClientRect(), getComputedStyle(e)];
-    if (own.length < 40 || !b.width || s.whiteSpace === "nowrap" || s.position === "absolute") continue;
+    if (own.length < 40 || !b.width || s.whiteSpace === "nowrap" || s.position === "absolute" || e.closest("details:not([open]) > :not(summary)")) continue;
     if (b.width < 110 && b.height > 80) say.push(`squeezed: ${e.tagName.toLowerCase()} ${Math.round(b.width)} wide, ${Math.round(b.height)} high ${cls(e)}`);
   }
   for (const e of document.querySelectorAll("main input:is([type=text], [type=password], [type=search], :not([type])), main textarea")) {
