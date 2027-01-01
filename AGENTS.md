@@ -6118,10 +6118,13 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     a phone, a fifth of it the notification settings and the log of what was sent; now 7,300.)
     - `FoldCard` (components/InboxParts.tsx): a title and how it stands. `deviceSays` (lib/alertRouteRules.ts): a computer without notifications is no trouble
       while other devices get them; a phone without them, nobody at all, or a device that fell off the list is amber and stands open (`open`), because the next step is
-      a button inside. `toldSays` / `sentShort` (lib/notifyLogRules.ts): all got through, or how many didn't; the devices' names are a tap away.
+      a button inside. It counts the reader's own devices (an assistant's phone is never told what the owner is), and where the alerts go to Telegram or the Hermes
+      app it says that, and nothing is missing. `toldSays` / `sentShort` (lib/notifyLogRules.ts): all got through, or how many didn't; an alert sent to the phones and
+      to Telegram is one, missed only when neither took it (`alertsTold`). The devices' names are a tap away.
     - A button that is seldom pressed gets `rest: true` where the card is made (lib/agentWaitingRules.ts): the Inbox keeps those behind **more** once there are two. The
       action itself stays in `actions`, so the Board, Talos and the Claude app panel have it as before. What a card is there for is never `rest`.
-    - An Autopilot card shows three of its kept questions (`ASKS_FIRST`) and **Show all N**; several runs that are on are two lines each (`pilotBrief`) until pressed. An
+    - An Autopilot card shows three of its kept questions (`ASKS_FIRST`) and **Show all N**. Which three: `firstAsks` (lib/autopilotViewRules.ts), the one the run
+      stands still on before all others, and never one less that is being answered; several runs that are on are two lines each (`pilotBrief`) until pressed. An
       answer with a long word gets a whole row (`wideWords`). A brief that isn't written yet folds on a phone like a written one.
     Test: scripts/test-inbox-folds.mjs.
 
