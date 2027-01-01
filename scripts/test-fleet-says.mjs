@@ -23,7 +23,11 @@ const says = (x, text, bad = false) => assert.deepEqual([x.text, Boolean(x.bad)]
   says(r.versionsSay([v("A", { compare: { behind: 2 }, job: { status: "running" } })], "x"), "Updating A");
   says(r.versionsSay([v("A", { buildDamaged: { since: 1 } })], "x"), "The version on A is incomplete", true);
   says(r.versionsSay(["A", "B", "C", "D"].map((l) => v(l, { compare: { behind: 1 } })), "x"), "A, B and 2 more are behind", true);
-  says(r.versionsSay([v("A"), v("B", { compare: null })], "x"), "B runs something that isn't on GitHub");
+  says(r.versionsSay([v("A"), v("B", { compare: null, build: { short: "y" } })], "x"), "B runs something that isn't on GitHub");
+  says(r.versionsSay([v("A"), v("B", { compare: { behind: 0, ahead: 1 } })], "x"), "B runs something that isn't on GitHub");
+  says(r.versionsSay([v("A"), v("B", { compare: null })], "x"), "The version of B isn't known: run update.cmd there once", true);
+  says(r.versionsSay([v("A"), v("B", { compare: null, online: false })], "x"), "The version of B isn't known: run update.cmd there once");
+  says(r.versionsSay([v("A", { compare: null, build: { short: "y" } })], undefined), "GitHub hasn't answered yet");
   console.log("ok - Versions: amber only for a machine that is on and behind, or broken");
 }
 {
@@ -66,6 +70,7 @@ const says = (x, text, bad = false) => assert.deepEqual([x.text, Boolean(x.bad)]
   says(r.machineBackupSay(c, [{ host: "a", finishedAt: NOW - 9 * H }], ["a"], NOW), "Every machine, each night after 2 AM");
   says(r.machineBackupSay(c, [{ host: "a", label: "A", finishedAt: NOW - 72 * H }], ["a"], NOW), "No copy of A for 3 days", true);
   says(r.machineBackupSay(c, [{ host: "gone", finishedAt: NOW - 700 * H }], ["a"], NOW), "Every machine, each night after 2 AM");
+  says(r.machineBackupSay(c, [{ host: "a", label: "A", finishedAt: NOW - 72 * H, off: true }, { host: "b", label: "B", finishedAt: NOW - H }], ["a", "b"], NOW), "Each night after 2 AM, not A");
   says(r.machineBackupSay(c, [{ host: "a", label: "A", error: "no room" }], ["a"], NOW), "Didn't work on A", true);
   says(r.notesSay({ enabled: true }, 5364, 943), "943 notes of 5,364 sessions");
   console.log("ok - copies: late only for a machine that is on");

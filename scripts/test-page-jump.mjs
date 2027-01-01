@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { JUMP_MIN, isPart, longEnough, partAt, partLabel, partsOf, sameParts } from "../lib/pageJumpRules.ts";
+import { JUMP_MIN, isPart, longEnough, partAt, partLabel, partOfLink, partsOf, sameParts } from "../lib/pageJumpRules.ts";
 
 // Rule 260: "On this page". Which panels are listed, what they are called, and which one is being read.
 // Run: node --experimental-strip-types scripts/test-page-jump.mjs
@@ -32,6 +32,15 @@ assert.equal(longEnough(5000, 0, false), false);
 // ── drawn again only when it changed
 assert.equal(sameParts(partsOf(six), partsOf(six.map((x) => ({ ...x, title: `${x.title} · 3` })))), true);
 assert.equal(sameParts(partsOf(six), partsOf([...six].reverse())), false);
+
+// ── a link to a part of the page that is open already
+const HERE = "http://127.0.0.1:3000/fleet?x=1#versions";
+assert.equal(partOfLink("/fleet#versions", HERE), "versions", "the address it has already: nobody is told of a change");
+assert.equal(partOfLink("#wake-power-cuts", HERE), "wake-power-cuts");
+assert.equal(partOfLink("/fleet", HERE), null);
+assert.equal(partOfLink("/settings#versions", HERE), null, "another page opens its own");
+assert.equal(partOfLink("https://example.com/fleet#versions", HERE), null);
+assert.equal(partOfLink("http://[", HERE), null);
 
 // ── where the reader is
 assert.equal(partAt([], 140, false), -1);

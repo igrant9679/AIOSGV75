@@ -27,7 +27,7 @@ const few = (names: string[], most = 2): string =>
   names.length <= most ? names.join(" and ") : `${names.slice(0, most).join(", ")} and ${names.length - most} more`;
 
 const ACTIVE = ["queued", "sent", "running"];
-type VersionOf = { label: string; online: boolean; buildDamaged?: unknown; compare: { behind: number; ahead?: number; docsOnly?: boolean } | null; job?: { status: string }; waiting?: unknown };
+type VersionOf = { label: string; online: boolean; /** what it runs; an old version doesn't say */ build?: unknown; buildDamaged?: unknown; compare: { behind: number; ahead?: number; docsOnly?: boolean } | null; job?: { status: string }; waiting?: unknown };
 export function versionsSay(machines: VersionOf[], short: string | undefined, rolling = false): Says {
   const busy = machines.filter((m) => m.job && ACTIVE.includes(m.job.status));
   const broken = machines.filter((m) => m.buildDamaged);
@@ -39,8 +39,12 @@ export function versionsSay(machines: VersionOf[], short: string | undefined, ro
     // one that is off gets it when it is back: nothing to do about it
     return { text: `${few(behind.map((m) => m.label))} ${behind.length === 1 ? "is" : "are"} behind${off.length === behind.length ? ", and off" : ""}`, bad: off.length < behind.length };
   }
-  const odd = machines.filter((m) => !m.compare || (m.compare.ahead ?? 0) > 0);
+  // its version is known and GitHub's list hasn't got it. Without GitHub's answer (`short`) that can't be said of any
+  const odd = machines.filter((m) => (m.compare ? (m.compare.ahead ?? 0) > 0 : m.build && short));
   if (odd.length) return { text: `${few(odd.map((m) => m.label))} ${odd.length === 1 ? "runs" : "run"} something that isn't on GitHub` };
+  const silent = machines.filter((m) => !m.compare && !m.build);
+  if (silent.length) return { text: `The version of ${few(silent.map((m) => m.label))} isn't known: run update.cmd there once`, bad: silent.some((m) => m.online) };
+  if (machines.some((m) => !m.compare)) return { text: "GitHub hasn't answered yet" };
   if (!machines.length) return { text: "" };
   return { text: `${machines.length === 1 ? "Up to date" : `All ${machines.length} up to date`}${short ? ` (${short})` : ""}` };
 }
@@ -107,17 +111,18 @@ export function vaultBackupSay(c: { enabled: boolean; lastAt?: number; lastBy?: 
   return { text: `Last copy ${agoWords(c.lastAt, now)}${c.lastBy ? ` by ${c.lastBy}` : ""}`, bad: now - c.lastAt > COPY_LATE };
 }
 
-type Copier = { host: string; label?: string; finishedAt?: number; error?: string; running?: boolean };
+type Copier = { host: string; label?: string; finishedAt?: number; error?: string; running?: boolean; /** left out of the backup, by the owner */ off?: boolean };
 /** `on`: the machines that are on. One that is off or gone for good is not late, and neither is one that has never made a copy: it says so inside. */
 export function machineBackupSay(c: { enabled: boolean; hour: number } | null | undefined, others: Copier[], on: string[], now: number): Says {
   if (!c) return { text: "Not set up" };
   if (!c.enabled) return { text: "Switched off" };
-  const here = others.filter((o) => on.includes(o.host));
+  const out = others.filter((o) => o.off);
+  const here = others.filter((o) => on.includes(o.host) && !o.off);
   const broken = here.filter((o) => o.error && !o.running);
   if (broken.length) return { text: `Didn't work on ${few(broken.map((o) => o.label ?? o.host))}`, bad: true };
   const late = here.filter((o) => o.finishedAt && !o.running && now - o.finishedAt > COPY_LATE);
   if (late.length) return { text: `No copy of ${few(late.map((o) => o.label ?? o.host))} for ${counted(Math.round((now - Math.min(...late.map((o) => o.finishedAt!))) / DAY), "day")}`, bad: true };
-  return { text: `Every machine, each night after ${hourText(c.hour)}` };
+  return { text: out.length ? `Each night after ${hourText(c.hour)}, not ${few(out.map((o) => o.label ?? o.host))}` : `Every machine, each night after ${hourText(c.hour)}` };
 }
 
 export function notesSay(s: { enabled: boolean }, sessions: number, noted: number, paused?: string): Says {
