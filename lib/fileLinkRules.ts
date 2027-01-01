@@ -36,14 +36,31 @@ const decoded = (s: string): string => {
   }
 };
 
+/**
+ * Where a link's "#…" begins, which names a place in the file; -1 = it has none. A "#" can also belong to a name ("src/C#/a.cs", "plan #2.md"):
+ * it does while no whole file name stands before it and one still follows.
+ */
+function partAt(s: string): number {
+  for (let i = s.indexOf("#"); i >= 0; i = s.indexOf("#", i + 1)) {
+    const before = s.slice(0, i).split(/[\\/]/).pop() ?? "";
+    const after = s.slice(i + 1);
+    if (!s.slice(0, i) || /[^.]\.[a-z0-9_]{1,12}$/i.test(before) || BARE.test(before) || !(/^[\\/]./.test(after) || /\.[a-z0-9_]{1,12}(?=$|[#:])/i.test(after))) return i;
+  }
+  return -1;
+}
+
 /** The file a link names, and the line. Null: it names a web page, a place on the page, or nothing that looks like a file. */
 export function spotOf(href: string): FileSpot | null {
-  let s = decoded(href.trim()).replace(/^<(.*)>$/, "$1").trim();
+  if (href.length > 4_000) return null;
+  const raw = href.trim().replace(/^<(.*)>$/, "$1");
+  const at = partAt(raw);
+  // the "#…" goes before "%23" becomes a "#" that belongs to the name; only a line's stays
+  let s = decoded(at < 0 ? raw : raw.slice(0, at) + (LINES.exec(raw.slice(at))?.index === 0 ? raw.slice(at) : "")).replace(/^<(.*)>$/, "$1").trim();
   if (!s || s.length > 600 || /[\r\n\0]/.test(s) || WEB.test(s)) return null;
   s = s.replace(/^file:\/\/(?:localhost)?\/*(?=[a-z]:)/i, "").replace(/^file:\/\/(?=\/)/i, "");
   const m = LINES.exec(s);
   if (m) s = s.slice(0, m.index);
-  s = s.replace(/#.*$/, "").replace(/\\/g, "/");
+  s = s.replace(/\\/g, "/");
   if (SITE.test(s) || /^[a-z][a-z0-9+.-]+:/i.test(s) || /[<>"|?*{}]/.test(s)) return null;
   const last = s.split("/").filter(Boolean).pop() ?? "";
   if (!last || last === "." || last === ".." || last === "~" || /^[a-z]:$/i.test(last)) return null;

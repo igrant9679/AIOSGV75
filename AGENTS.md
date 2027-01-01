@@ -6410,28 +6410,36 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     repairs it was plain text.)
     - `fileAt` (lib/fileLinkRules.ts, pure) finds the place: from the session's own folder, then its project's, else the longest folder any session of
       that machine works in. Never a home folder or a whole drive (the Workbench opens neither), and what names no file ("here", "url") stays text.
+      A "#" begins a place in the file, unless it belongs to the name (`partAt`: "src/C#/beds.cs", "%23"; it opened the folder "src/C").
     - Whose words they are, the page says: `<FilesOf value={useFilesOf(hub, session)}>` around a conversation or a run's result. components/Markdown.tsx
       asks it about each link that is no web address; without it, or for a machine that lets no other one in, the link is plain text as before.
     - The address is `/workbench?folder=&host=&session=&file=&line=12-20`. The session goes along only when it works in the same folder, because the
       Workbench opens a named session's folder first. Inside the Workbench (`onFile` of SessionDetail) the file opens beside the conversation.
     - The machine still decides: a file goes through /api/code like any other (inside the project only, files of keys hidden; rule 80).
     - components/workbench/FilesView.tsx: only the LAST file asked for may answer (`asked`), and an answer about the project before this one is let go;
-      what was named may be a folder, which is then opened; a phone shows the list or the file, never one under the other.
+      what was named may be a folder, which is then opened; a phone shows the list or the file, never one under the other. What the page says it
+      shows (`shown`, its address) and what the part opens with (`want`) are set together (`onShow`): the part is drawn afresh at each change of tab.
     - `codeFile` (lib/codeOps.ts) gives a picture as `image` (png, jpeg, gif, webp, told by its first bytes: `pictureType`; 4 MB at most, whole or not
       at all, because it travels as JSON, over the web front too); any other file that is no text says where it lies. An older machine still says `binary`.
     Tests: scripts/test-file-links.mjs.
 365. **A command nobody described is said in plain words too, PowerShell included.** (2027-01-01. Rule 288 took the steps into a folder and the
     settings off a command and showed the rest as typed. That was enough for Claude, which describes nearly every command; Codex describes none, and on
     Windows it writes PowerShell. On one computer 564 of 1,886 Codex steps read like "Running $p='C:…'; Add-Type @'; using System…", now 143 do.)
-    - `commandWords` (lib/stepWords.ts) cuts the line into its commands (`cut`, which knows quotes, brackets, `@'…'@` and `<<EOF`), says what each does
-      (`partOf`) and names what matters most: what RUNS, else a program written on the spot, else what is changed, searched, read, looked at.
+    - `commandWords` (lib/stepWords.ts) cuts the line into its commands (`cut`, which knows quotes, brackets, notes, `@'…'@`, `<<EOF` and a single `&`),
+      says what each does (`partsOf`, `ownParts`) and names what matters most: what RUNS, else a program written on the spot, else what is changed,
+      searched, read, looked at. A line it can't read for certain keeps its own words (`partsOf` gives null).
     - Never say less than it does: a command that only looks counts as one only while every stage after its `|` merely shows, and nothing goes into a
       file. `Get-ChildItem *.tmp | Remove-Item` stays as it is written, and what is deleted or moved beside a program that runs stays in the line.
+      An outside reading found eight ways past that on the same day, all closed: what follows `bash -c "…"` (`givenTo` opens every shell, `partsOf` reads
+      on); a lone `&`; what stands in `$(…)`, backticks or `<(…)` and runs first (`hidden`); a note or a here-document before the real command; a file
+      written in a later stage; and PowerShell's blocks. Those are asked the safe way round (`tellsOnly`): each word that stands where a command can stand,
+      and each thing asked of an object, has to be on a list, so `% { $_.Delete() }` is never a look. A new harmless word goes on the list, never the reverse.
     - A script goes by its own name ("Running sourdough.py 1 merge"), without what starts it, where its words go, and the last "| Select-Object -Last 20".
     - The shell's own loops and conditions say what stands in them; one that only asks again and again is "Waiting for something".
     - Where nothing can be told (a lone `cd`, a `case`) the old words stay (`bareCommand`). The exact call is still one press or one
       hover away, and a permission request still shows the command itself (rule 284).
-    Tests: scripts/test-step-words.mjs. Before changing these words, compare old and new on real steps of Codex (`/api/hub/sessions?thread=`).
+    Tests: scripts/test-step-words.mjs. Before changing these words, compare old and new on real steps of Codex (`/api/hub/sessions?thread=`) and on
+    Claude's commands in the transcripts (1,886 and 10,767 of them for these repairs).
 366. **What a session made is played, shown and downloaded where the owner is.** (2027-01-01. Rule 364 opened a named file in the Workbench, and for a
     clip, a sound, a PDF, a Word file or a picture over 4 MB it only said on which machine it lies. That machine is seldom the one in front of the owner.)
     - GET /api/code/raw (lib/rawFile.ts) hands out the file itself, from this machine or the one that has it. A browser plays a clip in parts
