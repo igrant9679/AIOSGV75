@@ -28,8 +28,10 @@ async function used(id: StartProgram): Promise<boolean> {
 interface Kept {
   /** when a session of that program last asked, and whether there was something to tell it */
   asked?: Partial<Record<StartProgram, { at: number; told: boolean }>>;
-  /** the approval Codex had for a line of ours that has been changed since: it no longer counts */
+  /** the approval that stands at our place in Codex and isn't one of our line as it is now: it doesn't count */
   stale?: string;
+  /** our line when it was taken out, and the approval it had: put back unchanged, it has it again */
+  was?: { command: string; hash: string };
 }
 const KEPT = path.join(process.cwd(), "data", "start-memory.json");
 async function readKept(): Promise<Kept> {
@@ -80,6 +82,14 @@ async function switchedOn(): Promise<boolean | null> {
   return s && s.startContextOthers;
 }
 
+/** Is there a copy of how the file was before our first change, with something of the owner's in it? */
+async function ownersCopy(file: string, id: StartProgram): Promise<boolean> {
+  const copy = `${file}.mc-backup`;
+  if (!(await exists(copy))) return false;
+  const without = withoutEntry(await readJson(copy), id);
+  return !without || Object.keys(without).length > 0;
+}
+
 /** Puts the line in, or takes it out, as the switch says. With the session hooks, every ten minutes, and at once where the switch is pressed. */
 export async function keepStartMemory(): Promise<void> {
   const on = await switchedOn();
@@ -93,13 +103,18 @@ export async function keepStartMemory(): Promise<void> {
     if (on ? s !== "missing" && s !== "outdated" : !placeOf(json, id)) continue;
     const next = on ? withEntry(json, id, commandOf(id)) : withoutEntry(json, id);
     if (!next) continue;
-    if (id === "codex" && on && s === "outdated") {
-      const { hash } = codexSays((await codexToml()) ?? "", file, placeOf(json, id)!);
-      if (hash) await keep((k) => (k.stale = hash));
+    if (id === "codex") {
+      // Codex keeps an approval under the place alone: what stands at ours may be for an entry that was there before
+      const { hash } = codexSays((await codexToml()) ?? "", file, placeOf(on ? next : json, id)!);
+      const command = commandOf(id);
+      if (on) await keep((k) => (k.stale = hash && !(s === "missing" && k.was?.hash === hash && k.was.command === command) ? hash : undefined));
+      else await keep((k) => (k.was = hash && hash !== k.stale && entryState(json, id, command) === "ready" ? { command, hash } : undefined));
     }
-    // a file that held nothing but ours was made by us (one of the owner's was kept beside it before the first change)
-    if (!on && !Object.keys(next).length && !(await exists(`${file}.mc-backup`))) await fsp.unlink(file);
-    else await writeAtomic(file, `${JSON.stringify(next, null, 2)}\n`);
+    // a file that held nothing but ours was made by us: it goes, and a copy of it that holds no more than that
+    if (!on && !Object.keys(next).length && !(await ownersCopy(file, id))) {
+      await fsp.unlink(file);
+      await fsp.unlink(`${file}.mc-backup`).catch(() => {});
+    } else await writeAtomic(file, `${JSON.stringify(next, null, 2)}\n`);
     g.__mcStartMemory = undefined;
   }
 }

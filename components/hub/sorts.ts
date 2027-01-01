@@ -14,7 +14,7 @@ export const ACTIVITY_SORTS: SortOption<ActivityItem>[] = [
   { id: "opened", label: "Last opened", get: (i) => i.lastOpenedAt, dir: "desc", time: true },
   { id: "title", label: "Title", get: (i) => i.title, dir: "asc" },
   { id: "project", label: "Project", get: (i) => i.project, dir: "asc" },
-  { id: "tool", label: "Tool", get: (i) => SOURCE_META[i.source].label, dir: "asc" },
+  { id: "tool", label: "Tool", get: (i) => SOURCE_META[i.source]?.label ?? i.source, dir: "asc" },
   { id: "status", label: "Status", get: (i) => STATUS_ORDER[i.status], dir: "asc" },
 ];
 
