@@ -84,14 +84,32 @@ export interface WorkRow {
   updatedAt: number;
   userTurns: number;
   origin?: string;
+  folder?: string;
   days?: WorkDays;
 }
+
+/** Started by a program, without a window: an SDK run, `codex exec`, a one-shot question. */
+export const byProgram = (origin: string | undefined): boolean => /sdk|exec|headless|mcp|oneshot/i.test(origin ?? "");
+
+/** The own folder of a helper that watches sessions (a memory plugin): what ran there was never a talk of the owner's. */
+export const isHelperFolder = (p: string | undefined): boolean => /(?:^|[\\/])\.claude-mem(?:[\\/]|$)/i.test(p ?? "");
+
+/**
+ * Rule 336: a program's single question in the notes vault's own folder (a note being written, a brief, a check) says
+ * nothing about a project: the vault is where such runs start, not what they are about. A talk there keeps its name.
+ */
+export const isVaultErrand = (s: { origin?: string; userTurns: number }, dir: string | undefined, vault: string): boolean => {
+  const flat = (p: string) => p.replace(/[\\/]+/g, "/").replace(/\/$/, "").toLowerCase();
+  return !!dir && s.userTurns <= 1 && byProgram(s.origin) && flat(dir) === flat(vault);
+};
 
 /**
  * One question without a project, asked by a program: mail being sorted, a note being written, a question in the Hub.
  * Three out of four rows of a week are such runs. Their time and prompts count; as sessions they'd hide the real ones.
+ * A helper's own sessions are as well, however long they ran (rule 336). What the owner named or sorted never is.
  */
-export const isShort = (r: Pick<WorkRow, "userTurns" | "origin" | "project">): boolean => r.userTurns <= 1 && (!r.project || r.project === "Unsorted") && /sdk|exec|headless|mcp|oneshot/i.test(r.origin ?? "");
+export const isShort = (r: Pick<WorkRow, "userTurns" | "origin" | "project"> & { cwd?: string; folder?: string; projectSource?: string }): boolean =>
+  r.projectSource !== "user" && (isHelperFolder(r.cwd) || isHelperFolder(r.folder) || (r.userTurns <= 1 && (!r.project || r.project === "Unsorted") && byProgram(r.origin)));
 
 export interface Spot {
   day: string;
@@ -184,7 +202,7 @@ export function fleetWork(rows: WorkRow[], now: number, period: number): FleetWo
 
   for (const r of rows) {
     const m = machines[slot.get(r.machine)!];
-    const p = named(r.project);
+    const p = isHelperFolder(r.folder) ? NO_PROJECT : named(r.project);
     const short = isShort(r);
     let inPeriod = false;
     let inBefore = false;

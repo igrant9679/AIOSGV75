@@ -18,6 +18,9 @@ import { NewProjectPanel } from "./NewProject";
 import { ProjectHomesPanel } from "./ProjectHomes";
 import { useParts } from "./useParts";
 import { Sparkbars, perWeek } from "./Charts";
+import { isShort } from "@/lib/workHoursRules";
+import { clip } from "@/lib/notifyLogRules";
+import ShortRuns from "./ShortRuns";
 import { ASK_LABEL } from "@/lib/needsYouRules";
 import type { EventsView, NeedsItem } from "@/lib/sessionEvents";
 
@@ -160,6 +163,7 @@ export default function ProjectsSection() {
   const [showAll, setShowAll] = useState(false);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [showHidden, setShowHidden] = useState(false);
+  const [showShort, setShowShort] = useState(false);
   const [composing, setComposing] = useState(false);
   const [newProject, setNewProject] = useState(false);
   const [homesOpen, setHomesOpen] = useState(false);
@@ -215,7 +219,7 @@ export default function ProjectsSection() {
   const projects = useMemo<ProjectGroup[]>(() => {
     const map = new Map<string, ProjectGroup>();
     for (const s of sf.apply(hub?.sessions ?? [])) {
-      if (s.indexing || (s.hidden && !showHidden)) continue;
+      if (s.indexing || (s.hidden && !showHidden) || (!showShort && isShort(s))) continue;
       const g = map.get(s.project) ?? {
         name: s.project,
         sessions: [],
@@ -239,7 +243,13 @@ export default function ProjectsSection() {
     const sorted = projectSort.apply([...map.values()]);
     return [...sorted.filter((p) => p.name !== "Unsorted"), ...sorted.filter((p) => p.name === "Unsorted")];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hub, projectSort.option.id, projectSort.dir, showHidden, sf.filter]);
+  }, [hub, projectSort.option.id, projectSort.dir, showHidden, showShort, sf.filter]);
+  // rule 336: what programs started by themselves isn't a project of yours; one line says how many there are
+  const shortCount = useMemo(
+    () => sf.apply(hub?.sessions ?? []).filter((s) => !s.indexing && (showHidden || !s.hidden) && isShort(s)).length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hub, showHidden, sf.filter],
+  );
 
   const current = projects.find((p) => p.name === selected) ?? projects[0];
   const currentSource = current ? projectSourceOf(current) : "unsorted";
@@ -262,6 +272,7 @@ export default function ProjectsSection() {
     const s = hub?.sessions.find((x) => x.key === key);
     if (!s) return false;
     if (s.hidden) setShowHidden(true);
+    if (isShort(s)) setShowShort(true);
     if (sf.active && !sf.apply([s]).length) sf.clear();
     setSelected(s.project);
     setOpenKey(key);
@@ -388,8 +399,8 @@ export default function ProjectsSection() {
               {aiBusy ? "Grouping… (about a minute)" : naming?.needsNaming ? `Group with AI · ${naming.needsNaming} to name` : "Group with AI · all named"}
             </button>
             {(aiMsg || naming?.lastAiRun) && (
-              <p className="font-mono text-[10px] leading-4 text-ink-faint">
-                {aiMsg ?? `Last AI pass ${ago(naming!.lastAiRun!.at)} ago · ${naming!.lastAiRun!.named} named`}
+              <p className="break-words font-mono text-[10px] leading-4 text-ink-faint">
+                {aiMsg ?? (naming!.lastAiRun!.error && !naming!.lastAiRun!.named ? `The last AI pass, ${ago(naming!.lastAiRun!.at)} ago, didn't work: ${clip(naming!.lastAiRun!.error, 160)}` : `Last AI pass ${ago(naming!.lastAiRun!.at)} ago · ${naming!.lastAiRun!.named} named`)}
               </p>
             )}
           </div>
@@ -437,6 +448,7 @@ export default function ProjectsSection() {
                 </button>
               );
             })}
+            <ShortRuns n={shortCount} open={showShort} onToggle={() => setShowShort((v) => !v)} />
           </div>
         </Panel>
 

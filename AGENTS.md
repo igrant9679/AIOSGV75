@@ -92,7 +92,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `closeIdle.ts` + `claudeLoadRules.ts` (a machine slowed by Claude sessions: the Board's "Close the idle sessions", the owner's tap; rules 98, 118),
   `buildShare.ts` + `buildShareRules.ts` (rules 124, 240: a machine takes the finished build from one that runs it already),
   `rollout.ts` + `rolloutRules.ts` (rule 128: Update all as a staged rollout, the biggest machine first),
-  `workHoursRules.ts` (in which hours each session was at work, and what the fleet did: days, machines, projects, hours; rule 331; the page part is
+  components/hub/ShortRuns.tsx (the line that says how many small runs a list leaves out; rule 336), `workHoursRules.ts` (in which hours each session was at work, and what the fleet did: days, machines, projects, hours; rule 331; the page part is
   `components/FleetWork.tsx`),
   components/hub/MailRow.tsx (a row of the Email page; rule 335), `mailMatterRules.ts` (which emails are about one matter, and what settles what; rule 334),
   `mailNameRules.ts` (emails whose sender couldn't be read, and how their rows get it back; rule 330),
@@ -5911,6 +5911,18 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       isn't shown; with nothing at all there is one line. The last report is folded.
     - Long lists show their first few (`FirstFew`). A day is written for people (`shortDay`, `payDay` in lib/spendRules.ts), never 2027-01-04.
     - What a mail server answered is told whole (`clip` at 400): cut at 200 it ended in "Your password was not".
+336. **Your sessions, not the machines' own.** (2027-01-01: of 1,287 sessions in the list about 440 were talks of the owner's. The rest were
+    small runs that programs start, and a removed memory plugin's 470 watches, whose folders made the "projects" 21, 11 and 22.)
+    - `isShort` (lib/workHoursRules.ts) is the ONE test: a program's single question without a project, or anything that ran in a helper's own
+      folder (`isHelperFolder`). What the owner named or sorted never is. A list, a count or a chart of sessions leaves these out and says how
+      many there are with components/hub/ShortRuns.tsx (**Show** brings them); a search finds them. What is running now counts whoever started it.
+    - A program's single question in the vault's own folder names no project (`isVaultErrand`, used by `resolveNames` in lib/sessions.ts): the
+      vault is where such runs start, not what they are about. With a job's title it is one of Daedalus's jobs. A talk there keeps the name.
+    - `needsNaming` skips them, so "N to name" is work worth a Claude run; why the last pass didn't work is written under the button.
+    - The activity stream keeps room for both (`newestOf` in lib/sessionBands.ts: 500 of the owner's, 100 of the machines').
+    - "Waiting on you" on Command is the Inbox's own number (`useWaiting`), the same one the menu shows. Never count it a second way.
+    - Command opens with Health, the four numbers, what needs the owner and what runs. Fleet pause, pressed once a month, is the last panel (rule 333).
+    Tests: scripts/test-own-runs.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

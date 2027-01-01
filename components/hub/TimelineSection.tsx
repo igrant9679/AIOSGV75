@@ -8,6 +8,7 @@ import type { ActivitySource, ActivityItem } from "@/lib/activity";
 import { useSort } from "./SortControl";
 import { ACTIVITY_SORTS } from "./sorts";
 import { LAUNCH_SURFACE_META, LAUNCH_SURFACE_ORDER, type LaunchSurface } from "@/lib/launchSurface";
+import ShortRuns from "./ShortRuns";
 import { useHub, SourcePill, StatusDot, ViaTag, HubError, IndexingNote, Chip, SOURCE_META, ago, clockTime, dayLabel, stamp, timesTitle } from "./common";
 
 
@@ -20,12 +21,17 @@ export default function TimelineSection() {
   const [project, setProject] = useState("all");
   const [via, setVia] = useState<LaunchSurface | "all">("all");
 
+  const [showOwn, setShowOwn] = useState(false);
+  const ownCount = useMemo(() => (hub?.items ?? []).filter((i) => i.own).length, [hub]);
+  // rule 336: the machines' small runs stand behind one line; who searches finds them too
+  const items = useMemo(() => (hub?.items ?? []).filter((i) => showOwn || !!q.trim() || !i.own), [hub, showOwn, q]);
+
   const facets = useMemo(() => {
     const sources = new Set<ActivitySource>();
     const hosts = new Set<string>();
     const projects = new Map<string, number>();
     const vias = new Map<LaunchSurface, number>();
-    for (const i of hub?.items ?? []) {
+    for (const i of items) {
       sources.add(i.source);
       if (!i.retired) hosts.add(i.host); // decommissioned machines aren't a filter choice
       if (i.via) vias.set(i.via, (vias.get(i.via) ?? 0) + 1);
@@ -37,11 +43,11 @@ export default function TimelineSection() {
       vias: LAUNCH_SURFACE_ORDER.filter((v) => vias.has(v)).map((v) => [v, vias.get(v)!] as const),
       projects: [...projects.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([p]) => p),
     };
-  }, [hub]);
+  }, [items]);
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return (hub?.items ?? []).filter(
+    return items.filter(
       (i) =>
         (source === "all" || i.source === source) &&
         (host === "all" || (host === "__retired" ? i.retired : i.host === host)) &&
@@ -49,7 +55,7 @@ export default function TimelineSection() {
         (via === "all" || i.via === via) &&
         (!needle || `${i.title} ${i.detail ?? ""} ${i.project ?? ""} ${i.agent}`.toLowerCase().includes(needle)),
     );
-  }, [hub, q, source, host, project, via]);
+  }, [items, q, source, host, project, via]);
 
   const sort = useSort<ActivityItem>("timeline", ACTIVITY_SORTS);
   const timeOf = (i: ActivityItem) => (sort.option.time ? Number(sort.option.get(i)) || 0 : 0);
@@ -70,7 +76,7 @@ export default function TimelineSection() {
   }, [filtered, sort.option.id, sort.dir]);
 
   const waiting = (hub?.items ?? []).filter((i) => i.status === "waiting" || i.status === "running");
-  const today = (hub?.items ?? []).filter((i) => dayLabel(i.ts) === "Today");
+  const today = items.filter((i) => dayLabel(i.ts) === "Today");
 
   return (
     <div className="flex flex-col gap-4">
@@ -121,6 +127,7 @@ export default function TimelineSection() {
             ))}
           </div>
         )}
+        {!q.trim() && <ShortRuns n={ownCount} open={showOwn} onToggle={() => setShowOwn((v) => !v)} className="-mx-1" />}
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">

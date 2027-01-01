@@ -27,7 +27,8 @@ import { abacusAccount, abacusBin, abacusCredits, abacusReady, abacusSessions } 
 import { listAcpSessions } from "./acpStore";
 import { renameOver } from "./safeWrite";
 import { readOn, rests } from "./growingFile";
-import { freshClock, markLine, workDays, type WorkClock, type WorkDays } from "./workHoursRules";
+import { freshClock, isVaultErrand, markLine, workDays, type WorkClock, type WorkDays } from "./workHoursRules";
+import { vaultInfo } from "./vault";
 
 /**
  * Native session reader — the "capture" layer of the second brain. Reads the
@@ -1020,7 +1021,8 @@ function resolveNames(
 
   // a run started in this app's own data folder (drafting an update, a report) is its own work, not a project (rule 232)
   const ownWork = !!s.cwd && s.cwd.toLowerCase().startsWith((path.join(process.cwd(), "data") + path.sep).toLowerCase());
-  const folderDir = ownWork ? undefined : folderProject(s.cwd);
+  const started = ownWork ? undefined : folderProject(s.cwd);
+  const folderDir = isVaultErrand(s, started, vaultInfo().root) ? undefined : started;
   const workDir = inferWorkDir(s.touchedDirs);
   let project: string;
   let projectSource: ProjectSource;

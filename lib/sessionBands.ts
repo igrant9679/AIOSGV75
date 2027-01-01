@@ -66,6 +66,16 @@ export function tuck<T>(rows: T[], short: (r: T) => boolean, keep: (r: T) => boo
   return { shown: rows.filter((r) => !gone.has(r)), short: away };
 }
 
+/**
+ * Rule 336: the newest of a list, with a place of their own for the machines' small runs, so that a busy night of them
+ * can't push the owner's sessions out. The order stays.
+ */
+export function newestOf<T>(rows: T[], own: (r: T) => boolean, most: number, mostOwn: number): T[] {
+  let real = 0;
+  let small = 0;
+  return rows.filter((r) => (own(r) ? small++ < mostOwn : real++ < most));
+}
+
 /** Inside the chosen window? Running and needs-you sessions are always shown. */
 export function inWindow(s: BandInput, windowMs: number, now = Date.now()): boolean {
   if (s.needsYou || s.running) return true;

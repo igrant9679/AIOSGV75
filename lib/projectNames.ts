@@ -3,6 +3,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { baseName as base, cleanFolder, isHashName, normPath as norm, outOfWorktree, parentOf as parent, pathsIn, plainContainer, prettyProject } from "./folderRules";
+import { isHelperFolder } from "./workHoursRules";
 
 export { pathsIn, prettyProject };
 
@@ -43,9 +44,9 @@ function isIgnored(p: string): boolean {
     isScratchDir(p);
 }
 
-/** Throwaway per-chat folders: desktop-app scratch, Codex Desktop's dated chat folders. */
+/** Folders that are no project: desktop-app scratch, Codex Desktop's dated chat folders, a memory plugin's own (rule 336). */
 export function isScratchDir(p: string): boolean {
-  return /scratch-workspaces/i.test(p) || /\\Documents\\Codex\\\d{4}-\d{2}-\d{2}(\\|$)/i.test(norm(p)) || /\\\.codex\\visualizations/i.test(norm(p));
+  return isHelperFolder(p) || /scratch-workspaces/i.test(p) || /\\Documents\\Codex\\\d{4}-\d{2}-\d{2}(\\|$)/i.test(norm(p)) || /\\\.codex\\visualizations/i.test(norm(p));
 }
 
 const isContainer = (p: string): boolean => plainContainer(p) || isCatchAllFolder(norm(p));

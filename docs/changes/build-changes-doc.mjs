@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.38",
+  version: "6.39",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Your sessions, not the machines' own (1 Jan)",
+    intro: "Of 1,287 sessions in the list, about 440 were yours. The rest were small runs that programs start, such as an email being sorted or a note being written, and the watches of a memory plugin that was removed in December (rule 336). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "Projects, Fleet and Timeline without the small runs", date: "1 Jan", what: "They no longer count as sessions or projects. One line says how many there are, such as \"412 short runs by programs, like the self-test\", with **Show**. Searching the Timeline still finds them, and a run you named or sorted yourself stays." },
+      { name: "No more projects called 21, 11 and 22", date: "1 Jan", what: "These were folders of the memory plugin. A small run that starts in your notes vault isn't a project any more either." },
+      { name: "Group with AI counts what is worth naming", date: "1 Jan", what: "\"593 to name\" was mostly small runs. If the last pass didn't work, the page now says why instead of \"0 named\"." },
+      { name: "Waiting on you is the Inbox's number", date: "1 Jan", what: "Command said 0 and \"Nothing blocked\" while 19 things waited in the Inbox. Both now show the same number, and pressing it opens the Inbox. **Fleet pause** moved to the end of the page, so Command opens with what needs you and what is running." },
+      { name: "Titles you can read on a phone", date: "1 Jan", what: "The label that says where a session was started is left out on narrow screens, so the title has room." },
+    ],
+  },
   {
     title: "The Email page on a phone (31 Dec)",
     intro: "On a phone, **Email → Today** was several screens of buttons: three to six under every email. What waited for your Yes stood below what didn't (rule 335). Built and tested on 31 December, not released yet.",
@@ -2155,6 +2166,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.39: Projects, Fleet, Timeline and Command count only the owner's sessions; the machines' small runs stand behind one line (rule 336)." },
   { date: "31 Dec 2026", change: "6.38: on the Email page each email shows one or two buttons and the rest behind more; what waits for a Yes stands near the top (rule 335)." },
   { date: "31 Dec 2026", change: "6.37: an alert that a later email calls solved leaves the Inbox by itself; several emails about one matter are one card that says what they say (rule 334)." },
   { date: "31 Dec 2026", change: "6.36: Work opens with its tasks and folds its settings below them; shorter Flow and Sessions; a bill's card names the right day; the waiting list was checked against the machines (rule 333)." },

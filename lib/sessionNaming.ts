@@ -5,6 +5,7 @@ import { isAuthExpired } from "./signInRules";
 import { UNSORTED, looksLikeJunkTitle } from "./projectNames";
 import type { SessionSummary } from "./sessions";
 import { readStored, replaceFile } from "./safeWrite";
+import { isShort } from "./workHoursRules";
 
 /**
  * Name overrides for sessions — your renames and "Group with AI" results.
@@ -93,7 +94,7 @@ export interface AiNamingResult {
 
 /** Sessions the AI should look at: no project evidence, or a title that is really a prompt. */
 export function needsNaming(s: SessionSummary): boolean {
-  if (s.indexing) return false;
+  if (s.indexing || isShort(s)) return false; // a program's single question needs no name (rule 336)
   if (s.projectSource === "unsorted") return true;
   return s.titleSource !== "user" && looksLikeJunkTitle(s.title);
 }

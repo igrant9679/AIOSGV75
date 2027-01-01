@@ -9,6 +9,7 @@ import type { EventsView, NeedsItem, SessionEvent } from "@/lib/sessionEvents";
 import { ASK_LABEL, type NextStep } from "@/lib/needsYouRules";
 import { BANDS, WINDOWS, bandOf, inWindow, tuck, type BandId } from "@/lib/sessionBands";
 import { isShort } from "@/lib/workHoursRules";
+import ShortRuns from "./ShortRuns";
 import { launchSurface } from "@/lib/launchSurface";
 import { PREFILL_MAX } from "@/lib/cardRules";
 import { useHub, SourcePill, ViaTag, StatusDot, HubError, IndexingNote, ago, fmtTokens, timesTitle } from "./common";
@@ -342,16 +343,7 @@ Click to open the thread with this in the reply box (nothing is sent until you p
                   );
                 })}
                 {short.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setShortOpen((o) => new Set([...o, b.id]))}
-                    title="One question without a project, asked by Daedalus or another program: the daily self-test, an email being sorted, a note being written."
-                    className="-mx-2 flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-left font-mono text-[10px] text-ink-faint transition-colors hover:bg-white/[0.03]"
-                  >
-                    <span className="w-3 shrink-0 text-[11px]">▸</span>
-                    <span className="min-w-0 flex-1 truncate">{short.length} short runs by programs, like the self-test</span>
-                    <span className="shrink-0 text-ink-dim underline">Show</span>
-                  </button>
+                  <ShortRuns n={short.length} onToggle={() => setShortOpen((o) => new Set([...o, b.id]))} className="-mx-2" />
                 )}
               </div>
             )}

@@ -174,7 +174,7 @@ export const isHashName = (name: string): boolean => /^(?=.*\d)[0-9a-f]{16,}$/i.
 export function notAProjectName(name: string | undefined): string | null {
   const n = (name ?? "").trim();
   if (!n || /^(unsorted|none|home|desktop|downloads|documents|tmp|temp|scratch|sandbox)$/i.test(n)) return "no project";
-  if (/^[\d\W_]+$/.test(n) || isHashName(n)) return "no name";
+  if (/^[\p{N}\p{P}\p{S}\s]+$/u.test(n) || isHashName(n)) return "no name"; // only figures and signs, in any script
   if (looksLikeCommand(n)) return "a piece of a command";
   if (isJobsProject(n)) return "Daedalus's own work";
   return null;

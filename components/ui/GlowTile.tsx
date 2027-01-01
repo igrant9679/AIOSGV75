@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { ACCENTS, type Accent } from "@/lib/accents";
 
@@ -10,24 +11,35 @@ export default function GlowTile({
   value,
   children,
   className = "",
+  href,
 }: {
   accent: Accent;
   label: string;
   value: ReactNode;
   children?: ReactNode;
   className?: string;
+  /** the page the number comes from: the whole tile leads there */
+  href?: string;
 }) {
   const c = ACCENTS[accent];
-  return (
-    <div
-      className={`glow-tile relative overflow-hidden rounded-xl border border-line p-3 ${className}`}
-      style={{ background: `radial-gradient(130px 80px at 100% 0%, ${c.soft}, transparent 70%)`, ["--tile-accent" as string]: c.base }}
-    >
+  const box = {
+    className: `glow-tile relative block overflow-hidden rounded-xl border border-line p-3 ${href ? "transition-colors hover:border-line-bright" : ""} ${className}`,
+    style: { background: `radial-gradient(130px 80px at 100% 0%, ${c.soft}, transparent 70%)`, ["--tile-accent" as string]: c.base },
+  };
+  const inside = (
+    <>
       <p className="panel-title">{label}</p>
       <p className="glow-tile-value mt-1 font-mono text-2xl font-bold" style={{ color: c.base }}>
         {value}
       </p>
       {children && <div className="mt-2 flex h-4 items-center">{children}</div>}
-    </div>
+    </>
+  );
+  return href ? (
+    <Link href={href} {...box}>
+      {inside}
+    </Link>
+  ) : (
+    <div {...box}>{inside}</div>
   );
 }

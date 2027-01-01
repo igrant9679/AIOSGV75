@@ -10,6 +10,8 @@ import { readMemory } from "./vault";
 import { toolLabel } from "./sessionTools";
 import { acpAgentInfos } from "./acpAgents";
 import type { AcpAgentInfo } from "./acpPresets";
+import { isShort } from "./workHoursRules";
+import { newestOf } from "./sessionBands";
 
 /**
  * The hub snapshot behind the five "second brain" pages (Command, Timeline,
@@ -41,6 +43,8 @@ export interface ActivityItem {
   /** Sessions only: created / last opened in the desktop app (ts = last changed). */
   startedAt?: number;
   lastOpenedAt?: number;
+  /** a short run by a program (rule 336): an email being sorted, a note being written, the self-test */
+  own?: boolean;
   /** from a decommissioned machine (Agentic OS/Cluster/retired.json): history, not a machine to filter by */
   retired?: boolean;
 }
@@ -124,6 +128,7 @@ export async function hubSnapshot(): Promise<HubSnapshot> {
       via: launchSurface(s.origin),
       startedAt: s.startedAt,
       lastOpenedAt: s.lastOpenedAt,
+      ...(isShort(s) ? { own: true } : {}),
     });
   }
 
@@ -199,7 +204,7 @@ export async function hubSnapshot(): Promise<HubSnapshot> {
   return {
     host,
     generatedAt: Date.now(),
-    items: items.slice(0, 600),
+    items: newestOf(items, (i) => !!i.own, 500, 100),
     sessions: merged.sessions,
     machines: merged.remote,
     subscriptions: snap.subscriptions,

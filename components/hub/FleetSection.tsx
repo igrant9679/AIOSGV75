@@ -38,6 +38,11 @@ import { useCallback } from "react";
 import { AlertsPanel, NetworkPanel } from "./NetworkPanels";
 import { ConversationButton, ConversationView } from "./Conversation";
 import { useHub, SourcePill, HubError, IndexingNote, ago, fmtTokens, until } from "./common";
+import { isShort } from "@/lib/workHoursRules";
+import ShortRuns from "./ShortRuns";
+
+/** As many of a program's small runs are listed at once (rule 336): a machine can have hundreds. */
+const MOST_SHORT = 20;
 
 interface ClusterNode {
   host: string;
@@ -85,6 +90,7 @@ export default function FleetSection() {
   const [cluster, setCluster] = useState<ClusterView | null>(null);
   const [pick, setPick] = useState<{ host: string; tool: SubscriptionMeter["tool"] } | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const [showShort, setShowShort] = useState(false);
   const sessionSort = useSort<SessionSummary>("fleet-sessions", SESSION_SORTS);
 
   useEffect(() => {
@@ -131,13 +137,29 @@ export default function FleetSection() {
   const cell = (host: string, tool: SubscriptionMeter["tool"]) => {
     const meters = host === hub?.host ? hub?.subscriptions : hub?.machines.find((x) => x.host === host)?.subscriptions;
     const meter = meters?.find((m) => m.tool === tool);
-    const sessions = (hub?.sessions ?? []).filter((s) => s.host === host && s.tool === tool && !s.indexing);
-    const open = sessions.filter((s) => s.status !== "ended");
-    return { meter, sessions, open };
+    const all = (hub?.sessions ?? []).filter((s) => s.host === host && s.tool === tool && !s.indexing);
+    const open = all.filter((s) => s.status !== "ended");
+    return { meter, sessions: all.filter((s) => !isShort(s)), short: all.filter(isShort), open };
   };
 
   const selected = pick ?? (hub ? { host: machines[0].host, tool: "claude" as const } : null);
   const detail = selected ? cell(selected.host, selected.tool) : null;
+
+  const line = (s: SessionSummary) => (
+    <div key={s.key} className="border-b border-line last:border-b-0">
+    <div className="flex items-center gap-2 py-2">
+      <StatusOrb accent={s.status === "running" ? "amber" : s.status === "waiting" ? "rose" : s.status === "idle" ? "cyan" : "lime"} pulsing={s.status === "running"} size={7} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-xs font-semibold text-ink">{s.title}</span>
+        <span className="block truncate font-mono text-[10px] text-ink-faint">
+          {s.project} · changed {ago(s.updatedAt)} ago{s.lastOpenedAt ? ` · opened ${ago(s.lastOpenedAt)} ago` : ""} · {s.userTurns} {s.userTurns === 1 ? "prompt" : "prompts"} · {fmtTokens(s.tokensIn + s.tokensOut)} tokens
+        </span>
+      </span>
+      <ConversationButton open={reading === s.key} onClick={() => setReading(reading === s.key ? null : s.key)} />
+    </div>
+    {reading === s.key && <ConversationView sessionKey={s.key} />}
+    </div>
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -186,29 +208,18 @@ export default function FleetSection() {
             <div className="flex flex-col">
               {detail.sessions.length === 0 && (
                 <p className="text-[11px] text-ink-faint">
-                  {detail.meter?.status === "not_set_up" ? detail.meter.note : "No sessions from this tool on this machine yet."}
+                  {detail.meter?.status === "not_set_up" ? detail.meter.note : detail.short.length ? "No sessions of yours from this tool on this machine yet." : "No sessions from this tool on this machine yet."}
                 </p>
               )}
-              {(showAll ? sessionSort.apply(detail.sessions) : sessionSort.apply(detail.sessions).slice(0, 8)).map((s) => (
-                <div key={s.key} className="border-b border-line last:border-b-0">
-                <div className="flex items-center gap-2 py-2">
-                  <StatusOrb accent={s.status === "running" ? "amber" : s.status === "waiting" ? "rose" : s.status === "idle" ? "cyan" : "lime"} pulsing={s.status === "running"} size={7} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-xs font-semibold text-ink">{s.title}</span>
-                    <span className="block truncate font-mono text-[10px] text-ink-faint">
-                      {s.project} · changed {ago(s.updatedAt)} ago{s.lastOpenedAt ? ` · opened ${ago(s.lastOpenedAt)} ago` : ""} · {s.userTurns} {s.userTurns === 1 ? "prompt" : "prompts"} · {fmtTokens(s.tokensIn + s.tokensOut)} tokens
-                    </span>
-                  </span>
-                  <ConversationButton open={reading === s.key} onClick={() => setReading(reading === s.key ? null : s.key)} />
-                </div>
-                {reading === s.key && <ConversationView sessionKey={s.key} />}
-                </div>
-              ))}
+              {(showAll ? sessionSort.apply(detail.sessions) : sessionSort.apply(detail.sessions).slice(0, 8)).map(line)}
               {detail.sessions.length > 8 && (
                 <button type="button" onClick={() => setShowAll((v) => !v)} className="cursor-pointer pt-2 text-center font-mono text-[10px] text-ink-faint hover:text-ink">
                   {showAll ? "Show fewer" : `Show all ${detail.sessions.length}`}
                 </button>
               )}
+              <ShortRuns n={detail.short.length} open={showShort} onToggle={() => setShowShort((v) => !v)} className="-mx-2" />
+              {showShort && sessionSort.apply(detail.short).slice(0, MOST_SHORT).map(line)}
+              {showShort && detail.short.length > MOST_SHORT && <p className="pt-2 font-mono text-[10px] text-ink-faint">{`The first ${MOST_SHORT} of ${detail.short.length.toLocaleString()} are shown.`}</p>}
             </div>
             <div className="flex flex-col gap-2 rounded-xl border border-line p-3">
               <p className="panel-title">Send work here</p>
@@ -311,7 +322,7 @@ function FleetRow({
 }: {
   drops: SharedDrop[];
   m: { host: string; label: string; online: boolean; noSync?: boolean; self: boolean; role?: string; seen?: number; master?: boolean; shares: boolean; publishedAt?: number; loading?: boolean; load?: MachineLoad };
-  cell: (host: string, tool: SubscriptionMeter["tool"]) => { meter?: SubscriptionMeter; sessions: unknown[]; open: unknown[] };
+  cell: (host: string, tool: SubscriptionMeter["tool"]) => { meter?: SubscriptionMeter; sessions: unknown[]; short: unknown[]; open: unknown[] };
   selected: { host: string; tool: SubscriptionMeter["tool"] } | null;
   onPick: (p: { host: string; tool: SubscriptionMeter["tool"] }) => void;
 }) {
@@ -349,10 +360,10 @@ function FleetRow({
             </div>
           );
         }
-        const { meter, sessions, open } = cell(m.host, t);
+        const { meter, sessions, short, open } = cell(m.host, t);
         // No meter at all = that machine runs a version that doesn't report this tool yet.
         // Showing "idle · 0 total" there would claim the tool is installed and unused.
-        const noData = !meter && sessions.length === 0;
+        const noData = !meter && sessions.length + short.length === 0;
         const notSetUp = meter?.status === "not_set_up" || noData;
         const accent: Accent = meter?.status === "limited" ? "rose" : meter?.status === "near" ? "amber" : "lime";
         return (

@@ -95,13 +95,14 @@ export function SourcePill({ source, label }: { source: ActivitySource | "kimi" 
 }
 
 /** Where a session was started — Desktop app, Terminal, IDE, Background. */
+/** Where a session was started. Not on a phone: there it took the place of the title (rule 336). */
 export function ViaTag({ via }: { via?: LaunchSurface }) {
   if (!via) return null;
   const m = LAUNCH_SURFACE_META[via];
   return (
     <span
       title={m.hint}
-      className="inline-flex shrink-0 items-center rounded-md border border-line px-1.5 py-0.5 font-mono text-[10px] tracking-wide text-ink-dim"
+      className="hidden shrink-0 items-center rounded-md border border-line px-1.5 py-0.5 font-mono text-[10px] tracking-wide text-ink-dim sm:inline-flex"
     >
       {m.label}
     </span>

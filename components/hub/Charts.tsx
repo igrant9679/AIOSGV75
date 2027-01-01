@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Panel from "../ui/Panel";
 import type { HubSnapshot } from "@/lib/activity";
+import { isShort } from "@/lib/workHoursRules";
+import { SHORT_HELP, shortWords } from "./ShortRuns";
 
 /**
  * Small, real-data charts for the hub:
@@ -58,14 +60,19 @@ export function ActivityChart({ hub, days = 14 }: { hub: HubSnapshot | null; day
     if (hosts.length > 4) series.push({ key: "__other", label: "Other machines", color: "var(--series-other)" });
     const slotOf = (h: string) => (hosts.indexOf(h) < 4 ? h : "__other");
     const cols = Array.from({ length: days }, (_, i) => ({ t: first + i * DAY, counts: Object.fromEntries(series.map((s) => [s.key, 0])) as Record<string, number> }));
+    let short = 0;
     for (const s of hub.sessions) {
       if (s.indexing || !s.startedAt || s.startedAt < first) continue;
+      if (isShort(s)) {
+        short++; // rule 336: a program's small run is no session of yours
+        continue;
+      }
       const i = Math.floor((startOfDay(s.startedAt) - first) / DAY);
       if (i >= 0 && i < days) cols[i].counts[slotOf(s.host)]++;
     }
     const totals = Object.fromEntries(series.map((s) => [s.key, cols.reduce((n, c) => n + c.counts[s.key], 0)]));
     const max = Math.max(1, ...cols.map((c) => Object.values(c.counts).reduce((a, b) => a + b, 0)));
-    return { series, cols, totals, max };
+    return { series, cols, totals, max, short };
   }, [hub, days]);
 
   const H = 150;
@@ -97,7 +104,9 @@ export function ActivityChart({ hub, days = 14 }: { hub: HubSnapshot | null; day
                 {s.label} <span className="font-semibold text-ink">{data.totals[s.key]}</span>
               </span>
             ))}
-            <span className="text-ink-faint">· {total} in all</span>
+            <span className="text-ink-faint" title={data.short ? SHORT_HELP : undefined}>
+              · {total} in all{data.short ? `, without ${shortWords(data.short)}` : ""}
+            </span>
           </div>
         )}
         {table && data ? (

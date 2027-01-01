@@ -29,7 +29,7 @@ export async function GET(req: Request) {
       const { readAllIndexes } = await import("@/lib/sessionIndex");
       const rows = dedupeRows((await readAllIndexes()).flatMap((m) => Object.values(m.rows).map((r) => ({ machine: m.label, r }))));
       const work = W.fleetWork(
-        rows.map(({ machine, r }) => ({ machine, key: r.key, tool: r.tool, project: r.project, startedAt: r.startedAt, updatedAt: r.updatedAt, userTurns: r.userTurns, origin: r.origin, days: W.cleanWorkDays(r.days) })),
+        rows.map(({ machine, r }) => ({ machine, key: r.key, tool: r.tool, project: r.project, startedAt: r.startedAt, updatedAt: r.updatedAt, userTurns: r.userTurns, origin: r.origin, folder: r.folder, days: W.cleanWorkDays(r.days) })),
         Date.now(),
         W.cleanPeriod(sp.get("work")),
       );
