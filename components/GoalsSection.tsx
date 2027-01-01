@@ -7,13 +7,15 @@ import RingDial from "./ui/RingDial";
 import NumberTicker from "./ui/NumberTicker";
 import EmptyState from "./ui/EmptyState";
 import StatusOrb from "./ui/StatusOrb";
+import HowItWorks from "./ui/HowItWorks";
 import NotRead from "./ui/NotRead";
+import RemoveButton from "./ui/RemoveButton";
 import { useKept } from "./ui/useKept";
 import { askFor } from "@/lib/askFor";
 import { goalNotes } from "@/lib/noteKinds";
 import { GOAL_MAX, goalWords } from "@/lib/noteMergeRules";
 import MicButton, { type MicState } from "./MicButton";
-import { IconPlus, IconCheck, IconTrash } from "./icons";
+import { IconPlus, IconCheck } from "./icons";
 import { useMission } from "./store";
 
 interface Task {
@@ -142,8 +144,18 @@ export default function GoalsSection() {
           </div>
         </div>
 
+        {/* how far along: a line here, a ring beside it on a wide screen */}
+        {tasks.length > 0 && (
+          <p className="flex items-center gap-3 px-5 pt-3 text-[12px] text-ink-dim xl:hidden">
+            {doneCount} of {tasks.length} done
+            <span aria-hidden className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-panel-2">
+              <i className="block h-full rounded-full bg-neon-lime transition-[width]" style={{ width: `${frac * 100}%` }} />
+            </span>
+          </p>
+        )}
+
         {/* task list */}
-        <div className="min-h-80 px-3 py-3">
+        <div className="px-3 py-3 xl:min-h-80">
           {loaded && tasks.length === 0 && (
             <div className="py-8">
               <EmptyState accent="lime" title="No goals set" hint="Type or dictate one above — it lands in your Obsidian vault as a checkbox task." />
@@ -181,21 +193,20 @@ export default function GoalsSection() {
                   >
                     {t.text}
                   </span>
-                  <button
-                    onClick={() => remove(i)}
-                    aria-label={`Delete goal: ${t.text}`}
-                    className="cursor-pointer rounded-lg p-1.5 text-ink-faint opacity-0 transition-all hover:bg-white/[0.06] hover:text-neon-rose group-hover:opacity-100"
-                  >
-                    <IconTrash width={14} height={14} />
-                  </button>
+                  <RemoveButton what={`the goal “${t.text}”`} onRemove={() => remove(i)} />
                 </motion.li>
               ))}
             </AnimatePresence>
           </ul>
         </div>
+        <div className="border-t border-line px-5 py-1.5">
+          <HowItWorks>
+            <p>Each goal is a line with a checkbox in your vault&apos;s note Goals.md, one note for each workspace. Change them here or in Obsidian: both keep up. An agent can add one too: tell it “add a goal to …”.</p>
+          </HowItWorks>
+        </div>
       </Panel>
 
-      <div className="flex flex-col gap-4">
+      <div className="hidden xl:block">
         <Panel title="Progress" delay={0.05}>
           <div className="flex flex-col items-center gap-3 p-5">
             <RingDial frac={frac} accent={frac >= 1 && tasks.length > 0 ? "lime" : "cyan"} size={150} stroke={9}>
@@ -206,27 +217,8 @@ export default function GoalsSection() {
                 {doneCount}/{tasks.length}
               </span>
             </RingDial>
-            <p className="text-center font-mono text-[10px] tracking-[0.18em] text-ink-faint">
-              {tasks.length === 0
-                ? "SET YOUR FIRST TARGET"
-                : frac >= 1
-                  ? "ALL TARGETS NEUTRALIZED 🎉"
-                  : `${tasks.length - doneCount} TARGET${tasks.length - doneCount === 1 ? "" : "S"} REMAINING`}
-            </p>
+            <p className="text-center text-[12px] text-ink-dim">{tasks.length === 0 ? "Nothing set yet" : frac >= 1 ? "All done" : `${tasks.length - doneCount} to go`}</p>
           </div>
-        </Panel>
-
-        <Panel title="Vault" delay={0.1}>
-          <dl className="flex flex-col gap-2.5 p-4 font-mono text-[11px]">
-            <div>
-              <dt className="text-ink-faint">FILE</dt>
-              <dd className="text-ink-dim">Agentic OS/Goals.md</dd>
-            </div>
-            <div>
-              <dt className="text-ink-faint">FORMAT</dt>
-              <dd className="text-ink-dim">Obsidian checkbox tasks — edit from either side</dd>
-            </div>
-          </dl>
         </Panel>
       </div>
     </div>

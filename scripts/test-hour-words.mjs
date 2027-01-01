@@ -19,7 +19,7 @@ for (const f of ["lib", "components", "app"].flatMap(files))
     if (/hour: "2-digit"/.test(l) && !/hour12: false|hourCycle|second:/.test(l)) bad.push(`${f}:${i + 1} hour: "2-digit" (use "numeric")`);
     if (/padStart\(2, ?"0"\)\}:00\b/.test(l)) bad.push(`${f}:${i + 1} an hour written 06:00 (use hourText, lib/hourWords.ts)`);
     // a schedule's time is stored as 08:00
-    if (/\$\{(?:\w+\.)+time\}/.test(l) && /\bfreq\b/.test(l) && f.startsWith("components")) bad.push(`${f}:${i + 1} a stored time (use timeText, lib/hourWords.ts)`);
+    if (/\$\{(?:\w+\.)+time\}/.test(l) && /\bfreq\b/.test(l) && (f.startsWith("components") || f.endsWith("fleetAgentRules.ts"))) bad.push(`${f}:${i + 1} a stored time (use timeText, lib/hourWords.ts)`);
   });
 assert.deepEqual(bad, []);
 console.log("ok: times are written one way");

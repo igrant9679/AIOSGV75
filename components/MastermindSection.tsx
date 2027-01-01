@@ -9,10 +9,11 @@ import type { MastermindChat } from "@/lib/mastermind";
 import Panel from "./ui/Panel";
 import StatusOrb from "./ui/StatusOrb";
 import EmptyState from "./ui/EmptyState";
+import RemoveButton from "./ui/RemoveButton";
 import Avatar from "./Avatar";
 import Markdown from "./Markdown";
 import MicButton from "./MicButton";
-import { IconTrash, IconPlus } from "./icons";
+import { IconPlus } from "./icons";
 import { useMission } from "./store";
 import WriteBox from "@/components/ui/WriteBox";
 import { useWords } from "@/components/ui/useWords";
@@ -274,18 +275,15 @@ export default function MastermindSection() {
                     {counted(c.roomIds.length, "agent")} · {counted(c.turnCount, "turn")} · {ago(c.updatedAt)}
                   </span>
                 </span>
-                <button
-                  onClick={async (e) => {
-                    e.stopPropagation();
+                <RemoveButton
+                  what={`“${c.title}”`}
+                  size={12}
+                  onRemove={async () => {
                     await fetch(`/api/mastermind?id=${encodeURIComponent(c.id)}`, { method: "DELETE" });
                     if (active?.id === c.id) setActive(null);
                     loadChats();
                   }}
-                  aria-label={`Delete ${c.title}`}
-                  className="cursor-pointer rounded p-1 text-ink-faint opacity-0 transition-opacity hover:text-neon-rose group-hover:opacity-100"
-                >
-                  <IconTrash width={12} height={12} />
-                </button>
+                />
               </div>
             ))}
           </div>

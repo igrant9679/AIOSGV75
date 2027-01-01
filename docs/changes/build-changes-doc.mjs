@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.50",
+  version: "6.51",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Your agents as a list, and a Board for a phone (1 Jan)",
+    intro: "On a phone the Agents page was ten cards of text and buttons, and some delete buttons could not be seen but did work (rule 348). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "Agents in a row each", date: "1 Jan", what: "Every standing agent says how it stands and names the first thing it waits for, which you can tap. Those with something for you come first, switched off ones last. What an agent is for, Ask, Run now and its switch are behind more." },
+      { name: "The ones you made, and ready-made ones", date: "1 Jan", what: "Your own agents have a heading with New agent beside it, and the form opens where you look. The ready-made ones to start from fold away once you have agents of your own. Times are written as elsewhere: 6:00 PM." },
+      { name: "Bins you can see, that ask first", date: "1 Jan", what: "The small bin at the end of a goal, a task, a build or a chat showed only under a mouse; on a phone a finger that landed there deleted at once. Now it is there on a phone, and the first press asks Delete? for four seconds before a second one does it. An agent you made has the same bin. The button that reads a reply aloud shows on a phone too." },
+      { name: "The Board on a phone", date: "1 Jan", what: "One column at a time, chosen at the top with its number, instead of six boxes that scroll inside the page. A column begins with its newest fifteen cards." },
+      { name: "Goals", date: "1 Jan", what: "On a phone and a small screen a line says how many are done; the big ring stands beside the list only where there is room for it." },
+    ],
+  },
   {
     title: "The Workbench opens where work goes on (1 Jan)",
     intro: "The page offered 70 folders, most of them no projects, and opened on its own machine's newest one even while sessions were at work on another (rule 347). Built and tested on 1 January, not released yet.",
@@ -2278,6 +2289,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.51: Standing agents as a list, delete buttons that show on a phone and ask first, the Board one column at a time there (rule 348)." },
   { date: "1 Jan 2027", change: "6.50: The Workbench opens on the project being worked on, and fits a phone (rule 347)." },
   { date: "1 Jan 2027", change: "6.49: Connections opens with the sign-ins that need you, and fits a phone (rule 346)." },
   { date: "1 Jan 2027", change: "6.48: the Hub says what got done, in the sessions' own words (rule 345)." },

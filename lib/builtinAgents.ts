@@ -20,6 +20,8 @@ export interface BuiltinAgent {
   /** something the owner must do before it can work */
   setup?: string;
   waiting: number;
+  /** the first few of them by name (rule 348; a home on an older version doesn't send them) */
+  first?: { id: string; title: string }[];
   canRun: boolean;
   runLabel?: string;
 }
@@ -149,8 +151,8 @@ export async function builtinAgentsView(): Promise<{ agents: BuiltinAgent[] }> {
   const { agentItems } = await import("./agentWaitingRules");
   const { gatherAgentFacts } = await import("./agentWaiting");
   const items = agentItems(await gatherAgentFacts().catch(() => ({})));
-  const count = (prefix: string) => items.filter((i) => i.id.startsWith(prefix)).length;
-  const waitingOf: Record<BuiltinId, number> = { mail: count("agent:mail:"), watch: count("agent:watch:"), sites: count("agent:site:"), meetings: count("agent:meeting:"), spend: count("agent:spend:"), pulse: count("agent:pulse:"), teams: count("agent:teams:"), community: count("agent:community:"), tester: count("agent:tester:"), incidents: count("agent:incident:") };
+  const { waitsFor } = await import("./agentListRules");
+  const idsOf: Record<BuiltinId, string> = { mail: "agent:mail:", watch: "agent:watch:", sites: "agent:site:", meetings: "agent:meeting:", spend: "agent:spend:", pulse: "agent:pulse:", teams: "agent:teams:", community: "agent:community:", tester: "agent:tester:", incidents: "agent:incident:" };
   const agents: BuiltinAgent[] = [];
   for (const d of DEFS) {
     const on = moduleOn(d.module) && (d.id !== "spend" || moduleOn("mail"));
@@ -160,7 +162,7 @@ export async function builtinAgentsView(): Promise<{ agents: BuiltinAgent[] }> {
     } catch (e) {
       s = { status: `Couldn't read it: ${(e as Error).message.slice(0, 120)}` };
     }
-    agents.push({ id: d.id, module: d.module, name: d.name, icon: d.icon, role: d.role, href: d.href, on, status: on ? s.status : "Switched off", setup: on ? s.setup : undefined, waiting: on ? waitingOf[d.id] : 0, canRun: on && "runLabel" in d, runLabel: "runLabel" in d ? d.runLabel : undefined });
+    agents.push({ id: d.id, module: d.module, name: d.name, icon: d.icon, role: d.role, href: d.href, on, status: on ? s.status : "Switched off", setup: on ? s.setup : undefined, ...(on ? waitsFor(items, idsOf[d.id]) : { waiting: 0 }), canRun: on && "runLabel" in d, runLabel: "runLabel" in d ? d.runLabel : undefined });
   }
   return { agents };
 }

@@ -9,8 +9,8 @@ import Panel from "./ui/Panel";
 import NumberTicker from "./ui/NumberTicker";
 import StatusOrb from "./ui/StatusOrb";
 import EmptyState from "./ui/EmptyState";
+import RemoveButton from "./ui/RemoveButton";
 import MicButton from "./MicButton";
-import { IconTrash } from "./icons";
 import { useMission } from "./store";
 import { ofNet } from "@/lib/pageNet";
 import WriteBox from "@/components/ui/WriteBox";
@@ -176,16 +176,14 @@ export default function BuildsSection() {
                 </span>
                 <span className="flex items-center gap-2">
                   <StatusOrb accent={b.status === "done" ? "lime" : b.status === "error" ? "rose" : "amber"} pulsing={b.status === "building"} size={7} />
-                  <button
-                    onClick={async () => {
+                  <RemoveButton
+                    what={`“${b.title}”`}
+                    size={12}
+                    onRemove={async () => {
                       await fetch(`/api/builds?id=${encodeURIComponent(b.id)}`, { method: "DELETE" });
                       load();
                     }}
-                    aria-label={`Delete ${b.title}`}
-                    className="cursor-pointer rounded p-1 text-ink-faint opacity-0 transition-opacity hover:text-neon-rose group-hover:opacity-100"
-                  >
-                    <IconTrash width={12} height={12} />
-                  </button>
+                  />
                 </span>
               </div>
               <p className="pt-2 text-sm font-semibold leading-5 text-ink">{b.title}</p>

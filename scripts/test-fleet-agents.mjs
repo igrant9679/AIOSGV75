@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+registerHooks({ resolve: (s, c, next) => next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c) });
 
 // Tests lib/fleetAgentRules.ts: an agent's shape, its prompt, when a schedule is due. Run: node scripts/test-fleet-agents.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -41,7 +43,7 @@ t("a schedule slot is due once, on its days, and not long after its time", () =>
   assert.equal(R.dueSlot({ freq: "weekly", time: "09:00", weekday: 1 }, at(28, 9, 5)), null);
   assert.equal(R.dueSlot({ freq: "hourly", time: "00:00" }, at(28, 15, 30)), "2026-11-28T15");
   assert.equal(R.dueSlot(null, at(28, 9)), null);
-  assert.equal(R.scheduleText({ freq: "weekly", time: "09:00", weekday: 1 }), "Mondays at 09:00");
+  assert.equal(R.scheduleText({ freq: "weekly", time: "09:00", weekday: 1 }), "Mondays at 9:00 AM");
 });
 
 t("the starters are valid agents", () => {

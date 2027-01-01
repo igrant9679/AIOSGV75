@@ -6,10 +6,13 @@ import Link from "next/link";
 import BuiltinAgents from "./hub/BuiltinAgents";
 import Markdown from "./Markdown";
 import { hueOf } from "@/lib/glyphRules";
+import FoldPanel from "./ui/FoldPanel";
 import { GlyphOf } from "./ui/Glyph";
+import HowItWorks from "./ui/HowItWorks";
+import RemoveButton from "./ui/RemoveButton";
 import { scheduleText, type FleetAgent, type AgentSchedule, type AgentTool } from "@/lib/fleetAgentRules";
 
-/** /agents (rule 50): the owner's own standing agents — make one, run it, schedule it, see how it went. */
+/** /agents: the built-in agents (rules 148, 348), then the owner's own (rule 50): make one, run it, schedule it, see how it went. */
 
 type Template = Pick<FleetAgent, "name" | "icon" | "persona" | "task" | "tool" | "access" | "web" | "subAgents" | "schedule">;
 type Draft = Partial<FleetAgent> & { name: string; task: string };
@@ -17,7 +20,7 @@ interface View { agents: FleetAgent[]; templates: Template[]; machines: { host: 
 
 const EMPTY: Draft = { name: "", icon: "🤖", persona: "", task: "", tool: "claude", machine: "auto", folder: "~", access: "answer", web: true, subAgents: 0, mayFiles: true, mayCommands: true, schedule: null, enabled: true };
 const TOOL_NAME: Record<AgentTool, string> = { claude: "Claude Code", codex: "Codex", hermes: "Hermes", abacus: "Abacus AI", glm: "GLM (Claude Code)", pi: "Pi (Qwen 4)" };
-const field = "w-full rounded-lg border border-line bg-transparent px-3 py-2 text-[13px] text-ink outline-none focus:border-[color:var(--ac-violet)]";
+const field = "w-full rounded-lg border border-line bg-transparent px-3 py-2 text-[13px] font-normal text-ink outline-none focus:border-[color:var(--ac-violet)]";
 const primary = "cursor-pointer rounded-lg px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-40";
 const ghost = "cursor-pointer rounded-lg border border-line px-3 py-1.5 text-[12px] text-ink-dim disabled:opacity-40";
 const ago = (t: number) => {
@@ -70,28 +73,41 @@ export default function AgentsFleetSection() {
       setBusy(null);
     }
   };
+  // the form stands above the list: whoever pressed Edit or + Add further down is taken to it
+  const form = useRef<HTMLDivElement>(null);
+  const [opened, setOpened] = useState(0);
+  const edit = (d: Draft) => {
+    setDraft(d);
+    setOpened((n) => n + 1);
+  };
+  useEffect(() => {
+    if (opened) form.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [opened]);
   const set = (p: Partial<Draft>) => setDraft((d) => (d ? { ...d, ...p } : d));
   const sched = draft?.schedule ?? null;
   const setSched = (p: Partial<AgentSchedule> | null) => set({ schedule: p === null ? null : { freq: "daily", time: "08:00", ...(sched ?? {}), ...p } });
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="text-[12px] text-ink-faint">Each run is an ordinary session on a machine, so it follows that machine&apos;s own rules and shows on the Board.</p>
-        <span className="flex-1" />
-        <Link href="/city" className="studio-chip" style={{ display: "inline-flex" }}>See them at work</Link>
-        <button type="button" className={primary} style={{ background: "var(--ac-violet)" }} onClick={() => setDraft({ ...EMPTY })}>+ New agent</button>
-      </div>
+      <HowItWorks>
+        <p>The standing agents come with Daedalus and work by themselves: tap one for its page, <b className="text-ink">more</b> to ask it something, run it now or switch it off. What one needs from you is also on the Board and in your Inbox.</p>
+        <p className="pt-2">An agent you make is a job you give once: who it is, what to do, with which tool, on which machine and when. Each run is an ordinary session on a machine, so it follows that machine&apos;s own rules and shows on the Board.</p>
+      </HowItWorks>
       <BuiltinAgents />
-      <p className="pt-2 text-[14px] font-semibold text-ink">Agents you made</p>
+      <div className="flex flex-wrap items-center gap-2 pt-2">
+        <h2 className="mr-auto text-[15px] font-semibold text-ink">Agents you made</h2>
+        <Link href="/city" className="studio-chip" style={{ display: "inline-flex" }} title="See them at work">On the Board</Link>
+        <button type="button" className={primary} style={{ background: "var(--ac-violet)" }} onClick={() => edit({ ...EMPTY })}>+ New agent</button>
+      </div>
+      {view && view.agents.length === 0 && !draft && <p className="text-[12px] text-ink-faint">None yet. Make one, or start from a ready-made one below.</p>}
       {msg && <p className="text-[12px]" style={{ color: msg.bad ? "var(--ac-rose)" : "var(--ac-lime)" }}>{msg.text}</p>}
 
       {draft && (
-        <div className="panel grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div ref={form} className="panel grid scroll-mt-24 gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="flex flex-col gap-3">
             <p className="text-[15px] font-semibold text-ink">{draft.id ? `Edit ${draft.name}` : "New agent"}</p>
             <div className="flex gap-2">
-              <input value={draft.icon ?? ""} onChange={(e) => set({ icon: e.target.value })} aria-label="Icon (an emoji)" className={`${field} w-16 text-center`} maxLength={4} />
+              <input value={draft.icon ?? ""} onChange={(e) => set({ icon: e.target.value })} aria-label="Icon (an emoji)" className={`${field} !w-16 shrink-0 text-center`} maxLength={4} />
               <input value={draft.name} onChange={(e) => set({ name: e.target.value })} placeholder="Name, e.g. Morning Brief" aria-label="Name" className={field} />
             </div>
             <label className="flex flex-col gap-1 text-[12px] font-semibold text-ink-dim">
@@ -228,7 +244,7 @@ export default function AgentsFleetSection() {
                   <option value="weekdays" style={{ background: "var(--color-panel)" }}>Weekdays</option>
                   <option value="weekly" style={{ background: "var(--color-panel)" }}>Weekly</option>
                 </select>
-                {sched && sched.freq !== "hourly" && <input type="time" value={sched.time} onChange={(e) => setSched({ time: e.target.value })} className={`${field} w-32`} aria-label="Time" />}
+                {sched && sched.freq !== "hourly" && <input type="time" value={sched.time} onChange={(e) => setSched({ time: e.target.value })} className={`${field} !w-32`} aria-label="Time" />}
               </span>
               {sched?.freq === "weekly" && (
                 <select value={sched.weekday ?? 1} onChange={(e) => setSched({ weekday: Number(e.target.value) })} className={field} aria-label="Day">
@@ -255,7 +271,7 @@ export default function AgentsFleetSection() {
             const last = a.runs?.[0];
             const machine = a.machine === "auto" ? "best machine" : (view.machines.find((m) => m.host === a.machine)?.label ?? a.machine);
             return (
-              <div key={a.id} className="panel flex flex-col gap-2 p-4" style={{ opacity: a.enabled ? 1 : 0.6 }}>
+              <div key={a.id} className="group panel flex flex-col gap-2 p-4" style={{ opacity: a.enabled ? 1 : 0.6 }}>
                 <div className="flex items-center gap-2">
                   <GlyphOf hue={hueOf(a.name)} size="lg" calm={<span className="text-xl">{a.icon}</span>}>{a.icon}</GlyphOf>
                   <span className="min-w-0 flex-1">
@@ -265,6 +281,7 @@ export default function AgentsFleetSection() {
                   <label className="flex cursor-pointer items-center gap-1 text-[11px] text-ink-faint" title="Scheduled runs on or off">
                     <input type="checkbox" checked={a.enabled} onChange={(e) => void call(`en-${a.id}`, { action: "enable", id: a.id, enabled: e.target.checked }, e.target.checked ? "Switched on." : "Switched off.")} /> on
                   </label>
+                  <RemoveButton what={`the agent ${a.name}`} onRemove={() => call(`del-${a.id}`, { action: "delete", id: a.id }, "Deleted.")} />
                 </div>
                 <p className="line-clamp-2 text-[12px] leading-5 text-ink-dim">{a.task}</p>
                 {last && (
@@ -285,8 +302,7 @@ export default function AgentsFleetSection() {
                   <button type="button" className={primary} style={{ background: "var(--ac-violet)" }} disabled={busy === `run-${a.id}` || last?.status === "started"} onClick={() => void call(`run-${a.id}`, { action: "run", id: a.id, note: note[a.id] }, `${a.name} started.`).then((ok) => ok && setNote({ ...note, [a.id]: "" }))}>
                     {busy === `run-${a.id}` ? "Starting…" : "Run"}
                   </button>
-                  <button type="button" className={ghost} onClick={() => setDraft({ ...a })}>Edit</button>
-                  <button type="button" className={ghost} style={{ color: "var(--ac-rose)" }} onClick={() => confirm(`Delete ${a.name}?`) && void call(`del-${a.id}`, { action: "delete", id: a.id }, "Deleted.")}>Delete</button>
+                  <button type="button" className={ghost} onClick={() => edit({ ...a })}>Edit</button>
                 </div>
               </div>
             );
@@ -294,22 +310,23 @@ export default function AgentsFleetSection() {
         </div>
       )}
 
-      <div className="panel flex flex-col gap-3 p-4">
-        <p className="text-[14px] font-semibold text-ink">{view?.agents.length ? "Start from one of these" : "No agents yet. Start from one of these, or make your own."}</p>
-        <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-          {(view?.templates ?? []).map((t) => (
-            <div key={t.name} className="flex flex-col gap-1.5 rounded-xl border border-line p-3">
-              <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+      {view && view.templates.length > 0 && (
+        <FoldPanel title="Ready-made agents" says={`${view.templates.length} to start from`} start={view.agents.length === 0}>
+          <ul className="grid gap-x-8 px-4 py-2 lg:grid-cols-2">
+            {view.templates.map((t) => (
+              <li key={t.name} className="flex items-start gap-3 border-b border-line py-2.5 last:border-b-0">
                 <GlyphOf hue={hueOf(t.name)} calm={`${t.icon} `}>{t.icon}</GlyphOf>
-                {t.name}
-              </p>
-              <p className="line-clamp-3 text-[12px] leading-5 text-ink-dim">{t.task}</p>
-              <p className="text-[11px] text-ink-faint">{TOOL_NAME[t.tool]} · {scheduleText(t.schedule)}</p>
-              <button type="button" className={`${ghost} self-end`} onClick={() => { setDraft({ ...EMPTY, ...t }); window.scrollTo({ top: 0, behavior: "smooth" }); }}>+ Add</button>
-            </div>
-          ))}
-        </div>
-      </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-semibold text-ink">{t.name}</p>
+                  <p className="line-clamp-2 text-[12px] leading-[1.45] text-ink-dim" title={t.task}>{t.task}</p>
+                  <p className="text-[11px] text-ink-faint">{TOOL_NAME[t.tool]} · {scheduleText(t.schedule)}</p>
+                </div>
+                <button type="button" className={`${ghost} shrink-0 whitespace-nowrap`} aria-label={`Add ${t.name}`} onClick={() => edit({ ...EMPTY, ...t })}>+ Add</button>
+              </li>
+            ))}
+          </ul>
+        </FoldPanel>
+      )}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import type { Board, BoardAction, BoardItem, BoardState } from "@/lib/board";
 import { TrackRequest } from "./hub/RequestTrail";
 import { ACCENTS } from "@/lib/accents";
 import { glyphOf } from "@/lib/glyphRules";
+import FewFirst from "./ui/FewFirst";
 import Glyph from "./ui/Glyph";
 import { byNewest, untilSay } from "@/lib/snoozeRules";
 
@@ -116,6 +117,14 @@ export default function CitySection() {
   const items = useMemo(() => (board?.items ?? []).filter((i) => (!machine || i.machine === machine || i.machines?.includes(machine)) && (!q || `${i.title} ${i.kindLabel} ${i.machine ?? i.machines?.join(" ") ?? ""} ${i.engine ?? ""} ${i.area ?? ""}`.toLowerCase().includes(q.toLowerCase()))), [board, q, machine]);
   const waits = useMemo(() => (board?.items ?? []).filter((i) => i.state === "waiting").sort(byNewest), [board]);
   const selected = board?.items.find((i) => i.id === sel) ?? null;
+  // nothing snoozed, pending or failed is the usual case: those columns are there when they hold something
+  const cols = STATES.filter((s) => !["snoozed", "pending", "failed"].includes(s.key) || items.some((i) => i.state === s.key));
+  // rule 348: a phone shows one of them, first the one that holds something; it stays when its last card is settled
+  const [picked, setPicked] = useState<BoardState | null>(null);
+  const shown = cols.find((s) => s.key === picked)?.key ?? "waiting";
+  useEffect(() => {
+    if (board && !picked) setPicked(STATES.find((s) => board.items.some((i) => i.state === s.key))?.key ?? "waiting");
+  }, [board, picked]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -174,13 +183,19 @@ export default function CitySection() {
               ))}
             </select>
           </div>
-          {/* nothing snoozed, pending or failed is the usual case: those columns are there when they hold something */}
+          <div className="studio-seg board-states" role="group" aria-label="Which cards">
+            {cols.map((s) => (
+              <button key={s.key} type="button" aria-pressed={shown === s.key} onClick={() => setPicked(s.key)} className="whitespace-nowrap">
+                {s.label} {items.filter((i) => i.state === s.key).length}
+              </button>
+            ))}
+          </div>
           <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 15rem), 1fr))" }}>
-            {STATES.filter((s) => !["snoozed", "pending", "failed"].includes(s.key) || items.some((i) => i.state === s.key)).map((s) => {
+            {cols.map((s) => {
               const list = items.filter((i) => i.state === s.key).sort(byNewest);
               const canGo = list.filter((i) => i.actions?.some(inBulk));
               return (
-                <div key={s.key} className="panel flex max-h-[72vh] flex-col gap-2 overflow-y-auto p-3">
+                <div key={s.key} className="panel board-col gap-2 p-3" data-shown={shown === s.key}>
                   <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
                     <span className="inline-block h-2 w-2 rounded-full" style={{ background: s.color }} /> {s.label} <span className="ml-auto text-ink-faint">{list.length}</span>
                   </p>
@@ -202,9 +217,7 @@ export default function CitySection() {
                         Dismiss all {canGo.length}{q || machine ? " shown" : ""}
                       </button>
                     ))}
-                  {list.slice(0, 60).map((i) => (
-                    <Card key={i.id} item={s.key === "snoozed" ? wakes(i) : i} act={act} busy={busy} />
-                  ))}
+                  <FewFirst of={list.slice(0, 60)} few={15} draw={(i) => <Card key={i.id} item={s.key === "snoozed" ? wakes(i) : i} act={act} busy={busy} />} />
                   {!list.length && <p className="py-4 text-center text-[12px] text-ink-faint">Nothing here.</p>}
                   {list.length > 60 && <p className="text-[11px] text-ink-faint">+ {list.length - 60} more</p>}
                 </div>

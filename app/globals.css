@@ -1269,6 +1269,20 @@ main { overflow-wrap: break-word; }
   .prompt-tight { display: none; }
 }
 
+/* rule 348: a small button at the end of a row stands back until the mouse is on the row; where there is no mouse it is there */
+.uncovered { opacity: 0; transition: opacity 0.15s; }
+.group:hover .uncovered, .uncovered:focus-visible, .uncovered[data-sure] { opacity: 1; }
+@media (hover: none) { .uncovered { opacity: 0.75; min-width: 2.25rem; min-height: 2.25rem; } }
+
+/* rule 348: the Board on a phone, also held sideways: one column at a time, chosen above; at a desk they stand side by side */
+.board-states { display: none; }
+.board-col { display: flex; flex-direction: column; }
+@media (min-width: 640px) and (min-height: 501px) { .board-col { max-height: 72vh; overflow-y: auto; } }
+@media (max-width: 639px), (orientation: landscape) and (max-height: 500px) and (max-width: 1023px) {
+  .board-states { display: flex; }
+  .board-col[data-shown="false"] { display: none; }
+}
+
 /* rule 303: point at something and Help says what it means */
 .point-sheet { position: fixed; inset: 0; z-index: 2147483000; cursor: help; background: transparent; touch-action: pan-y; }
 .point-box { position: fixed; z-index: 2147483001; pointer-events: none; border: 2px solid var(--ac-violet); border-radius: 10px; background: color-mix(in srgb, var(--ac-violet) 14%, transparent); }

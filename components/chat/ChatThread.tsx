@@ -67,7 +67,7 @@ function Bubble({
           onClick={() => speak(entry.text)}
           aria-label="Read this reply aloud"
           title="Read aloud"
-          className="mb-1 cursor-pointer rounded-lg p-1.5 text-ink-faint opacity-0 transition-all hover:bg-white/[0.06] hover:text-neon-cyan group-hover:opacity-100"
+          className="mb-1 cursor-pointer rounded-lg p-1.5 text-ink-faint uncovered hover:bg-white/[0.06] hover:text-neon-cyan"
         >
           <IconSpeaker width={14} height={14} />
         </button>

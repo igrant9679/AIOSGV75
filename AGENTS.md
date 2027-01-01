@@ -201,6 +201,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `board.ts` (/city: one live list of everything, and the office view), `hubRoute.ts` (the Hub's Auto),
   `fleetAgents.ts` + `fleetAgentRules.ts` (/agents), `connections.ts` + `connectionRules.ts` (/connections, subscriptions; what it says: rule 346),
   `workbenchRules.ts` (which folders are projects, what the Workbench opens on, how its parts stand; rule 347; its layout app/workbench.css),
+  `agentListRules.ts` + `components/hub/BuiltinAgents.tsx` (the standing agents as a list), `components/ui/RemoveButton.tsx` (a bin that asks first); rule 348,
   `toolsLibrary.ts` + `toolRules.ts` (/tools), `modules.ts` + `moduleList.ts` (/modules, /levelup); rules 49–53,
   `codeOps.ts` + `codeApi.ts` + `codeChecks.ts` + `sessionLimits.ts` (the Workbench: diff, files, git, undo points, checks,
   limits; rules 80-83), `people.ts` (assistants: names and roles; rule 84), `terminal.ts` (rule 85),
@@ -6080,6 +6081,18 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       project it was asked for (`onPage`), never the one on the page now. Two folders of one name say what tells them apart (`nameIn`).
     - Autopilot and Task copies are folded (FoldPanel, rule 333) unless something goes on there; what to test is three at a time.
     Test: scripts/test-workbench.mjs.
+348. **The Agents page is a list, and nothing that deletes is hidden on a phone.** (2027-01-01. Ten cards with a paragraph, a field and three buttons each
+    were 2,500 pixels on a phone, and what an agent waited for stood nowhere; the bin of a goal showed only under a mouse, and a finger that
+    landed on it deleted at once.)
+    - A standing agent is a row: its name leads to its page, then how it stands, and the first thing it waits for as a link. Those with something for the
+      owner first, then those that can't start yet, switched off ones last (`agentOrder`, `needsStart`, `waitsFor` in lib/agentListRules.ts, pure). What it
+      is for, Ask, Run now and the switch are behind **more**; what is being asked is kept (`useWords`, rule 342).
+    - A small button that stands back until the mouse is on its row has the class `uncovered` (app/globals.css): where there is no mouse it is there, big
+      enough for a finger. Never `opacity-0 … group-hover:opacity-100` again: the test refuses it. One that deletes is components/ui/RemoveButton.tsx: the
+      first press asks "Delete?" for four seconds, and a double tap is not an answer.
+    - The Board on a phone, also held sideways, shows one column, chosen above with its number (`.board-states`, `.board-col`); side by side they were six
+      boxes that scrolled inside the page. A column begins with its newest 15 (`FewFirst`).
+    Test: scripts/test-agent-list.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

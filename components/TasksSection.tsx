@@ -8,9 +8,10 @@ import Panel from "./ui/Panel";
 import NumberTicker from "./ui/NumberTicker";
 import { askFor } from "@/lib/askFor";
 import EmptyState from "./ui/EmptyState";
+import RemoveButton from "./ui/RemoveButton";
 import { celebrate } from "./ui/Celebration";
 import OrchestratorPanel from "./OrchestratorPanel";
-import { IconPlus, IconTrash } from "./icons";
+import { IconPlus } from "./icons";
 import { useMission } from "./store";
 import { shownSchedules, type SchedulesAnswer } from "@/lib/scheduleRules";
 
@@ -254,13 +255,7 @@ export default function TasksSection() {
                     <div className="flex items-start gap-2">
                       <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: ACCENTS[lane.accent].base }} />
                       <p className="min-w-0 flex-1 text-sm leading-5 text-ink">{task.title}</p>
-                      <button
-                        onClick={() => remove(task)}
-                        aria-label={`Delete task: ${task.title}`}
-                        className="cursor-pointer rounded p-1 text-ink-faint opacity-0 transition-opacity hover:text-neon-rose group-hover:opacity-100"
-                      >
-                        <IconTrash width={12} height={12} />
-                      </button>
+                      <RemoveButton what={`the task “${task.title}”`} onRemove={() => remove(task)} size={12} />
                     </div>
                     <div className="flex items-center justify-between pt-1.5 pl-4">
                       <span className="font-mono text-[10px] tracking-[0.1em] text-ink-faint">{ago(task.updatedAt)}</span>

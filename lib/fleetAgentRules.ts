@@ -2,6 +2,7 @@
  * Fleet agents, the pure parts (rule 50; tested by scripts/test-fleet-agents.mjs): what an agent is, the
  * prompt its run gets, when a schedule is due, and the starter templates.
  */
+import { timeText } from "./hourWords";
 
 export type AgentTool = "claude" | "codex" | "hermes" | "abacus" | "glm" | "pi";
 export interface AgentSchedule { freq: "hourly" | "daily" | "weekdays" | "weekly"; time: string; weekday?: number }
@@ -142,7 +143,7 @@ export function dueSlot(s: AgentSchedule | null | undefined, now: Date): string 
 export function scheduleText(s?: AgentSchedule | null): string {
   if (!s) return "runs when you press Run";
   const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-  return s.freq === "hourly" ? "every hour" : s.freq === "daily" ? `every day at ${s.time}` : s.freq === "weekdays" ? `weekdays at ${s.time}` : `${days[s.weekday ?? 1]}s at ${s.time}`;
+  return s.freq === "hourly" ? "every hour" : s.freq === "daily" ? `every day at ${timeText(s.time)}` : s.freq === "weekdays" ? `weekdays at ${timeText(s.time)}` : `${days[s.weekday ?? 1]}s at ${timeText(s.time)}`;
 }
 
 /** Starters: add one, then change anything. */
