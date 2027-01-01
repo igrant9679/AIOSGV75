@@ -12,7 +12,7 @@ const full = {
   alerts: { to: "phone", phones: 1, app: false, unsure: null, telegram: true },
   mail: [{ label: "Work", signedIn: true, trial: false }],
   calendars: 1, projectHomes: 2, incidents: { apps: 1, signature: true }, streams: { total: 2, on: 1 }, testerLogins: 1, community: true, assistants: 1,
-  levelup: true, autoInstall: true, backup: { on: true, lastAt: now - 3_600_000 }, waitAtSignIn: [],
+  levelup: true, autoInstall: true, backup: { on: true, lastAt: now - 3_600_000 }, waitAtSignIn: [], startMemory: { on: true, there: true, waiting: [] },
 };
 const by = (f, skips) => Object.fromEntries(setupItems({ ...full, ...f }, skips, now).map((i) => [i.id, i]));
 const todo = (f, skips) => setupItems({ ...full, ...f }, skips, now).filter((i) => i.state === "todo").map((i) => i.id);
@@ -21,10 +21,10 @@ assert.deepEqual(todo({}), [], "everything set up: nothing to do");
 assert.equal(setupLine(setupItems(full, [], now)), "Nothing is waiting on you.");
 
 // nothing set up at all: what alerts and safety depend on comes first
-const empty = { alerts: { to: "phone", phones: 0, app: false, unsure: null, telegram: true }, mail: [], calendars: 0, projectHomes: 0, incidents: { apps: 0, signature: false }, streams: { total: 0, on: 0 }, testerLogins: 0, community: false, assistants: 0, levelup: false, autoInstall: false, backup: { on: false }, waitAtSignIn: ["Main"] };
+const empty = { alerts: { to: "phone", phones: 0, app: false, unsure: null, telegram: true }, mail: [], calendars: 0, projectHomes: 0, incidents: { apps: 0, signature: false }, streams: { total: 0, on: 0 }, testerLogins: 0, community: false, assistants: 0, levelup: false, autoInstall: false, backup: { on: false }, waitAtSignIn: ["Main"], startMemory: { on: false, there: true, waiting: [] } };
 assert.deepEqual(todo(empty).slice(0, 2), ["phone", "backup"]);
-assert.equal(todo(empty).length, 13);
-assert.equal(setupLine(setupItems({ ...full, ...empty }, [], now)), "2 need you now, 11 when you like.");
+assert.equal(todo(empty).length, 14);
+assert.equal(setupLine(setupItems({ ...full, ...empty }, [], now)), "2 need you now, 12 when you like.");
 assert.match(by(empty).phone.why, /Until then Telegram gets them/);
 assert.doesNotMatch(by({ alerts: { ...empty.alerts, telegram: false } }).phone.why, /Telegram/);
 assert.match(by({ alerts: { ...empty.alerts, unsure: "Mac (Safari)" } }).phone.how, /^“Mac \(Safari\)” on the list may be your iPad or iPhone: press Test/);
@@ -47,6 +47,12 @@ assert.equal(by({ backup: { on: true } }).backup.state, "done", "switched on tod
 assert.match(by({ waitAtSignIn: ["Main", "Spare"] })["power-cut"].title, /^Main and Spare after a restart$/);
 assert.match(by({ waitAtSignIn: ["Main"] })["power-cut"].how, /anyone who can reach the PC/, "its price is said");
 
+// rule 362: the switch is the owner's, and so is each approval in Codex
+assert.equal(by({ startMemory: { on: false, there: true, waiting: ["Main"] } })["start-memory"].when, "later");
+assert.equal(by({ startMemory: { on: true, there: true, waiting: ["Main", "Spare"] } })["start-memory"].when, "now");
+assert.match(by({ startMemory: { on: true, there: true, waiting: ["Main", "Spare"] } })["start-memory"].title, /in Codex on Main and Spare$/);
+assert.equal(by({ startMemory: { on: false, there: false, waiting: [] } })["start-memory"], undefined, "nobody has any of the three");
+
 // "Not for me" puts a line away; a part that is off has none; one that couldn't be read is never "to do"
 assert.equal(by(empty, ["tester"]).tester.state, "skipped");
 assert.equal(by({}, ["tester"]).tester.state, "done", "set up after all");
@@ -55,7 +61,7 @@ assert.equal(by({ calendars: null }).calendars.state, "unknown");
 assert.equal(by({ mail: null }).mail.state, "unknown");
 
 // a managed network: what belongs to the owner is set up in their own network
-assert.deepEqual(setupItems({ ...full, ...empty, managed: true }, [], now).map((i) => i.id).sort(), ["assistants", "auto-install", "backup", "power-cut", "project-homes", "tester"]);
+assert.deepEqual(setupItems({ ...full, ...empty, managed: true }, [], now).map((i) => i.id).sort(), ["assistants", "auto-install", "backup", "power-cut", "project-homes", "start-memory", "tester"]);
 
 assert.deepEqual(cleanSkips({ skips: ["tester", "tester", "../x", 5] }), ["tester"]);
 assert.deepEqual(cleanSkips(null), []);

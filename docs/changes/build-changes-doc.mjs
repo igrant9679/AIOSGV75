@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 January 2027",
-  version: "6.64",
+  version: "6.65",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "New Codex, Gemini and ZCode sessions know what was done (1 Jan)",
+    intro: "You asked whether following these programs also builds on the shared memory. Their sessions go into it since rule 361; now a new one can start from it too (rule 362). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "Told at the start", date: "1 Jan", what: "A new session in Codex, Gemini CLI or ZCode gets a short text on what earlier sessions did in that project, whichever program they ran in. Claude Code's sessions have had this since rule 139." },
+      { name: "Your switch", date: "1 Jan", what: "Off until you press it: Fleet → Session notes. It puts one line into each program's own settings file on every machine of the network, and takes it out again when you switch it off. Your own entries there stay as they are." },
+      { name: "Codex asks you first", date: "1 Jan", what: "Codex runs a new hook only after you have approved it, once on each machine. Daedalus never does that for you; Settings → Left to set up names the machines where it waits." },
+    ],
+  },
   {
     title: "Sessions you run directly in Codex, Gemini and ZCode (1 Jan)",
     intro: "You asked whether sessions you run yourself in ChatGPT's Codex, in Gemini and with GLM can be pulled in, and whether they add to the shared memory (rule 361). Built and tested on 1 January, not released yet.",
@@ -2260,6 +2269,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.65: a new Codex, Gemini CLI or ZCode session can be told what earlier sessions did in its project, behind a switch (rule 362)." },
   { date: "1 Jan 2027", change: "6.64: sessions run directly in Codex, Gemini CLI and ZCode are followed like Claude Code's, and noted in the shared memory (rule 361)." },
   { date: "1 Jan 2027", change: "6.47: pages open with what they have for you, and Schedule shows the week ahead (rule 344)." },
   { date: "1 Jan 2027", change: "6.46: a session opens on a page of its own, at its newest words (rule 343)." },
