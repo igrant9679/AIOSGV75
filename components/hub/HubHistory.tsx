@@ -17,8 +17,10 @@ const WAY: Record<HubEntry["route"], { l: string; c: string }> = {
   chat: { l: "Chat", c: "var(--ac-amber)" },
 };
 const ENDED = ["done", "error", "expired"];
-/** how many questions stand there before "Show more" */
+/** how many questions stand there before "Show more": those of the last days, and never fewer than the last few (rule 345) */
 const FEW = 8;
+const FEWEST = 3;
+const LATELY_MS = 2 * 86_400_000;
 const CHANNEL_COLOUR: Record<HubChannel, string> = { telegram: "var(--ac-cyan)", jarvis: "var(--ac-magenta)", connector: "var(--ac-lime)", hermes: "var(--ac-amber)" };
 const chip = (e: HubEntry) => (e.channel ? { l: CHANNEL_NAME[e.channel].replace("Claude connector", "Claude"), c: CHANNEL_COLOUR[e.channel] } : WAY[e.route]);
 
@@ -35,6 +37,8 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
   const [open, setOpen] = useState<string | null>(null);
   const [more, setMore] = useState(false);
   const [all, setAll] = useState(false);
+  // what narrows the list stands there once it is wanted (rule 345): three rows of it on a phone, above questions of two weeks ago
+  const [find, setFind] = useState(false);
   const [err, setErr] = useState("");
 
   useEffect(() => {
@@ -95,8 +99,9 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
   // always shown, empty or not: hiding it when there was nothing yet made it flash and vanish, which looked broken
   const found = entries ?? [];
   // rule 289: the newest few; forty rows stood between the question box and the machines on a phone
-  const short = !all && !q.trim() && !way && (!from || from === "any") && found.length > FEW + 2;
-  const shown = short ? found.slice(0, FEW) : found;
+  const few = Math.min(FEW, Math.max(FEWEST, found.filter((e) => e.at > Date.now() - LATELY_MS).length));
+  const short = !all && !q.trim() && !way && (!from || from === "any") && found.length > few + 2;
+  const shown = short ? found.slice(0, few) : found;
   const older = total - (from ? 0 : claude) - shown.length;
   return (
     <div className="panel flex flex-col gap-3 p-4">
@@ -104,6 +109,14 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
         <p className="text-[15px] font-semibold text-ink">Recent questions</p>
         <span className="text-[12px] text-ink-faint">{total ? `${total} kept on ${machines.filter((m) => m.ok).length > 1 ? `${machines.filter((m) => m.ok).length} machines` : "this machine"}` : ""}</span>
         <span className="flex-1" />
+        {(total > 0 || find) && (
+          <button type="button" aria-expanded={find} onClick={() => (find ? (setFind(false), setQ(""), setWay(""), setFrom("")) : setFind(true))} className="min-h-[32px] cursor-pointer text-[12px] text-ink-faint underline hover:text-ink">
+            {find ? "Close search" : "Search"}
+          </button>
+        )}
+      </div>
+      {find && (
+      <div className="flex flex-wrap items-center gap-2">
         <span className="studio-seg" style={{ display: "inline-flex" }} role="group" aria-label="Which way it went">
           {(["", "fleet", "agent", "chat"] as const).map((w) => (
             <button key={w || "all"} type="button" aria-pressed={way === w} onClick={() => setWay(w)}>
@@ -123,10 +136,12 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search questions and answers"
           aria-label="Search the Hub's history"
+          autoFocus
           className="h-8 w-full min-w-0 rounded-lg border border-line bg-transparent px-2.5 text-[12px] text-ink outline-none placeholder:text-ink-faint focus:border-[color:var(--ac-violet)] sm:w-56"
         />
       </div>
-      {machines.some((m) => !m.ok) && (
+      )}
+      {(find || !short) && machines.some((m) => !m.ok) && (
         <p className="text-[11px] text-ink-faint" title="Each machine keeps the questions asked on it; they are read over your local network when you look">
           Not included: {machines.filter((m) => !m.ok).map((m) => `${m.machine} (${m.why ?? "no answer"})`).join(", ")}
         </p>
@@ -222,7 +237,7 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
       </div>
       {short && (
         <button type="button" onClick={() => setAll(true)} className="cursor-pointer self-start text-[12px] text-ink-faint underline">
-          Show {found.length - FEW} more
+          Show {found.length - few} more
         </button>
       )}
       {!short && !more && older > 0 && !q && !way && (!from || from === "any") && (
@@ -231,7 +246,7 @@ export default function HubHistory({ bump, onAskAgain, onContinue }: { bump: num
         </button>
       )}
       {!from && !q.trim() && claude > 0 && (
-        <button type="button" onClick={() => setFrom("connector")} className="cursor-pointer self-start text-left text-[12px] text-ink-faint">
+        <button type="button" onClick={() => { setFind(true); setFrom("connector"); }} className="cursor-pointer self-start text-left text-[12px] text-ink-faint">
           {claude} asked through Claude {claude === 1 ? "isn’t" : "aren’t"} listed here. <span className="underline">Show {claude === 1 ? "it" : "them"}</span>
         </button>
       )}

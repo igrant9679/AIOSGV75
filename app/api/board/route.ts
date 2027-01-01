@@ -2,6 +2,7 @@ import { boardFor, dismissItems } from "@/lib/board";
 import { currentBoard, dropBoard, freshBoard, rebuildBoard } from "@/lib/boardCache";
 import { actorOf } from "@/lib/people";
 import { foldBoard } from "@/lib/inboxRules";
+import { doneToday } from "@/lib/gotDone";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,8 @@ export const dynamic = "force-dynamic";
  *                  Done items are folded for reading (rule 241): Daedalus's own updates are one line (rule 289), several replies to one
  *                  session are one, read-only looks are counted in `folded` and not listed. GET /api/flow has every request.
  * GET ?count=1   → { waiting, running }  (the top bar's chip)
+ * GET ?done=1    → { groups[] {id, key?, title, machine, on, lines[] {at, text, steps?}}, other[], upkeep[], total }  what sessions got done in the last
+ *                  24 hours in their own words, a block for each, also of runs that ended (rule 345)
  * GET ?fresh=1   → waits for a board built after this call (the Board page, right after an action)
  * Each item carries its own action buttons (calls to the API its page already uses).
  * POST { action: "dismiss", ids[] }   take failed items off the board on every machine (nothing else changes)
@@ -19,9 +22,12 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   try {
     // ?fresh=1: right after an action on the Board page, wait for a build that started after it
-    const board = new URL(req.url).searchParams.get("fresh") === "1" ? await freshBoard() : (await currentBoard()).board;
-    const b = boardFor(board, (await actorOf(req)).role);
-    if (new URL(req.url).searchParams.get("count") === "1") return Response.json({ waiting: b.counts.waiting, running: b.counts.running });
+    const q = new URL(req.url).searchParams;
+    const board = q.get("fresh") === "1" ? await freshBoard() : (await currentBoard()).board;
+    const { role } = await actorOf(req);
+    const b = boardFor(board, role);
+    if (q.get("done") === "1") return Response.json(await doneToday(foldBoard(b).items, role));
+    if (q.get("count") === "1") return Response.json({ waiting: b.counts.waiting, running: b.counts.running });
     return Response.json(foldBoard(b));
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });

@@ -60,6 +60,8 @@ export interface Brief {
   running: number;
   finished: BriefLine[];
   finishedCount: number;
+  /** rule 345: what sessions got done, in their own words: one line each, the newest, and how many there are */
+  did?: { title: string; machine?: string; key?: string; n: number; text: string }[];
   /** updates, checks and setup changes that finished: counted, not listed */
   upkeep: number;
   failed: BriefLine[];
@@ -160,12 +162,15 @@ const tidy = (t: string) => (/^You are reviewing changes another coding session 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** What happened while you were away (the last 16 hours unless told since when), and what waits. No model: counts and titles. */
-export function briefFrom(board: { items: InboxItem[]; machines?: { label: string; online: boolean }[]; yours?: number }, now: number, sinceIn?: number): Brief {
+export function briefFrom(board: { items: InboxItem[]; machines?: { label: string; online: boolean }[]; yours?: number }, now: number, sinceIn?: number, got?: (since: number) => NonNullable<Brief["did"]>): Brief {
   const since = sinceIn && sinceIn > now - 7 * 24 * 3600e3 && sinceIn < now ? sinceIn : now - BRIEF_HOURS * 3600e3;
+  const did = got?.(since) ?? [];
+  // a session that said what it got done stands there, not under Finished as well
+  const told = (i: InboxItem) => did.some((d) => d.key && (i.sessionKey === d.key || i.href?.includes(encodeURIComponent(d.key))));
   const line = (i: InboxItem): BriefLine => ({ title: tidy(i.title), kindLabel: i.kindLabel, machine: i.machine });
   const recent = (i: InboxItem) => typeof i.at === "number" && i.at >= since;
   // an offered next step sits with the finished work on the Board, but it isn't something that got done
-  const allDone = board.items.filter((i) => i.state === "done" && recent(i) && !i.id.startsWith("next:")).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+  const allDone = board.items.filter((i) => i.state === "done" && recent(i) && !i.id.startsWith("next:") && !told(i)).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
   const upkeepOnes = allDone.filter((i) => UPKEEP.has(i.kindLabel));
   // rule 224: looks are counted with the upkeep, and the same thing done several times is one line
   const { items: finished, looks } = foldFinished(allDone.filter((i) => !UPKEEP.has(i.kindLabel)));
@@ -176,11 +181,13 @@ export function briefFrom(board: { items: InboxItem[]; machines?: { label: strin
   const ms = board.machines ?? [];
   const down = ms.filter((m) => !m.online).map((m) => m.label);
   const parts = [waiting ? `${plural(waiting, "thing is", "things are")} waiting on you` : "Nothing is waiting on you"];
-  if (finished.length) parts.push(`${finished.length} finished`);
+  const steps = did.reduce((n, d) => n + d.n, 0);
+  if (steps) parts.push(`${plural(steps + finished.length, "thing", "things")} got done`);
+  else if (finished.length) parts.push(`${finished.length} finished`);
   if (failed.length) parts.push(`${failed.length} didn't finish`);
   if (running) parts.push(`${running} running now`);
   if (down.length) parts.push(`${down.length === 1 ? `${down[0]} is` : `${down.length} machines are`} off`);
-  return { since, line: `${parts.join(" · ")}.`, waiting, running, finished: finished.slice(0, 12).map(line), finishedCount: finished.length, upkeep, failed: failed.slice(0, 8).map(line), failedCount: failed.length, machinesUp: ms.length - down.length, machines: ms.length, machinesDown: down, yours: board.yours ?? 0 };
+  return { since, line: `${parts.join(" · ")}.`, waiting, running, finished: finished.slice(0, 12).map(line), finishedCount: finished.length, ...(did.length ? { did } : {}), upkeep, failed: failed.slice(0, 8).map(line), failedCount: failed.length, machinesUp: ms.length - down.length, machines: ms.length, machinesDown: down, yours: board.yours ?? 0 };
 }
 
 /**

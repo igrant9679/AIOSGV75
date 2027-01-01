@@ -101,9 +101,10 @@ async function look(waitMs = 900): Promise<{ list: PilotView[]; heard: Set<strin
   return { list, heard: new Set(answers.filter((a) => a.value && !a.old).map((a) => a.host)) };
 }
 
-export async function pilotsFleet(): Promise<PilotView[]> {
+/** `oldMs`: how old the answer may be. */
+export async function pilotsFleet(oldMs = 5_000): Promise<PilotView[]> {
   const c = F.__mcPilots;
-  return c && Date.now() - c.at < 5_000 ? c.list : (await look()).list;
+  return c && Date.now() - c.at < oldMs ? c.list : (await look()).list;
 }
 
 /** Something was just done to a run on that machine: what was known of it doesn't count any more. */

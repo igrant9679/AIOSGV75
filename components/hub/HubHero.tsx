@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { Board } from "@/lib/board";
+import type { GotDone } from "@/lib/gotDoneRules";
 import { HIGH, WIDE, greeting, inOrder, places, shortName } from "@/lib/fleetPictureRules";
 import Emblem from "../Emblem";
 import Labyrinth from "../ui/Labyrinth";
@@ -11,7 +12,7 @@ import Labyrinth from "../ui/Labyrinth";
  * Rule 329: the Hub's header. What matters this minute in three figures, and the fleet as a picture: every machine around
  * Daedalus, lit while it works, dark while it is off. All of it from the same answer the cards below use.
  */
-export default function HubHero({ board, name }: { board: Board | null; name: string }) {
+export default function HubHero({ board, done, name }: { board: Board | null; done: GotDone | null; name: string }) {
   // the clock of this browser, not the server's: said only once the page is here
   const [hello, setHello] = useState("Welcome back");
   useEffect(() => setHello(greeting(new Date().getHours())), []);
@@ -21,7 +22,7 @@ export default function HubHero({ board, name }: { board: Board | null; name: st
   const figures: { label: string; value: string; href: string; hot?: boolean }[] = [
     { label: "Waiting on you", value: board ? String(board.counts.waiting) : "–", href: "/inbox", hot: !!board?.counts.waiting },
     { label: "Running now", value: board ? String(running) : "–", href: "/city" },
-    { label: "Done, last day", value: board ? String(board.counts.done) : "–", href: "/city" },
+    { label: "Done, last day", value: done ? String(done.total) : "–", href: "#done" },
     { label: "Machines on", value: board ? `${up}/${machines.length}` : "–", href: "/fleet" },
   ];
   return (

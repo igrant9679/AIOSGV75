@@ -14,6 +14,7 @@ import BriefPoints from "./BriefPoints";
 import { keptRound, startRound, type Round } from "@/lib/oneByOneRules";
 import { byNewest } from "@/lib/snoozeRules";
 import { glyphOf } from "@/lib/glyphRules";
+import { sessionHref } from "@/lib/sessionAddress";
 import { waitFilters, waitGroup, type WaitGroup } from "@/lib/waitGroups";
 import Markdown from "./Markdown";
 import Anchor from "./ui/Anchor";
@@ -858,6 +859,30 @@ export default function InboxSection() {
           )}
           {briefOpen && (
             <div className="mt-2 flex flex-col gap-2 text-[13px]">
+              {b.did && b.did.length > 0 && (
+                <div className="flex flex-col gap-1.5">
+                  <p className="flex items-baseline justify-between gap-3 text-[11px] text-ink-faint">
+                    What your sessions got done
+                    <Link href="/#done" className="shrink-0 underline">
+                      All of it
+                    </Link>
+                  </p>
+                  {b.did.map((d, i) => (
+                    <p key={i} className="break-words leading-snug text-ink-dim">
+                      <span style={{ color: ACCENTS.lime.base }}>✓</span>{" "}
+                      {d.key ? (
+                        <Link href={sessionHref(d.key)} className="font-medium text-ink hover:underline">
+                          {d.title}
+                        </Link>
+                      ) : (
+                        <span className="font-medium text-ink">{d.title}</span>
+                      )}
+                      {`: ${d.text}`}
+                      {d.n > 1 && <span className="text-ink-faint"> {`(and ${d.n - 1} more)`}</span>}
+                    </p>
+                  ))}
+                </div>
+              )}
               {b.finished.length > 0 && (
                 <div>
                   <p className="text-[11px] text-ink-faint">Finished</p>

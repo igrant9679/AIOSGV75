@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.47",
+  version: "6.48",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "The Hub says what got done (1 Jan)",
+    intro: "Three sessions had finished 51 things in a day, each with a plain line about it, and the Hub said 3 (rule 345). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "What got done", date: "1 Jan", what: "A new panel on the Hub: a block for each session with what it finished in the last 24 hours, in its own words, the newest first. It says how many lines are new since you were last here and marks them. A session you stop keeps its lines for that day." },
+      { name: "In the brief", date: "1 Jan", what: "The Inbox's brief has one line for each session: the newest thing it finished, and how many more there are." },
+      { name: "Old questions take less room", date: "1 Jan", what: "Recent questions shows those of the last two days, and at least three. Its search and filters open with Search." },
+      { name: "A busy PC no longer stops a release", date: "1 Jan", what: "A test that fails only while other tests run gets one more go by itself, and the release says so. What fails twice still stops it." },
+    ],
+  },
   {
     title: "Pages open with what they have for you (1 Jan)",
     intro: "Found by opening every page on a phone-sized screen: six pages began with 8 to 18 lines about themselves, and what waited there stood below (rule 344). Built and tested on 1 January, not released yet.",
@@ -2248,6 +2258,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.48: the Hub says what got done, in the sessions' own words (rule 345)." },
   { date: "1 Jan 2027", change: "6.47: pages open with what they have for you, and Schedule shows the week ahead (rule 344)." },
   { date: "1 Jan 2027", change: "6.46: a session opens on a page of its own, at its newest words (rule 343)." },
   { date: "1 Jan 2027", change: "6.45: unsent words are kept, return on a phone starts a new line, and the Ask card fits a phone (rule 342)." },

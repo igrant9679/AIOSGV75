@@ -1084,11 +1084,21 @@ main { overflow-wrap: break-word; }
 .hub-line:hover { background: var(--surface-panel-2); }
 .hub-more { flex-shrink: 0; font-size: 12px; font-weight: 600; color: var(--ac-violet); }
 .hub-more:hover { text-decoration: underline; }
+/* what got done (rule 345): a session's name over its lines, each with when it was; a dot marks what is new */
+.done-group { padding-block: 0.7rem; border-top: 1px solid var(--tone-line); }
+.done-group:first-child { border-top: 0; }
+.done-lines { display: flex; flex-direction: column; gap: 0.45rem; padding-top: 0.5rem; }
+.done-line { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); gap: 0.6rem; font-size: 13px; line-height: 1.45; color: var(--color-ink); }
+.done-when { position: relative; padding-top: 1px; text-align: right; font-size: 12px; color: var(--color-ink-faint); }
+.done-when[data-new] { color: var(--color-ink); font-weight: 600; }
+.done-when[data-new]::before { content: ""; position: absolute; left: 0; top: 0.5rem; width: 6px; height: 6px; border-radius: 99px; background: var(--ac-cyan); }
+.done-more { padding-left: 3.1rem; }
 @media (min-width: 1180px) {
-  .hub-grid { grid-template-columns: minmax(0, 1fr) minmax(19rem, 23rem); grid-template-areas: "hello hello" "ask now" "past now" "wires wires"; grid-template-rows: auto auto 1fr auto; column-gap: 1.25rem; }
+  .hub-grid { grid-template-columns: minmax(0, 1fr) minmax(19rem, 23rem); grid-template-areas: "hello hello" "ask now" "done now" "past now" "wires wires"; grid-template-rows: auto auto auto 1fr auto; column-gap: 1.25rem; }
   .hub-hello { grid-area: hello; }
   .hub-ask { grid-area: ask; }
   .hub-now { grid-area: now; }
+  .hub-done { grid-area: done; }
   .hub-past { grid-area: past; }
   .hub-wires { grid-area: wires; }
 }

@@ -21,6 +21,7 @@ import { appendSpoken } from "@/lib/voiceRules";
 import HubHistory from "./hub/HubHistory";
 import HubHero from "./hub/HubHero";
 import HubNow from "./hub/HubNow";
+import GotDone, { useGotDone } from "./hub/GotDone";
 import type { HubEntry } from "@/lib/hubHistoryRules";
 import { doorPrompt, type FrontDoor } from "@/lib/frontDoorRules";
 import { useMe } from "./hub/PeoplePanel";
@@ -86,6 +87,7 @@ export default function HubSection() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
   const [board, setBoard] = useState<Board | null>(null);
+  const done = useGotDone();
   const [cands, setCands] = useState<Candidate[]>([]);
   const feed = useRef<HTMLDivElement>(null);
   // rule 158: each question is kept in this machine's Hub history; its answer is patched in as it arrives
@@ -453,7 +455,7 @@ export default function HubSection() {
   return (
     <div className="hub-grid">
       <h2 className="calm-only hub-hello text-[17px] font-semibold tracking-tight text-ink">Welcome back{first ? `, ${first}` : ""}</h2>
-      <HubHero board={board} name={first} />
+      <HubHero board={board} done={done} name={first} />
 
       <div className="hub-ask panel flex min-w-0 flex-col gap-3 p-4">
         <p className="text-[15px] font-semibold text-ink">Ask <Product /></p>
@@ -673,6 +675,10 @@ export default function HubSection() {
         <HubNow board={board} />
       </div>
 
+      <div className="hub-done min-w-0">
+        <GotDone done={done} />
+      </div>
+
       <div className="hub-past min-w-0">
       <HubHistory
         bump={histBump}
@@ -705,7 +711,7 @@ function Wiring({ board, engines }: { board: Board | null; engines: { v: string;
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pb-3">
         <p className="text-[15px] font-semibold text-ink">Your engines and machines, wired in</p>
         <span className="text-[12px] text-ink-faint">
-          {right.filter((m) => m.online).length} of {right.length} machines up · <Link href="/connections" className="font-semibold" style={{ color: "var(--ac-violet)" }}>Connections</Link>
+          {right.filter((m) => m.online).length} of {right.length} {right.length === 1 ? "machine" : "machines"} up · <Link href="/connections" className="font-semibold" style={{ color: "var(--ac-violet)" }}>Connections</Link>
         </span>
       </div>
       <div className="hub-wire grid items-center gap-0" style={{ gridTemplateColumns: "minmax(150px,1fr) minmax(60px,0.6fr) minmax(190px,0.9fr) minmax(60px,0.6fr) minmax(170px,1fr)" }}>

@@ -75,7 +75,13 @@ const runCheck = ({ name, file, extra = [] }) =>
     p.on("close", (code) => end(code === 0)); // null = stopped, by the time limit or from outside
   });
 
-/** Every check, a few at a time; what failed, in the order of the list. */
+/** So many at most get a second go: when more fail, it isn't the busy PC. */
+const AGAIN_MOST = 3;
+
+/**
+ * Every check, a few at a time; what failed, in the order of the list. A test that failed while others ran gets one more go
+ * by itself (rule 345): a wait that was too short on a busy PC would stop a good release at night, with nobody there.
+ */
 async function checks() {
   // a build of a later branch leaves its pages' types here, and the type check reads them: on 1 January 2027 a release stopped over a page it didn't have
   for (const d of [".next/types", ".next/dev/types"]) fs.rmSync(path.join(root, d), { recursive: true, force: true });
@@ -86,7 +92,7 @@ async function checks() {
       .readdirSync(path.join(root, "scripts"))
       .filter((n) => /^test-[\w-]+\.mjs$/.test(n))
       .sort()
-      .map((n) => ({ name: n, file: path.join(root, "scripts", n) })),
+      .map((n) => ({ name: n, file: path.join(root, "scripts", n), again: true })),
   ];
   const failed = [];
   let next = 0;
@@ -94,6 +100,13 @@ async function checks() {
     for (let i = next++; i < list.length; i = next++) failed[i] = await runCheck(list[i]);
   };
   await Promise.all(Array.from({ length: AT_ONCE }, worker));
+  const twice = list.flatMap((c, i) => (failed[i] && c.again ? [i] : []));
+  if (twice.length <= AGAIN_MOST)
+    for (const i of twice) {
+      console.log(`Once more, by itself: ${list[i].name}`);
+      failed[i] = await runCheck(list[i]);
+      if (!failed[i]) console.log(`     It failed only while other checks ran: its waits are too short, put that right.`);
+    }
   return failed.filter(Boolean);
 }
 

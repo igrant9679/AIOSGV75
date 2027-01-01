@@ -3,6 +3,7 @@ import { currentBoard, freshBoard } from "@/lib/boardCache";
 import { INBOX_SHOW_MS } from "@/lib/boardCacheRules";
 import { ALERT_DRAFTS, ALERT_GATHERS, ALERT_WAITS, alertsDraftsSay, alertsGatherSay, alertsWaitSay, briefFrom, cleanAlertsDrafts, cleanAlertsGather, cleanAlertsWait, foldFinished } from "@/lib/inboxRules";
 import { isOn, type PilotView } from "@/lib/autopilotViewRules";
+import { doneLines } from "@/lib/gotDone";
 import { actorOf } from "@/lib/people";
 import { byNewest, untilSay } from "@/lib/snoozeRules";
 import { knownPush, ownerDevices, ownerPhones, pushPublicKey, pushView, sayDevice, sendPush, sparedToday, subscribePush, testDevice, unsubscribePush } from "@/lib/push";
@@ -49,6 +50,7 @@ export async function GET(req: Request) {
     ]);
     const now = Date.now();
     const b = boardFor(board, me.role);
+    const did = await doneLines(b.items, me.role);
     return Response.json({
       at: b.at,
       ...(old && now - b.at > 60_000 ? { checking: true } : {}),
@@ -60,7 +62,7 @@ export async function GET(req: Request) {
       finished: foldFinished(b.items.filter((i) => i.state === "done" && !i.id.startsWith("next:") && (i.at ?? 0) > now - DAY)).items.slice(0, 12),
       running: b.counts.running,
       pilots: pilotsOf(b.items),
-      brief: { ...briefFrom(b, now, since), agents, written },
+      brief: { ...briefFrom(b, now, since, did), agents, written },
       push: { publicKey: push.publicKey, devices: me.role === "owner" ? push.devices : push.devices.filter((d) => d.person === me.name) },
       alerts,
       notes: b.notes,

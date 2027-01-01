@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 345, day: "2027-01-01", title: "The Hub says what got done", say: "What got done lists what each session finished in the last 24 hours, in its own words, with what is new since you were last here. The Inbox's brief has a line for each session too, and it stays after you stop a session.", href: "/#done" },
   { rule: 344, day: "2027-01-01", title: "Pages open with what they have for you", say: "Incidents, Meeting prep, Site health, Watcher, Teams updates, Tester and Runs now begin with what waits or runs there. How each page works is folded under How it works. Schedule shows the week ahead: what runs on which day, and when.", href: "/schedule" },
   { rule: 343, day: "2027-01-01", title: "Every session has a page of its own", say: "A link, a card or an alert about a session now opens it like a conversation: at its newest words, with the reply box at the foot of the screen and the steps in between folded into one row. On a phone a tap on a session in a list does the same; everything else you can do with it is behind More.", href: "/sessions" },
   { rule: 342, day: "2027-01-01", title: "What you are writing isn't lost", say: "A half-written job, reply or answer is still in its box after an update, another page, or when your phone put Daedalus to sleep. On a phone the return key now starts a new line instead of sending, the box grows with your words, and every choice of the Hub's Ask card fits the screen.", href: "/" },

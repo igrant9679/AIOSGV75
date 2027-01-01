@@ -144,7 +144,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   whole words sealed for the owner's devices, rule 257), `frontLinkRules.ts` (a link that opens one page of one network; rule 257),
   `menuGroups.ts` (the menu's groups, the number beside the Inbox) + `components/useWaiting.ts` (one shared count of what
   waits), `pageJumpRules.ts` + `components/PageJump.tsx` ("On this page"), `waitGroups.ts` (the Inbox's filter),
-  `components/hub/HubNow.tsx` (what waits and runs, on the Hub), `components/ui/Choices.tsx` (one of a few); rule 260,
+  `components/hub/HubNow.tsx` (what waits and runs, on the Hub), `gotDoneRules.ts` + `gotDone.ts` + `components/hub/GotDone.tsx` (what got done there; rule 345), `components/ui/Choices.tsx` (one of a few); rule 260,
   `glyphRules.ts` + `components/ui/Glyph.tsx` (a card's picture), `labyrinthRules.ts` + `components/ui/Labyrinth.tsx` (a page's drawing),
   `fleetPictureRules.ts` + `components/hub/HubHero.tsx` (the fleet on the Hub), `components/ui/Nothing.tsx` (an empty place), app/vivid.css; rule 329,
   `asked.ts` + `askedRules.ts` (one session's question by itself, for whoever tapped its alert, or what became of it; rule 258),
@@ -6021,6 +6021,20 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Schedule shows **The week ahead** (lib/scheduleWeekRules.ts, components/hub/WeekAhead.tsx): a line for each of seven days, a dot where something runs,
       counted on from `nextRun` in the reader's own hours. What runs every hour is named once, not as 24 dots.
     Tests: scripts/test-page-openings.mjs (a new page with a long explanation fails there), scripts/test-schedule-week.mjs.
+345. **The Hub says what got done, in the sessions' own words.** (2027-01-01. Three sessions on Autopilot had finished 51 things in a day, each with a
+    plain line of its own; the Hub said "Done, last day: 3" and gave half its height to questions of one to two weeks ago.)
+    - lib/gotDoneRules.ts (pure) makes a block for each session, its lines newest first; lib/gotDone.ts asks for them. The lines come from the RUNS
+      (`did` and `sofar`, rules 279, 292), not from the Board's items: a run that ended isn't on the Board, and its work would leave with the press on
+      Stop. Each machine keeps an ended run for a day. Runs are the owner's; anybody else gets what the Board shows them as finished.
+    - GET /api/board?done=1 is the last 24 hours; the Inbox's brief has one line a session (`brief.did`), and what stands there isn't under Finished too.
+      The figure at the top of the Hub is the `total` of the same answer: never counted a second way.
+    - What comes by itself (updates, daily reports) is one line at the end, not work that got done.
+    - "New since you were last here" is this browser's own memory (components/hub/useLooked.ts, by network and person). Half an hour without a touch ends
+      a visit, so a page left open all night has the night to tell.
+    - Recent questions: those of the last two days, and never fewer than three; the search and the filters come with **Search**.
+    - scripts/release.mjs gives a test that failed while others ran one more go by itself, and says so; what fails twice, or more than three, stops the
+      release. A wait in a test polls, it doesn't count on a fixed time.
+    Tests: scripts/test-got-done.mjs, scripts/test-release.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

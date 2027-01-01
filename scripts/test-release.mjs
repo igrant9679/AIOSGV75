@@ -38,6 +38,8 @@ try {
   write("scripts/release.mjs", fs.readFileSync(path.join(here, "release.mjs"), "utf8"));
   write("scripts/check-jsx-space.mjs", "process.exit(0);\n");
   write("scripts/test-one.mjs", "process.exit(process.env.MC_TEST_FAIL ? 1 : 0);\n");
+  // fails the first time it runs and passes the second: a test whose waits are too short while others run
+  write("scripts/test-shaky.mjs", `import fs from "node:fs";\nconst f = process.env.MC_TEST_SHAKY;\nif (f && !fs.existsSync(f)) {\n  fs.writeFileSync(f, "");\n  process.exit(1);\n}\n`);
   write("node_modules/typescript/bin/tsc", "process.exit(0);\n");
   write(".gitignore", "node_modules\n");
   write("app.txt", "one\n");
@@ -76,6 +78,12 @@ try {
   assert.equal(originMain(), first, "a failing test stops the release");
   assert.equal(fs.existsSync(path.join(work, "RELEASE")), false);
   console.log("ok - a failing test stops the release before anything is written");
+
+  const shaky = spawnSync(process.execPath, [path.join(work, "scripts", "release.mjs")], { cwd: work, encoding: "utf8", env: { ...process.env, MC_TEST_SHAKY: path.join(tmp, "ran-once") } });
+  assert.equal(shaky.status, 0, shaky.stdout + shaky.stderr);
+  assert.match(shaky.stdout, /FAIL test-shaky\.mjs[\s\S]*Once more, by itself: test-shaky\.mjs\nok   test-shaky\.mjs\n.*its waits are too short/);
+  assert.match(failing.stdout, /FAIL test-one\.mjs[\s\S]*Once more, by itself: test-one\.mjs\nFAIL test-one\.mjs/, "what fails twice has failed");
+  console.log("ok - a test that fails only while others run gets one more go by itself, and the release says so");
 
   r = release("--go");
   assert.equal(r.code, 0, r.out);

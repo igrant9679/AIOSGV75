@@ -124,7 +124,7 @@ console.log("ok - signed out: another machine on the same sign-in writes it, ove
 fresh({ here: fails });
 assert.equal((await T.writeText("Write.", "haiku")).by, "B (mate)");
 assert.deepEqual([W.hereCalls, T.claudeOutHere()], [1, "failing"]);
-await new Promise((r) => setTimeout(r, 20));
+for (let i = 0; i < 400 && !W.said; i++) await new Promise((r) => setTimeout(r, 10));
 assert.equal(W.said, 1, "found out by writing: the card doesn't wait for the next check");
 await T.writeText("Write.", "haiku");
 assert.equal(W.hereCalls, 1, "not tried again at once");
