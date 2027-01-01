@@ -13,6 +13,7 @@ import { Btn, Card, post } from "../InboxParts";
 import Glyph from "../ui/Glyph";
 import { SnoozeButton } from "./SnoozeButton";
 import { ago } from "./common";
+import RemoveButton from "../ui/RemoveButton";
 
 /**
  * Rule 247: a card for words drafted to go out in the owner's name (an update, a client's update, a meeting follow-up,
@@ -303,7 +304,7 @@ function Rewrote({ v, busy, onBack }: { v: DraftView; busy: boolean; onBack: () 
   );
 }
 
-/** Rule 255: what the owner asked for "from now on"; one press takes it away. */
+/** Rule 255: what the owner asked for "from now on", and its way out. */
 export function Wishes({ list, label, busy, onRemove }: { list: { id: string; text: string; label?: string }[]; label?: string; busy: boolean; onRemove: (id: string) => void }) {
   return (
     <div className="flex flex-col gap-1 text-[12px] text-ink-dim">
@@ -311,7 +312,7 @@ export function Wishes({ list, label, busy, onRemove }: { list: { id: string; te
       {list.map((w) => (
         <p key={w.id} className="flex flex-wrap items-baseline gap-x-2 break-words">
           <span className="min-w-0 text-ink">{`\u201c${w.text}\u201d`}{w.label ? <span className="text-ink-faint">{` in ${w.label}`}</span> : null}</span>
-          <button type="button" disabled={busy} className="min-h-[28px] cursor-pointer underline disabled:opacity-40" onClick={() => onRemove(w.id)}>Remove</button>
+          <RemoveButton words look="min-h-[28px] underline" verb="Remove" what={`“${w.text}”`} disabled={busy} onRemove={() => onRemove(w.id)} />
         </p>
       ))}
     </div>

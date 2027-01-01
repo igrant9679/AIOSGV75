@@ -5,6 +5,7 @@ import { plainPost, type OutPost, type PostSettings } from "@/lib/communityPostR
 import FoldPanel from "../ui/FoldPanel";
 import { FirstFew } from "./MailRow";
 import { AMBER, ROSE, agentInput, ago } from "./useAgentApi";
+import RemoveButton from "../ui/RemoveButton";
 
 /**
  * Rule 169: Community → Posting as the AI team. The stop switch, which kinds go by themselves, the daily cap, the
@@ -120,7 +121,7 @@ export default function CommunityPosting({ p, home, busy, run }: { p: Posting; h
               {(x.state === "waiting" || x.state === "failed") && (
                 <div className="flex gap-2">
                   <button type="button" className={primary} style={{ background: "var(--ac-violet)" }} disabled={busy === `s${x.id}`} onClick={() => void run(`s${x.id}`, { action: "post-send", id: x.id }, (j) => String(j.said ?? "Posted."))}>{busy === `s${x.id}` ? "Posting…" : x.state === "failed" ? "Try again" : "Post it"}</button>
-                  <button type="button" className={ghost} onClick={() => void run(`d${x.id}`, { action: "post-discard", id: x.id }, (j) => String(j.said ?? "Discarded."))}>Discard</button>
+                  <RemoveButton words look={ghost} verb="Discard" what="this post" onRemove={() => run(`d${x.id}`, { action: "post-discard", id: x.id }, (j) => String(j.said ?? "Discarded."))} />
                 </div>
               )}
             </div>

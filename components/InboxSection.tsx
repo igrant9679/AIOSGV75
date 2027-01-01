@@ -39,6 +39,7 @@ import { parseRef } from "@/lib/draftRules";
 import { alertsElsewhere, deviceBypassed, deviceSays, deviceState, isPhoneLabel, type AlertsTo } from "@/lib/alertRouteRules";
 import { deviceLabel, deviceTouch, takeInboxAlertsAway } from "./deviceSelf";
 import { SetupLeftLine } from "./SetupLeft";
+import RemoveButton from "./ui/RemoveButton";
 import type { RetireStep } from "@/lib/hermesPushRules";
 
 /**
@@ -442,9 +443,14 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
                   </button>
                 )}
                 {owner && (
-                  <button type="button" disabled={busy} className="min-h-[32px] cursor-pointer text-[12px] text-ink-faint underline disabled:opacity-40" onClick={() => void onList({ action: "unsubscribe", id: d.id }, `${d.label} was taken off the list.`)}>
-                    Remove
-                  </button>
+                  <RemoveButton
+                    words
+                    look="min-h-[32px] text-[12px] text-ink-faint underline"
+                    verb="Remove"
+                    what={`${d.label} from the list`}
+                    disabled={busy}
+                    onRemove={() => onList({ action: "unsubscribe", id: d.id }, `${d.label} was taken off the list.`)}
+                  />
                 )}
               </div>
               {owner && d.unsure && !d.person && !told.includes(d.id) && (

@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import type { Watcher, WatcherType } from "@/lib/watchers";
+import { watchWords } from "@/lib/watchWords";
+import RemoveButton from "./ui/RemoveButton";
 import Panel from "./ui/Panel";
 import StatusOrb from "./ui/StatusOrb";
 import { useMission } from "./store";
@@ -74,8 +76,7 @@ export default function WatchersPanel({ delay = 0.1 }: { delay?: number }) {
         )}
         {watchers.map((w) => (
           <div key={w.id} className="rounded-xl border border-line bg-white/[0.02] p-3">
-            <div className="flex items-center gap-2">
-              <StatusOrb accent={w.enabled ? "lime" : "rose"} pulsing={false} size={7} />
+            <div className="group flex items-center gap-2">
               <p className="min-w-0 flex-1 truncate text-xs font-semibold text-ink">{w.name}</p>
               <button
                 onClick={() =>
@@ -92,16 +93,10 @@ export default function WatchersPanel({ delay = 0.1 }: { delay?: number }) {
               >
                 {w.enabled ? "ON" : "OFF"}
               </button>
-              <button
-                onClick={() => fetch(`/api/watchers?id=${w.id}`, { method: "DELETE" }).then(poll)}
-                aria-label={`Delete watcher ${w.name}`}
-                className="cursor-pointer rounded p-0.5 font-mono text-[10px] text-ink-faint transition-colors hover:text-neon-rose"
-              >
-                ✕
-              </button>
+              <RemoveButton what={`the watcher ${w.name}`} size={12} onRemove={() => fetch(`/api/watchers?id=${w.id}`, { method: "DELETE" }).then(poll)} />
             </div>
             <p className="mt-1 font-mono text-[9.5px] leading-4 text-ink-faint">
-              {w.type.replace("_", " ")}
+              {watchWords(w.type)}
               {w.config.path ? ` · ${w.config.path}` : ""}
               {w.config.keyword ? ` · "${w.config.keyword}"` : ""}
               {w.lastEvent ? ` · last: ${w.lastEvent.slice(0, 60)}` : " · no events yet"}

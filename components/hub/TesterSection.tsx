@@ -6,6 +6,7 @@ import { sessionHref } from "@/lib/sessionAddress";
 import type { Batch, LoginMeta, TesterApp } from "@/lib/testerRules";
 import { agentInput, ago, AMBER, ROSE, useAgentApi } from "./useAgentApi";
 import { ofNet } from "@/lib/pageNet";
+import RemoveButton from "../ui/RemoveButton";
 
 /**
  * Rule 157: the tester's page (Agents → Tester → Open). Per machine: the Autopilot runs with things to test, what the
@@ -133,7 +134,7 @@ export default function TesterSection() {
               <span className="font-semibold text-ink">{a.name}</span>
               <span className="text-ink-dim">{a.url}</span>
               <span className="text-ink-faint">matches {a.match.join(", ") || "nothing yet"}{a.loginId ? ` · signs in as ${v?.logins?.find((l) => l.id === a.loginId)?.label ?? "a removed sign-in"}` : ""}{a.live ? " · only looks" : ""}</span>
-              <button type="button" className="cursor-pointer text-[11px] text-ink-faint underline" onClick={() => void post(`ar${a.id}`, { action: "app-remove", id: a.id })}>Remove</button>
+              <RemoveButton words look="text-[11px] text-ink-faint underline" verb="Remove" what={`the app ${a.name}`} onRemove={() => post(`ar${a.id}`, { action: "app-remove", id: a.id })} />
             </div>
           ))}
           <div className="grid gap-2 sm:grid-cols-2">
@@ -165,7 +166,7 @@ export default function TesterSection() {
               <span className="font-semibold text-ink">{l.label}</span>
               <span className="text-ink-dim">{l.origin} · {l.user}</span>
               <span className="text-ink-faint">saved {ago(l.setAt)}</span>
-              {!remote && <button type="button" className="cursor-pointer text-[11px] text-ink-faint underline" onClick={() => void post(`lr${l.id}`, { action: "login-remove", id: l.id })}>Remove</button>}
+              {!remote && <RemoveButton words look="text-[11px] text-ink-faint underline" verb="Remove" what={`the sign-in ${l.label}`} onRemove={() => post(`lr${l.id}`, { action: "login-remove", id: l.id })} />}
             </div>
           ))}
           {remote ? (

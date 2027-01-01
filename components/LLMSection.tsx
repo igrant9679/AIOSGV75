@@ -9,8 +9,8 @@ import Avatar from "./Avatar";
 import ChatThread from "./chat/ChatThread";
 import Composer from "./chat/Composer";
 import AgentLog from "./AgentLog";
-import { IconTrash } from "./icons";
 import { useMission, runControllers } from "./store";
+import RemoveButton from "./ui/RemoveButton";
 
 /** Fold older messages into a summary once a chat exceeds this many turns. */
 const COMPACT_AFTER = 16;
@@ -155,14 +155,7 @@ export default function LLMSection({ llmId }: { llmId: string }) {
           <div className="flex items-center gap-2.5">
             <StatusOrb accent={llm.hasKey ? (isBusy ? "amber" : "lime") : "rose"} size={8} />
             <span className="font-mono text-[10px] text-ink-dim">{llm.hasKey ? llm.model : "no API key"}</span>
-            <button
-              onClick={() => clearChat(llmId)}
-              title="Clear chat"
-              aria-label="Clear chat"
-              className="cursor-pointer rounded-lg p-1.5 text-ink-faint transition-colors hover:bg-white/[0.06] hover:text-neon-rose"
-            >
-              <IconTrash width={14} height={14} />
-            </button>
+            <RemoveButton always verb="Clear" ask="Clear the chat?" what="this chat" title="Clear chat" onRemove={() => clearChat(llmId)} />
           </div>
         }
       >

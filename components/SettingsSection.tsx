@@ -17,7 +17,7 @@ import PhoneAccessPanel from "./PhoneAccessPanel";
 import UserProfilePanel from "./UserProfilePanel";
 import Avatar from "./Avatar";
 import StatusOrb from "./ui/StatusOrb";
-import { IconCheck, IconPencil, IconPlus, IconTrash } from "./icons";
+import { IconCheck, IconPencil, IconPlus } from "./icons";
 import { useMission } from "./store";
 import ModelsSettings from "./settings/ModelsSettings";
 import FindSetting from "./settings/FindSetting";
@@ -25,6 +25,7 @@ import { Adder } from "./settings/SetRow";
 import PartGroup from "./ui/PartGroup";
 import { addedSays, modelsSays } from "@/lib/settingsSaysRules";
 import SetupLeftPanel from "./SetupLeft";
+import RemoveButton from "./ui/RemoveButton";
 
 const ACCENT_CHOICES: Accent[] = ["cyan", "magenta", "amber", "lime", "violet", "rose"];
 
@@ -316,13 +317,7 @@ export default function SettingsSection() {
                   >
                     <IconPencil width={14} height={14} />
                   </button>
-                  <button
-                    onClick={() => remove("llm", l.id)}
-                    aria-label={`Remove ${l.name}`}
-                    className="cursor-pointer rounded-lg p-1.5 text-ink-faint transition-colors hover:bg-white/[0.06] hover:text-neon-rose"
-                  >
-                    <IconTrash width={14} height={14} />
-                  </button>
+                  <RemoveButton always verb="Remove" what={l.name} onRemove={() => remove("llm", l.id)} />
                 </div>
                 {editingId === l.id && (
                   <div
@@ -478,13 +473,7 @@ export default function SettingsSection() {
                   <p className="truncate text-sm font-semibold text-ink">{a.name}</p>
                   <p className="truncate font-mono text-[10px] text-ink-faint">{a.commandTemplate}</p>
                 </div>
-                <button
-                  onClick={() => remove("command", a.id)}
-                  aria-label={`Remove ${a.name}`}
-                  className="cursor-pointer rounded-lg p-1.5 text-ink-faint transition-colors hover:bg-white/[0.06] hover:text-neon-rose"
-                >
-                  <IconTrash width={14} height={14} />
-                </button>
+                <RemoveButton always verb="Remove" what={a.name} onRemove={() => remove("command", a.id)} />
               </div>
             ))}
           </div>
@@ -537,16 +526,15 @@ export default function SettingsSection() {
                   <p className="truncate text-sm font-semibold text-ink">{s.name}</p>
                   <p className="truncate font-mono text-[10px] text-ink-faint">{s.detail}</p>
                 </div>
-                <button
-                  onClick={async () => {
+                <RemoveButton
+                  always
+                  verb="Remove"
+                  what={`MCP server ${s.name}`}
+                  onRemove={async () => {
                     await fetch(`/api/mcp?name=${encodeURIComponent(s.name)}`, { method: "DELETE" });
                     loadMcp();
                   }}
-                  aria-label={`Remove MCP server ${s.name}`}
-                  className="cursor-pointer rounded-lg p-1.5 text-ink-faint transition-colors hover:bg-white/[0.06] hover:text-neon-rose"
-                >
-                  <IconTrash width={14} height={14} />
-                </button>
+                />
               </div>
             ))}
           </div>
@@ -611,13 +599,7 @@ export default function SettingsSection() {
             <span key={w} className="flex items-center gap-2 rounded-xl border border-line bg-white/[0.02] px-3 py-2 font-mono text-xs text-ink-dim">
               {w}
               {w !== "Default" && (
-                <button
-                  onClick={() => remove("workspace", w)}
-                  aria-label={`Remove workspace ${w}`}
-                  className="cursor-pointer text-ink-faint transition-colors hover:text-neon-rose"
-                >
-                  <IconTrash width={12} height={12} />
-                </button>
+                <RemoveButton always size={12} verb="Remove" what={`workspace ${w}`} onRemove={() => remove("workspace", w)} />
               )}
             </span>
           ))}

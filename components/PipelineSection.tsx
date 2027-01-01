@@ -10,7 +10,7 @@ import EmptyState from "./ui/EmptyState";
 import { celebrate } from "./ui/Celebration";
 import Markdown from "./Markdown";
 import MicButton from "./MicButton";
-import { IconTrash } from "./icons";
+import RemoveButton from "./ui/RemoveButton";
 import { useMission } from "./store";
 import WriteBox from "@/components/ui/WriteBox";
 import { useWords } from "@/components/ui/useWords";
@@ -232,7 +232,7 @@ export default function PipelineSection() {
             <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
               <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{detail.title}</span>
               <span className="flex items-center gap-2">
-                <button onClick={() => del(detail.id)} className="cursor-pointer text-ink-faint hover:text-neon-rose"><IconTrash width={13} height={13} /></button>
+                <RemoveButton always size={13} what={`“${detail.title}”`} onRemove={() => del(detail.id)} />
                 <button onClick={() => setDetail(null)} className="cursor-pointer rounded-md border border-line px-2 py-0.5 font-mono text-[10px] text-ink-dim hover:bg-white/[0.06]">✕</button>
               </span>
             </div>

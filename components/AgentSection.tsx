@@ -11,8 +11,9 @@ import Avatar, { type AvatarKind } from "./Avatar";
 import ChatThread from "./chat/ChatThread";
 import Composer from "./chat/Composer";
 import AgentLog from "./AgentLog";
-import { IconTrash, IconWrench } from "./icons";
+import { IconWrench } from "./icons";
 import { useMission, runControllers } from "./store";
+import RemoveButton from "./ui/RemoveButton";
 
 /** Chat bay for a companion agent (OpenClaw, Hermes, …). */
 export default function AgentSection({ agentId }: { agentId: string }) {
@@ -102,14 +103,7 @@ export default function AgentSection({ agentId }: { agentId: string }) {
             <span className="font-mono text-[10px] text-ink-dim">
               {agent.available ? (agent.version ?? "online") : "offline"}
             </span>
-            <button
-              onClick={() => clearChat(agentId)}
-              title="Clear chat"
-              aria-label="Clear chat"
-              className="cursor-pointer rounded-lg p-1.5 text-ink-faint transition-colors hover:bg-white/[0.06] hover:text-neon-rose"
-            >
-              <IconTrash width={14} height={14} />
-            </button>
+            <RemoveButton always verb="Clear" ask="Clear the chat?" what="this chat" title="Clear chat" onRemove={() => clearChat(agentId)} />
           </div>
         }
       >

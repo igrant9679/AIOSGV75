@@ -9,6 +9,7 @@ import { firstSentence } from "@/lib/skillText";
 import { useMission } from "./store";
 import { counted } from "@/lib/countWords";
 import type { LibraryTool } from "@/lib/toolRules";
+import RemoveButton from "./ui/RemoveButton";
 
 /** /tools (rule 52): built-in tools, your own, and every Claude skill on this machine, as short forms. */
 
@@ -215,7 +216,7 @@ export default function ToolsSection() {
                 <span className="block truncate text-[12px] font-semibold text-ink">{r.toolName}</span>
                 <span className="block truncate text-[11px] text-ink-faint">{r.status === "running" ? "running…" : r.status === "failed" ? "didn't finish" : new Date(r.at).toLocaleDateString()} · {r.input}</span>
               </button>
-              <button type="button" aria-label="Remove" className="cursor-pointer text-[11px] text-ink-faint" onClick={async () => { await post({ action: "delete-result", id: r.id }); load(); }}>✕</button>
+              <RemoveButton always size={12} what={`the result “${r.toolName}”`} onRemove={async () => { await post({ action: "delete-result", id: r.id }); load(); }} />
             </div>
           )} />
         </div>

@@ -7,8 +7,9 @@ import type { WatchConfig, Sweep, Signal } from "@/lib/youtubeWatch";
 import Panel from "./ui/Panel";
 import StatusOrb from "./ui/StatusOrb";
 import EmptyState from "./ui/EmptyState";
-import { IconPlus, IconTrash } from "./icons";
+import { IconPlus } from "./icons";
 import { useMission } from "./store";
+import RemoveButton from "./ui/RemoveButton";
 
 const CAT_ACCENT: Record<string, Accent> = {
   MODELS: "cyan",
@@ -125,9 +126,7 @@ export default function WatcherSection() {
                 <div key={c.id} className="flex items-center gap-2 rounded-lg border border-line bg-white/[0.02] px-3 py-1.5">
                   <span className="min-w-0 flex-1 truncate text-sm text-ink">{c.name}</span>
                   <span className="font-mono text-[9px] text-ink-faint">{c.id.slice(0, 10)}…</span>
-                  <button onClick={() => removeChannel(c.id)} aria-label={`Remove ${c.name}`} className="cursor-pointer text-ink-faint hover:text-neon-rose">
-                    <IconTrash width={12} height={12} />
-                  </button>
+                  <RemoveButton always size={12} verb="Remove" what={c.name} onRemove={() => removeChannel(c.id)} />
                 </div>
               ))}
               <div className="flex flex-wrap gap-1.5">

@@ -9,6 +9,7 @@ import Nothing from "../ui/Nothing";
 import { SmallButton } from "./SessionPanel";
 import StandingWishes, { SayLink } from "./StandingWishes";
 import { agentInput, agentNumber, ago, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
+import RemoveButton from "../ui/RemoveButton";
 
 type State = "new" | "unplaced" | "elsewhere" | "investigating" | "review" | "stuck" | "shipping" | "live" | "closed" | "muted";
 type App = { id: string; name: string; network: string; repo?: string; senders: string[]; words: string[]; sites: string[]; auto: boolean; mailbox?: string; markFixed?: string };
@@ -364,7 +365,7 @@ export default function IncidentsSection() {
               </p>
             </div>
             <SmallButton onClick={() => setEdit({ ...a, repo: a.repo ?? "" })}>Change</SmallButton>
-            <SmallButton onClick={() => act(`rm:${a.id}`, { action: "app-remove", appId: a.id })}>Remove</SmallButton>
+            <RemoveButton words verb="Remove" what={`the app ${a.name}`} onRemove={() => act(`rm:${a.id}`, { action: "app-remove", appId: a.id })} />
           </div>
         ))}
         {edit && (

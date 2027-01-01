@@ -88,7 +88,9 @@ export async function setWatcherEnabled(id: string, enabled: boolean): Promise<b
 }
 
 export async function deleteWatcher(id: string): Promise<void> {
-  await save((await load()).filter((w) => w.id !== id));
+  const watchers = await load();
+  mustRead(FILE);
+  await save(watchers.filter((w) => w.id !== id));
 }
 
 /** Returns the event description if the trigger fired, updating state in place. */

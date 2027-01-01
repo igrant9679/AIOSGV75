@@ -100,6 +100,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `appearanceSaysRules.ts` (how each part of Appearance is set), `skillText.ts` (what a skill says about itself); rule 357,
   `outageRules.ts` + `components/hub/MailKeepsDown.tsx` (a website that keeps going down, as one matter; rule 358),
   `scheduleChangeRules.ts` + `components/hub/ScheduleForm.tsx` (a schedule's time, day, place and text changed where it stands; rule 359),
+  `watchWords.ts` (what a watcher waits for, in words), `components/ui/OnOff.tsx` (on or off in a list); rule 360,
   `mailNameRules.ts` (emails whose sender couldn't be read, and how their rows get it back; rule 330),
   `mailFilterRules.ts` (the owner's own rules for their mail: sender, recipient, subject, words; rule 243; what stays, what is listed and what is told: `mailRules.ts`, rule 244),
   `mailIdeas.ts` + `mailIdeaRules.ts` (what a mail rule could be: whole rules, words for its fields, folders to make; rule 328; the form is
@@ -206,7 +207,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `board.ts` (/city: one live list of everything, and the office view), `hubRoute.ts` (the Hub's Auto),
   `fleetAgents.ts` + `fleetAgentRules.ts` (/agents), `connections.ts` + `connectionRules.ts` (/connections, subscriptions; what it says: rule 346),
   `workbenchRules.ts` (which folders are projects, what the Workbench opens on, how its parts stand; rule 347; its layout app/workbench.css),
-  `agentListRules.ts` + `components/hub/BuiltinAgents.tsx` (the standing agents as a list), `components/ui/RemoveButton.tsx` (a bin that asks first); rule 348,
+  `agentListRules.ts` + `components/hub/BuiltinAgents.tsx` (the standing agents as a list), `components/ui/RemoveButton.tsx` (the one button that takes something away: it asks first; rule 360); rule 348,
   `fleetSaysRules.ts` + `components/ui/folds.ts` (what each folded part of Fleet says about itself; rule 349), `FoldCard` in components/InboxParts.tsx (the Inbox's; rule 350),
   `githubViewRules.ts` (the order, names and words of the GitHub page), `components/ui/PhoneFold.tsx`, `FewFirst`'s `step` (long lists; rule 351),
   `settingsSaysRules.ts` + `components/settings/` + `components/ui/PartGroup.tsx` (Settings: what each part says, its rows, the field that finds a setting; rule 352),
@@ -6284,6 +6285,19 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - /schedule#change-<id> opens the form of that schedule (the link on Missions). The bins there and on Missions ask first (`RemoveButton`, rule 348).
     - Switched off is an empty ring, not a red dot; red is for what went wrong. A run on its way says so, and **Run now** waits until it is over.
     Tests: scripts/test-schedule-change.mjs, test-schedule-home.mjs, test-master-watch.mjs.
+
+360. **Nothing that is kept goes at one press.** (2027-01-01: one tap on a small ✕ deleted a schedule for good; looking for the same elsewhere found 34 more: articles, test cases,
+    models and agents in Settings, stored keys, publishing connections, a whole chat, teammates, passkeys, test accounts, and "retire a machine", which can't rejoin by itself.)
+    - Whatever deletes, removes, clears, discards, disconnects or retires is components/ui/RemoveButton.tsx: the first press turns it into a red question (`ask`, or "<verb>?"), the
+      second does it, a second one within 400 ms doesn't count (a double tap answers nothing), and after 4 seconds, or when it loses the focus, it is the bin again. Props: `verb`,
+      `words` (the verb as a button instead of a bin, in the `look` of its neighbours), `always` (the bin doesn't stand back until the mouse is there), `ask` where the verb alone says too little.
+      `what` says what goes, for whoever hears it: name the thing, never "this one".
+    - confirm() is fine where more has to be said than a button holds (what stays, what can't be brought back); so is a question that opens in the row with its own two buttons.
+    - scripts/test-asks-first.mjs reads every onClick, and every function one calls: a DELETE or an action named remove / delete / forget / discard / retire / clear … without a question
+      is refused. What only stops something, or is undone by the same switch, goes in its KNOWN list with the reason. A row of a form that isn't saved yet may go at one press.
+    - The bin's picture (`IconTrash` in a button) is drawn by RemoveButton alone. On or off in a small list is components/ui/OnOff.tsx: a green orb or an empty ring, never a red dot.
+    - lib/watchers.ts `removeWatcher` reads with `mustRead` (rule 316): a list that couldn't be read is not written back short.
+    Test: scripts/test-asks-first.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

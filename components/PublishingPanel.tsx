@@ -4,9 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import Panel from "./ui/Panel";
 import { SetRow } from "./settings/SetRow";
-import { IconCheck, IconTrash } from "./icons";
+import { IconCheck } from "./icons";
 import { useMission } from "./store";
 import { connectedSays } from "@/lib/settingsSaysRules";
+import RemoveButton from "./ui/RemoveButton";
 
 interface TargetStatus {
   configured: boolean;
@@ -57,14 +58,7 @@ function SaveRow({
         <IconCheck width={14} height={14} /> Save connection
       </motion.button>
       {stored && (
-        <button
-          onClick={onClear}
-          disabled={saving}
-          aria-label={clearLabel}
-          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border border-line text-ink-faint transition-colors hover:bg-white/[0.06] hover:text-neon-rose"
-        >
-          <IconTrash width={14} height={14} />
-        </button>
+        <RemoveButton always verb="Remove" disabled={saving} what={clearLabel} onRemove={onClear} />
       )}
     </div>
   );
@@ -203,7 +197,7 @@ export default function PublishingPanel() {
               canSave={Boolean(site.trim() && username.trim() && appPassword.trim())}
               stored={Boolean(status?.wordpress.stored)}
               saving={saving}
-              clearLabel="Remove WordPress connection"
+              clearLabel="the WordPress connection"
             />
         </SetRow>
 
@@ -239,7 +233,7 @@ export default function PublishingPanel() {
               canSave={Boolean(ghostSite.trim() && ghostKey.trim())}
               stored={Boolean(status?.ghost.stored)}
               saving={saving}
-              clearLabel="Remove Ghost connection"
+              clearLabel="the Ghost connection"
             />
         </SetRow>
 
@@ -283,7 +277,7 @@ export default function PublishingPanel() {
               canSave={Boolean(wfToken.trim() && wfCollection.trim())}
               stored={Boolean(status?.webflow.stored)}
               saving={saving}
-              clearLabel="Remove Webflow connection"
+              clearLabel="the Webflow connection"
             />
         </SetRow>
       </div>

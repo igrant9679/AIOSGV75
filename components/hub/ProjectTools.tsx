@@ -10,6 +10,7 @@ import { launchSurface, LAUNCH_SURFACE_META, LAUNCH_SURFACE_ORDER, type LaunchSu
 import { Chip, ago, SourcePill } from "./common";
 import { SmallButton, sessionsPost } from "./SessionPanel";
 import { SESSION_TOOL_IDS, toolLabel, toolShort, type SessionTool } from "@/lib/sessionTools";
+import RemoveButton from "../ui/RemoveButton";
 
 /**
  * Projects page tools: filters you can save ("open sessions on Legion7"),
@@ -120,9 +121,7 @@ export function useSessionFilter(hub: HubSnapshot | null) {
           <Chip active={JSON.stringify(x.filter) === JSON.stringify(filter)} onClick={() => setFilter(x.filter)} title="Saved filter">
             {x.name}
           </Chip>
-          <button type="button" onClick={() => persist(saved.filter((y) => y.name !== x.name))} title="Remove this saved filter" className="cursor-pointer px-1 font-mono text-[10px] text-ink-faint hover:text-ink">
-            ✕
-          </button>
+          <RemoveButton always size={11} verb="Remove" what={`the saved filter ${x.name}`} onRemove={() => persist(saved.filter((y) => y.name !== x.name))} />
         </span>
       ))}
     </div>

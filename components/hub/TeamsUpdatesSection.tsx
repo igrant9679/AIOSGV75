@@ -10,6 +10,7 @@ import { WhyNot } from "./DraftCard";
 import { SmallButton } from "./SessionPanel";
 import StandingWishes, { SayLink } from "./StandingWishes";
 import { agentInput, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
+import RemoveButton from "../ui/RemoveButton";
 
 type Source = { kind: "commits" | "latest" | "since" | "help"; repo: string; branch: string; path?: string; pattern?: string };
 type Stream = { id: string; name: string; app: string; target?: "teams" | "site"; forums?: string[]; area?: string; areaShown?: string | null; areaFrom?: "you" | "repository" | null; routeProblem?: string | null; chatId: string; chatName: string; sources: Source[]; schedule: { weekday: number; time: string; tz: string }; enabled: boolean; lastPostAt?: number; lastEmailAt?: number; avoid: string[]; test?: boolean; nextSlot: number; since: number; auto?: { on: boolean; quietMin: number; gapHours: number }; email?: { account?: string; people: Person[] } };
@@ -261,7 +262,7 @@ function EmailBox({ s, v, busy, save }: { s: Stream; v: View | null; busy: strin
             <span key={p.address} className="flex items-center gap-1.5">
               <input type="checkbox" disabled={!!busy} checked={p.on} onChange={(e) => put(people.map((x) => (x.address === p.address ? { ...x, on: e.target.checked } : x)))} />
               {p.name ? `${p.name} (${p.address})` : p.address}
-              <button type="button" className="text-ink-faint hover:text-ink" title="Remove" disabled={!!busy} onClick={() => put(people.filter((x) => x.address !== p.address))}>{"\u00d7"}</button>
+              <RemoveButton always size={12} verb="Remove" what={p.name || p.address} disabled={!!busy} onRemove={() => put(people.filter((x) => x.address !== p.address))} />
             </span>
           ))}
         </div>

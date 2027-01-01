@@ -7,6 +7,7 @@ import Panel from "../ui/Panel";
 import { frontSay } from "@/lib/fleetSaysRules";
 import { SmallButton } from "./SessionPanel";
 import { ago } from "./common";
+import RemoveButton from "../ui/RemoveButton";
 
 /** Fleet → Web front (rule 55): this machine's connection to the hosted web front, its switch, and sign-in passkeys. */
 
@@ -108,9 +109,7 @@ export default function WebFrontPanel() {
                   <SmallButton disabled={busy} onClick={() => void act({ action: "share" }, (r) => `Sent to ${r.sent?.length ? r.sent.join(", ") : "no machine"}.${r.failed?.length ? ` Not sent: ${r.failed.join("; ")}` : ""}`)} title="Pass this address and key to your other machines over your own network, so a backup can stand in when the master is off. A machine must allow changes from your other machines to accept it. The primary machine (your Work home) also does this by itself every 10 minutes, except for machines you disconnected on purpose.">
                     Send to my other machines
                   </SmallButton>
-                  <SmallButton disabled={busy} onClick={() => void act({ action: "disconnect" }, () => "Disconnected on this machine.")}>
-                    Disconnect
-                  </SmallButton>
+                  <RemoveButton words verb="Disconnect" ask="Disconnect this machine?" what="this machine from the web front" disabled={busy} onRemove={() => act({ action: "disconnect" }, () => "Disconnected on this machine.")} />
                 </>
               )}
             </div>
@@ -132,9 +131,7 @@ export default function WebFrontPanel() {
                     <li key={p.id} className="flex items-center gap-2">
                       <span className="text-ink">{p.name}</span>
                       <span>added {ago(p.addedAt)} ago</span>
-                      <button className="underline" disabled={busy} onClick={() => void act({ action: "remove-passkey", id: p.id }, () => "Removed. Your other machines drop it too, within a minute of being connected.")}>
-                        remove
-                      </button>
+                      <RemoveButton words look="underline" verb="Remove" what={`the passkey ${p.name}`} disabled={busy} onRemove={() => act({ action: "remove-passkey", id: p.id }, () => "Removed. Your other machines drop it too, within a minute of being connected.")} />
                     </li>
                   ))}
                 </ul>

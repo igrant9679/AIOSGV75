@@ -9,10 +9,12 @@ import Panel from "./ui/Panel";
 import Nothing from "./ui/Nothing";
 import RemoveButton from "./ui/RemoveButton";
 import WeekAhead from "./hub/WeekAhead";
+import OnOff from "./ui/OnOff";
 import StatusOrb from "./ui/StatusOrb";
 import RingGauge from "./ui/RingGauge";
 import { nextWords, whenWords, type ScheduleChange } from "@/lib/scheduleChangeRules";
 import ScheduleForm from "./hub/ScheduleForm";
+import { watchWords } from "@/lib/watchWords";
 import { atWorkText, lastRunFailed, lastRunText, runWaits, shownSchedules, type SchedulesAnswer, type ShownSchedules } from "@/lib/scheduleRules";
 
 const accentVar = (a: Accent): CSSProperties => ({ "--page-accent": ACCENTS[a].base }) as CSSProperties;
@@ -68,10 +70,6 @@ function rel(ts: number, now: number): string {
   if (d < 86_400_000) return `in ${Math.round(d / 3_600_000)}h`;
   return `in ${Math.round(d / 86_400_000)}d`;
 }
-
-/** On, or not: green, or no colour at all. Red is for what went wrong (rule 359). */
-const OnOff = ({ on }: { on: boolean }) =>
-  on ? <StatusOrb accent="lime" pulsing={false} size={7} /> : <span aria-hidden className="inline-flex h-[7px] w-[7px] rounded-full border" style={{ borderColor: "var(--color-ink-faint)" }} />;
 
 const CardButton = ({ says, of, press, disabled, id }: { says: string; of: string; press: () => void; disabled?: boolean; id?: string }) => (
   <button type="button" id={id} onClick={press} disabled={disabled} aria-label={`${says}: ${of}`} className="small-btn cursor-pointer rounded-md border border-line px-2 py-1 font-mono text-[10px] text-ink-dim transition-colors hover:bg-white/[0.06] disabled:cursor-default disabled:opacity-40">
@@ -350,7 +348,7 @@ export default function ScheduleSection() {
             {watchers.map((w) => (
               <div key={w.id} className="rounded-xl border border-line bg-white/[0.02] p-3" style={{ borderLeft: `3px solid ${ACCENTS.amber.base}` }}>
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-[11px] text-neon-amber">{w.type}</span>
+                  <span className="font-mono text-[11px] text-neon-amber">{watchWords(w.type)}</span>
                   <OnOff on={w.enabled} />
                 </div>
                 <p className="pt-1 text-sm font-semibold text-ink">{w.name}</p>

@@ -10,6 +10,7 @@ import { SmallButton } from "./SessionPanel";
 import StandingWishes, { SayLink } from "./StandingWishes";
 import { agentInput, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
 import { useTabInAddress } from "./useTabInAddress";
+import RemoveButton from "../ui/RemoveButton";
 
 type Draft = { id: string; client: string; week: string; at: number; subject?: string; text?: string; quiet?: boolean; error?: string; facts: number; sentAt?: number; sentTo?: string; edited?: boolean };
 type View = {
@@ -41,7 +42,7 @@ function DraftCard({ d, to0, busy, run, bare }: { bare?: boolean; d: Draft; to0:
         {d.text && !d.sentAt && <SayLink draft={`pulse:${d.id}`} />}
         {d.text && <SmallButton onClick={() => setEditing(!editing)}>{editing ? "Done editing" : "Edit"}</SmallButton>}
         {d.text && <SmallButton onClick={() => void navigator.clipboard?.writeText(`${subject}\n\n${text}`)}>Copy</SmallButton>}
-        <SmallButton disabled={!!busy} onClick={() => void run(`rm${d.id}`, { action: "remove", id: d.id }, () => "Removed.")}>Remove</SmallButton>
+        <RemoveButton words verb="Remove" disabled={!!busy} what={`the update for ${d.client}`} onRemove={() => run(`rm${d.id}`, { action: "remove", id: d.id }, () => "Removed.")} />
       </div>
       {d.quiet && <p className="px-4 py-3 text-[13px] text-ink-faint">A quiet week: nothing in GitHub, Work or session notes for {d.client}, so no draft.</p>}
       {d.error && <p className="px-4 py-3 text-[13px]" style={ROSE}>{d.error}</p>}

@@ -10,8 +10,8 @@ import Avatar from "./Avatar";
 import ChatThread from "./chat/ChatThread";
 import Composer from "./chat/Composer";
 import AgentLog from "./AgentLog";
-import { IconTrash } from "./icons";
 import { useMission, runControllers } from "./store";
+import RemoveButton from "./ui/RemoveButton";
 
 const CHAT_ID = "auto";
 
@@ -184,14 +184,7 @@ export default function AutoSection() {
               {readyModels} models in pool
               {benched.length > 0 && <span className="text-neon-amber"> · {benched.length} benched</span>}
             </span>
-            <button
-              onClick={() => clearChat(CHAT_ID)}
-              title="Clear chat"
-              aria-label="Clear chat"
-              className="cursor-pointer rounded-lg p-1.5 text-ink-faint transition-colors hover:bg-white/[0.06] hover:text-neon-rose"
-            >
-              <IconTrash width={14} height={14} />
-            </button>
+            <RemoveButton always verb="Clear" ask="Clear the chat?" what="this chat" title="Clear chat" onRemove={() => clearChat(CHAT_ID)} />
           </div>
         }
       >

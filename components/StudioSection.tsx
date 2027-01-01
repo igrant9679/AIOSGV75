@@ -7,7 +7,8 @@ import { ACCENTS, type Accent } from "@/lib/accents";
 import Panel from "./ui/Panel";
 import StatusOrb from "./ui/StatusOrb";
 import EmptyState from "./ui/EmptyState";
-import { IconStudio, IconSpark, IconTrash, IconMic, IconRocket } from "./icons";
+import RemoveButton from "./ui/RemoveButton";
+import { IconStudio, IconSpark, IconMic, IconRocket } from "./icons";
 import { useMission } from "./store";
 import { ofNet } from "@/lib/pageNet";
 
@@ -386,7 +387,7 @@ export default function StudioSection() {
                   {/* meta row */}
                   <div className="flex flex-col gap-1.5 p-3">
                     <p className="line-clamp-2 text-[11px] leading-4 text-ink-dim">{item.prompt}</p>
-                    <div className="flex items-center gap-2 font-mono text-[9px] text-ink-faint">
+                    <div className="flex flex-wrap items-center gap-2 font-mono text-[9px] text-ink-faint">
                       <span className="rounded bg-white/[0.05] px-1.5 py-0.5">{item.provider}</span>
                       {item.meta.size && <span>{item.meta.size}</span>}
                       {item.meta.voice && <span>{item.meta.voice}</span>}
@@ -402,13 +403,7 @@ export default function StudioSection() {
                             ↓
                           </a>
                         )}
-                        <button
-                          onClick={() => remove(item.id)}
-                          aria-label="Delete"
-                          className="cursor-pointer rounded p-1 text-ink-faint transition-colors hover:bg-white/[0.06] hover:text-neon-rose"
-                        >
-                          <IconTrash width={12} height={12} />
-                        </button>
+                        <RemoveButton always size={12} what={`“${item.prompt.length > 60 ? `${item.prompt.slice(0, 60)}…` : item.prompt}”`} onRemove={() => remove(item.id)} />
                       </div>
                     </div>
                   </div>

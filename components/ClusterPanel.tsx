@@ -4,9 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import Panel from "./ui/Panel";
 import StatusOrb from "./ui/StatusOrb";
-import { IconCheck, IconTrash } from "./icons";
+import { IconCheck } from "./icons";
 import { useMission } from "./store";
 import { groupSays } from "@/lib/settingsSaysRules";
+import RemoveButton from "./ui/RemoveButton";
 
 type Role = "primary" | "backup" | "workstation";
 interface NodeView {
@@ -219,14 +220,14 @@ export default function ClusterPanel() {
                   </p>
                 </div>
                 {!n.self && (
-                  <button
-                    onClick={() => post({ action: "retire", host: n.host }, `Retired ${n.label || n.host} — it won't rejoin the group`)}
-                    aria-label={`Retire ${n.label || n.host}`}
+                  <RemoveButton
+                    words
+                    verb="Retire"
+                    ask="Out of the group for good?"
+                    what={n.label || n.host}
+                    onRemove={() => post({ action: "retire", host: n.host }, `Retired ${n.label || n.host} — it won't rejoin the group`)}
                     title="Retire this machine (decommissioned): removes it from the group and keeps it out — it can't rejoin or become master. Undo by deleting its entry in Agentic OS/Cluster/retired.json."
-                    className="cursor-pointer rounded p-1 text-ink-faint transition-colors hover:text-neon-rose"
-                  >
-                    <IconTrash width={13} height={13} />
-                  </button>
+                  />
                 )}
               </div>
             ))}

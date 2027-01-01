@@ -18,6 +18,7 @@ import { WorkRouting } from "./WorkRouting";
 import { Chip, ago } from "./common";
 import { SmallButton } from "./SessionPanel";
 import { useParts } from "./useParts";
+import RemoveButton from "../ui/RemoveButton";
 
 interface View {
   tasks: RepoTask[];
@@ -782,9 +783,7 @@ function LevelupPanel({ lu, places, act, busy, note }: { lu: LuView; places: Rec
               {busy === "lu-sync" ? "Checking…" : "Check now"}
             </SmallButton>
             <SmallButton onClick={() => setOpen(!open)}>{open ? "Hide areas" : "Areas"}</SmallButton>
-            <SmallButton onClick={() => void act("lu-off", { action: "levelup-disconnect" }, () => "Disconnected from LevelUp. Make a new key there to connect again.")} disabled={!!busy} title="Forget the key on this machine">
-              Disconnect
-            </SmallButton>
+            <RemoveButton words verb="Disconnect" ask="Forget the key?" what="LevelUp" disabled={!!busy} onRemove={() => act("lu-off", { action: "levelup-disconnect" }, () => "Disconnected from LevelUp. Make a new key there to connect again.")} title="Forget the key on this machine" />
           </div>
         ) : (
           <>

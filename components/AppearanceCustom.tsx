@@ -12,6 +12,7 @@ import { menuNow } from "@/lib/menuGroups";
 import { COLOR_KEYS, FONT_SUGGESTIONS, arrangeGroup, arrangeGroups, cleanLook, type ColorKey, type CustomLook, type LookBackground, type LookMenu, type SavedLook } from "@/lib/lookCustom";
 import { sanitizeAppearance, type ThemeChoice } from "@/lib/appearance";
 import { FLEET_FOLLOW_KEY, checkFleetLook, followsFleet, markApplied } from "./FleetLookSync";
+import RemoveButton from "./ui/RemoveButton";
 
 /**
  * Appearance → the custom layer (lib/lookCustom.ts): any colour, installed font, exact sizes, background,
@@ -425,9 +426,7 @@ export default function AppearanceCustom() {
                   <button type="button" className={btn} onClick={() => { applySnapshot(s); say(`Applied “${s.name}”.`); }}>
                     Apply
                   </button>
-                  <button type="button" className={btn} onClick={() => { const list = saved.filter((x) => x.name !== s.name); writeSavedLooks(list); setSaved(list); }} aria-label={`Delete ${s.name}`}>
-                    Delete
-                  </button>
+                  <RemoveButton words look={btn} what={`the look ${s.name}`} onRemove={() => { const list = saved.filter((x) => x.name !== s.name); writeSavedLooks(list); setSaved(list); }} />
                 </div>
               ))}
             </div>

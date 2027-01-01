@@ -13,6 +13,7 @@ import WriteBox from "@/components/ui/WriteBox";
 import { afterSent } from "@/lib/keptWords";
 import { teamSays } from "@/lib/commandSaysRules";
 import { useWords } from "@/components/ui/useWords";
+import RemoveButton from "../ui/RemoveButton";
 
 interface Progress {
   status: string;
@@ -186,9 +187,7 @@ export default function TeamPanel({ hub }: { hub: HubSnapshot | null }) {
             ))}
             <span className="flex-1" />
             {count > 0 && (
-              <SmallButton onClick={() => void post({ action: "clear" }).then(load)} title="Clear finished messages from the channel (the teammates' sessions are kept)">
-                Clear
-              </SmallButton>
+              <RemoveButton words verb="Clear" what="the finished messages" onRemove={() => post({ action: "clear" }).then(load)} title="Clear finished messages from the channel (the teammates' sessions are kept)" />
             )}
             <span className="text-ink-faint">Ctrl+Enter</span>
             <button
@@ -305,9 +304,7 @@ function MemberForm({ hub, initial, onClose, onSaved }: { hub: HubSnapshot | nul
                 New session
               </SmallButton>
             )}
-            <SmallButton onClick={() => void post({ action: "remove", id: initial.id }).then(onSaved).then(onClose)} title="Remove from the team (its sessions are kept)">
-              Remove
-            </SmallButton>
+            <RemoveButton words verb="Remove" what={`${initial.name || "the teammate"} from the team`} onRemove={() => post({ action: "remove", id: initial.id }).then(onSaved).then(onClose)} title="Remove from the team (its sessions are kept)" />
           </>
         )}
       </div>

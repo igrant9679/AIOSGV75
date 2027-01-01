@@ -9,7 +9,8 @@ import Avatar, { type AvatarKind } from "./Avatar";
 import StatusOrb from "./ui/StatusOrb";
 import EmptyState from "./ui/EmptyState";
 import { useMission } from "./store";
-import { IconPlus, IconTrash, IconCheck } from "./icons";
+import RemoveButton from "./ui/RemoveButton";
+import { IconPlus, IconCheck } from "./icons";
 
 const inputCls =
   "h-9 w-full rounded-lg border border-line bg-panel-2 px-3 font-mono text-[11.5px] text-ink outline-none placeholder:text-ink-faint focus:border-line-bright";
@@ -231,13 +232,7 @@ export default function EvalsSection() {
                 <div className="flex items-center gap-2">
                   <StatusOrb accent="violet" pulsing={false} size={6} />
                   <p className="min-w-0 flex-1 truncate text-xs font-semibold text-ink">{c.name}</p>
-                  <button
-                    onClick={() => fetch(`/api/evals?caseId=${c.id}`, { method: "DELETE" }).then(poll)}
-                    aria-label={`Delete case ${c.name}`}
-                    className="cursor-pointer rounded p-1 text-ink-faint transition-colors hover:text-neon-rose"
-                  >
-                    <IconTrash width={12} height={12} />
-                  </button>
+                  <RemoveButton always size={12} what={`the test case ${c.name}`} onRemove={() => fetch(`/api/evals?caseId=${c.id}`, { method: "DELETE" }).then(poll)} />
                 </div>
                 <p className="mt-1 line-clamp-2 font-mono text-[9.5px] leading-4 text-ink-faint">{c.prompt}</p>
               </div>

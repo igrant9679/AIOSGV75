@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 1 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 January 2027",
-  version: "6.62",
+  version: "6.63",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Nothing is deleted at one tap (1 Jan)",
+    intro: "In 34 places one press on a small bin, ✕ or Remove deleted something for good, easily done with a finger on a phone (rule 360). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "Every bin asks first", date: "1 Jan", what: "The first press turns it into a red question, the second one does it. A double tap doesn't count, and left alone it goes back after four seconds. It covers articles, pictures, test cases, watchers, models, agents, workspaces, stored keys, publishing connections, chats, teammates, people an update is emailed to, passkeys, test accounts and the devices that get notifications." },
+      { name: "Retiring a machine", date: "1 Jan", what: "It was a bin beside the machine's name. It is now a button that says **Retire** and asks whether it may leave the group for good, for a retired machine doesn't come back by itself." },
+      { name: "Watchers in plain words", date: "1 Jan", what: "On Missions a watcher says what it waits for in words, and one that is switched off no longer has a red dot." },
+    ],
+  },
   {
     title: "Change a schedule where it stands (1 Jan)",
     intro: "The Schedule page showed when things run by themselves, but another time meant deleting the schedule and making it again on Missions (rule 359). Built and tested on 1 January, not released yet.",
@@ -2399,6 +2408,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.63: nothing that is kept is deleted at one press; every bin asks first, and a test refuses a new one that doesn't (rule 360)." },
   { date: "1 Jan 2027", change: "6.62: a schedule's time, day, destination and text are changed where it stands, and deleting one asks first (rule 359)." },
   { date: "1 Jan 2027", change: "6.61: a website that keeps going down is told once as one matter, with its times ready to copy (rule 358)." },
   { date: "1 Jan 2027", change: "6.60: a ready-made report opens on its own page and counts only real sessions; Tasks, Appearance and Tools are short on a phone (rule 357)." },

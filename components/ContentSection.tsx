@@ -9,7 +9,8 @@ import Markdown from "./Markdown";
 import StatusOrb from "./ui/StatusOrb";
 import EmptyState from "./ui/EmptyState";
 import RingGauge from "./ui/RingGauge";
-import { IconRocket, IconTrash, IconCheck, IconSpark, IconStudio } from "./icons";
+import RemoveButton from "./ui/RemoveButton";
+import { IconRocket, IconCheck, IconSpark, IconStudio } from "./icons";
 import { useMission } from "./store";
 import { ofNet } from "@/lib/pageNet";
 
@@ -294,9 +295,7 @@ export default function ContentSection() {
                   {item.publishedUrl && (
                     <a href={item.publishedUrl} target="_blank" rel="noreferrer" className="cursor-pointer rounded p-1 text-ink-faint hover:text-neon-cyan" aria-label="Open published post">↗</a>
                   )}
-                  <button onClick={() => remove(item.id)} aria-label="Delete article" className="cursor-pointer rounded p-1 text-ink-faint transition-colors hover:text-neon-rose">
-                    <IconTrash width={13} height={13} />
-                  </button>
+                  <RemoveButton always size={13} what={`the article “${item.title || item.keyword}”`} onRemove={() => remove(item.id)} />
                 </div>
 
                 {/* detail */}

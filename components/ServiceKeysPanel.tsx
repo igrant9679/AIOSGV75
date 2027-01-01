@@ -4,9 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import Panel from "./ui/Panel";
 import { SetRow } from "./settings/SetRow";
-import { IconCheck, IconTrash } from "./icons";
+import { IconCheck } from "./icons";
 import { useMission } from "./store";
 import { connectedSays } from "@/lib/settingsSaysRules";
+import RemoveButton from "./ui/RemoveButton";
 
 interface ServiceStatus {
   id: string;
@@ -147,14 +148,7 @@ export default function ServiceKeysPanel() {
                 <IconCheck width={14} height={14} /> Save
               </motion.button>
               {s.stored && (
-                <button
-                  onClick={() => clear(s.id, s.label)}
-                  disabled={saving === s.id}
-                  aria-label={`Remove stored ${s.label} key`}
-                  className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line text-ink-faint transition-colors hover:bg-white/[0.06] hover:text-neon-rose"
-                >
-                  <IconTrash width={14} height={14} />
-                </button>
+                <RemoveButton always verb="Remove" disabled={saving === s.id} what={`the stored ${s.label} key`} onRemove={() => clear(s.id, s.label)} />
               )}
             </div>
             </div>

@@ -10,8 +10,8 @@ import StatusOrb from "./ui/StatusOrb";
 import Avatar from "./Avatar";
 import ChatThread from "./chat/ChatThread";
 import Composer from "./chat/Composer";
-import { IconTrash } from "./icons";
 import { useMission, runControllers } from "./store";
+import RemoveButton from "./ui/RemoveButton";
 
 const CHAT_ID = "claude";
 
@@ -219,17 +219,17 @@ export default function ClaudeConsole({ heightClass = "h-[calc(100dvh-21rem)] mi
           <span className="font-mono text-[10px] text-ink-dim">
             {sessionId ? `session ${sessionId.slice(0, 8)}` : "new session"}
           </span>
-          <button
-            onClick={() => {
+          <RemoveButton
+            always
+            verb="Clear"
+            ask="Clear the chat?"
+            what="this chat and start a new session"
+            title="Clear chat / new session"
+            onRemove={() => {
               clearChat(CHAT_ID);
               addEvent("CLAUDE", "Chat cleared — fresh session", "violet");
             }}
-            title="Clear chat / new session"
-            aria-label="Clear chat and start new session"
-            className="cursor-pointer rounded-lg p-1.5 text-ink-faint transition-colors hover:bg-white/[0.06] hover:text-neon-rose"
-          >
-            <IconTrash width={14} height={14} />
-          </button>
+          />
         </div>
       }
     >

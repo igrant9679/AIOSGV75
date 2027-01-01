@@ -6,6 +6,7 @@ import Panel from "../ui/Panel";
 import { fallbackSay } from "@/lib/fleetSaysRules";
 import { ACCENTS } from "@/lib/accents";
 import { SmallButton } from "./SessionPanel";
+import RemoveButton from "../ui/RemoveButton";
 
 interface Agent {
   id: string;
@@ -274,9 +275,7 @@ export default function AgentsFallbackPanel() {
                   <SmallButton onClick={() => void test(a.id)} disabled={t?.busy || !a.installed} title="Start it and open a session, without sending anything">
                     {t?.busy ? "Testing…" : "Test"}
                   </SmallButton>
-                  <SmallButton onClick={() => void saveAgents(agents.filter((x) => x.id !== a.id))} title="Remove from this machine">
-                    ✕
-                  </SmallButton>
+                  <RemoveButton words verb="Remove" what={`${a.label} from this machine`} onRemove={() => saveAgents(agents.filter((x) => x.id !== a.id))} />
                 </div>
                 {t?.detail && (
                   <p className="text-[10px] leading-4" style={{ color: t.ok ? ACCENTS.lime.base : ACCENTS.amber.base }}>
