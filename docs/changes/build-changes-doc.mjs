@@ -184,7 +184,7 @@ const SECTIONS = [
   },
   {
     title: "Two pages that lost your look (1 Jan)",
-    intro: "**Schedule** and **Analytics** came up in the old dark look, with the old menu, from the day after every update on (rule 337). Built and tested on 1 January, not released yet.",
+    intro: "**Schedule** and **Analytics** came up in the old dark look, with the old menu, from the day after every update on (rule 337). Built, tested and put live by Autopilot on 1 January (f6f53fd).",
     items: [
       { name: "Why it happened", date: "1 Jan", what: "These two pages had the day of the update written into them. When your clock said another day, the browser rebuilt the whole page and dropped your look on the way." },
       { name: "What changed", date: "1 Jan", what: "Both pages now write their days in your browser. If any page ever has to be rebuilt again, your colours, fonts and menu stay." },
