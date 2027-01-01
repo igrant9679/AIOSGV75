@@ -18,8 +18,8 @@ import {
   type ProjectSource,
   type TitleSource,
 } from "./projectNames";
-import { codexHead, codexOpen, isStepResult, overCodex, readCodexText } from "./codexFile";
-import { CODEX_ASKS, codexSaid, directStatus, type DirectSession, type DirectTurn } from "./directRules";
+import { codexHead, codexOpen, isStepResult, overCodex } from "./codexFile";
+import { asksOn, CODEX_ASKS, CODEX_ASKS_ON, codexHelper, codexSaid, codexWrote, directStatus, type DirectSession, type DirectTurn } from "./directRules";
 import { isProjectDirOf, livesIn } from "./folderRules";
 import { geminiFiles, readGemini } from "./geminiChats";
 import { launchSurface } from "./launchSurface";
@@ -65,7 +65,6 @@ import { vaultInfo } from "./vault";
  */
 
 export type { SessionTool } from "./sessionTools";
-export { readCodexText };
 export type SessionStatus = "running" | "waiting" | "idle" | "ended";
 
 export interface SessionSummary {
@@ -164,6 +163,8 @@ interface CachedEntry {
   last?: DirectTurn;
   /** that it ended is a guess from a pause (Gemini CLI) */
   unsure?: true;
+  /** a conversation of one of Codex's own helpers: kept so it isn't read again, and never listed */
+  helper?: true;
   /** usage samples for trailing-window meters: [ts, tokens] */
   samples?: [number, number][];
   /** claude / glm: read since rule 248, so `summary.cwd` is where the session lives now, not where it began */
@@ -553,6 +554,9 @@ function compactSamples(samples: [number, number][]): [number, number][] {
 
 /** What a Codex session's lines add up to; kept between two readings of the same file (rules 287, 361). */
 interface CodexSums {
+  /** its own first line was read: a session that began as a copy of another has that one's after it */
+  met?: true;
+  helper?: true;
   id: string;
   cwd: string;
   startedAt: number;
@@ -572,9 +576,13 @@ interface CodexSums {
   steps: Map<string, { name: string; input: unknown; at: number }>;
   calls: number;
   said: string;
+  /** what it asked while it worked on, until somebody says something */
+  asks: string;
+  /** an error of this turn, in its words */
+  wrong: string;
   last?: DirectTurn;
 }
-type CodexSummary = Pick<CachedEntry, "summary" | "rateLimits" | "samples" | "days" | "pending" | "asking" | "last"> & { openTurn: boolean };
+type CodexSummary = Pick<CachedEntry, "summary" | "rateLimits" | "samples" | "days" | "pending" | "asking" | "last" | "helper"> & { openTurn: boolean };
 const MOST_SAID = 12_000;
 
 function codexSum(s: CodexSums, line: string): void {
@@ -603,6 +611,9 @@ function codexSum(s: CodexSums, line: string): void {
   at(ts);
   const p = o.payload ?? {};
   if (o.type === "session_meta") {
+    if (s.met) return;
+    s.met = true;
+    if (codexHelper(p)) s.helper = true;
     if (typeof p.id === "string") s.id = p.id;
     if (typeof p.cwd === "string") s.cwd = p.cwd;
     if (typeof p.originator === "string") s.origin = p.originator;
@@ -616,30 +627,35 @@ function codexSum(s: CodexSums, line: string): void {
       markLine(s.work, ts, "prompt");
       if (!s.firstPrompt) s.firstPrompt = prompt;
       if (!s.openTurn) s.began = ts;
+      s.asks = "";
     }
   } else if (o.type === "response_item" && p.type === "message" && p.role === "assistant") {
-    const t = textOf(p.content).trim();
+    const t = codexWrote(textOf(p.content).trim());
     if (t) s.said = t.slice(-MOST_SAID);
   } else if (o.type === "response_item" && /call$/.test(String(p.type))) {
     // shell / patch tool calls: arguments (function_call) or input (custom_tool_call)
     const raw = typeof p.arguments === "string" ? p.arguments : typeof p.input === "string" ? p.input : "";
     if (raw && s.touched.length < 600) s.touched.push(...pathsIn(raw).slice(0, 8));
     s.calls++;
+    if (p.name === CODEX_ASKS_ON) s.asks = asksOn(raw);
     if (typeof p.call_id === "string") s.steps.set(p.call_id, { name: String(p.name ?? p.type), input: p.name === CODEX_ASKS ? raw : undefined, at: ts });
   } else if (o.type === "event_msg") {
     if (p.type === "task_started") {
       s.openTurn = true;
       s.began = ts;
       s.calls = 0;
-      s.said = "";
+      s.said = s.wrong = "";
       s.steps.clear();
       s.last = undefined;
     }
+    if (p.type === "error" && typeof p.message === "string") s.wrong = p.message;
     if (p.type === "task_complete" || p.type === "turn_aborted") {
-      const wrong = (p.error as { message?: unknown } | undefined)?.message;
-      const text = typeof p.last_agent_message === "string" && p.last_agent_message.trim() ? p.last_agent_message.trim().slice(-MOST_SAID) : s.said;
+      const own = (p.error as { message?: unknown } | undefined)?.message;
+      // an error on the way counts only when nothing was said after all: it tries again by itself
+      const wrong = typeof own === "string" ? own : p.type === "task_complete" && s.wrong && !p.last_agent_message ? s.wrong : undefined;
+      const text = typeof p.last_agent_message === "string" && p.last_agent_message.trim() ? codexWrote(p.last_agent_message.trim()).slice(-MOST_SAID) || s.said : s.said;
       const stopped = p.type === "turn_aborted" || typeof wrong === "string";
-      s.last = { at: ts, ...(s.began ? { began: s.began } : {}), text: typeof wrong === "string" ? wrong.slice(0, 2_000) : stopped ? "" : text, calls: s.calls, ...(stopped ? { stopped: true as const } : {}) };
+      s.last = { at: ts, ...(s.began ? { began: s.began } : {}), text: typeof wrong === "string" ? wrong.slice(0, 2_000) : stopped ? "" : text, calls: s.calls, ...(stopped ? { stopped: true as const } : {}), ...(s.asks && !stopped ? { asks: s.asks } : {}) };
       s.openTurn = false;
       s.steps.clear();
     }
@@ -686,6 +702,7 @@ function codexSummary(s: CodexSums): CodexSummary {
       origin: s.origin,
     },
     rateLimits: s.rateLimits,
+    ...(s.helper ? { helper: true as const } : {}),
     openTurn: s.openTurn,
     ...(s.openTurn && s.steps.size ? { pending: true as const } : {}),
     ...(asked && ask ? { asking: { at: ask.at, text: asked.text, options: asked.options } } : {}),
@@ -699,7 +716,7 @@ async function parseCodex(file: string): Promise<CodexSummary> {
   const r = await overCodex({
     name: "codex-sums",
     file,
-    fresh: (): CodexSums => ({ id: idFromFile(file), cwd: "", startedAt: 0, updatedAt: 0, firstPrompt: "", userTurns: 0, openTurn: false, samples: [], touched: [], work: freshClock(), began: 0, steps: new Map(), calls: 0, said: "" }),
+    fresh: (): CodexSums => ({ id: idFromFile(file), cwd: "", startedAt: 0, updatedAt: 0, firstPrompt: "", userTurns: 0, openTurn: false, samples: [], touched: [], work: freshClock(), began: 0, steps: new Map(), calls: 0, said: "", asks: "", wrong: "" }),
     take: (s, line) => (line ? codexSum(s, line) : undefined),
     lastAt: (s) => s.updatedAt,
     done: codexSummary,
@@ -997,7 +1014,7 @@ export async function sessionsSnapshot(): Promise<SessionsSnapshot> {
     }
     done++;
     const s = e.summary;
-    if (s.tool === "gemini" && !s.userTurns) continue;
+    if (e.helper || (s.tool === "gemini" && !s.userTurns)) continue;
     let status: SessionStatus;
     let liveName: string | undefined;
     if (s.tool === "claude") {
@@ -1010,7 +1027,11 @@ export async function sessionsSnapshot(): Promise<SessionsSnapshot> {
       const held = s.tool === "codex" ? codex.state(s.id) : undefined;
       // a run that Daedalus or a script started is over when it is quiet; one somebody sits at may be building for a long time
       if (held === undefined && launchSurface(s.origin) === "background") status = e.openTurn && now - lastAt < RUNNING_WINDOW_MS ? "running" : "ended";
-      else status = directStatus({ open: Boolean(e.openTurn) && held !== false, pending: Boolean(e.pending), asking: Boolean(e.asking), held, lastAt, now });
+      else {
+        // that Gemini CLI's turn is over shows in the quiet since its last words; the file is also touched for other things
+        const guess = e.unsure && e.last && !e.last.stopped ? e.last : undefined;
+        status = directStatus({ open: Boolean(e.openTurn) && held !== false, pending: Boolean(e.pending), asking: Boolean(e.asking), held, unsure: guess?.text, lastAt: guess?.at ?? lastAt, now });
+      }
     }
     const named = resolveNames(s, {
       override: names.sessions[s.key],
@@ -1080,7 +1101,7 @@ export async function sessionsSnapshot(): Promise<SessionsSnapshot> {
   for (const z of zcodeSessions(cleanPromptText)) {
     const base = directSummary("zcode", z);
     const named = resolveNames(base, { override: names.sessions[base.key], job: jobTitle(base.firstPrompt, z.startedAt, jobs) });
-    sessions.push({ ...base, ...named, hidden: names.sessions[base.key]?.hidden || undefined, host, status: directStatus({ open: z.open, pending: z.pending, lastAt: z.updatedAt, now }) });
+    sessions.push({ ...base, ...named, hidden: names.sessions[base.key]?.hidden || undefined, host, status: directStatus({ open: z.open, pending: z.pending, asking: Boolean(z.asking), lastAt: z.updatedAt, now }) });
   }
 
   // Hermes: one row per session from its own store. No indexing stubs — the query is the index.
@@ -1171,9 +1192,9 @@ export async function directStates(): Promise<DirectState[]> {
   const out: DirectState[] = [];
   for (const e of Object.values((await readCache()).entries)) {
     const s = e.summary;
-    if ((s.tool === "codex" || s.tool === "gemini") && s.userTurns) out.push({ key: s.key, id: s.id, tool: s.tool, cwd: s.cwd, origin: s.origin, updatedAt: s.updatedAt, open: Boolean(e.openTurn), unsure: e.unsure, last: e.last, asking: e.asking });
+    if ((s.tool === "codex" || s.tool === "gemini") && s.userTurns && !e.helper) out.push({ key: s.key, id: s.id, tool: s.tool, cwd: s.cwd, origin: s.origin, updatedAt: s.updatedAt, open: Boolean(e.openTurn), unsure: e.unsure, last: e.last, asking: e.asking });
   }
-  for (const z of zcodeSessions(cleanPromptText)) out.push({ key: `zcode:${z.id}`, id: z.id, tool: "zcode", cwd: z.cwd, origin: DIRECT_ORIGIN.zcode, updatedAt: z.updatedAt, open: z.open, last: z.last });
+  for (const z of zcodeSessions(cleanPromptText)) out.push({ key: `zcode:${z.id}`, id: z.id, tool: "zcode", cwd: z.cwd, origin: DIRECT_ORIGIN.zcode, updatedAt: z.updatedAt, open: z.open, last: z.last, asking: z.asking });
   return out;
 }
 
