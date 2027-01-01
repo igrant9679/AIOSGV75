@@ -92,7 +92,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `closeIdle.ts` + `claudeLoadRules.ts` (a machine slowed by Claude sessions: the Board's "Close the idle sessions", the owner's tap; rules 98, 118),
   `buildShare.ts` + `buildShareRules.ts` (rules 124, 240: a machine takes the finished build from one that runs it already),
   `rollout.ts` + `rolloutRules.ts` (rule 128: Update all as a staged rollout, the biggest machine first),
-  components/useKeptLook.ts (the look stays when a page is drawn again; rule 337), components/hub/ShortRuns.tsx (the line that says how many small runs a list leaves out; rule 336), `workHoursRules.ts` (in which hours each session was at work, and what the fleet did: days, machines, projects, hours; rule 331; the page part is
+  `buildNoticeRules.ts` + `buildNotices.ts` (has a failed build passed since; rule 338), components/useKeptLook.ts (the look stays when a page is drawn again; rule 337), components/hub/ShortRuns.tsx (the line that says how many small runs a list leaves out; rule 336), `workHoursRules.ts` (in which hours each session was at work, and what the fleet did: days, machines, projects, hours; rule 331; the page part is
   `components/FleetWork.tsx`),
   components/hub/MailRow.tsx (a row of the Email page; rule 335), `mailMatterRules.ts` (which emails are about one matter, and what settles what; rule 334),
   `mailNameRules.ts` (emails whose sender couldn't be read, and how their rows get it back; rule 330),
@@ -5933,6 +5933,18 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - `node scripts/next-day.mjs http://127.0.0.1:3100` opens every page of a built Daedalus 33 days later in another time zone and names the ones
       that are drawn again. Run it after a change to what a page shows first.
     Tests: scripts/test-kept-look.mjs.
+338. **A build that passes again takes its failure notice away.** (2027-01-01: three notices of failed builds stood in the Inbox; all three had passed
+    again 12 to 33 minutes later. GitHub writes when a build fails and never when the next one passes, so rule 334 had nothing to go by.)
+    - lib/buildNoticeRules.ts (pure) reads the subject (`[owner/shop] Run failed: CI - main (1a2b3c4)`) and decides from GitHub's own list of runs:
+      over = the same run passed when it was run again, or a later run of the same workflow, started the same way, on the same branch passed, or the
+      pull request it was for was merged or closed AFTER the build began (a commit on main names the pull request it came from: that says nothing).
+    - lib/buildNotices.ts asks, with the GitHub CLI's sign-ins of the machine the mail is read on. It only reads, only while such a notice is open,
+      each one at most every ten minutes (after six hours hourly, after three days every six hours), an hour's rest when GitHub refuses.
+      No sign-in, no internet, a repository nobody sees: nothing is claimed and the notice stays.
+    - `settleBuilds` (lib/mailAgent.ts) runs in `mailTick` before anything rings. It reads the state again after the answers and closes as rule 334
+      does: `kept` is respected, the all-clear goes only to who was alarmed. What still stands gets `build` and says so in its row and its card.
+    - A list keeps the whole subject of such an email (`keptSubject`): the commit stands at its very end.
+    Tests: scripts/test-build-notices.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

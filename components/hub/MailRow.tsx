@@ -30,6 +30,18 @@ export default function MailRow({ children, meta, main, rest, below }: { childre
   );
 }
 
+export type BuildStands = { at: number; url: string };
+/** Rule 338: a failed build GitHub was asked about, still not repaired: what GitHub says, and the run to look at. */
+export function BuildLine({ build }: { build?: BuildStands }) {
+  if (!build) return null;
+  return (
+    <p className="text-[12px] text-ink-faint">
+      {`It hasn't passed since (GitHub, ${new Date(build.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}). `}
+      <a className="underline" href={build.url} target="_blank" rel="noreferrer">See what failed</a>
+    </p>
+  );
+}
+
 /** A list that shows its first few, and says how many more there are. */
 export function FirstFew<T>({ list, first, row }: { list: T[]; first: number; row: (x: T) => ReactNode }) {
   const [all, setAll] = useState(false);

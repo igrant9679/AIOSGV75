@@ -4,13 +4,13 @@ import { useState } from "react";
 import { groupPending, type PendingGroup } from "@/lib/mailRules";
 import { spanWords } from "@/lib/mailMatterRules";
 import FolderPicker, { useMailFolders, type FolderLists } from "./FolderPicker";
-import MailRow, { FirstFew } from "./MailRow";
+import MailRow, { BuildLine, FirstFew, type BuildStands } from "./MailRow";
 import { SmallButton } from "./SessionPanel";
 
 /** The Email page's Today lists of rule 244: mailboxes that aren't read, mail that may need a look, questions in groups. */
 
 export type MailTroubleRow = { id: string; label: string; since: number; error: string; signIn: boolean };
-export type Look = { id: string; at: number; account: string; from: string; subject: string; kind: "failed" | "unknown" | "unsorted"; why: string };
+export type Look = { id: string; at: number; account: string; from: string; subject: string; kind: "failed" | "unknown" | "unsorted"; why: string; /** rule 338 */ build?: BuildStands };
 export type Pending = { id: string; at: number; account: string; from: string; subject: string; action: { kind: string; folder?: string; why: string }; trial?: boolean };
 type Run = (key: string, body: unknown, done?: (j: Record<string, unknown>) => string) => Promise<Record<string, unknown> | undefined>;
 interface Common {
@@ -136,6 +136,7 @@ export function MailLooks({ list, busy, run, name, makeRule }: Common & { list: 
               <b>{x.subject || "(no subject)"}</b>
               {x.why ? ` · ${x.why}` : ""}
             </p>
+            <BuildLine build={x.build} />
             {x.kind === "unknown" && <p className="text-[12px] text-ink-faint">It says it is important, but you have never written to this sender: check the address before you act on it.</p>}
             {x.kind === "unsorted" && !x.why && <p className="text-[12px] text-ink-faint">Claude gave no answer for this one, so it stayed where it is.</p>}
           </MailRow>
@@ -146,15 +147,15 @@ export function MailLooks({ list, busy, run, name, makeRule }: Common & { list: 
   );
 }
 
-export type OverRow = { id: string; at: number; account: string; from: string; subject: string; overAt: number; says: string };
-/** Rule 334: what a later email settled. Nothing to do here; each leaves after three days. */
+export type OverRow = { id: string; at: number; account: string; from: string; subject: string; overAt: number; says: string; /** rule 338: where GitHub shows it */ url?: string };
+/** Rule 334: what a later email settled, and (rule 338) a failed build that has passed since. Nothing to do here; each leaves after three days. */
 export function MailOver({ list, busy, run, name }: Omit<Common, "makeRule"> & { list: OverRow[] }) {
   if (!list.length) return null;
   return (
     <div className="panel flex flex-col p-0">
       <div className="border-b border-line px-4 py-2.5">
         <p className="text-sm font-semibold text-ink">Over by itself</p>
-        <p className="text-[12px] text-ink-faint">A later email said so, so these left your lists. Each goes from here after three days.</p>
+        <p className="text-[12px] text-ink-faint">A later email said so, or GitHub did for a build that passes again, so these left your lists. Each goes from here after three days.</p>
       </div>
       <FirstFew
         list={list}
@@ -173,6 +174,12 @@ export function MailOver({ list, busy, run, name }: Omit<Common, "makeRule"> & {
               <span aria-hidden="true" style={{ color: "var(--ac-lime)" }}>✓ </span>
               <b className="text-ink">{x.subject || "(no subject)"}</b>
               {x.says ? ` · ${x.says}` : ""}
+              {x.url && (
+                <>
+                  {" · "}
+                  <a className="underline" href={x.url} target="_blank" rel="noreferrer">See it on GitHub</a>
+                </>
+              )}
             </p>
           </MailRow>
         )}

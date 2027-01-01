@@ -39,17 +39,20 @@ export interface AgentItem {
 /** the rule form, open for the email with this id */
 export const ruleFrom = (id: string) => ({ label: "Make a rule", href: `/mail?tab=rules&email=${encodeURIComponent(id)}` });
 
+const STANDS = "GitHub says it hasn't passed since";
+
 export interface AgentFacts {
   mail?: {
     pending: { id: string; at: number; from: string; subject: string; why: string }[];
     asked: { id: string; at: number; from: string; text: string; by?: string; levelup?: string }[];
     /** 2026-12-20: important mail the agent already told the owner about (open ones) */
     /** `ask` (rule 271): what someone asks of the owner in that same message; it isn't in `asked` then */
-    important?: { id: string; at: number; from: string; subject: string; why: string; levelup?: string; ask?: { id: string; text: string; by?: string }; /** rule 334: every email about this matter, this one first; what it says; where a rule of the owner's put it */ ids?: string[]; says?: string; went?: string }[];
+    important?: { id: string; at: number; from: string; subject: string; why: string; stands?: boolean; levelup?: string; ask?: { id: string; text: string; by?: string }; /** rule 334: every email about this matter, this one first; what it says; where a rule of the owner's put it */ ids?: string[]; says?: string; went?: string }[];
     /** 2026-12-20: meeting invites still open (the meeting hasn't ended) */
     invites?: { id: string; at: number; from: string; title: string; when: string; organizer?: string; location?: string }[];
     /** rule 244: automated mail that says something of the owner's broke, left in the inbox and not rung about */
-    failed?: { id: string; at: number; from: string; subject: string; why: string }[];
+    /** `stands` (rule 338): GitHub was asked, and this build hasn't passed since */
+    failed?: { id: string; at: number; from: string; subject: string; why: string; stands?: boolean }[];
     /** rule 244: mailboxes that can't be read (the owner was told once) */
     troubles?: { id: string; label: string; since: number; error: string; signIn: boolean }[];
     /** LevelUp is connected where the agent runs (Add to LevelUp buttons only then) */
@@ -147,7 +150,7 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       id: `agent:mail:failed:${l[0].id}`,
       kindLabel: "Failure notice (email)",
       title: mailTitle(l[0].from, l[0].subject),
-      detail: `${l[0].why.slice(0, 160)}${l.length > 1 ? `${l[0].why ? " · " : ""}and ${l.length - 1} more from there` : ""}` || undefined,
+      detail: [l[0].why.slice(0, 160), l[0].stands ? STANDS : "", l.length > 1 ? `and ${l.length - 1} more from there` : ""].filter(Boolean).join(" · ") || undefined,
       at: l[0].at,
       href: "/mail",
       also: ruleFrom(l[0].id),
@@ -165,7 +168,7 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       id: `agent:mail:important:${x.id}`,
       kindLabel: "Important email",
       title: mailTitle(x.from, x.subject),
-      detail: [x.ask ? `Asked of you: ${x.ask.text.slice(0, 160)}${x.ask.by ? `, by ${x.ask.by}` : ""}` : rule && x.says ? x.says.slice(0, 160) : "", why, ids.length > 1 ? `and ${ids.length - 1} earlier about the same` : ""].filter(Boolean).join(" · ") || undefined,
+      detail: [x.ask ? `Asked of you: ${x.ask.text.slice(0, 160)}${x.ask.by ? `, by ${x.ask.by}` : ""}` : rule && x.says ? x.says.slice(0, 160) : "", why, x.stands ? STANDS : "", ids.length > 1 ? `and ${ids.length - 1} earlier about the same` : ""].filter(Boolean).join(" · ") || undefined,
       at: x.at,
       href: "/mail",
       also: ruleFrom(x.id),

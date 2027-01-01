@@ -57,6 +57,7 @@ import {
 } from "./mailRules";
 import { howMany } from "./mailHabitRules";
 import { byMatter, byRule, settled, spanWords, type OverMark } from "./mailMatterRules";
+import { buildNotice, keptSubject } from "./buildNoticeRules";
 import { paysItself } from "./spendRules";
 import { byPath, type FolderBox } from "./mailFolderRules";
 import { MAX_RULES, cleanRule, cleanRuleList, firstRule, isSenderRule, looksSecurity, mergeSaved, movedRule, needsText, ruleLabel, ruleMatches, ruleOutcome, withSenderRule, type MailRule, type RuleMail } from "./mailFilterRules";
@@ -234,10 +235,13 @@ export interface Important {
   messageId?: string;
   /** a LevelUp task made from it */
   levelup?: string;
+  build?: BuildStands;
 }
 
-/** Rule 334: the email that settled it: when it came, what it says, and its mark's id. */
-export type Solved = { at: number; says: string; by: string };
+/** Rule 334: the email that settled it: when it came, what it says, and its mark's id. Rule 338: or GitHub did, with where to see it. */
+export type Solved = { at: number; says: string; by: string; url?: string };
+/** Rule 338: GitHub was asked about this build at `at`: it hasn't passed since. `url` is the run that failed. */
+export type BuildStands = { at: number; url: string };
 
 /** 2026-12-20: a meeting invite in the mail. Told once; answered only when the owner taps Accept or Decline. */
 export interface MailInvite {
@@ -286,6 +290,7 @@ export interface Look {
   status: "open" | "done" | "gone" | "over";
   over?: Solved;
   kept?: number;
+  build?: BuildStands;
 }
 
 /** Rule 145: every payment the classifier saw (the spend agent's ledger), kept two years. */
@@ -951,7 +956,7 @@ async function handle(p: Pass, a: MailAccount, imap: Imap | undefined, m: Msg, v
   const rule = firstRule(s.rules, ruleMail(a, m));
   if (alert.alert || rule?.tell) {
     if (!alert.alert) alert.why = `your rule: ${ruleLabel(rule!)}`;
-    (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: m.subject.slice(0, 200), why: alert.why.slice(0, 200), ...(v.summary && v.summary !== alert.why ? { says: v.summary.slice(0, 160) } : {}), ...(vip ? { vip: true } : {}), status: "open", messageId: m.messageId, ...(o.backlogDays ? { toldAt: 0 } : {}) });
+    (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: alert.why.slice(0, 200), ...(v.summary && v.summary !== alert.why ? { says: v.summary.slice(0, 160) } : {}), ...(vip ? { vip: true } : {}), status: "open", messageId: m.messageId, ...(o.backlogDays ? { toldAt: 0 } : {}) });
     out.important++;
   }
   // what the owner set comes first, on a mailbox on trial too: it goes where the rule says and is never asked about
@@ -993,14 +998,14 @@ async function handleUnsorted(p: Pass, a: MailAccount, imap: Imap | undefined, m
     return;
   }
   if (rule.tell) {
-    (p.st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: m.subject.slice(0, 200), why: `your rule: ${ruleLabel(rule)}`.slice(0, 200), status: "open", messageId: m.messageId, ...(p.o.backlogDays ? { toldAt: 0 } : {}) });
+    (p.st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: `your rule: ${ruleLabel(rule)}`.slice(0, 200), status: "open", messageId: m.messageId, ...(p.o.backlogDays ? { toldAt: 0 } : {}) });
     p.out.important++;
   }
   if (await doRule(p.st, p.s, a, imap, m, rule, { security: looksSecurity(m.subject), kindFolder: p.s.folders.promo })) p.out.acted++;
 }
 
 function noteLook(p: Pass, a: MailAccount, m: Msg, kind: LookKind, why: string): void {
-  (p.st.looks ??= []).unshift({ id: `l-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, messageId: m.messageId, from: m.from, subject: m.subject.slice(0, 200), kind, why: why.slice(0, 200), status: "open" });
+  (p.st.looks ??= []).unshift({ id: `l-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, messageId: m.messageId, from: m.from, subject: keptSubject(m.from, m.subject), kind, why: why.slice(0, 200), status: "open" });
   p.out.looks++;
 }
 
@@ -1013,13 +1018,47 @@ function settleOver(st: State): void {
   const over = settled([...(st.important ?? []), ...(st.looks ?? [])], st.overs ?? []);
   for (const { x, by } of over) {
     Object.assign(x, { status: "over", over: { at: by.at, says: by.says, by: by.id } satisfies Solved });
-    const asked = (y: Important) => y.vip || byRule(y.why); // the owner wants to hear of it, whatever it is
     const own = by.amount ? undefined : (st.important ?? []).find((y) => y.status === "open" && !y.kept && sameMail(y, by));
     if (own) own.status = "done";
-    // the all-clear goes to who was alarmed, or asked for every one of these
-    const heard = "toldAt" in x && !!x.toldAt;
-    if (heard || (x.id.startsWith("i-") && (x as Important).toldAt === undefined && asked(x as Important)) || (own && own.toldAt === undefined)) by.was ??= { subject: x.subject, from: x.from, at: x.at };
+    if (wantsAllClear(x) || (own && own.toldAt === undefined)) by.was ??= { subject: x.subject, from: x.from, at: x.at };
   }
+}
+
+/** The all-clear goes to who was alarmed, or asked to hear of every one of these (a VIP, a rule of the owner's). */
+function wantsAllClear(x: Important | Look): boolean {
+  if (!x.id.startsWith("i-")) return false; // what may need a look never rang
+  const i = x as Important;
+  return !!i.toldAt || (i.toldAt === undefined && (!!i.vip || byRule(i.why)));
+}
+
+/**
+ * Rule 338: a failed build that has passed since leaves the lists too. GitHub writes when a build fails and never when
+ * the next one passes, so GitHub itself is asked (lib/buildNotices.ts). The state is read again after the answer: the
+ * owner may have pressed Done meanwhile.
+ */
+export async function settleBuilds(): Promise<number> {
+  if (busy().pass || !(await import("./modules")).moduleOn("github")) return 0;
+  const notices = (st: State) => [...(st.important ?? []), ...(st.looks ?? [])].filter((x) => x.status === "open" && !x.kept && buildNotice(x.from, x.subject));
+  const open = notices(await readState());
+  if (!open.length) return 0;
+  const says = await (await import("./buildNotices")).askBuilds(open);
+  if (!says.size || busy().pass) return 0;
+  const st = await readState();
+  let over = 0;
+  for (const x of notices(st)) {
+    const a = says.get(x.id);
+    if (!a) continue;
+    if (!a.over) {
+      x.build = { at: Date.now(), url: a.url };
+      continue;
+    }
+    over++;
+    Object.assign(x, { status: "over", build: undefined, over: { at: a.at, says: a.says, by: "github", url: a.url } satisfies Solved });
+    // no subject: this mark is only there for the all-clear, it settles nothing else
+    if (wantsAllClear(x)) (st.overs ??= []).unshift({ id: `o-${crypto.randomBytes(4).toString("hex")}`, at: a.at, account: x.account, from: x.from, subject: "", says: a.says, was: { subject: x.subject, from: x.from, at: x.at } });
+  }
+  await saveState(st);
+  return over;
 }
 
 /**
@@ -1086,7 +1125,7 @@ async function mendNames(p: Pass, a: MailAccount): Promise<void> {
       const rule = firstRule(s.rules, ruleMail(a, m));
       const vip = isVip(m.from, s.vips);
       if ((vip || rule?.tell) && !(st.important ?? []).some((x) => x.ref === m.ref)) {
-        (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: m.subject.slice(0, 200), why: vip ? "from someone on your Always important list" : `your rule: ${ruleLabel(rule!)}`.slice(0, 200), ...(vip ? { vip: true } : {}), status: "open", messageId: m.messageId, toldAt: 0 });
+        (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: vip ? "from someone on your Always important list" : `your rule: ${ruleLabel(rule!)}`.slice(0, 200), ...(vip ? { vip: true } : {}), status: "open", messageId: m.messageId, toldAt: 0 });
         job.found++;
       }
       if (rule && (await doRule(st, s, a, imap, m, rule, { security: looksSecurity(m.subject), important: (st.important ?? []).some((x) => x.ref === m.ref && x.status === "open" && !x.why.startsWith("your rule: ")), kindFolder: s.folders.promo }))) {
@@ -2133,6 +2172,7 @@ export async function mailTick(): Promise<void> {
   if (!s.enabled) return;
   const paused = await import("./fleetPause").then((m) => m.isPaused()).catch(() => false);
   if (!paused) await runMail().catch((e: Error) => console.error(`[mission-control] mail: ${e.message}`));
+  if (!paused) await settleBuilds().catch((e: Error) => console.error(`[mission-control] mail, failed builds: ${e.message}`)); // before anything rings
   const st = await readState();
   const accs = await readAccounts();
   if (!paused) await tellTrouble(s, accs).catch(() => {});
@@ -2200,8 +2240,8 @@ export async function mailView() {
       return { ...x, ...(went.get(x.ref) ? { went: went.get(x.ref) } : {}), ...(a ? { ask: { id: a.id, text: a.text, by: a.by } } : {}) };
     }),
     /** rule 334: for three days, what a later email settled by itself */
-    over: over.slice(0, 30).map(({ x }) => ({ id: x.id, at: x.at, account: x.account, from: x.from, subject: x.subject, overAt: x.over!.at, says: x.over!.says })),
-    looks: (st.looks ?? []).filter((x) => x.status === "open").slice(0, 100).map((x) => ({ id: x.id, at: x.at, account: x.account, from: x.from, subject: x.subject, kind: x.kind, why: x.why })),
+    over: over.slice(0, 30).map(({ x }) => ({ id: x.id, at: x.at, account: x.account, from: x.from, subject: x.subject, overAt: x.over!.at, says: x.over!.says, ...(x.over!.url ? { url: x.over!.url } : {}) })),
+    looks: (st.looks ?? []).filter((x) => x.status === "open").slice(0, 100).map((x) => ({ id: x.id, at: x.at, account: x.account, from: x.from, subject: x.subject, kind: x.kind, why: x.why, ...(x.build ? { build: x.build } : {}) })),
     troubles: mailTroubles(accounts),
     /** rule 330: for three days, what was put right in a mailbox whose senders couldn't be read */
     mended: Object.entries(st.mends ?? {}).flatMap(([account, m]) => (m.done && Date.now() - m.done < 3 * 86_400_000 && accounts.some((a) => a.id === account) ? [{ account, at: m.done, named: m.named, ruled: m.ruled, found: m.found, ought: st.activity.filter((x) => x.account === account && x.ought && !x.undone).length }] : [])),

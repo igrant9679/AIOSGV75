@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.40",
+  version: "6.41",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "A build that passes again clears its failure notice (1 Jan)",
+    intro: "GitHub emails you when a build fails and never when the next one passes. Three such notices stood in your Inbox, and all three builds had passed again within 12 to 33 minutes (rule 338). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "The notice leaves by itself", date: "1 Jan", what: "Daedalus asks GitHub about each open notice. When the same build has passed since, or its pull request was merged or closed, the notice leaves your **Inbox** and the Email page. For three days it stands under **Over by itself**, with a link to GitHub and **Open it again**." },
+      { name: "What still fails says so", date: "1 Jan", what: "A build that hasn't passed since says that in its row and on its card, and **See what failed** opens it on GitHub." },
+      { name: "Only looking", date: "1 Jan", what: "Daedalus only reads from GitHub, with the sign-in of the machine that reads your mail, and only while such a notice is open. If GitHub can't be asked, the notice stays as it is." },
+    ],
+  },
   {
     title: "Two pages that lost your look (1 Jan)",
     intro: "**Schedule** and **Analytics** came up in the old dark look, with the old menu, from the day after every update on (rule 337). Built and tested on 1 January, not released yet.",
@@ -2175,6 +2184,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.41: a notice of a failed GitHub build leaves the Inbox by itself when the build has passed since (rule 338)." },
   { date: "1 Jan 2027", change: "6.40: Schedule and Analytics keep the chosen look on the days after an update (rule 337)." },
   { date: "1 Jan 2027", change: "6.39: Projects, Fleet, Timeline and Command count only the owner's sessions; the machines' small runs stand behind one line (rule 336)." },
   { date: "31 Dec 2026", change: "6.38: on the Email page each email shows one or two buttons and the rest behind more; what waits for a Yes stands near the top (rule 335)." },
