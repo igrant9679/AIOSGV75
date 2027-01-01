@@ -73,6 +73,7 @@ const says = (x, text, bad = false) => assert.deepEqual([x.text, Boolean(x.bad)]
   says(r.machineBackupSay(c, [{ host: "a", label: "A", finishedAt: NOW - 72 * H, off: true }, { host: "b", label: "B", finishedAt: NOW - H }], ["a", "b"], NOW), "Each night after 2 AM, not A");
   says(r.machineBackupSay(c, [{ host: "a", label: "A", error: "no room" }], ["a"], NOW), "Didn't work on A", true);
   says(r.notesSay({ enabled: true }, 5364, 943), "943 notes of 5,364 sessions");
+  says(r.notesSay({ enabled: true }, 5364, 943, undefined, ["Office PC", "Attic PC"]), "Codex waits for your approval on Office PC and Attic PC", true);
   console.log("ok - copies: late only for a machine that is on");
 }
 {
