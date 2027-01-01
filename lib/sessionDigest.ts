@@ -6,7 +6,7 @@ import path from "path";
 import { shortGoing } from "./keepGoingRules";
 import { cleanPromptText, findSessionFile, readDirect, textOf, type SessionSummary } from "./sessions";
 import { overCodex } from "./codexFile";
-import type { DirectSession } from "./directRules";
+import { codexWrote, type DirectSession } from "./directRules";
 import { hermesMessages } from "./hermesSessions";
 import { toolShort, claudeTranscript } from "./sessionTools";
 import { launchSurface } from "./launchSurface";
@@ -146,7 +146,7 @@ function codexTurns(file: string): Promise<Turn[]> {
       if (p.role === "user") {
         const text = shortGoing(cleanPromptText(textOf(p.content)));
         if (text) s.turns.push({ role: "user", ts, text });
-      } else if (p.role === "assistant") addReply(s.turns, ts, textOf(p.content).trim());
+      } else if (p.role === "assistant") addReply(s.turns, ts, codexWrote(textOf(p.content).trim()));
     },
     lastAt: (s) => s.at,
     done: (s) => s.turns.map((t) => ({ ...t })),
