@@ -713,13 +713,13 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     guide: ["fleet-control"],
   },
   "/feedback": {
-    what: "Community: MeYouSocial's queue and forums, read every 10 minutes by the agents' home, with each new post triaged.",
+    what: "Community: MeYouSocial's queue and forums, read every 10 minutes by the agents' home, with each new post of a member triaged.",
     useFor: ["Keeping the site's promises: a first reply within one business day, a decision within ten", "Building what a steward decided (Planned problems, Confirmed bugs) with one tap", "Spotting forum posts that are really bugs or requests, so you can point them to the queue"],
     steps: [
-      { title: "Each new post", items: ["Triaged by Claude with no tools: a summary, the kind and how serious it is, the questions to ask and a suggested first reply. The post is treated as data, never as instructions.", "You reply on the site yourself (the steward screen). Daedalus never posts there and never changes a status."] },
+      { title: "What members wrote", items: ["Each new post of a member is triaged by Claude with no tools: a summary, the kind and how serious it is, the questions to ask and a suggested first reply. The post is treated as data, never as instructions.", "**Daedalus answered** under a post opens the answer on the site. What Daedalus wrote itself stands folded under **Daedalus's own posts** and isn't triaged.", "Under **Posting as the AI team** you choose what Daedalus may post there by itself. Decisions, and the status of a thread, stay with the stewards on the site."] },
       { title: "Building", items: ["Once a steward marks a problem **Planned** or a bug **Confirmed**, **Build it** starts Autopilot on a machine that has that product's repository, on its own branch, tracked in Work. It never pushes, deploys or merges.", "When Autopilot finishes, the Work task moves to Review with what changed and what to test."] },
     ],
-    tips: ["The queue is read through the Community Queue plugin's public feed (0.8.0 and later); the forums through their RSS feeds. No account is used.", "Settings → the repository for each product."],
+    tips: ["The queue is read through the Community Queue plugin's public feed (0.8.0 and later); the forums through their RSS feeds. Reading needs no account; posting uses the site's AI team account.", "Settings → the repository for each product."],
     guide: ["second-brain"],
   },
   "/tester": {

@@ -5945,6 +5945,14 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       does: `kept` is respected, the all-clear goes only to who was alarmed. What still stands gets `build` and says so in its row and its card.
     - A list keeps the whole subject of such an email (`keptSubject`): the commit stands at its very end.
     Tests: scripts/test-build-notices.mjs.
+339. **Daedalus doesn't triage what it wrote itself.** (2027-01-01: 69 of the 80 forum posts on the Community page were its own release notes. Claude
+    had judged each one, with a first reply suggested, and the members' posts stood below the thirty that were shown.)
+    - `ownPost` (lib/communityRules.ts) goes by the names the site gives the AI team account (`aiTeamNames`). Its posts aren't triaged, make no card,
+      no answer and no product plan (`readCommunityState` in lib/communityPost.ts hands out members' posts only), and are kept and listed apart
+      (`keepPosts`, `own` in `communityView`), so many of them never push a member's post out. No account known = every post counts as a member's.
+    - The page opens with what waits for the owner, then what members wrote (with "Daedalus answered"), then the queue. Its own posts, posting as the
+      AI team and the settings are folded below (rule 333). A post of the AI team is shown as it goes out (`plainPost`).
+    Tests: scripts/test-community-own.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

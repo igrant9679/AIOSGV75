@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { OutPost, PostSettings } from "@/lib/communityPostRules";
+import { plainPost, type OutPost, type PostSettings } from "@/lib/communityPostRules";
+import FoldPanel from "../ui/FoldPanel";
+import { FirstFew } from "./MailRow";
 import { AMBER, ROSE, agentInput, ago } from "./useAgentApi";
 
 /**
  * Rule 169: Community → Posting as the AI team. The stop switch, which kinds go by themselves, the daily cap, the
  * site account (its Application Password is typed only at the agents' home's own screen), and every post Daedalus
- * made or holds, with Post / Discard for the ones that wait.
+ * made or holds, with Post / Discard for the ones that wait. Folded (rule 339): what waits for the owner stands at the
+ * top of the page, and in the Inbox.
  */
 export type Posting = {
   settings: PostSettings;
@@ -39,12 +42,8 @@ export default function CommunityPosting({ p, home, busy, run }: { p: Posting; h
   const save = (settings: Record<string, unknown>) => void run("posting", { action: "posting", settings }, () => "Saved.");
 
   return (
-    <details className="panel p-4" open={!a || s.on}>
-      <summary className="cursor-pointer text-[13px] font-semibold text-ink">
-        Posting as the AI team{" "}
-        <span className="font-normal" style={s.on && a ? { color: "var(--ac-lime)" } : AMBER}>{!a ? "· no account yet" : s.on ? `· on, ${p.sentToday} of ${s.dailyCap} today` : "· switched off"}</span>
-      </summary>
-      <div className="mt-2 flex flex-col gap-3 text-[12px] text-ink-dim">
+    <FoldPanel title="Posting as the AI team" always start={!a} says={<span style={s.on && a ? { color: "var(--ac-lime)" } : AMBER}>{!a ? "no account yet" : s.on ? `on, ${p.sentToday} today` : "switched off"}</span>}>
+      <div className="flex flex-col gap-3 p-4 text-[12px] text-ink-dim">
         <p className="leading-5">Daedalus replies in the queue and the forums as the site&apos;s AI team account. Every post is checked first: nothing private (machines, repositories, paths, addresses, emails, keys) is ever posted, and a post that reads like a decision or a promise, or links off the site, waits for your yes. Decisions stay with the stewards.</p>
 
         <label className="flex items-center gap-2 text-ink">
@@ -111,12 +110,12 @@ export default function CommunityPosting({ p, home, busy, run }: { p: Posting; h
         <div className="flex flex-col gap-1 border-t border-line pt-2">
           <p className="font-semibold text-ink">Posts ({p.posts.length})</p>
           {!p.posts.length && <p className="text-ink-faint">None yet.</p>}
-          {p.posts.map((x) => (
+          <FirstFew list={p.posts} first={5} row={(x) => (
             <div key={x.id} className="flex flex-col gap-0.5 border-t border-line pt-1.5 first:border-t-0">
               <p className="text-[11px] text-ink-faint">
                 <span style={x.state === "failed" ? ROSE : x.state === "waiting" ? AMBER : undefined}>{STATE[x.state]}</span> · {x.kind} · {x.queue ? `queue thread ${x.queue}` : "forums"} · <a className="underline" href={x.made?.url ?? x.link} target="_blank" rel="noreferrer">{x.title.replace(/^Reply To:\s*/i, "").slice(0, 80)}</a> · {ago(x.sentAt ?? x.createdAt)}{x.by !== "daedalus" ? ` · by ${x.by}` : ""}
               </p>
-              <p className="whitespace-pre-wrap text-ink">{x.body}</p>
+              <p className="whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{plainPost(x.body)}</p>
               {(x.why || x.error) && x.state !== "sent" && <p className="text-[11px]" style={x.error ? ROSE : AMBER}>{x.error ?? x.why}</p>}
               {(x.state === "waiting" || x.state === "failed") && (
                 <div className="flex gap-2">
@@ -125,9 +124,9 @@ export default function CommunityPosting({ p, home, busy, run }: { p: Posting; h
                 </div>
               )}
             </div>
-          ))}
+          )} />
         </div>
       </div>
-    </details>
+    </FoldPanel>
   );
 }

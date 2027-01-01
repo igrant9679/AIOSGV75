@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.41",
+  version: "6.42",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Community opens with what members wrote (1 Jan)",
+    intro: "On the Community page 69 of the 80 forum posts were Daedalus's own release notes. Claude had judged every one of them like a member's post, and the members' posts stood out of sight below (rule 339). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "Members first", date: "1 Jan", what: "The page now starts with what waits for you, then what members wrote, then the queue. A post that Daedalus answered says so, with a link to the answer." },
+      { name: "Its own posts aren't judged", date: "1 Jan", what: "Daedalus's release notes and answers stand folded under **Daedalus's own posts**. Claude no longer reads them, which saves your plan, and they can't lead to a card or a product plan by mistake." },
+      { name: "Settings out of the way", date: "1 Jan", what: "**Posting as the AI team** and **Settings** are folded at the bottom. The first still says whether it is on, and how much it posted today." },
+    ],
+  },
   {
     title: "A build that passes again clears its failure notice (1 Jan)",
     intro: "GitHub emails you when a build fails and never when the next one passes. Three such notices stood in your Inbox, and all three builds had passed again within 12 to 33 minutes (rule 338). Built and tested on 1 January, not released yet.",
@@ -2184,6 +2193,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.42: the Community page opens with what members wrote; Daedalus's own posts are folded and no longer triaged (rule 339)." },
   { date: "1 Jan 2027", change: "6.41: a notice of a failed GitHub build leaves the Inbox by itself when the build has passed since (rule 338)." },
   { date: "1 Jan 2027", change: "6.40: Schedule and Analytics keep the chosen look on the days after an update (rule 337)." },
   { date: "1 Jan 2027", change: "6.39: Projects, Fleet, Timeline and Command count only the owner's sessions; the machines' small runs stand behind one line (rule 336)." },

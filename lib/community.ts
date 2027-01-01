@@ -11,6 +11,8 @@ import {
   FORUMS,
   buildBrief,
   communityItems,
+  keepPosts,
+  ownPost,
   parseRss,
   parseTriage,
   triagePrompt,
@@ -66,6 +68,7 @@ interface State {
 const FILE = path.join(process.cwd(), "data", "community.json");
 const DEFAULTS: Settings = { site: "https://www.meyousocial.com", everyMin: 10, forums: FORUMS, repos: DEFAULT_REPOS, triage: true };
 const FORUM_KEEP = 300;
+const OWN_KEEP = 100;
 const TRIAGE_PER_TICK = 6;
 const UA = "Daedalus community intake (read-only)";
 
@@ -90,6 +93,9 @@ function change<T>(fn: (s: State) => T | Promise<T>): Promise<T> {
   chain = run.catch(() => {});
   return run;
 }
+
+/** Rule 339: what the site calls the AI team account, to tell its own posts from members'. None without an account. */
+const ownNames = () => import("./communityPost").then((m) => m.aiTeamNames()).catch(() => [] as string[]);
 
 async function getText(url: string): Promise<{ status: number; text: string }> {
   const r = await fetch(url, { headers: { "User-Agent": UA, Accept: "application/json, application/rss+xml, */*" }, signal: AbortSignal.timeout(30_000), redirect: "follow" });
@@ -124,11 +130,12 @@ export async function readCommunity(): Promise<{ threads: number; forum: number;
       errors.push(`The ${f} forum feed couldn't be read: ${(e as Error).message}`);
     }
   }
+  const names = await ownNames();
   await change((st) => {
     for (const t of threads) st.threads[String(t.id)] = t;
     const seen = new Set(st.forum.map((p) => p.guid));
     for (const p of posts) if (!seen.has(p.guid)) st.forum.unshift(p);
-    st.forum = st.forum.sort((a, b) => b.at - a.at).slice(0, FORUM_KEEP);
+    st.forum = keepPosts(st.forum, names, FORUM_KEEP, OWN_KEEP);
     st.lastRead = Date.now();
     st.feedMissing = feedMissing;
     st.lastError = errors.length ? errors.join(" ") : undefined;
@@ -142,7 +149,8 @@ async function triageSome(): Promise<number> {
   if (!s.settings.triage) return 0;
   const todo: ({ key: string; kind: "queue"; t: QueueThread } | { key: string; kind: "forum"; p: ForumPost })[] = [];
   for (const t of Object.values(s.threads)) if (!s.triage[`q:${t.id}`] && !CLOSED.includes(t.status)) todo.push({ key: `q:${t.id}`, kind: "queue", t });
-  for (const p of s.forum) if (!s.triage[`f:${p.guid}`] && p.at >= s.startedAt) todo.push({ key: `f:${p.guid}`, kind: "forum", p });
+  const names = await ownNames();
+  for (const p of s.forum) if (!s.triage[`f:${p.guid}`] && p.at >= s.startedAt && !ownPost(p, names)) todo.push({ key: `f:${p.guid}`, kind: "forum", p });
   const { claudeNoTools } = await import("./githubReport");
   let n = 0;
   for (const item of todo.slice(0, TRIAGE_PER_TICK)) {
@@ -212,12 +220,15 @@ export async function communityTick(): Promise<void> {
 export async function communityBoard() {
   const s = await read();
   const posting = await (await import("./communityPost")).postingItems().catch(() => []);
-  return [...posting, ...communityItems({ threads: Object.values(s.threads), triage: s.triage, tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { id: v.id, status: v.status }])), forum: s.forum.map((p) => ({ ...p, triage: s.triage[`f:${p.guid}`] })), dismissed: s.dismissed, toldProblems: s.toldProblems })];
+  const names = await ownNames();
+  return [...posting, ...communityItems({ threads: Object.values(s.threads), triage: s.triage, tasks: Object.fromEntries(Object.entries(s.tasks).map(([k, v]) => [k, { id: v.id, status: v.status }])), forum: s.forum.filter((p) => !ownPost(p, names)).map((p) => ({ ...p, triage: s.triage[`f:${p.guid}`] })), dismissed: s.dismissed, toldProblems: s.toldProblems })];
 }
 
 export async function communityView() {
   const s = await read();
   const threads = Object.values(s.threads).sort((a, b) => b.id - a.id);
+  const names = await ownNames();
+  const own = s.forum.filter((p) => ownPost(p, names));
   return {
     settings: s.settings,
     lastRead: s.lastRead ?? null,
@@ -225,7 +236,9 @@ export async function communityView() {
     feedMissing: Boolean(s.feedMissing),
     startedAt: s.startedAt,
     threads: threads.map((t) => ({ ...t, replies: t.replies.slice(-6), triage: s.triage[`q:${t.id}`] ?? null, task: s.tasks[String(t.id)] ?? null, repo: s.settings.repos[t.product] ?? null })),
-    forum: s.forum.slice(0, 80).map((p) => ({ ...p, text: p.text.slice(0, 1200), triage: s.triage[`f:${p.guid}`] ?? null })),
+    forum: s.forum.filter((p) => !ownPost(p, names)).slice(0, 80).map((p) => ({ ...p, text: p.text.slice(0, 1200), triage: s.triage[`f:${p.guid}`] ?? null })),
+    /** rule 339: the AI team's own release notes and answers, on their own */
+    own: { count: own.length, posts: own.slice(0, 40).map((p) => ({ guid: p.guid, title: p.title, link: p.link, at: p.at, forum: p.forum })) },
     items: await communityBoard(),
     ...(await (await import("./communityPost")).postingView()),
   };

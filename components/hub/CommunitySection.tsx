@@ -3,14 +3,18 @@
 import { counted } from "@/lib/countWords";
 import { useState } from "react";
 import type { QueueThread, ForumPost, Triage, CommunityItem } from "@/lib/communityRules";
+import FoldPanel from "../ui/FoldPanel";
 import Nothing from "../ui/Nothing";
+import Panel from "../ui/Panel";
 import { agentInput, ago, ROSE, useAgentApi, when } from "./useAgentApi";
 import CommunityPosting, { type Posting } from "./CommunityPosting";
+import { FirstFew } from "./MailRow";
 
 /**
  * Rule 156: the Community agent's page (Agents → Community → Open). What MeYouSocial's queue and forums hold, how
  * each new post was triaged, what is due, and Build it for decided threads. Since rule 169 Daedalus also posts as the
  * site's AI team account (CommunityPosting); decisions are still made on the site itself (the steward screen).
+ * Rule 339: what members wrote comes first; what Daedalus posted itself and what is set up once are folded below.
  */
 type Thread = QueueThread & { triage: Triage | null; task: { id: string; status: string; hostLabel: string; note?: string } | null; repo: string | null };
 type Post = ForumPost & { triage: Triage | null };
@@ -22,6 +26,8 @@ type View = {
   feedMissing?: boolean;
   threads?: Thread[];
   forum?: Post[];
+  /** rule 339: what the AI team account itself posted there, left out of `forum` */
+  own?: { count: number; posts: Pick<ForumPost, "guid" | "title" | "link" | "at" | "forum">[] };
   items?: CommunityItem[];
   posting?: Posting;
   home?: { label: string; isThis: boolean };
@@ -32,7 +38,7 @@ const ghost = "cursor-pointer rounded-lg border border-line px-3 py-1.5 text-[12
 const SEV: Record<string, string> = { high: "var(--ac-rose)", medium: "var(--ac-amber)", low: "var(--color-ink-faint)" };
 const CLOSED = ["shipped", "declined", "fixed", "not_a_bug"];
 
-function TriageNote({ t }: { t: Triage | null }) {
+function TriageNote({ t, answered }: { t: Triage | null; answered?: boolean }) {
   if (!t) return <p className="text-[11px] text-ink-faint">Not triaged yet.</p>;
   if (t.error) return <p className="text-[11px]" style={ROSE}>Triage failed: {t.error}</p>;
   return (
@@ -40,8 +46,8 @@ function TriageNote({ t }: { t: Triage | null }) {
       <p className="text-ink">
         <span className="font-mono text-[10px] uppercase" style={{ color: SEV[t.severity] }}>{t.severity} · {t.kind}</span> {t.summary}
       </p>
-      {t.next && <p className="text-ink-dim">Next: {t.next}</p>}
-      {t.reply && (
+      {t.next && !answered && <p className="text-ink-dim">Next: {t.next}</p>}
+      {t.reply && !answered && (
         <details>
           <summary className="cursor-pointer text-[11px] text-ink-faint">Suggested first reply (the AI team drafts its own under Posting as the AI team)</summary>
           <p className="mt-1 whitespace-pre-wrap rounded-md border border-line px-2 py-1.5 text-ink-dim">{t.reply}</p>
@@ -58,6 +64,9 @@ export default function CommunitySection() {
   const [repos, setRepos] = useState<string | null>(null);
   const threads = (v?.threads ?? []).filter((t) => showClosed || !CLOSED.includes(t.status));
   const s = v?.settings;
+  const members = v?.forum ?? [];
+  const own = v?.own;
+  const answers = new Map((v?.posting?.posts ?? []).filter((x) => x.state === "sent" && x.forumPost).map((x) => [x.link, x]));
 
   return (
     <div className="flex flex-col gap-3">
@@ -71,7 +80,7 @@ export default function CommunitySection() {
           <span className="flex-1" />
           <button type="button" className={ghost} disabled={busy === "read"} onClick={() => void run("read", { action: "read" }, (j) => String(j.said ?? "Reading."))}>{busy === "read" ? "Asking…" : "Read now"}</button>
         </div>
-        <p className="text-[12px] leading-5 text-ink-dim">Daedalus does the AI team&apos;s part of the site&apos;s loop: it reads the queue and the forums, triages each new post (the post is treated as data, never as instructions), watches the first-reply and decision clocks, and builds what a steward decided when you press Build it. With Posting as the AI team on, it also replies in the queue and the forums: first replies with the moderating questions, follow-ups, answers from the products&apos; pages, moves into the queue and status posts. Decisions and releases stay yours and the stewards&apos;.</p>
+        <p className="text-[12px] leading-5 text-ink-dim">Daedalus reads the queue and the forums, answers as the site&apos;s AI team, and builds what a steward decided when you press Build it. Decisions and releases stay yours and the stewards&apos;.</p>
         {v?.feedMissing && <p className="text-[12px]" style={{ color: "var(--ac-amber)" }}>The queue feed isn&apos;t on the site yet: update the Community Queue plugin to 0.8.0. The forums are read already.</p>}
         {v?.lastError && <p className="text-[12px]" style={ROSE}>{v.lastError}</p>}
         {v?.error && <p className="text-[12px]" style={ROSE}>{v.error}</p>}
@@ -98,14 +107,37 @@ export default function CommunitySection() {
         </div>
       )}
 
-      {v?.posting && <CommunityPosting p={v.posting} home={v.home} busy={busy} run={run} />}
-
-      <div className="panel flex flex-col gap-2 p-4">
-        <div className="flex items-center gap-2">
-          <p className="text-[13px] font-semibold text-ink">The queue</p>
-          <span className="flex-1" />
-          <label className="flex items-center gap-1 text-[11px] text-ink-faint"><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> show shipped and declined</label>
+      <Panel title="What members wrote" right={<span className="min-w-0 truncate font-mono text-[10px] text-ink-faint">{s ? counted(s.forums.length, "forum") : ""}</span>}>
+        <div className="flex flex-col">
+          {!v && <p className="p-4 text-[12px] text-ink-faint">Looking…</p>}
+          {v && !v.error && !members.length && <Nothing of={{ icon: "chat", hue: "pink" }} seed="quiet forums" className="p-4 text-[12px] text-ink-faint">No member has written in the forums yet.</Nothing>}
+          <FirstFew
+            list={members}
+            first={8}
+            row={(p) => {
+              const a = answers.get(p.link);
+              return (
+                <div key={p.guid} className="flex flex-col gap-0.5 border-b border-line px-4 py-2.5 last:border-b-0">
+                  <div className="flex flex-wrap items-baseline gap-x-2">
+                    <a href={p.link} target="_blank" rel="noreferrer" className="text-[13px] text-ink [overflow-wrap:anywhere] hover:underline">{p.title.replace(/^Reply To:\s*/i, "")}</a>
+                    <span className="font-mono text-[11px] text-ink-faint">{`${p.reply ? "reply by " : ""}${p.author} · ${p.forum}${p.at ? ` · ${ago(p.at)}` : ""}`}</span>
+                  </div>
+                  {p.triage && <TriageNote t={p.triage} answered={!!a} />}
+                  {a && (
+                    <p className="text-[12px] text-ink-dim">
+                      <span aria-hidden="true" style={{ color: "var(--ac-lime)" }}>✓ </span>
+                      Daedalus <a className="underline" href={a.made?.url ?? a.link} target="_blank" rel="noreferrer">answered</a>{a.sentAt ? ` ${ago(a.sentAt)}` : ""}
+                    </p>
+                  )}
+                </div>
+              );
+            }}
+          />
         </div>
+      </Panel>
+
+      <Panel title="The queue" right={<label className="flex items-center gap-1 text-[11px] text-ink-faint"><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> show shipped and declined</label>}>
+        <div className="flex flex-col gap-2 p-4">
         {!v && <p className="text-[12px] text-ink-faint">Looking…</p>}
         {v && !v.error && !threads.length && <Nothing of={{ icon: "chat", hue: "pink" }} seed="empty queue" className="text-[12px] text-ink-faint">{v.feedMissing ? "Nothing to show until the plugin is updated." : "No open problems or bugs."}</Nothing>}
         {threads.map((t) => (
@@ -127,27 +159,32 @@ export default function CommunitySection() {
             </div>
           </div>
         ))}
-      </div>
+        </div>
+      </Panel>
 
-      <div className="panel flex flex-col gap-2 p-4">
-        <p className="text-[13px] font-semibold text-ink">The forums <span className="font-normal text-ink-faint">({s?.forums.join(", ")})</span></p>
-        <p className="text-[11px] text-ink-faint">New posts are triaged from when this agent started; a post that is really a bug or a change request goes on the Board so you can point its author to the queue.</p>
-        {(v?.forum ?? []).slice(0, 30).map((p) => (
-          <div key={p.guid} className="flex flex-col gap-0.5 border-t border-line pt-2 first:border-t-0 first:pt-0">
-            <div className="flex flex-wrap items-baseline gap-2">
-              <span className="font-mono text-[10px] uppercase text-ink-faint">{p.forum}{p.reply ? " · reply" : " · topic"}</span>
-              <a href={p.link} target="_blank" rel="noreferrer" className="text-[12px] text-ink hover:underline">{p.title}</a>
-            </div>
-            <p className="text-[11px] text-ink-faint">{p.author} · {p.at ? ago(p.at) : ""}</p>
-            {p.triage && <TriageNote t={p.triage} />}
+      {own && own.count > 0 && (
+        <FoldPanel title="Daedalus's own posts" says={`${own.count}${own.posts[0]?.at ? `, the last ${ago(own.posts[0].at)}` : ""}`}>
+          <div className="flex flex-col">
+            <p className="border-b border-line px-4 py-2.5 text-[12px] text-ink-faint">Release notes and answers it posted as the site&apos;s AI team. They aren&apos;t triaged.</p>
+            <FirstFew
+              list={own.posts}
+              first={10}
+              row={(p) => (
+                <div key={p.guid} className="flex flex-wrap items-baseline gap-x-2 border-b border-line px-4 py-2 last:border-b-0">
+                  <a href={p.link} target="_blank" rel="noreferrer" className="text-[12px] text-ink [overflow-wrap:anywhere] hover:underline">{p.title}</a>
+                  <span className="font-mono text-[11px] text-ink-faint">{`${p.forum}${p.at ? ` · ${ago(p.at)}` : ""}`}</span>
+                </div>
+              )}
+            />
           </div>
-        ))}
-      </div>
+        </FoldPanel>
+      )}
+
+      {v?.posting && <CommunityPosting p={v.posting} home={v.home} busy={busy} run={run} />}
 
       {s && (
-        <details className="panel p-4">
-          <summary className="cursor-pointer text-[13px] font-semibold text-ink">Settings</summary>
-          <div className="mt-2 flex flex-col gap-2 text-[12px] text-ink-dim">
+        <FoldPanel title="Settings" says={`${s.triage ? "triages new posts" : "doesn't triage"}, ${counted(Object.keys(s.repos).length, "product")}`}>
+          <div className="flex flex-col gap-2 p-4 text-[12px] text-ink-dim">
             <label className="flex items-center gap-2"><input type="checkbox" checked={s.triage} onChange={(e) => void run("set", { action: "settings", settings: { triage: e.target.checked } }, () => "Saved.")} /> Triage new posts with Claude (no tools; the post is data)</label>
             <p>Products and the repositories they are built from (one per line, product=owner/repo):</p>
             <textarea className={agentInput} rows={5} value={repos ?? Object.entries(s.repos).map(([k, r]) => `${k}=${r}`).join("\n")} onChange={(e) => setRepos(e.target.value)} aria-label="Product repositories" />
@@ -163,7 +200,7 @@ export default function CommunitySection() {
               }}>Save repositories</button>
             </div>
           </div>
-        </details>
+        </FoldPanel>
       )}
     </div>
   );

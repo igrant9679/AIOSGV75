@@ -34,7 +34,7 @@ import {
   type ProductPlan,
 } from "./communityPostRules";
 import { canSend } from "./communityPostRules";
-import { CLOSED, addBusinessDays, firstReplyDue, htmlText, threadText, type CommunityItem, type ForumPost, type QueueThread, type Triage } from "./communityRules";
+import { CLOSED, addBusinessDays, firstReplyDue, htmlText, ownPost, threadText, type CommunityItem, type ForumPost, type QueueThread, type Triage } from "./communityRules";
 import { mustRead, readStored, replaceFile } from "./safeWrite";
 
 /**
@@ -325,6 +325,7 @@ async function send(id: string, ownerYes = false): Promise<OutPost> {
 
 interface Read {
   threads: QueueThread[];
+  /** members' posts only (rule 339): the account's own are never answered, moved or made a plan of */
   forum: ForumPost[];
   triage: Record<string, Triage>;
   startedAt: number;
@@ -334,7 +335,8 @@ interface Read {
 async function readCommunityState(): Promise<Read> {
   try {
     const c = JSON.parse(await fsp.readFile(path.join(DATA, "community.json"), "utf8")) as { threads?: Record<string, QueueThread>; forum?: ForumPost[]; triage?: Record<string, Triage>; startedAt?: number; dismissed?: Record<string, number> };
-    return { threads: Object.values(c.threads ?? {}), forum: c.forum ?? [], triage: c.triage ?? {}, startedAt: c.startedAt ?? Date.now(), dismissed: c.dismissed ?? {} };
+    const self = await aiTeamNames();
+    return { threads: Object.values(c.threads ?? {}), forum: (c.forum ?? []).filter((p) => !ownPost(p, self)), triage: c.triage ?? {}, startedAt: c.startedAt ?? Date.now(), dismissed: c.dismissed ?? {} };
   } catch {
     return { threads: [], forum: [], triage: {}, startedAt: Date.now(), dismissed: {} };
   }
@@ -418,7 +420,7 @@ export async function postingTick(): Promise<void> {
     }
     if (paused) return;
     if (!acct.who || Date.now() - acct.who.at > 3600_000) await checkAccount(); // hourly: a renamed account must not hide the owner's posts as its own for long
-    const aiName = ((await readAccount())?.who?.name ?? "").toLowerCase();
+    const self = await aiTeamNames();
     const have = new Set(s.posts.map((p) => p.key));
     const skip = (k: string) => have.has(k) || s.skipped[k];
     for (const { t, state } of changes) {
@@ -459,7 +461,7 @@ export async function postingTick(): Promise<void> {
       }
       for (const p of c.forum) {
         if (drafted >= DRAFTS_PER_TICK) break;
-        if (p.at < c.startedAt || (aiName && p.author.toLowerCase() === aiName)) continue;
+        if (p.at < c.startedAt || ownPost(p, self)) continue;
         const tri = c.triage[`f:${p.guid}`];
         const pid = postIdOf(p.guid) ?? postIdOf(p.link);
         if (!tri || tri.error || !pid) continue;

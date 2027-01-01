@@ -123,6 +123,18 @@ export function htmlText(html: string): string {
     .trim();
 }
 
+/**
+ * Rule 339: a post the AI team account wrote itself (`names`: what the site calls it, aiTeamNames in lib/communityPost.ts).
+ * Its release notes were triaged like a member's post, and a member's post stood under dozens of them.
+ */
+export const ownPost = (p: Pick<ForumPost, "author">, names: string[]) => ((a) => !!a && names.some((n) => n.trim().toLowerCase() === a))(p.author.trim().toLowerCase());
+
+/** The newest `members` posts of members and the newest `own` of the AI team's: many of the one never push out the other. */
+export function keepPosts(list: ForumPost[], names: string[], members: number, own: number): ForumPost[] {
+  let m = 0, o = 0;
+  return [...list].sort((a, b) => b.at - a.at).filter((p) => (ownPost(p, names) ? o++ < own : m++ < members));
+}
+
 /** The items of a bbPress forum feed (RSS 2.0). */
 export function parseRss(xml: string, forum: string): ForumPost[] {
   const out: ForumPost[] = [];
