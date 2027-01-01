@@ -83,7 +83,7 @@ const row = (machine, project, days, o = {}) => ({ machine, key: `k${n}${Math.ra
   assert.deepEqual(v.machines[0].minutes, [0, 0, 0, 0, 0, 45, 90]);
   assert.deepEqual(v.machines[1].minutes, [12, 0, 0, 0, 0, 0, 20]);
   assert.deepEqual(v.machines[1].prompts, [1, 0, 0, 0, 7, 0, 1]);
-  assert.deepEqual(v.total, { minutes: 167, prompts: 15, sessions: 4, projects: 2 });
+  assert.deepEqual(v.total, { minutes: 167, prompts: 15, sessions: 4, projects: 2, short: 0 });
   assert.deepEqual(v.projects.map((p) => [p.name, p.minutes, p.sessions]), [["Shop", 155, 2], [W.NO_PROJECT, 12, 1], ["Blog", 0, 1]]);
   assert.equal(v.when.minutes[4][9], 80, "31 December 2026 is a Thursday");
   assert.equal(v.today.minutes, 110);
@@ -123,6 +123,12 @@ const row = (machine, project, days, o = {}) => ({ machine, key: `k${n}${Math.ra
   const none = W.fleetWork([], now, 30);
   assert.deepEqual([none.machines.length, none.projects.length, none.total.minutes, none.columns.length], [0, 0, 0, 30]);
   ok("no more than eight colours, and nothing at all is fine");
+}
+{
+  const day = { "2026-12-31": [9, 1, 2] };
+  const v = W.fleetWork([row("Desk", "Shop", day), row("Desk", "Unsorted", day, { origin: "sdk-cli", userTurns: 1 }), row("Desk", "", undefined, { origin: "hermes oneshot", userTurns: 1, tool: "hermes" }), row("Desk", "Shop", day, { origin: "sdk-cli", userTurns: 1 }), row("Desk", "Unsorted", day, { origin: "claude-desktop", userTurns: 1 })], now, 7);
+  assert.deepEqual([v.total.sessions, v.total.short, v.today.sessions, v.total.minutes, v.unmeasured], [3, 2, 3, 8, 0]);
+  ok("a question a program asked, without a project, is a short run: its time counts, but it isn't a session");
 }
 {
   // the night the clocks change: every day is there once

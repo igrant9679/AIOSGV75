@@ -5852,6 +5852,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       Until then a session has its prompts at its last activity, and the page says how many are without a time.
     - /api/session-index?work=7|30|90 is `fleetWork`: every chart on the page comes from that one answer, so they add up to the same. A period is
       held against the one before only when that one was counted; today against the same hour of the last 14 days.
+    - One question without a project that a program asked (`isShort`: mail being sorted, a question in the Hub) is a short run, told apart from
+      sessions: three of four rows of a week were such runs.
     - The machines have the eight colours of app/fleet-work.css in the order they were first seen: a colour stays with its machine whatever the period,
       and a ninth shares the last one. Those colours are for nothing else. Every chart's numbers are in the table under it.
     - A day is the local day (`dayOf`, `dayBack`). lib/sessionReportRules.ts took it from the world clock, so an evening's work stood under tomorrow;

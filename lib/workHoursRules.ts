@@ -83,8 +83,15 @@ export interface WorkRow {
   startedAt: number;
   updatedAt: number;
   userTurns: number;
+  origin?: string;
   days?: WorkDays;
 }
+
+/**
+ * One question without a project, asked by a program: mail being sorted, a note being written, a question in the Hub.
+ * Three out of four rows of a week are such runs. Their time and prompts count; as sessions they'd hide the real ones.
+ */
+export const isShort = (r: Pick<WorkRow, "userTurns" | "origin" | "project">): boolean => r.userTurns <= 1 && (!r.project || r.project === "Unsorted") && /sdk|exec|headless|mcp|oneshot/i.test(r.origin ?? "");
 
 export interface Spot {
   day: string;
@@ -129,7 +136,7 @@ export interface FleetWork {
   projects: ({ name: string; sessions: number } & Both)[];
   /** weekday (0 = Sunday) × hour */
   when: { minutes: number[][]; prompts: number[][] };
-  total: Both & { sessions: number; projects: number };
+  total: Both & { sessions: number; projects: number; short: number };
   /** the same number of days before these, when they were measured as well */
   before?: Both & { sessions: number };
   today: Both & { sessions: number; projects: number; machines: number; hours: { minutes: number[]; prompts: number[] }; usual?: Both };
@@ -168,7 +175,7 @@ export function fleetWork(rows: WorkRow[], now: number, period: number): FleetWo
   const when = { minutes: grid(), prompts: grid() };
   const weekday = new Map([...colOf.keys()].map((d) => [d, new Date(`${d}T12:00:00`).getDay()]));
   const projects = new Map<string, { name: string; sessions: number } & Both>();
-  const total = { minutes: 0, prompts: 0, sessions: 0 };
+  const total = { minutes: 0, prompts: 0, sessions: 0, short: 0 };
   const before = { minutes: 0, prompts: 0, sessions: 0 };
   const t = { minutes: 0, prompts: 0, sessions: 0, projects: new Set<string>(), machines: new Set<string>(), hours: { minutes: zeros(24), prompts: zeros(24) } };
   const usual = { minutes: 0, prompts: 0, days: new Set<string>() };
@@ -178,6 +185,7 @@ export function fleetWork(rows: WorkRow[], now: number, period: number): FleetWo
   for (const r of rows) {
     const m = machines[slot.get(r.machine)!];
     const p = named(r.project);
+    const short = isShort(r);
     let inPeriod = false;
     let inBefore = false;
     let inToday = false;
@@ -217,17 +225,17 @@ export function fleetWork(rows: WorkRow[], now: number, period: number): FleetWo
       }
     }
     if (inPeriod) {
-      total.sessions++;
+      total[short ? "short" : "sessions"]++;
       m.sessions++;
       projects.get(p)!.sessions++;
-      if (!r.days && isTimed(r.tool)) unmeasured++;
+      if (!r.days && isTimed(r.tool) && !short) unmeasured++;
     }
     if (inBefore) {
       before.sessions++;
       if (!r.days && isTimed(r.tool)) unmeasuredBefore++;
     }
     if (inToday) {
-      t.sessions++;
+      if (!short) t.sessions++;
       t.machines.add(r.machine);
       if (p !== NO_PROJECT) t.projects.add(p);
     }

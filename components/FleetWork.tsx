@@ -107,7 +107,7 @@ function Body({ v, m }: { v: Work; m: Measure }) {
         <div className="mt-2 flex flex-col gap-3">
           <p className="fw-sub">
             Time at work is how long each session was busy, added up: two sessions side by side for an hour are two hours. A wait for you, and a single step beyond ten minutes, don&apos;t count. Only Claude, Codex and GLM sessions tell their time; of the
-            others the prompts are counted.
+            others the prompts are counted. A short run is one question without a project that a program asked, such as sorting your mail or answering in the Hub.
             {v.unmeasured > 0 && ` ${many(v.unmeasured, "session")} of these days ${v.unmeasured === 1 ? "has" : "have"} no time: a machine counts its own once it runs this version and is on.`}
           </p>
           <Numbers v={v} m={m} />
@@ -225,7 +225,8 @@ function Days({ v, m }: { v: Work; m: Measure }) {
         </p>
         <p className="fw-sub">
           {m === "minutes" ? `${many(v.total.prompts, "prompt")} · ` : v.total.minutes ? `${timeWords(v.total.minutes)} at work · ` : ""}
-          {many(v.total.sessions, "session")} · {many(v.total.projects, "project")}
+          {many(v.total.sessions, "session")}
+          {v.total.short > 0 && ` and ${many(v.total.short, "short run")}`} · {many(v.total.projects, "project")}
           {m === "minutes" && v.unmeasured > 0 && ` · ${many(v.unmeasured, "session")} without a time`}
         </p>
       </div>
