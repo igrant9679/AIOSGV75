@@ -6138,8 +6138,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Conversations: one agent is one filter however its name was written; a machine goes by the name the owner gave it (`labels`); own chats come before
       imported topics until something is searched; a title or snippet has no list marks, stars or [[links]] in it (`topicTitle`, `plainText`).
     - Timeline: a session's row leads to its page. A session that was never asked anything (no message of anybody's, no name from the owner, not running) is
-      a short run like a program's (`neverAsked` in `isShort`, rule 336).
-    Test: scripts/test-long-lists.mjs.
+      a short run like a program's (`neverAsked` in `isShort`, rule 336). A slash command that starts a turn and a scheduled task of the Claude app ARE messages:
+      `cleanPromptText` (lib/sessions.ts) gives their words, so such a session has a title, a prompt and its place in every list; /model and the like aren't.
+    Tests: scripts/test-long-lists.mjs, scripts/test-own-runs.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 
