@@ -1,5 +1,7 @@
 import { asksByTool } from "./needsYouRules";
-import { cleanPromptText, findSessionFile, readCodexText, textOf, type SessionSummary } from "./sessions";
+import { cleanPromptText, findSessionFile, readDirect, textOf, type SessionSummary } from "./sessions";
+import { codexLines, isStepResult, overCodex } from "./codexFile";
+import type { DirectSession } from "./directRules";
 import { redactSecrets } from "./sessionDigest";
 import { hermesMessages } from "./hermesSessions";
 import { readAcpSession } from "./acpStore";
@@ -100,6 +102,25 @@ export async function readThreadImage(key: string, ref: string): Promise<{ media
   if (!file) return null;
   const [ln, bi, pi] = ref.split(".").map(Number);
   let found: { mediaType: string; data: string } | null = null;
+  if (key.startsWith("codex:")) {
+    await codexLines(file, (line, n) => {
+      if (n < ln) return;
+      try {
+        const p = (JSON.parse(line) as { payload?: { content?: unknown; output?: unknown } }).payload;
+        const list = Array.isArray(p?.content) ? p.content : Array.isArray(p?.output) ? p.output : [];
+        const url = (list[bi] as { type?: string; image_url?: unknown } | undefined)?.image_url;
+        const at = isCodexImage(list[bi]) && typeof url === "string" ? url.indexOf(";base64,") : -1;
+        // only a picture that stands in the file itself: an address is never followed
+        const type = at > 0 ? /^data:(image\/(?:png|jpeg|webp|gif))$/.exec((url as string).slice(0, at))?.[1] : undefined;
+        if (type && (url as string).length <= MAX_IMAGE_B64) found = { mediaType: type, data: (url as string).slice(at + 8) };
+      } catch {
+        /* not a line with a picture */
+      }
+      return false;
+    }).catch(() => {});
+    return found;
+  }
+  if (!key.startsWith("claude:") && !key.startsWith("glm:")) return null;
   try {
     await eachLine(
       file,
@@ -130,6 +151,8 @@ interface ThreadSoFar {
   out: ThreadEntry[];
   tools: Map<string, Extract<ThreadEntry, { kind: "tool" }>>;
   dropped: number;
+  /** when its last line was written (rule 361) */
+  at?: number;
   /** rule 341: lines a reading could begin at: each starts an entry of its own. The first is the newest with enough entries after it. */
   places: Place[];
 }
@@ -138,6 +161,14 @@ const THREAD_WANTED = ['"type":"user"', '"type":"assistant"', '"type":"system"',
 /** what is kept of a thread between two looks (rule 287); whoever wants more reads the whole file */
 const KEEP_ENTRIES = 2_000;
 const PLACE_EVERY = 200;
+
+/** Entries from long ago aren't kept between two looks. */
+function letGo(t: ThreadSoFar): void {
+  if (t.out.length < KEEP_ENTRIES * 2) return;
+  const gone = t.out.splice(0, t.out.length - KEEP_ENTRIES);
+  t.dropped += gone.length;
+  for (const e of gone) if (e.kind === "tool") t.tools.delete(e.id);
+}
 
 /** One more line; now and then it notes where a later reading may begin (rule 341). */
 function threadLineAt(t: ThreadSoFar, line: string, ln: number, at: number): void {
@@ -164,10 +195,7 @@ async function claudeThread(file: string, limit: number): Promise<{ entries: Thr
     fresh: () => freshThread(),
     take: (t, line, ln, at) => {
       threadLineAt(t, line, ln, at);
-      if (t.out.length < KEEP_ENTRIES * 2) return;
-      const gone = t.out.splice(0, t.out.length - KEEP_ENTRIES);
-      t.dropped += gone.length;
-      for (const e of gone) if (e.kind === "tool") t.tools.delete(e.id);
+      letGo(t);
     },
     // copies: a tool's result is written into its entry when it comes
     done: (t) => ({ entries: t.out.slice(-limit).map((e) => ({ ...e })), total: t.dropped + t.out.length }),
@@ -253,76 +281,114 @@ function threadLine(t: ThreadSoFar, line: string, ln: number): void {
   }
 }
 
-async function codexThread(file: string): Promise<ThreadEntry[]> {
-  const out: ThreadEntry[] = [];
-  const tools = new Map<string, Extract<ThreadEntry, { kind: "tool" }>>();
-  for (const line of (await readCodexText(file)).split("\n")) {
-    if (!line) continue;
-    let o: {
-      type?: string;
-      timestamp?: string;
-      payload?: { type?: string; role?: string; content?: unknown; name?: string; arguments?: string; input?: string; call_id?: string; output?: unknown; action?: unknown };
-    };
-    try {
-      o = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    const p = o.payload;
-    if (o.type !== "response_item" || !p) continue;
-    const ts = o.timestamp ? Date.parse(o.timestamp) : 0;
-    if (p.type === "message") {
-      if (p.role === "user") {
-        const text = cleanPromptText(textOf(p.content));
-        if (text) out.push({ kind: "user", ts, text: tidy(text, MAX_TEXT) });
-      } else if (p.role === "assistant") {
-        const text = textOf(p.content).trim();
-        if (!text) continue;
-        const last = out[out.length - 1];
-        if (last?.kind === "assistant") last.text = tidy(`${last.text}\n\n${text}`, MAX_TEXT);
-        else out.push({ kind: "assistant", ts, text: tidy(text, MAX_TEXT) });
-      }
-    } else if (p.type === "function_call" || p.type === "custom_tool_call" || p.type === "local_shell_call") {
-      const raw = p.arguments ?? p.input ?? p.action ?? {};
-      let parsed: unknown = raw;
-      if (typeof raw === "string") {
-        try {
-          parsed = JSON.parse(raw);
-        } catch {
-          parsed = raw;
-        }
-      }
-      const name = p.name ?? (p.type === "local_shell_call" ? "shell" : "tool");
-      const t: Extract<ThreadEntry, { kind: "tool" }> = {
-        kind: "tool",
-        ts,
-        id: p.call_id ?? `${ts}-${out.length}`,
-        name,
-        summary: redactSecrets(summarize(name, parsed)),
-        input: inputOf(name, parsed),
-      };
-      if (p.call_id) tools.set(p.call_id, t);
-      out.push(t);
-    } else if (p.type === "function_call_output" || p.type === "custom_tool_call_output" || p.type === "local_shell_call_output") {
-      const t = p.call_id ? tools.get(p.call_id) : undefined;
-      if (!t) continue;
-      let text = p.output;
-      if (typeof text === "string") {
-        // function outputs are often {"output": "...", "metadata": {...}}
-        try {
-          const j = JSON.parse(text) as { output?: string; metadata?: { exit_code?: number } };
-          if (typeof j.output === "string") {
-            text = j.output;
-            if (j.metadata?.exit_code) t.isError = true;
-          }
-        } catch {
-          /* plain text */
-        }
-      }
-      t.output = tidy(resultText(text), MAX_TOOL_OUT);
-    }
+const CODEX_WANTED = ['"type":"response_item"', '"type":"compacted"', '"type":"turn_aborted"', '"type":"task_complete"'];
+const isCodexImage = (c: unknown) => (c as { type?: string })?.type === "input_image";
+
+/** The newest `limit` entries of a Codex session (0 = all) and how many there are; read on while it grows (rule 361). */
+async function codexThread(file: string, limit: number): Promise<{ entries: ThreadEntry[]; total: number }> {
+  if (limit <= 0 || limit > KEEP_ENTRIES) {
+    const t = freshThread();
+    await codexLines(file, (line, ln) => codexThreadLine(t, line, ln), CODEX_WANTED);
+    return { entries: limit > 0 ? t.out.slice(-limit) : t.out, total: t.out.length };
   }
-  return out;
+  return overCodex({
+    name: "codex-thread",
+    file,
+    want: CODEX_WANTED,
+    fresh: () => freshThread(),
+    take: (t, line, ln) => {
+      codexThreadLine(t, line, ln);
+      letGo(t);
+    },
+    lastAt: (t) => t.at ?? 0,
+    done: (t) => ({ entries: t.out.slice(-limit).map((e) => ({ ...e })), total: t.dropped + t.out.length }),
+  });
+}
+
+function codexThreadLine(t: ThreadSoFar, line: string, ln: number): void {
+  const { out, tools } = t;
+  let o: {
+    type?: string;
+    timestamp?: string;
+    payload?: { type?: string; role?: string; content?: unknown; name?: string; arguments?: string; input?: string; call_id?: string; output?: unknown; action?: unknown; error?: { message?: unknown } | null };
+  };
+  try {
+    o = JSON.parse(line);
+  } catch {
+    return;
+  }
+  const p = o.payload;
+  const ts = o.timestamp ? Date.parse(o.timestamp) : 0;
+  if (ts) t.at = ts;
+  if (o.type === "compacted") {
+    out.push({ kind: "note", ts, text: "Conversation compacted (earlier context summarized)" });
+    return;
+  }
+  if (o.type === "event_msg" && p?.type === "turn_aborted") out.push({ kind: "note", ts, text: "Stopped before it was done" });
+  if (o.type === "event_msg" && p?.type === "task_complete" && typeof p.error?.message === "string") out.push({ kind: "note", ts, text: tidy(`Codex stopped with an error: ${p.error.message}`, 2_000) });
+  if (o.type !== "response_item" || !p) return;
+  if (p.type === "message") {
+    if (p.role === "user") {
+      const text = cleanPromptText(textOf(p.content));
+      const pasted = Array.isArray(p.content) ? p.content.map((x, i) => (isCodexImage(x) ? `${ln}.${i}` : "")).filter(Boolean) : [];
+      if (text || pasted.length) out.push({ kind: "user", ts, text: tidy(text, MAX_TEXT), ...(pasted.length ? { images: pasted } : {}) });
+    } else if (p.role === "assistant") {
+      const text = textOf(p.content).trim();
+      if (!text) return;
+      const last = out[out.length - 1];
+      if (last?.kind === "assistant") last.text = tidy(`${last.text}\n\n${text}`, MAX_TEXT);
+      else out.push({ kind: "assistant", ts, text: tidy(text, MAX_TEXT) });
+    }
+  } else if (p.type === "function_call" || p.type === "custom_tool_call" || p.type === "local_shell_call") {
+    const raw = p.arguments ?? p.input ?? p.action ?? {};
+    let parsed: unknown = raw;
+    if (typeof raw === "string") {
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        parsed = raw;
+      }
+    }
+    const name = p.name ?? (p.type === "local_shell_call" ? "shell" : "tool");
+    const call: Extract<ThreadEntry, { kind: "tool" }> = {
+      kind: "tool",
+      ts,
+      id: p.call_id ?? `${ts}-${t.dropped + out.length}`,
+      name,
+      summary: redactSecrets(rowWords(name, parsed, summarize(name, parsed))),
+      input: inputOf(name, parsed),
+    };
+    if (p.call_id) tools.set(p.call_id, call);
+    out.push(call);
+  } else if (isStepResult(p.type ?? "")) {
+    const call = p.call_id ? tools.get(p.call_id) : undefined;
+    if (!call) return;
+    let text = p.output;
+    if (typeof text === "string") {
+      // function outputs are often {"output": "...", "metadata": {...}}
+      try {
+        const j = JSON.parse(text) as { output?: string; metadata?: { exit_code?: number } };
+        if (typeof j.output === "string") {
+          text = j.output;
+          if (j.metadata?.exit_code) call.isError = true;
+        }
+      } catch {
+        /* plain text */
+      }
+    }
+    call.output = tidy(resultText(text), MAX_TOOL_OUT);
+    const imgs = Array.isArray(text) ? text.map((x, i) => (isCodexImage(x) ? `${ln}.${i}` : "")).filter(Boolean) : [];
+    if (imgs.length) call.images = imgs;
+  }
+}
+
+/** A conversation another program keeps (Gemini CLI, ZCode), as its reader hands it over (rule 361). */
+function directThread(s: DirectSession): ThreadEntry[] {
+  return s.entries.map((e, i): ThreadEntry => {
+    if (e.kind !== "tool") return { kind: e.kind, ts: e.ts, text: tidy(e.text ?? "", MAX_TEXT) };
+    const name = e.name ?? "tool";
+    return { kind: "tool", ts: e.ts, id: e.id ?? `s${i}`, name, summary: redactSecrets(rowWords(name, e.args, summarize(name, e.args))), input: inputOf(name, e.args ?? {}), ...(e.output === undefined ? {} : { output: tidy(e.output, MAX_TOOL_OUT) }), ...(e.failed ? { isError: true } : {}) };
+  });
 }
 
 /** Hermes: messages from its database. An assistant message lists its tool calls; a `tool` message answers one by id. */
@@ -385,6 +451,10 @@ export async function readThread(s: Pick<SessionSummary, "key" | "tool">, limit 
     const rec = await readAcpSession(s.key);
     if (!rec) return null;
     all = rec.entries.map((e) => (e.kind === "tool" ? { ...e, input: tidy(e.input, MAX_TOOL_IN), output: e.output === undefined ? undefined : tidy(e.output, MAX_TOOL_OUT) } : { ...e, text: tidy(e.text, MAX_TEXT) }));
+  } else if (s.tool === "gemini" || s.tool === "zcode") {
+    const d = await readDirect(s.key);
+    if (!d) return null;
+    all = directThread(d);
   } else {
     const file = await findSessionFile(s.key);
     if (!file) return null;
@@ -392,7 +462,8 @@ export async function readThread(s: Pick<SessionSummary, "key" | "tool">, limit 
       const t = await claudeThread(file, limit);
       return { key: s.key, entries: t.entries, total: t.total, truncated: t.entries.length < t.total };
     }
-    all = await codexThread(file);
+    const t = await codexThread(file, limit);
+    return { key: s.key, entries: t.entries, total: t.total, truncated: t.entries.length < t.total };
   }
   const entries = limit > 0 && all.length > limit ? all.slice(all.length - limit) : all;
   return { key: s.key, entries, total: all.length, truncated: entries.length < all.length };

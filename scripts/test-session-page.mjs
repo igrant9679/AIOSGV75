@@ -119,7 +119,7 @@ t("a question is never cut: in the middle of it it couldn't be read as one", () 
   }
   for (const name of ["Read", "Bash", "mcp__x__ask", undefined]) assert.ok(!asksByTool(name), String(name));
   const reader = fs.readFileSync(path.join(root, "lib", "sessionThread.ts"), "utf8");
-  assert.equal((reader.match(/input: inputOf\(/g) ?? []).length, 2, "Claude's and Codex's records");
+  assert.equal((reader.match(/input: inputOf\(/g) ?? []).length, 3, "Claude's records, Codex's, and those of Gemini CLI and ZCode");
 });
 
 t("the words in an address are used once, and the page's name is written once", () => {
