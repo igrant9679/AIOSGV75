@@ -93,7 +93,7 @@ const c = cleanRemoteSchedules({
 });
 assert.equal(c.length, 2);
 assert.equal(c[0].title.length, 160);
-assert.equal(c[0].prompt.length, 4000);
+assert.equal(c[0].prompt.length, 9000); // whole, since the page can change it (rule 359)
 assert.deepEqual(c[0].agentIds, ["claude", "x".repeat(80)]);
 assert.equal(c[0].weekday, 6);
 assert.equal("secret" in c[0], false);

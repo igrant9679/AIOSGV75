@@ -99,6 +99,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   sign-in on several machines as one card; rule 356), `reportList.ts` + `components/ReportView.tsx` (the ready-made reports and one of them on its own),
   `appearanceSaysRules.ts` (how each part of Appearance is set), `skillText.ts` (what a skill says about itself); rule 357,
   `outageRules.ts` + `components/hub/MailKeepsDown.tsx` (a website that keeps going down, as one matter; rule 358),
+  `scheduleChangeRules.ts` + `components/hub/ScheduleForm.tsx` (a schedule's time, day, place and text changed where it stands; rule 359),
   `mailNameRules.ts` (emails whose sender couldn't be read, and how their rows get it back; rule 330),
   `mailFilterRules.ts` (the owner's own rules for their mail: sender, recipient, subject, words; rule 243; what stays, what is listed and what is told: `mailRules.ts`, rule 244),
   `mailIdeas.ts` + `mailIdeaRules.ts` (what a mail rule could be: whole rules, words for its fields, folders to make; rule 328; the form is
@@ -6271,6 +6272,18 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       `downsTold` and `downsDone` are two lists: in one, whichever was written last would take the other's entry with it (`mergeSaved`).
     - An end nobody wrote is said ("no word on when it was back"), never guessed.
     Tests: scripts/test-outages.mjs, test-gmail-order.mjs (13), test-agent-waiting.mjs.
+
+359. **A schedule is changed where it stands.** (2027-01-01: another time for a schedule meant deleting it and making it again on Missions, which lost its name, its last result
+    and its place in the morning message. And the ✕ on Missions deleted one at a single press, for good.)
+    - PATCH /api/schedules { id, change: { freq?, time?, weekday?, deliver?, prompt? } } (`changeSchedule`, lib/schedules.ts): agents, strategy, last run and on/off stay. The
+      next run is worked out again only when the time changed; a run that still waits for its turn (rule 323) never waits past the new one. What can't be read is refused
+      (`cleanChange`, lib/scheduleChangeRules.ts, pure), never made to fit. It asks the owner when Hermes wants it (not routine: lib/routineRules.ts).
+    - components/hub/ScheduleForm.tsx sends only what differs from how the schedule stood when the form opened (`changed`), so a change made elsewhere meanwhile isn't undone.
+    - On another machine the page shows the master's list (rule 91), with each text whole up to 40,000 characters; a longer one comes with `cut` and can't be changed there, or
+      the cut text would be saved over the whole. A master from before this rule answers "nothing to do": said as what it is, an older version.
+    - /schedule#change-<id> opens the form of that schedule (the link on Missions). The bins there and on Missions ask first (`RemoveButton`, rule 348).
+    - Switched off is an empty ring, not a red dot; red is for what went wrong. A run on its way says so, and **Run now** waits until it is over.
+    Tests: scripts/test-schedule-change.mjs, test-schedule-home.mjs, test-master-watch.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

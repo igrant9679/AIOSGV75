@@ -7,7 +7,9 @@ import {
   type Frequency,
   type Delivery,
   renameSchedule,
+  changeSchedule,
 } from "@/lib/schedules";
+import { cleanChange } from "@/lib/scheduleChangeRules";
 import type { MissionStrategy } from "@/lib/missions";
 import { readRegistry } from "@/lib/registry";
 import { AGENT_DEFS } from "@/lib/agents-config";
@@ -19,6 +21,8 @@ export const dynamic = "force-dynamic";
 const STRATEGIES = new Set<MissionStrategy>(["single", "moa", "pipeline"]);
 const FREQS = new Set<Frequency>(["hourly", "daily", "weekdays", "weekly"]);
 const DELIVERIES = new Set<Delivery>(["vault", "telegram"]);
+/** what was changed, for the log both machines keep */
+const CHANGES: Record<string, string> = { freq: "how often", time: "the time", weekday: "the day", deliver: "where its result goes", prompt: "what it does" };
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /**
@@ -26,6 +30,9 @@ const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
  *       not, which machine is (home.master) and that machine's list (there.schedules, or there.error). Pages show
  *       the list that runs: shownSchedules() in lib/scheduleRules.ts (rule 91).
  * GET ?local=1 → { schedules }: this machine's own list and nothing else (what one machine asks another).
+ * PATCH { id, runNow: true } runs it now · { id, enabled } switches it on or off · { id, title } renames it ·
+ *       { id, change: { freq?: hourly|daily|weekdays|weekly, time?: "HH:MM", weekday?: 0-6 (Sunday is 0), deliver?: vault|telegram,
+ *       prompt? } } changes when it runs, where its result goes or what it does (rule 359) → { ok, nextRun }.
  * POST / PATCH with `host`, DELETE ?host= → carried out on that machine, which must be the master.
  */
 export async function GET(request: Request) {
@@ -119,17 +126,25 @@ export const POST = tellWhy(async (request: Request) => {
 });
 
 export const PATCH = tellWhy(async (request: Request) => {
-  const body = (await request.json()) as { id?: string; enabled?: boolean; runNow?: boolean; title?: string; host?: string };
+  const body = (await request.json()) as { id?: string; enabled?: boolean; runNow?: boolean; title?: string; change?: unknown; host?: string };
   if (!body.id) return Response.json({ error: "id required" }, { status: 400 });
+  const wanted = body.change === undefined ? null : cleanChange(body.change);
+  if (wanted && "error" in wanted) return Response.json({ error: wanted.error }, { status: 400 });
   {
     const { host, ...rest } = body;
-    const did = body.runNow ? "run now" : typeof body.title === "string" ? `rename to "${body.title.slice(0, 60)}"` : typeof body.enabled === "boolean" ? (body.enabled ? "switch on" : "switch off") : "change";
+    const did = body.runNow ? "run now" : typeof body.title === "string" ? `rename to "${body.title.slice(0, 60)}"` : typeof body.enabled === "boolean" ? (body.enabled ? "switch on" : "switch off") : wanted ? `change ${Object.keys(wanted.change).map((k) => CHANGES[k] ?? k).join(", ")}` : "change";
     const sent = await there(host, "PATCH", "/api/schedules", rest, `${did}: ${nameThere(String(host ?? ""), body.id)}`);
+    // a master from before rule 359 finds nothing in it that it knows
+    if (sent && wanted && !sent.ok && /^nothing to do$/.test(((await sent.clone().json()) as { error?: string }).error ?? "")) return Response.json({ error: "The machine that runs the schedules has an older version of Daedalus, which can't change one yet. Update it on Fleet, Versions." }, { status: 409 });
     if (sent) return sent;
   }
   if (body.runNow) {
     const ok = await runScheduleNow(body.id);
     return Response.json(ok ? { ok: true } : { error: "not found or already running" }, { status: ok ? 200 : 400 });
+  }
+  if (wanted) {
+    const r = await changeSchedule(body.id, wanted.change);
+    return Response.json(r ? { ok: true, ...r } : { error: "There is no such schedule any more." }, { status: r ? 200 : 404 });
   }
   if (typeof body.title === "string") {
     const ok = await renameSchedule(body.id, body.title);

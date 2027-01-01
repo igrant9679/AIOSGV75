@@ -90,6 +90,9 @@ export function scheduleFailures(local: RunState[], home: ScheduleHome, there?: 
 /** A run that couldn't be done at its time and still will be (rule 323): its status begins so (`waitsText`, lib/owedRunRules.ts). */
 export const runWaits = (s: Pick<RunState, "enabled" | "lastStatus">): boolean => !!s.enabled && !!s.lastStatus && s.lastStatus.startsWith("waits: ");
 
+/** "at work now, for 4 min": a run on its way (rule 359) */
+export const atWorkText = (s: { running?: { at: number } }, now: number): string | null => (s.running ? `at work now, for ${Math.max(1, Math.round((now - s.running.at) / 60_000))} min` : null);
+
 /** For Health: what waits, and for what. Null when nothing does. */
 export function waitingText(list: Pick<RunState, "title" | "enabled" | "lastStatus">[]): string | null {
   const wait = list.filter(runWaits).map((s) => ({ name: String(s.title).replace(/^[^\p{L}\p{N}]+/u, ""), why: String(s.lastStatus).slice("waits: ".length) }));
@@ -137,7 +140,9 @@ export function cleanRemoteSchedules(raw: unknown, opts: { full?: boolean } = {}
       id: str(s.id, 60),
       title: str(s.title, 160),
       // a backup's copy (rule 95) must run exactly what the master runs
-      prompt: str(s.prompt, opts.full ? 40_000 : 4_000),
+      prompt: str(s.prompt, 40_000),
+      // what was cut must not be saved over the whole (rule 359)
+      ...(typeof s.prompt === "string" && s.prompt.length > 40_000 ? { cut: true } : {}),
       ...(opts.full && typeof s.synthesizerId === "string" ? { synthesizerId: s.synthesizerId.slice(0, 80) } : {}),
       ...(opts.full && num(s.createdAt) !== undefined ? { createdAt: num(s.createdAt) } : {}),
       strategy: str(s.strategy, 20),

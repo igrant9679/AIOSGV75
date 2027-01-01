@@ -273,7 +273,8 @@ export const HOW_TO: { q: string; a: string; href?: string; guide?: string; word
   { q: "See what's running and what finished", a: "**Command** shows running now, waiting on you, done today, and live sessions on every computer with their current step. **Timeline** is the full history of every AI action.", href: "/command", guide: "second-brain" },
   { q: "Continue a Claude Code or Codex session from here", a: "Open **Projects**, pick the project, click the session. The whole conversation opens; type in the box under it to reply. *Answer only* is safe; *Can edit files* lets it change files. Sessions on other computers need that computer's *Replies from my other machines* switched on (Fleet → Sharing).", href: "/projects", guide: "second-brain" },
   { q: "Start a new session in a project", a: "**Projects** → open the project → **+ New session**, choose Claude Code, Codex or Hermes, type the first message.", href: "/projects" },
-  { q: "Run something every morning (or week)", a: "**Missions** → switch the launcher to **On a schedule** → pick the agent, how often and the time, and where the result goes (Telegram or just the vault) → save. Pause, rename or run it now from **Schedule**. Schedules run on the master computer, so create them there.", href: "/missions", guide: "schedules" },
+  { q: "Run something every morning (or week)", a: "**Missions** → switch the launcher to **On a schedule** → pick the agent, how often and the time, and where the result goes (Telegram or just the vault) → save. Change, pause, rename or run it now from **Schedule**. It runs on the master computer, whichever one you create it from.", href: "/missions", guide: "schedules" },
+  { q: "Change the time of a schedule", a: "**Schedule** → find it → **Change**. Pick how often, the day and the time, where its result goes (Telegram or only the vault), or rewrite what it does, then **Save**. Its name, its agent and its last result stay, and the card says when it runs next. You can do it from any of your computers and from your phone.", href: "/schedule", guide: "schedules", words: "move earlier later reschedule edit morning brief hour day weekly daily weekdays prompt different time" },
   { q: "Get several AIs' opinions on one question", a: "**Missions** → New mission → strategy **Mixture of Agents** (all answer, the best is merged) or **Debate** (two argue, a third judges) → tick the agents → Launch. You can close the tab; it keeps going.", href: "/missions", guide: "missions" },
   { q: "Make every AI remember something", a: "Open **Memory** and add the fact, or just tell any agent in chat: \"Remember that …\". Every agent reads relevant facts before answering, on every computer.", href: "/memory", guide: "memory-rag" },
   { q: "Change how all my AIs behave", a: "Edit the note **Agentic OS/Rules.md** in your vault (in Obsidian or any editor). Every agent gets it on every call, starting with the next message. Keep it under a page.", guide: "memory-rag" },
@@ -554,7 +555,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
       { title: "Launch a mission", items: ["Write the task.", "Pick a strategy: **Single**, **Mixture of Agents** (all answer, best merged), **Debate** (two argue, a judge decides) or **Pipeline** (each improves the last).", "Tick the agents and Launch. You can close the tab."] },
       { title: "Schedule it", items: ["Switch the launcher to **On a schedule**.", "Choose how often, the time, and Telegram or vault-only.", "Use `{{today}}` or `{{recent_notes}}` (the week's sessions and changed notes) in the prompt for fresh context."] },
     ],
-    tips: ["Every finished mission is saved to the vault (Agentic OS/Missions).", "Create schedules on the master computer: that is where they run."],
+    tips: ["Every finished mission is saved to the vault (Agentic OS/Missions).", "Schedules run on the master computer, whichever one you create them from."],
     guide: ["missions", "schedules", "watchers", "playbook"],
   },
   "/tasks": {
@@ -566,8 +567,8 @@ export const PAGE_HELP: Record<string, PageHelp> = {
   },
   "/schedule": {
     what: "A calendar of everything that runs by itself, and when it runs next.",
-    useFor: ["Checking what will happen today and this week", "Pausing, renaming or running a schedule now"],
-    tips: ["New schedules are created on the Missions page (On a schedule).", "Schedules run on one computer, the master. On any other computer this page shows the master's list, and what you change is changed there.", "An amber line under a schedule: its last run couldn't be done at its time. It says what it waits for, and it runs by itself once it can."],
+    useFor: ["Checking what will happen today and this week", "Changing a schedule: its time, its day, where the result goes or what it does", "Pausing, renaming, deleting or running one now"],
+    tips: ["**Change** on a card opens its settings there; the line beside **Save** says in words when it will run.", "New schedules are created on the Missions page (On a schedule).", "Schedules run on one computer, the master. On any other computer this page shows the master's list, and what you change is changed there.", "An amber line under a schedule: its last run couldn't be done at its time. It says what it waits for, and it runs by itself once it can."],
     guide: ["ops-pages", "schedules"],
   },
   "/library": {

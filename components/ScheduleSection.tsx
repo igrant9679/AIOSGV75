@@ -7,10 +7,13 @@ import { counted } from "@/lib/countWords";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import Panel from "./ui/Panel";
 import Nothing from "./ui/Nothing";
+import RemoveButton from "./ui/RemoveButton";
 import WeekAhead from "./hub/WeekAhead";
 import StatusOrb from "./ui/StatusOrb";
 import RingGauge from "./ui/RingGauge";
-import { lastRunFailed, lastRunText, runWaits, shownSchedules, type SchedulesAnswer, type ShownSchedules } from "@/lib/scheduleRules";
+import { nextWords, whenWords, type ScheduleChange } from "@/lib/scheduleChangeRules";
+import ScheduleForm from "./hub/ScheduleForm";
+import { atWorkText, lastRunFailed, lastRunText, runWaits, shownSchedules, type SchedulesAnswer, type ShownSchedules } from "@/lib/scheduleRules";
 
 const accentVar = (a: Accent): CSSProperties => ({ "--page-accent": ACCENTS[a].base }) as CSSProperties;
 
@@ -23,7 +26,7 @@ const FREQ_MS: Record<"hourly" | "daily" | "weekdays" | "weekly", number> = {
 };
 
 /**
- * What runs by itself, and when: the week ahead, then each schedule and watcher (create/edit lives on /missions). Shows the schedules that RUN:
+ * What runs by itself, and when: the week ahead, then each schedule, changed where it stands (rule 359), and each watcher (new ones: /missions). Shows the schedules that RUN:
  * this machine's when it is the master, otherwise the master's, read from it, and changes go there (rule 91).
  */
 
@@ -38,6 +41,8 @@ interface Schedule {
   weekday?: number;
   deliver: "vault" | "telegram";
   running?: { at: number; slot?: number };
+  /** its text is longer than this page was given */
+  cut?: boolean;
   owed?: { slot: number };
   enabled: boolean;
   nextRun: number;
@@ -63,6 +68,16 @@ function rel(ts: number, now: number): string {
   if (d < 86_400_000) return `in ${Math.round(d / 3_600_000)}h`;
   return `in ${Math.round(d / 86_400_000)}d`;
 }
+
+/** On, or not: green, or no colour at all. Red is for what went wrong (rule 359). */
+const OnOff = ({ on }: { on: boolean }) =>
+  on ? <StatusOrb accent="lime" pulsing={false} size={7} /> : <span aria-hidden className="inline-flex h-[7px] w-[7px] rounded-full border" style={{ borderColor: "var(--color-ink-faint)" }} />;
+
+const CardButton = ({ says, of, press, disabled, id }: { says: string; of: string; press: () => void; disabled?: boolean; id?: string }) => (
+  <button type="button" id={id} onClick={press} disabled={disabled} aria-label={`${says}: ${of}`} className="small-btn cursor-pointer rounded-md border border-line px-2 py-1 font-mono text-[10px] text-ink-dim transition-colors hover:bg-white/[0.06] disabled:cursor-default disabled:opacity-40">
+    {says}
+  </button>
+);
 
 export default function ScheduleSection() {
   const [view, setView] = useState<ShownSchedules<Schedule>>({ list: [], on: null, stored: [], note: null });
@@ -114,6 +129,48 @@ export default function ScheduleSection() {
     load();
   };
 
+  const remove = async (s: Schedule) => {
+    const why = await fetch(`/api/schedules?id=${encodeURIComponent(s.id)}${sendTo ? `&host=${encodeURIComponent(sendTo)}` : ""}`, { method: "DELETE" }).then(
+      async (r) => (r.ok ? "" : (((await r.json().catch(() => ({}))) as { error?: string }).error ?? "That didn't work.")),
+      (e: Error) => e.message,
+    );
+    setErr(why);
+    load();
+  };
+
+  /** rule 359: the one being changed, and what came of the last change, said on its card */
+  const [changing, setChanging] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ id: string; says: string } | null>(null);
+  const change = async (s: Schedule, c: ScheduleChange): Promise<string | null> => {
+    try {
+      const r = await fetch("/api/schedules", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: s.id, change: c, ...(sendTo ? { host: sendTo } : {}) }) });
+      const j = (await r.json().catch(() => ({}))) as { error?: string; nextRun?: number };
+      if (!r.ok) return j.error ?? "That didn't work.";
+      const timed = c.freq !== undefined || c.time !== undefined || c.weekday !== undefined;
+      setSaved({ id: s.id, says: `Saved.${timed ? ` ${whenWords({ ...s, ...c })}` : ""}${timed && s.enabled && !here && j.nextRun ? `, next ${nextWords(j.nextRun, Date.now())}` : ""}${timed ? "." : ""}` });
+      setChanging(null);
+      await load();
+      backTo(s.id); // it may stand in another group now
+      return null;
+    } catch (e) {
+      return (e as Error).message;
+    }
+  };
+
+  /** the keyboard goes on where the form was opened */
+  const backTo = (id: string) => void requestAnimationFrame(() => document.getElementById(`change-${id}`)?.focus());
+
+  // a link names the one to change (Missions: /schedule#change-<id>); it opens once, when the list is here
+  const wanted = loaded ? view.list : null;
+  useEffect(() => {
+    const id = /^#change-(.+)$/.exec(window.location.hash)?.[1];
+    if (!id || !wanted) return;
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    if (!wanted.some((s) => s.id === id)) return;
+    setChanging(id);
+    requestAnimationFrame(() => document.getElementById(`schedule-${id}`)?.scrollIntoView({ block: "center" }));
+  }, [wanted]);
+
   const [renaming, setRenaming] = useState<{ id: string; title: string } | null>(null);
   const saveRename = async () => {
     if (!renaming) return;
@@ -140,7 +197,7 @@ export default function ScheduleSection() {
             {here ? (
               <>
                 {`${view.stored.length === 1 ? "This is the schedule" : `These are the ${view.stored.length} schedules`} stored on this machine. ${view.stored.length === 1 ? "It does" : "They do"} not run while this machine isn't the master${view.on ? ` (${view.on.label} is)` : ""}; `}
-                <span className="font-mono">▶ run</span>
+                <b className="font-semibold text-ink">Run now</b>
                 {" starts one here, once."}
               </>
             ) : (
@@ -189,7 +246,8 @@ export default function ScheduleSection() {
                 return (
                   <div
                     key={s.id}
-                    className="rounded-xl border border-line p-3 transition-colors hover:border-line-bright"
+                    id={`schedule-${s.id}`}
+                    className={`rounded-xl border border-line p-3 transition-colors hover:border-line-bright ${changing === s.id ? "sm:col-span-full" : ""}`}
                     style={{
                       borderLeft: `3px solid ${c.base}`,
                       background: `radial-gradient(150px 70px at 100% 0%, ${c.soft}, transparent 75%)`,
@@ -203,7 +261,7 @@ export default function ScheduleSection() {
                         {s.enabled && !here && (
                           <RingGauge value={elapsed} total={FREQ_MS[s.freq]} color={c.base} size={22} label="" />
                         )}
-                        <StatusOrb accent={s.enabled ? "lime" : "rose"} pulsing={false} size={7} />
+                        <OnOff on={s.enabled} />
                       </span>
                     </div>
                     {renaming?.id === s.id ? (
@@ -238,33 +296,45 @@ export default function ScheduleSection() {
                         </button>
                       </p>
                     )}
-                    <p className="line-clamp-2 pt-0.5 text-[11px] leading-4 text-ink-faint">{s.prompt}</p>
-                    {runWaits(s) ? (
+                    {changing !== s.id && <p className="line-clamp-2 pt-0.5 text-[11px] leading-4 text-ink-faint">{s.prompt}</p>}
+                    {s.running ? (
+                      <p className="pt-1 font-mono text-[10px] text-neon-lime">{atWorkText(s, now)}</p>
+                    ) : runWaits(s) ? (
                       <p className="pt-1 font-mono text-[10px] text-neon-amber">{lastRunText(s, now)}</p>
                     ) : s.lastRun ? (
                       <p className={`pt-1 font-mono text-[10px] ${lastRunFailed(s) ? "text-neon-rose" : "text-ink-faint"}`}>last run: {lastRunText(s, now)}</p>
                     ) : null}
-                    <div className="flex items-center justify-between pt-2">
-                      <span className="font-mono text-[10px] text-ink-faint">
-                        {s.deliver === "telegram" ? "→ telegram" : "→ vault"} · {!s.enabled ? "off" : here ? "not running here" : rel(s.nextRun, now)}
-                      </span>
-                      <span className="flex gap-1">
-                        <button
-                          onClick={() => patch(s.id, { runNow: true })}
-                          aria-label={`Run ${s.title} now`}
-                          className="cursor-pointer rounded-md border border-line px-2 py-0.5 font-mono text-[10px] text-ink-dim transition-colors hover:bg-white/[0.06]"
-                        >
-                          ▶ run
-                        </button>
-                        <button
-                          onClick={() => patch(s.id, { enabled: !s.enabled })}
-                          aria-label={`Toggle ${s.title}`}
-                          className="cursor-pointer rounded-md border border-line px-2 py-0.5 font-mono text-[10px] text-ink-dim transition-colors hover:bg-white/[0.06]"
-                        >
-                          {s.enabled ? "off" : "on"}
-                        </button>
-                      </span>
-                    </div>
+                    <p role="status" className={saved?.id === s.id && changing !== s.id ? "pt-1 text-[12px] text-neon-lime" : "sr-only"}>{saved?.id === s.id && changing !== s.id ? saved.says : ""}</p>
+                    {changing === s.id ? (
+                      <ScheduleForm
+                        s={s}
+                        save={(ch) => change(s, ch)}
+                        close={() => {
+                          setChanging(null);
+                          backTo(s.id);
+                        }}
+                      />
+                    ) : (
+                      <div className="group flex flex-wrap items-center justify-between gap-2 pt-2">
+                        <span className="font-mono text-[10px] text-ink-faint">
+                          {s.deliver === "telegram" ? "to Telegram" : "to the vault"} · {!s.enabled ? "off" : here ? "not running here" : rel(s.nextRun, now)}
+                        </span>
+                        <span className="flex flex-wrap items-center gap-1">
+                          <CardButton says="Run now" of={s.title} disabled={!!s.running} press={() => void patch(s.id, { runNow: true })} />
+                          <CardButton
+                            id={`change-${s.id}`}
+                            says="Change"
+                            of={s.title}
+                            press={() => {
+                              setSaved(null);
+                              setChanging(s.id);
+                            }}
+                          />
+                          <CardButton says={s.enabled ? "Switch off" : "Switch on"} of={s.title} press={() => void patch(s.id, { enabled: !s.enabled })} />
+                          <RemoveButton what={`the schedule ${s.title}`} onRemove={() => remove(s)} />
+                        </span>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -281,7 +351,7 @@ export default function ScheduleSection() {
               <div key={w.id} className="rounded-xl border border-line bg-white/[0.02] p-3" style={{ borderLeft: `3px solid ${ACCENTS.amber.base}` }}>
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[11px] text-neon-amber">{w.type}</span>
-                  <StatusOrb accent={w.enabled ? "lime" : "rose"} pulsing={false} size={7} />
+                  <OnOff on={w.enabled} />
                 </div>
                 <p className="pt-1 text-sm font-semibold text-ink">{w.name}</p>
                 <p className="pt-2 font-mono text-[10px] text-ink-faint">{w.lastFired ? `last fired ${rel(w.lastFired, now).replace("in ", "")} ago` : "never fired"}</p>
@@ -293,7 +363,7 @@ export default function ScheduleSection() {
 
       {schedules.length > 0 && (
         <p className="text-[12px] leading-5 text-ink-faint">
-          A new schedule, or another time for one: <Link href="/missions" className="underline">Missions</Link>, with “On a schedule”. Watchers are set up there too.
+          A new schedule is set up on <Link href="/missions" className="underline">Missions</Link>, with “On a schedule”. Watchers are too.
         </p>
       )}
     </div>

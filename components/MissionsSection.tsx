@@ -1,6 +1,5 @@
 "use client";
 
-import { timeText } from "@/lib/hourWords";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ACCENTS, type Accent } from "@/lib/accents";
@@ -18,7 +17,10 @@ import MicButton, { type MicState } from "./MicButton";
 import WatchersPanel from "./WatchersPanel";
 import { useMission } from "./store";
 import { IconRocket } from "./icons";
-import { shownSchedules, type SchedulesAnswer } from "@/lib/scheduleRules";
+import Link from "next/link";
+import { nextWords, whenWords } from "@/lib/scheduleChangeRules";
+import { lastRunFailed, lastRunText, shownSchedules, type SchedulesAnswer } from "@/lib/scheduleRules";
+import RemoveButton from "./ui/RemoveButton";
 
 interface Candidate {
   id: string;
@@ -34,6 +36,8 @@ const STRATEGIES: { id: MissionStrategy; label: string; hint: string }[] = [
   { id: "pipeline", label: "Pipeline", hint: "agents run in sequence, each improving the previous output" },
   { id: "single", label: "Single", hint: "one agent handles the task" },
 ];
+
+const SCHED_BTN = "cursor-pointer rounded-lg border border-line px-2.5 py-1 text-[11px] text-ink-dim transition-colors hover:bg-white/[0.06] hover:text-ink";
 
 function statusAccent(s: string): Accent {
   if (s === "done") return "lime";
@@ -554,8 +558,7 @@ export default function MissionsSection() {
             )}
             {schedules.map((s) => (
               <div key={s.id} className="rounded-xl border border-line bg-white/[0.02] p-3">
-                <div className="flex items-center gap-2">
-                  <StatusOrb accent={s.enabled ? "lime" : "rose"} pulsing={false} size={7} />
+                <div className="group flex items-center gap-2">
                   <p className="min-w-0 flex-1 truncate text-xs font-semibold text-ink">{s.title}</p>
                   <button
                     onClick={() => patchSchedule({ id: s.id, enabled: !s.enabled })}
@@ -566,30 +569,21 @@ export default function MissionsSection() {
                   >
                     {s.enabled ? "ON" : "OFF"}
                   </button>
-                  <button
-                    onClick={() => void deleteSchedule(s.id)}
-                    aria-label={`Delete schedule ${s.title}`}
-                    className="cursor-pointer rounded p-1 text-ink-faint transition-colors hover:text-neon-rose"
-                  >
-                    <span className="font-mono text-[10px]">✕</span>
-                  </button>
+                  <RemoveButton what={`the schedule ${s.title}`} onRemove={() => deleteSchedule(s.id)} size={12} />
                 </div>
-                <p className="mt-1.5 font-mono text-[9.5px] leading-4 text-ink-faint">
-                  {s.freq.toUpperCase()}
-                  {s.freq !== "hourly" ? ` ${timeText(s.time)}` : ""}
-                  {s.freq === "weekly" ? ` ${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][s.weekday ?? 1]}` : ""}
-                  {" · "}
-                  {s.deliver === "telegram" ? "→ Telegram" : "→ vault"}
-                  <br />
-                  next {new Date(s.nextRun).toLocaleString("en-US", { weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false })}
-                  {s.lastStatus ? ` · last: ${s.lastStatus}` : ""}
+                <p className="mt-1 text-[11px] leading-4 text-ink-dim">
+                  {whenWords(s)}, {s.deliver === "telegram" ? "to Telegram" : "to the vault"}
+                  {s.enabled ? `. Next ${nextWords(s.nextRun, Date.now())}.` : "."}
                 </p>
-                <button
-                  onClick={() => patchSchedule({ id: s.id, runNow: true })}
-                  className="mt-2 cursor-pointer rounded-lg border border-line px-2 py-1 font-mono text-[9.5px] text-neon-cyan transition-colors hover:bg-neon-cyan/10"
-                >
-                  ▶ Run now
-                </button>
+                {s.lastStatus && <p className={`mt-0.5 text-[11px] leading-4 [overflow-wrap:anywhere] ${lastRunFailed(s) ? "text-neon-rose" : "text-ink-faint"}`}>{lastRunText(s, Date.now())}</p>}
+                <div className="mt-2 flex items-center gap-2">
+                  <button type="button" onClick={() => patchSchedule({ id: s.id, runNow: true })} className={SCHED_BTN}>
+                    Run now
+                  </button>
+                  <Link href={`/schedule#change-${s.id}`} aria-label={`Change ${s.title}`} className={SCHED_BTN}>
+                    Change
+                  </Link>
+                </div>
               </div>
             ))}
           </div>

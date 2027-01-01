@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 1 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 January 2027",
-  version: "6.61",
+  version: "6.62",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Change a schedule where it stands (1 Jan)",
+    intro: "The Schedule page showed when things run by themselves, but another time meant deleting the schedule and making it again on Missions (rule 359). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "Change, on every card", date: "1 Jan", what: "How often it runs, the day, the time, where its result goes and what it does. The line beside **Save** says in words when it will run. Its name, its agents and its last result stay. It works from any machine and from a phone; the change is made on the machine that runs the schedules." },
+      { name: "Deleting asks first", date: "1 Jan", what: "On Missions, one press on the small ✕ deleted a schedule for good. Now a bin there, and on the Schedule page, asks before it deletes." },
+      { name: "On, off and at work", date: "1 Jan", what: "A schedule that is switched off has an empty ring, no longer a red dot: red is for what went wrong. One that runs at the moment says since when." },
+    ],
+  },
   {
     title: "A website that keeps going down (1 Jan)",
     intro: "One of the monitored websites went down six times in three days. Each outage was short and its alert left by itself, so nothing showed that they belong together (rule 358). Built and tested on 1 January, not released yet.",
@@ -2390,6 +2399,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.62: a schedule's time, day, destination and text are changed where it stands, and deleting one asks first (rule 359)." },
   { date: "1 Jan 2027", change: "6.61: a website that keeps going down is told once as one matter, with its times ready to copy (rule 358)." },
   { date: "1 Jan 2027", change: "6.60: a ready-made report opens on its own page and counts only real sessions; Tasks, Appearance and Tools are short on a phone (rule 357)." },
   { date: "1 Jan 2027", change: "6.59: the same sign-in on several machines is one card in the Inbox, and the daily self-test doesn't message you a second time about it (rule 356)." },

@@ -88,7 +88,7 @@ console.log("ok - the backup copies, and takes over once");
 const long = "x".repeat(9000);
 const raw = { schedules: [{ id: "a", title: "T", prompt: long, strategy: "single", agentIds: ["claude"], synthesizerId: "gpt", createdAt: 7, freq: "daily", time: "07:00", deliver: "telegram", enabled: true, nextRun: 99, secret: "no" }] };
 const shown = cleanRemoteSchedules(raw)[0];
-assert.equal(shown.prompt.length, 4000);
+assert.equal(shown.prompt.length, 9000);
 assert.equal(shown.synthesizerId, undefined);
 const full = cleanRemoteSchedules(raw, { full: true })[0];
 assert.equal(full.prompt.length, 9000);

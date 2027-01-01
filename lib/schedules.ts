@@ -5,6 +5,7 @@ import { isLimitError } from "./fallbackPlan";
 import { startMissionAwaited, type MissionStrategy } from "./missions";
 import { isOnlyHere, putOff, stepFor, tookTooLong, tooLateText, waitsText, whyLater, type OwedRun, type RunMark } from "./owedRunRules";
 import { mustRead, readStored, readStoredSync, replaceFileSync } from "./safeWrite";
+import { retimes, type ScheduleChange } from "./scheduleChangeRules";
 import { isAuthExpired } from "./signInRules";
 import { lastTelegramError, sendTelegram } from "./telegram";
 import { recentNotesDigest, todayStamp } from "./vault";
@@ -196,6 +197,22 @@ export async function renameSchedule(id: string, title: string): Promise<boolean
   const t = title.replace(/\s+/g, " ").trim().slice(0, 120);
   if (!t) return false;
   return changeOne(id, (s) => void (s.title = t));
+}
+
+/** Rule 359: another time, day, place for its result or text. What it did so far, who runs it and whether it is on stay. Null: there is none of that id. */
+export async function changeSchedule(id: string, c: ScheduleChange): Promise<{ nextRun: number } | null> {
+  let out: { nextRun: number } | null = null;
+  changeOne(id, (s) => {
+    const other = retimes(s, c);
+    Object.assign(s, c);
+    if (s.freq === "weekly") s.weekday ??= 1; // as computeNextRun takes it
+    if (other) {
+      s.nextRun = computeNextRun(s);
+      if (s.owed && s.owed.until > s.nextRun) s.owed.until = s.nextRun; // what still waits never comes after the next one
+    }
+    out = { nextRun: s.nextRun };
+  });
+  return out;
 }
 
 export async function setEnabled(id: string, enabled: boolean): Promise<boolean> {
