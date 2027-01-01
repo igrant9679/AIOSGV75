@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Pages that open with what they are for (31 Dec)",
-    intro: "Every page was looked at on a phone. Work showed two and a half screens of settings before its first task, and long paragraphs after that (rule 333). Built and tested on 31 December, not released yet.",
+    intro: "Every page was looked at on a phone. Work showed two and a half screens of settings before its first task, and long paragraphs after that (rule 333). Built and tested on 31 December, put live by Autopilot on 1 January (0a903fd).",
     items: [
       { name: "Work opens with the tasks", date: "31 Dec", what: "Sections in the order you need them: **To review**, **In progress**, **New**, **To do**. An empty one isn't shown. Cards are short, **more** opens the rest, and the filters say how many are yours, the fleet's or nobody's. Assigning and starting, LevelUp and Project outputs stand folded below." },
       { name: "Flow and Sessions are shorter", date: "31 Dec", what: "Machines with nothing to do stand together in one place on **Flow**, instead of a block of dashes each. On **Sessions**, short runs that programs start, like the daily self-test, stand behind one line with **Show**." },
