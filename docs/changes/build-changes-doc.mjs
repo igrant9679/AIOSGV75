@@ -65,6 +65,7 @@ const SECTIONS = [
       { name: "It says what is missing", date: "1 Jan", what: "A file that is no longer in the project is named with that message, and so is a line the file no longer has." },
       { name: "Files on a phone", date: "1 Jan", what: "The Workbench showed a file below the whole list of files. A phone now shows one or the other, with **← Files** to go back." },
       { name: "Repaired: an answer that came late", date: "1 Jan", what: "Picking a second file before a big one had arrived could show the big one in its place, and the same could happen with the list after changing the project. Only the last one asked for is shown now." },
+      { name: "Repaired: back to the same file", date: "1 Jan", what: "After picking another file from the list, a look at **Changes** and back showed the file you had pressed first. The one you picked last stays now. A name with a # in it, such as src/C#/beds.cs, opens that file instead of a folder." },
     ],
   },
   {

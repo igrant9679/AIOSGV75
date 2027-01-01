@@ -6407,13 +6407,15 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     repairs it was plain text.)
     - `fileAt` (lib/fileLinkRules.ts, pure) finds the place: from the session's own folder, then its project's, else the longest folder any session of
       that machine works in. Never a home folder or a whole drive (the Workbench opens neither), and what names no file ("here", "url") stays text.
+      A "#" begins a place in the file, unless it belongs to the name (`partAt`: "src/C#/beds.cs", "%23"; it opened the folder "src/C").
     - Whose words they are, the page says: `<FilesOf value={useFilesOf(hub, session)}>` around a conversation or a run's result. components/Markdown.tsx
       asks it about each link that is no web address; without it, or for a machine that lets no other one in, the link is plain text as before.
     - The address is `/workbench?folder=&host=&session=&file=&line=12-20`. The session goes along only when it works in the same folder, because the
       Workbench opens a named session's folder first. Inside the Workbench (`onFile` of SessionDetail) the file opens beside the conversation.
     - The machine still decides: a file goes through /api/code like any other (inside the project only, files of keys hidden; rule 80).
     - components/workbench/FilesView.tsx: only the LAST file asked for may answer (`asked`), and an answer about the project before this one is let go;
-      what was named may be a folder, which is then opened; a phone shows the list or the file, never one under the other.
+      what was named may be a folder, which is then opened; a phone shows the list or the file, never one under the other. What the page says it
+      shows (`shown`, its address) and what the part opens with (`want`) are set together (`onShow`): the part is drawn afresh at each change of tab.
     - `codeFile` (lib/codeOps.ts) gives a picture as `image` (png, jpeg, gif, webp, told by its first bytes: `pictureType`; 4 MB at most, whole or not
       at all, because it travels as JSON, over the web front too); any other file that is no text says where it lies. An older machine still says `binary`.
     Tests: scripts/test-file-links.mjs.
