@@ -12,7 +12,7 @@ import type { LiveSession } from "@/lib/sessionLive";
 import type { EventsView, NeedsItem } from "@/lib/sessionEvents";
 import type { Candidate } from "@/lib/dispatch";
 import type { ActivityItem, HubSnapshot } from "@/lib/activity";
-import { firstWords, liveOrder, runsSent, wayHere } from "@/lib/commandSaysRules";
+import { alsoUnderWay, firstWords, liveOrder, runsSent, wayHere } from "@/lib/commandSaysRules";
 import { ownerWords } from "@/lib/frontDoorRules";
 import type { SessionJob } from "@/lib/sessionActions";
 import FewFirst from "../ui/FewFirst";
@@ -125,15 +125,17 @@ function LiveRow({ l, now, reload }: { l: LiveSession; now: number; reload: () =
   );
 }
 
-/** `also`: what is under way and isn't a session (a mission). Rule 353: one list; "Live now" beside it showed the same sessions again. */
-export function LiveSessionsPanel({ also = [] }: { also?: ActivityItem[] }) {
+/** `items`: everything the Hub knows; what is under way and has no row of its own here stands below. Rule 353: one list; "Live now" beside it showed the same sessions again. */
+export function LiveSessionsPanel({ items = [], isSession = () => false }: { items?: ActivityItem[]; isSession?: (i: ActivityItem) => boolean }) {
   const { data, error, reload } = usePoll<{ live: LiveSession[]; machines: { host: string; label: string; via: string; at: number }[] }>("/api/hub/live", 10_000, "live sessions");
   const live = liveOrder(data?.live ?? []);
+  const also = alsoUnderWay(items, isSession, data);
+  const named = (host: string) => data?.machines.find((m) => m.host === host)?.label ?? host;
   const now = Date.now();
   const way = data ? wayHere(data.machines) : "";
   return (
     <Panel
-      title={data ? `Live sessions · ${live.length}` : "Live sessions"}
+      title={data ? `Live sessions · ${live.length + also.filter(isSession).length}` : "Live sessions"}
       right={
         <span className="flex min-w-0 items-center gap-3 font-mono text-[10px] text-ink-faint">
           {way && <span className="hidden truncate sm:inline">{way}</span>}
@@ -153,7 +155,7 @@ export function LiveSessionsPanel({ also = [] }: { also?: ActivityItem[] }) {
         )}
         <FewFirst of={live} few={6} step={12} className="self-start lg:col-span-2" draw={(l) => <LiveRow key={`${l.host}|${l.key}`} l={l} now={now} reload={reload} />} />
         {also.map((i) => (
-          <div key={i.id} className="flex items-center gap-2 rounded-xl border border-line px-3 py-2.5">
+          <div key={`${i.host}|${i.id}`} className="flex items-center gap-2 rounded-xl border border-line px-3 py-2.5">
             <StatusDot status={i.status} />
             <span className="min-w-0 flex-1">
               {i.href ? (
@@ -163,7 +165,7 @@ export function LiveSessionsPanel({ also = [] }: { also?: ActivityItem[] }) {
               ) : (
                 <span className="block truncate text-xs font-semibold text-ink">{i.title}</span>
               )}
-              <span className="block truncate font-mono text-[10px] text-ink-faint">{[i.project, i.host].filter(Boolean).join(" · ")}</span>
+              <span className="block truncate font-mono text-[10px] text-ink-faint">{[i.status === "waiting" ? "waiting for you" : "", named(i.host), i.project].filter(Boolean).join(" · ")}</span>
             </span>
             <SourcePill source={i.source} />
           </div>

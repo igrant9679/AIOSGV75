@@ -96,6 +96,7 @@ assert.ok(byRule("your rule: Notifications") && !byRule("Your plan ends: your ru
   assert.equal(heardOver(v({ kind: "work", failed: true }), SAYS).over, true);
   // still down, or only spoken of; somebody who writes themselves; what asks, bills or warns of a sign-in
   for (const m of [{ ...SAYS, snippet: "garden.example is down" }, { ...SAYS, snippet: "You are told when the incident has been resolved" }]) assert.equal(heardOver(v({ failed: true }), m).over, undefined, m.snippet);
+  assert.equal(heardOver(v({ failed: true }), { subject: "Closed: ticket #7", snippet: "We closed it" }).over, undefined, "closed isn't solved");
   for (const o of [{ kind: "work" }, { kind: "personal" }, { kind: "asked", asked: { who: "Nina", what: "look" } }, { kind: "due", failed: true, due: { what: "x" } }, { kind: "paid", paid: {} }, { kind: "security" }, { cold: true }, { kind: "junk", junk: true }]) {
     const given = v(o);
     assert.equal(heardOver(given, SAYS), given, JSON.stringify(o));
@@ -113,7 +114,7 @@ assert.ok(byRule("your rule: Notifications") && !byRule("Your plan ends: your ru
   for (const o of [{ status: "done" }, { kept: now }, { why: "Nina waits for you" }]) assert.equal(ownAllClear({ ...clear, ...o }, [mark]), undefined, JSON.stringify(o));
   assert.equal(ownAllClear(clear, [{ ...mark, amount: "$5" }]), undefined, "a receipt is no all-clear");
   assert.ok(looksOver(clear));
-  for (const o of [{ says: "garden.example is down" }, { says: undefined }, { status: "done" }, { kept: now }, { why: "Nina waits for you" }]) assert.ok(!looksOver({ ...clear, ...o }), JSON.stringify(o));
+  for (const o of [{ says: "garden.example is down" }, { says: undefined }, { status: "done" }, { kept: now }, { why: "Nina waits for you" }, { heard: true }, { subject: "Roses for Sunday" }]) assert.ok(!looksOver({ ...clear, ...o }), JSON.stringify(o));
   assert.equal(alarmOf(mark, all, [mark]), again, "the newest before it");
   assert.equal(alarmOf(mark, all, [mark, { ...again, id: "o-0", says: "" }]), down, "not another all-clear");
   assert.equal(alarmOf(mark, [clear], [mark]), undefined);

@@ -188,25 +188,44 @@ const ENDED =
 /** monitors write it in capitals: "Monitor is UP: shop". "It is up to you" is something else */
 const UP = /\bis (?:now )?UP\b(?! (?:to|for|by|\d))|^\s*\[UP\]/;
 /** the subject begins with it: "[Resolved] shop is down" */
-const STARTS = /^\s*(?:(?:re|fwd?):\s*)?[[(]?(?:resolved|recovered|recovery|solved|closed)(?: alert| notice)? ?[\]):–-]/i;
+const STARTS = /^\s*(?:(?:re|fwd?):\s*)?[[(]?(?:resolved|recovered|solved)(?: alert| notice)? ?[\]):–-]/i;
+/** these two begin other mail as well ("Closed: the office on Monday", "Recovery: your account"): only before something that was wrong */
+const STARTS_TOO = /^\s*(?:(?:re|fwd?):\s*)?[[(]?(?:recovery|closed)(?: alert| notice)? ?[\]):–-]/i;
+const WAS_WRONG = /\b(?:incident|alert|alarm|issue|ticket|problem|outage|monitor|down|up|offline|unreachable|failed|failing|failure|errors?)\b|#\d/i;
 /** or the text does, and without a verb: "Incident #7 resolved after 4 minutes" */
 const SAYS_FIRST = /^\s*(?:this |the |your )?(?:incident|alert|issue|problem|outage)(?: #?\d{1,12})? (?:has been |was |is now |is |now )?(?:resolved|cleared)\b/i;
 /** what makes it a promise, a question or advice: "we will tell you when the incident is resolved" */
-const NOT_SAID = /\b(?:until|till|once|when|whenever|if|unless|before|whether|not|never|as soon as|will|would|should|could|can|cannot|may|might|please|how|every|each)\b|n['’]t\b/i;
+const NOT_SAID = /\b(?:until|till|once|when|whenever|if|unless|before|whether|not|never|as soon as|will|would|should|could|can|cannot|may|might|please|how|every|each|previous|previously|last|earlier|history|recent|recently)\b|n['’]t\b/i;
 /** and what says that it goes on all the same */
-const GOES_ON = /\b(?:but|however|failed again|down again|started again|unresolved|re-?opened|new incident|what went wrong|regression|regressed)\b|\bstill (?:down|failing|open|not|ongoing|unreachable)\b|\b(?:come|came|coming) back\b(?! (?:up|online|to normal))/i;
+const GOES_ON = /\b(?:but|however|failed again|down again|started again|unresolved|re-?opened|new incident|what went wrong|regression|regressed)\b|\bstill (?:down|failing|open|not|ongoing|unreachable)\b|\b(?:come|came|coming) back\b(?! (?:up|online|to normal))|\bremain(?:s|ed|ing)? (?:down|offline|unavailable|unreachable|affected|degraded|open)\b|\bfor (?:most|many|several|part|some)\b(?! time| minutes| seconds| hours)|\bpart(?:ial)?ly\b|\b(?:happen|occurr?)(?:s|ed|ing)? again\b|\b(?:re-?appear|recurr?)(?:s|ed|ing)?\b|\bresolved\b[^.\n]{0,80}(?<!\b(?:up|online|working|reachable|available|normal|running)) again\b/i;
+/** a line of a form: "Incident resolved: no". Its answer counts, not its question */
+const FORM = /^ ?:(?!\s*(?:\d|yes\b|(?:mon|tue|wed|thu|fri|sat|sun|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b))/i;
+const FORM_NO = /^ ?:\s*(?:no|not|none|never|pending|open|unknown|n\/a|-|$)/i;
 
 /**
  * Rule 334: a service that writes "[Resolved] shop is down" says that it is over: no new incident, whatever the rest
  * names. Rule 354: also when it says so further on, for a monitor sends its all-clear under the alarm's own subject and
- * begins it with the alarm's own words.
+ * begins it with the alarm's own words. `closed` false: a ticket that was only closed doesn't count, for closed isn't solved.
  */
-export const saysOver = (subject: string, text: string): boolean => STARTS.test(subject.slice(0, 200)) || endsIt(subject, text);
+export function saysOver(subject: string, text: string, closed = true): boolean {
+  const head = subject.slice(0, 200), too = closed ? STARTS_TOO.exec(head) : null;
+  return STARTS.test(head) || (!!too && WAS_WRONG.test(head.slice(too[0].length))) || endsIt(subject, text);
+}
+/** Does a subject read as something being wrong? */
+export const readsAsAlert = (subject: string): boolean => FAIL.test(subject) || WAS_WRONG.test(subject);
 function endsIt(subject: string, text: string): boolean {
   const head = subject.slice(0, 200), rest = (text ?? "").slice(0, 600);
   if (GOES_ON.test(`${head}\n${rest}`)) return false;
-  if (UP.test(head) || SAYS_FIRST.test(rest)) return true;
-  return [head, ...rest.split(/[.!?]\s|[\r\n]+/)].some((s) => [...s.matchAll(ENDED)].some((m) => !NOT_SAID.test(s.slice(Math.max(0, m.index - 80), m.index))));
+  const first = SAYS_FIRST.exec(rest);
+  if (UP.test(head) || (first && !FORM.test(rest.slice(first[0].length)))) return true;
+  const said = (s: string, inHead: boolean) =>
+    [...s.matchAll(ENDED)].some((m) => {
+      const before = s.slice(Math.max(0, m.index - 80), m.index), after = s.slice(m.index + m[0].length);
+      if (NOT_SAID.test(before) || (inHead ? FORM_NO : FORM).test(after)) return false;
+      // "you get a mail for: incident started, incident resolved and maintenance" names it, and doesn't say it
+      return !(/^\w+ \w+$/.test(m[0]) && (/(?:[,/&]|\b(?:and|or)) *$/i.test(before) || (before.trim() !== "" && /^ *(?:[,/&]|(?:and|or)\b)/i.test(after))));
+    });
+  return said(head, true) || rest.split(/[.!?]\s|[\r\n]+/).some((s) => said(s, false));
 }
 
 /** Is this message worth reading in full as a possible alert? (Cheap: sender, subject and the preview.) */

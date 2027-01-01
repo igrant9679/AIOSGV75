@@ -104,6 +104,12 @@ export function modelsSays(llms: Llm[] | null): Says {
   return { text: llms.length ? few(llms.map((l) => l.name), 3) : "None added yet" };
 }
 
+/** Claude Code, Codex and Hermes on every machine: a machine that is off is behind too, and gets the newer one when it is on again. */
+export function levelSays(machines: { label: string; online: boolean; behind: boolean }[]): string {
+  const late = machines.filter((m) => m.behind).sort((a, b) => Number(b.online) - Number(a.online));
+  return late.length ? `Behind on at least one tool: ${few(late.map((m) => (m.online ? m.label : `${m.label} (off)`)))}` : "The same everywhere";
+}
+
 /** Services and sites that are connected by a key: who is, by name. None is no trouble: most people need none of them. */
 export function connectedSays(list: { label: string; configured: boolean }[] | null): Says {
   if (!list) return LOOKING;

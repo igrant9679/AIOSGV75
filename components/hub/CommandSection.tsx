@@ -17,6 +17,7 @@ import PlanRings, { usePlans } from "./PlanRings";
 import { useGotDone } from "./GotDone";
 import { useWaiting } from "../useWaiting";
 import { fullestPlan, latestSays } from "@/lib/commandSaysRules";
+import type { ActivityItem } from "@/lib/activity";
 
 /**
  * Command: is everything well, what is being done, and sending something off. Rule 353: each thing stands here once, and what is only looked at now and
@@ -52,7 +53,7 @@ export default function CommandSection() {
         accent: a.kind === "approval" || a.kind === "mission_stalled" ? ("amber" as const) : ("rose" as const),
       })),
     ].sort((a, b) => b.ts - a.ts);
-    return { needs, also: live.filter((i) => !sessions.has(i.id)), running: live.filter((i) => i.status === "running").length, latest: hub.items.filter((i) => !i.own).slice(0, 8) };
+    return { needs, items: hub.items, isSession: (i: ActivityItem) => sessions.has(i.id), running: live.filter((i) => i.status === "running").length, latest: hub.items.filter((i) => !i.own).slice(0, 8) };
   }, [hub, alerts.items]);
 
   return (
@@ -101,7 +102,7 @@ export default function CommandSection() {
         </Panel>
       )}
 
-      <LiveSessionsPanel also={view?.also} />
+      <LiveSessionsPanel items={view?.items} isSession={view?.isSession} />
 
       <RunSomewherePanel hub={hub} />
 
