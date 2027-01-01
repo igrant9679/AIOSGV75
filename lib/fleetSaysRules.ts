@@ -125,7 +125,9 @@ export function machineBackupSay(c: { enabled: boolean; hour: number } | null | 
   return { text: out.length ? `Each night after ${hourText(c.hour)}, not ${few(out.map((o) => o.label ?? o.host))}` : `Every machine, each night after ${hourText(c.hour)}` };
 }
 
-export function notesSay(s: { enabled: boolean }, sessions: number, noted: number, paused?: string): Says {
+/** `approve`: the machines where Codex waits for the owner's approval before it tells a new session anything (rule 362) */
+export function notesSay(s: { enabled: boolean }, sessions: number, noted: number, paused?: string, approve: string[] = []): Says {
+  if (approve.length) return { text: `Codex waits for your approval on ${few(approve)}`, bad: true };
   if (!s.enabled) return { text: "Switched off" };
   if (paused) return { text: "Waiting: Claude can't write here just now" };
   return { text: `${noted.toLocaleString("en-US")} notes of ${sessions.toLocaleString("en-US")} sessions` };
