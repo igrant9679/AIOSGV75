@@ -5944,11 +5944,14 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       over = the same run passed when it was run again, or a later run of the same workflow, started the same way, on the same branch passed, or the
       pull request it was for was merged or closed AFTER the build began (a commit on main names the pull request it came from: that says nothing).
     - lib/buildNotices.ts asks, with the GitHub CLI's sign-ins of the machine the mail is read on. It only reads, only while such a notice is open,
-      each one at most every ten minutes (after six hours hourly, after three days every six hours), an hour's rest when GitHub refuses.
+      each one at most every ten minutes (after six hours hourly, after three days every six hours), an hour's rest when GitHub has had enough questions.
       No sign-in, no internet, a repository nobody sees: nothing is claimed and the notice stays.
     - `settleBuilds` (lib/mailAgent.ts) runs in `mailTick` before anything rings. It reads the state again after the answers and closes as rule 334
       does: `kept` is respected, the all-clear goes only to who was alarmed. What still stands gets `build` and says so in its row and its card.
     - A list keeps the whole subject of such an email (`keptSubject`): the commit stands at its very end.
+    - Found by a second reader before the release: one commit can be built on two branches, and for a change as well as at night, so `runOf` takes the
+      branch the subject names and the run that ended when the email came; a plain 403 is one account not being let in there, only `tooMany` is GitHub
+      asking to be left alone; `over.seen` is when it was found out, and the lists go by that (the build may have passed days before).
     Tests: scripts/test-build-notices.mjs.
 339. **Daedalus doesn't triage what it wrote itself.** (2027-01-01: 69 of the 80 forum posts on the Community page were its own release notes. Claude
     had judged each one, with a first reply suggested, and the members' posts stood below the thirty that were shown.)
@@ -5988,6 +5991,11 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - On a phone a name and its choice (`.hub-field`) have a line of their own; a row of choices wraps there, it doesn't hide its last ones. The Hub
       offers "Engine" only when a model of the owner's choice answers.
     - scripts/phone-widths.mjs also finds what sticks out of its own card. A flex row's list or field needs `min-width: 0`.
+    - Kept words belong to one thing: a box about a project names its machine and folder (`new:<host>|<folder>`), and the panel has a `key` of the same,
+      or one project's words, files and errors turn up in the next. After sending `setText(afterSent(sent))`, never `setText("")`: the box stays open
+      while another machine takes its seconds. What was sent some other way (a project's first message) is taken away as well.
+    - Words nobody typed (a suggestion, an example, a link's `prompt=` or `ask=`) go in through the fourth of `useWords`, never through its setter: what the
+      person had written there stands beside them and can be put back (`asideOf`, `openBox`).
     Test: scripts/test-kept-words.mjs.
 343. **A session opens on a page of its own, at its newest words.** (2027-01-01, by opening a session from an alert at 390 px. It stood 1,600 px down a page
     called Projects, under eight buttons, in a box that scrolled inside the page; each step had a row of its own, so a turn of 40 steps hid the
@@ -6010,6 +6018,10 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Words given to a reply box (`prefill`) are used once: whoever gave them lets go (`onPrefilled`), an address through `sameAs`. Otherwise they
       come back over what was made of them, or after they were sent.
     - A question asked through a tool is never cut (`asksByTool`): one cut in the middle can't be read as a question, and was folded away as a step.
+    - Another machine that misses one look keeps its conversation on the page (`keptFrom` in useThread.ts says since when) and is asked again every 20 s. All
+      of a long conversation gets 45 s; when that isn't enough the newest part stays. It used to end at "down" for good, with an empty page.
+    - A scroll event comes later than the jump it tells of, when the page may have grown again: being away from the end counts as scrolled up only when
+      the page really went up (useEnd.ts).
     Test: scripts/test-session-page.mjs.
 344. **A page opens with what it has for the owner; how it works is one tap away.** (2027-01-01, by opening every page at 390 px. Meeting prep, Incidents,
     Site health, Watcher, Teams updates and Tester each began with 8 to 18 lines about themselves; the meetings, the open incidents and the drafts that

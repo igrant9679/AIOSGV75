@@ -239,7 +239,16 @@ export interface Important {
 }
 
 /** Rule 334: the email that settled it: when it came, what it says, and its mark's id. Rule 338: or GitHub did, with where to see it. */
-export type Solved = { at: number; says: string; by: string; url?: string };
+export type Solved = {
+  /** since when it is over */
+  at: number;
+  /** when that was found out: a machine that was off for days finds out later, and the lists show it from then on */
+  seen?: number;
+  says: string;
+  by: string;
+  url?: string;
+};
+const foundOut = (o: Solved | undefined) => o?.seen ?? o?.at ?? 0;
 /** Rule 338: GitHub was asked about this build at `at`: it hasn't passed since. `url` is the run that failed. */
 export type BuildStands = { at: number; url: string };
 
@@ -1017,7 +1026,7 @@ function noteLook(p: Pass, a: MailAccount, m: Msg, kind: LookKind, why: string):
 function settleOver(st: State): void {
   const over = settled([...(st.important ?? []), ...(st.looks ?? [])], st.overs ?? []);
   for (const { x, by } of over) {
-    Object.assign(x, { status: "over", over: { at: by.at, says: by.says, by: by.id } satisfies Solved });
+    Object.assign(x, { status: "over", over: { at: by.at, seen: Date.now(), says: by.says, by: by.id } satisfies Solved });
     const own = by.amount ? undefined : (st.important ?? []).find((y) => y.status === "open" && !y.kept && sameMail(y, by));
     if (own) own.status = "done";
     if (wantsAllClear(x) || (own && own.toldAt === undefined)) by.was ??= { subject: x.subject, from: x.from, at: x.at };
@@ -1053,7 +1062,7 @@ export async function settleBuilds(): Promise<number> {
       continue;
     }
     over++;
-    Object.assign(x, { status: "over", build: undefined, over: { at: a.at, says: a.says, by: "github", url: a.url } satisfies Solved });
+    Object.assign(x, { status: "over", build: undefined, over: { at: a.at, seen: Date.now(), says: a.says, by: "github", url: a.url } satisfies Solved });
     // no subject: this mark is only there for the all-clear, it settles nothing else
     if (wantsAllClear(x)) (st.overs ??= []).unshift({ id: `o-${crypto.randomBytes(4).toString("hex")}`, at: a.at, account: x.account, from: x.from, subject: "", says: a.says, was: { subject: x.subject, from: x.from, at: x.at } });
   }
@@ -2142,7 +2151,7 @@ export function reportText(st: Pick<State, "activity" | "pending" | "followups" 
   const all = (st.important ?? []).filter((x) => x.status === "open");
   const { asks, rest } = pairAsks(all, open); // rule 271: a message is one line
   const important = byMatter(all, (x) => asks.has(x.id)); // rule 334: and so is a matter
-  const solved = [...(st.important ?? []), ...(st.looks ?? [])].filter((x) => x.status === "over" && (x.over?.at ?? 0) >= since);
+  const solved = [...(st.important ?? []), ...(st.looks ?? [])].filter((x) => x.status === "over" && foundOut(x.over) >= since);
   const looks = (st.looks ?? []).filter((x) => x.status === "open");
   const unread = mailTroubles(accounts.map((a) => ({ ...a, enabled: a.enabled !== false })));
   const lines: string[] = [`Email, the last ${Math.round((Date.now() - since) / 3_600_000)} hours: ${unread.length ? `${unread.map((t) => t.label).join(", ")} not read (${unread.some((t) => t.signIn) ? "sign in again" : "no answer"}), ` : ""}${important.length ? `${important.length} important, ` : ""}${looks.length ? `${looks.length} to look at, ` : ""}${filed.length} filed, ${trashed.length} moved to Trash, ${unsub.length} unsubscribed, ${st.pending.length} waiting for you.`];
@@ -2228,7 +2237,7 @@ export async function mailView() {
   const { asks, rest } = pairAsks(important, st.followups.filter((f) => f.status === "open"));
   // rule 334: where a rule of the owner's put it, so nobody looks for it in the inbox
   const went = new Map(st.activity.filter((x) => (x.kind === "filed" || x.kind === "trashed") && !x.undone).map((x) => [x.ref, x.kind === "trashed" ? "Trash" : x.folder ?? ""]));
-  const over = [...(st.important ?? []).map((x) => ({ x, look: false })), ...(st.looks ?? []).map((x) => ({ x, look: true }))].filter(({ x }) => x.status === "over" && x.over && Date.now() - x.over.at < 3 * 86_400_000).sort((a, b) => b.x.over!.at - a.x.over!.at);
+  const over = [...(st.important ?? []).map((x) => ({ x, look: false })), ...(st.looks ?? []).map((x) => ({ x, look: true }))].filter(({ x }) => x.status === "over" && Date.now() - foundOut(x.over) < 3 * 86_400_000).sort((a, b) => foundOut(b.x.over) - foundOut(a.x.over));
   return {
     settings: s,
     suggest: await import("./mailHabits").then((m) => m.habitsView(habitsOf(s, accounts, st))),

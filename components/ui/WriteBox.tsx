@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type TextareaHTMLAttributes } from "react";
 import { leftAgo, sendsNow } from "@/lib/keptWords";
+import type { Back } from "./useWords";
 
 /** a phone or a tablet: its keyboard has no Shift+Enter */
 const onTouch = () => window.matchMedia("(hover: none) and (pointer: coarse)").matches;
@@ -49,15 +50,36 @@ export default function WriteBox({ value, onText, onSend, enter = "send", ...res
   );
 }
 
-/** Under a box whose words came back. */
-export function CameBack({ at, clear }: { at: number | null; clear: () => void }) {
-  if (at === null) return null;
+/** Under a box whose words came back, or whose words gave way to others. */
+export function CameBack({ at, clear }: { at: Back | null; clear: () => void }) {
+  if (!at) return null;
+  const { since, other } = at;
+  const first = other?.text.trim().split("\n")[0] ?? "";
+  const line = "flex flex-wrap items-center gap-x-3 text-[12px] text-ink-faint";
+  const act = "min-h-[32px] cursor-pointer text-ink-dim underline hover:text-ink";
   return (
-    <p className="flex flex-wrap items-center gap-x-3 text-[12px] text-ink-faint">
-      <span>You left these words here {leftAgo(at, Date.now())}; they weren&apos;t sent.</span>
-      <button type="button" onClick={clear} className="min-h-[32px] cursor-pointer text-ink-dim underline hover:text-ink">
-        Clear them
-      </button>
-    </p>
+    <>
+      {since !== null && (
+        <p className={line}>
+          <span>You left these words here {leftAgo(since, Date.now())}; they weren&apos;t sent.</span>
+          <button type="button" onClick={clear} className={act}>
+            Clear them
+          </button>
+        </p>
+      )}
+      {other && (
+        <p className={line}>
+          <span className="break-words">
+            You had written something else here {leftAgo(other.at, Date.now())}: “{first.length > 70 ? `${first.slice(0, 70).trimEnd()}…` : first}”
+          </span>
+          <button type="button" onClick={other.bring} className={act}>
+            Put it back
+          </button>
+          <button type="button" onClick={other.forget} className={act}>
+            Forget it
+          </button>
+        </p>
+      )}
+    </>
   );
 }
