@@ -107,8 +107,9 @@ export async function transcriptIndexTick(): Promise<void> {
   try {
     const { readLoad, memPressure, MEM_WARN } = await import("./machineLoad");
     if ((memPressure(readLoad()) ?? 0) >= MEM_WARN) return;
-    const { localSessionFiles, readCodexText } = await import("./sessions");
-    const { textsOfLine } = await import("./sessionSearch");
+    const { localSessionFiles, readDirect } = await import("./sessions");
+    const { overCodex } = await import("./codexFile");
+    const { textsOfDirect, textsOfLine } = await import("./sessionSearch");
     const files = await localSessionFiles();
     const idx: Index = load() ?? { v: 1, entries: {}, updatedAt: 0 };
     const live = new Set(files.map((f) => f.key));
@@ -132,10 +133,14 @@ export async function transcriptIndexTick(): Promise<void> {
         if (claudeTranscript(f.tool)) {
           // a session at work grows every minute: only its new lines are read (rule 287)
           words = await readOn({ name: "words", file: f.file, want: ['"message"', QUEUED_MARK], fresh: () => new Set<string>(), take, enough: (s) => s.size >= MAX_WORDS, done: (s) => [...s].join(" ") });
-        } else {
+        } else if (f.tool === "gemini") {
           const all = new Set<string>();
-          for (const line of (await readCodexText(f.file)).split("\n")) take(all, line);
+          const d = await readDirect(f.key);
+          for (const t of d ? textsOfDirect(d) : []) for (const w of wordsOf(t.text)) if (all.size < MAX_WORDS) all.add(w);
           words = [...all].join(" ");
+        } else {
+          // rule 361: read on too; a step's result can be megabytes of pictures
+          words = await overCodex({ name: "codex-words", file: f.file, want: ['"type":"response_item"'], fresh: () => new Set<string>(), take, enough: (s) => s.size >= MAX_WORDS, done: (s) => [...s].join(" ") });
         }
       } catch {
         continue;

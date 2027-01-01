@@ -121,6 +121,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `sessionAddress.ts` + `threadStepsRules.ts` + `components/hub/SessionPage.tsx` + `ThreadEntries.tsx` + `useThread.ts` + `useEnd.ts` (a session's own
   page: its address, its steps folded, its conversation, and how it stays at the newest words; rule 343),
   `scheduleWeekRules.ts` + `components/hub/WeekAhead.tsx` (the seven days ahead on the Schedule page), `components/ui/HowItWorks.tsx`, `FewFirst.tsx` (rule 344),
+  `directRules.ts` + `directTurns.ts` + `codexFile.ts` + `codexWindow.ts` + `geminiChats.ts` + `geminiChatRules.ts` + `zcodeSessions.ts` + `zcodeRules.ts` + `components/hub/Followed.tsx` (sessions run
+  directly in Codex, Gemini CLI and ZCode; rule 361),
   `threadPartsRules.ts` (the session page's conversation: what is folded away is left out, and only its blocks that changed travel; rule 318),
   `runQuiet.ts` + `onPath.ts` + `computerName.ts` (another program is run, or looked for, without the server waiting for it; rule 295),
   `plainStart.ts` (a program that is given someone's words gets them exactly as they are, with no shell in between; rule 314),
@@ -5714,6 +5716,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     (the page's side, with a stand-in for React), scripts/test-kept-notes.mjs [seed] [runs] (random days on two devices, with lost requests,
     lost answers, late arrivals and reloads, also with a second machine: run it with a few hundred days when the merge or the keeper
     changes), scripts/test-safe-write.mjs.
+
 320. **A page belongs to the network it was opened for.** (2026-12-31, found while making rule 319's words safe.) On the web front the
     picked network is a cookie, and a cookie is every tab's. Somebody with two tabs who switched one of them to another network sent what
     they pressed or typed in the other one, which still showed the first network, to the second: an answer, a setting, a journal line.
@@ -5751,6 +5754,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       Brief it each time, under the entry and on a brief. Only what is cancelled, lasts all day or was declined gets none all the same.
     - A brief the owner asked for on something that is no meeting (`onlyAsked`) gets no follow-up by itself.
     Tests: scripts/test-meetings.mjs.
+
 322. **An empty list is only empty when somebody has looked.** (2026-12-31, by opening all 61 pages while the server answered 503.) 28 of them
     said nothing at all of it, and what they showed was wrong: "ALL SYSTEMS NOMINAL. Nothing is blocked on you", "NOTHING SCHEDULED", an
     empty vault, no engines. In normal use not one read of any page fails, so one that does is worth a line.
@@ -5764,6 +5768,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       for the whole visit, so one bad moment left "No agents" or "vault offline", and a server's error was told as "vault not reachable".
       `vaultOk` null means nobody knows: only `false` is "offline".
     Tests: scripts/test-read-watch.mjs.
+
 323. **A scheduled run isn't lost because it couldn't be done at that minute.** (2026-12-31, found by going through the kept missions: twelve
     scheduled runs in a row, 25 October to 4 November, had failed on a Claude sign-in that had ended.) A slot was moved on before it ran, so one
     that failed was gone until the next day or week, and one that a restart cut off left no trace at all.
@@ -5784,10 +5789,12 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Every change of data/schedules.json is read, changed and saved in one go (`change`, synchronous): runs that ended together, the page and
       a backup's changes could each write back a list without what the other had just saved.
     Tests: scripts/test-owed-runs.mjs (the rules, then the real scheduler with a movable clock), scripts/test-stand-in.mjs.
+
 324. **Two pages don't contradict each other about what waits.** (2026-12-31, seen on the live Overview: "Nothing is blocked on you" beside an Inbox
     with six.) Its Needs Attention card looks at approvals, missions and schedules only. It now takes the menu's own count too (`useWaiting`):
     something in the Inbox is said with a link, and all is well only when both have looked and found nothing. A page that says "nothing" about
     something the Inbox also counts must ask that count.
+
 325. **What the owner said once needn't be asked again.** (2026-12-31, from the live runs: five of the twelve questions of one session were of one
     kind, may it press this or that button of the owner's app once.) A question of yes or no that an `until` run keeps has a tick, "And for every
     question like it, from now on"; the answer then stands in `standing` of the run (lib/autopilotRules.ts, 20 at most) until the owner ends it or the
@@ -5800,6 +5807,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - No question leaves the list without a word: a reply brought 15 at most and the list held 12, and what was over was dropped in silence. Now
       both are 40, and one that still doesn't fit is written into the run's notes. The card shows six, then "Show all N questions".
     Tests: scripts/test-standing-answers.mjs, scripts/test-autopilot-until.mjs.
+
 326. **The list of things to try holds what somebody still has to try.** (2026-12-31: two live runs had 68 and 200 lines on it, none of them tried;
     200 is the most it keeps, so new ones pushed out old ones that nobody had looked at.) A session with no tester at its app is asked to try what it
     built, and to list only what it couldn't, three at most (`TESTS_LEFT`); with one, five for a browser. What needs a person ends in
@@ -5807,6 +5815,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Eight or more left from earlier turns: the session is given them with their numbers, 25 at a time, to try, strike out as passed over or mark
       as needing a person (`toLookThrough`, `triedLines`). "The session saw it work." is said as that, never as the tester's or the owner's word.
     - The tester doesn't offer an address of a public authority (`sitesIn`): a government site named in a line is a source, not the app.
+
 327. **A server holds all of its own code before an update replaces it.** (2026-12-31, the owner's screenshot: "Cannot find module
     './chunks/…'" under a question they had just answered.) An update builds in place (rule 90); a part that the running server hadn't needed yet
     could not be loaded any more, for the minutes until the restart. Measured with the files taken away: 99 of 192 addresses failed.
@@ -5818,6 +5827,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       and `inWords` (lib/versionWatchRules.ts) does it for the Inbox's own taps.
     - The version that starts an update is the old one: a change here helps from the update after the one that brings it.
     Tests: scripts/test-held-code.mjs, scripts/test-version-watch.mjs.
+
 328. **A mail rule is suggested, not typed.** (2026-12-31, the owner: make "Make a rule" more intelligent, suggest folders to be created, suggest
     what to put in the fields.) The form (components/hub/MailRuleForm.tsx, MailIdeas.tsx) starts from an email or a frequent sender and offers:
     whole rules (**Ready to use**), words for each field, and folders, theirs (**Folders you have**) and new ones (**Make a new one**). Made from
@@ -5832,6 +5842,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       words. What others wrote is fenced as data; to Trash only when the owner's words say so; quietly nothing when Claude is out.
     - The link on an Inbox card (`also`, `ruleFrom`) carries the email's id only: an address or a subject never stands in an address line.
     Tests: scripts/test-mail-ideas.mjs, scripts/test-rule-ideas.mjs (stand-in Microsoft and IMAP servers), scripts/test-agent-waiting.mjs.
+
 329. **The vivid look.** (2026-12-31, the owner: more graphically interesting, more visually impressive.) In the Studio frame,
     `data-graphics="vivid"` (Appearance → Graphics, the default; `calm` is the look from before) gives each page a night-blue header with a labyrinth of
     its own, the Hub a picture of the fleet, a night-blue menu, a picture on every card, and a drawing where a list is empty. All of it is in
@@ -5843,6 +5854,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - What turns for ever turns in steps: the emblem redrew the page 60 times a second (18% of a core without a graphics card, 3% in steps of 2°).
       Anything else moves a few times and stands still; none of it moves with Animation reduced or off.
     Tests: scripts/test-labyrinth.mjs, scripts/test-fleet-picture.mjs, scripts/test-glyphs.mjs.
+
 330. **An answer is read by its names, and mail without a sender isn't sorted.** (2026-12-31, seen on the live Email page: every Gmail row without
     sender and subject.) A mail server sends the parts of a message in an order of its own; Gmail puts the text before the headers. Read by place, the
     text stood in for the headers: no rule of the owner's, no VIP, "never touch" or invite could count there, and the questions asked about nobody.
@@ -5857,6 +5869,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - lib/mailIdeas.ts asks Gmail for the labels of a message (`X-GM-LABELS`) in All Mail: three places opened instead of every label, which had
       taken over half a minute on a mailbox with many; and the inbox and the sender are read side by side.
     Tests: scripts/test-gmail-order.mjs (the real agent against a stand-in IMAP server).
+
 331. **A page shows what was done, not figures nothing fills any more.** (2026-12-31, found on the live Overview: "Runs today 0", "Scanning for
     activity" and "100% success" on an evening when six machines had worked for hours. Those figures count chats and runs of Daedalus's own; the work
     is in sessions.) "What the fleet did" (components/FleetWork.tsx, styles app/fleet-work.css) stands first on Reports, the Overview and Analytics.
@@ -5877,6 +5890,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       its reports now count a period's own prompts, and a session on every day it worked.
     - Tiles that count Daedalus's own runs show only when there are any. "0 runs, 100% success" says nothing.
     Tests: scripts/test-work-hours.mjs (also on made-up transcripts), scripts/test-session-reports.mjs.
+
 332. **Whose memory it is.** (2026-12-31: WINAI5 had 87% of its memory in use, and Health said "biggest: start-server.js 8.0 GB": a project's test
     server, what `npm run dev` starts, that a coding session had left running. They grow for as long as they run.)
     - `testServers` (lib/testServerRules.ts, pure) finds them in the minute's list of programs: only script runners (a shell that was given a whole
@@ -5889,6 +5903,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       told, or from 93%. It rings only from 93%. **Stop that test server** = POST /api/hub/sessions {action:"stop-server"}, the owner's alone, never by
       itself (rule 118): lib/stopServer.ts lists the programs again and stops only the same one (number and start).
     Tests: scripts/test-test-servers.mjs.
+
 333. **A page opens with what it is for.** (2026-12-31, every page looked at on a phone: Work showed two and a half screens of settings before its first
     task, gave an empty "Inbox · 0" half the width on a computer, and every card was a paragraph. Flow drew three rows of dashes for each idle machine.
     Half of the Sessions list was the daily self-test.)
@@ -5902,6 +5917,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - A day without a time is the READER'S day (`dueDay`, lib/spendRules.ts): `Date.parse("2027-01-04")` is midnight in London, so in New York every bill
       was announced a day early. And a card's `at` is since when it waits, never the moment to come (`since` on a spend flag).
     Tests: scripts/test-work-board.mjs, scripts/test-spend.mjs.
+
 334. **One matter, one card, and what is over takes its card away.** (2026-12-31: five of the 19 cards in the Inbox were emails of one monitoring
     service, two for each incident, because it writes again, under the same subject, when the website is back. Each said only "your rule: Notifications".)
     - The sorter says `over` when an automated email says that something works again (lib/mailRules.ts); said to be broken too, it counts as broken.
@@ -5917,6 +5933,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       `auto` on its flag: no card, no alert, not counted as a bill due.
     - What only a rule of the owner's has told is news: after two days it leaves the Inbox and the brief (`waitingMail`), not the Email page.
     Tests: scripts/test-mail-matter.mjs, scripts/test-gmail-order.mjs (part 10, the real agent), scripts/test-agent-waiting.mjs.
+
 335. **A row shows the email, not its buttons.** (2026-12-31: on a phone the Email page's Today tab was five screens long, with three to six
     buttons under every email, and what waited for a Yes stood below what didn't.)
     - components/hub/MailRow.tsx: what it is, then who it is from with the one or two buttons the row is there for (Done; Yes and No; Accept and
@@ -5925,6 +5942,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       isn't shown; with nothing at all there is one line. The last report is folded.
     - Long lists show their first few (`FirstFew`). A day is written for people (`shortDay`, `payDay` in lib/spendRules.ts), never 2027-01-04.
     - What a mail server answered is told whole (`clip` at 400): cut at 200 it ended in "Your password was not".
+
 336. **Your sessions, not the machines' own.** (2027-01-01: of 1,287 sessions in the list about 440 were talks of the owner's. The rest were
     small runs that programs start, and a removed memory plugin's 470 watches, whose folders made the "projects" 21, 11 and 22.)
     - `isShort` (lib/workHoursRules.ts) is the ONE test: a program's single question without a project, or anything that ran in a helper's own
@@ -5937,6 +5955,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - "Waiting on you" on Command is the Inbox's own number (`useWaiting`), the same one the menu shows. Never count it a second way.
     - Command opens with Health, the four numbers, what needs the owner and what runs. Fleet pause, pressed once a month, is the last panel (rule 333).
     Tests: scripts/test-own-runs.mjs.
+
 337. **A page drawn yesterday holds today.** (2027-01-01: Schedule and Analytics stood in the old dark look with the old menu from the day after
     every update on.)
     - Pages are drawn once, when the version is built. What a component writes before its first effect is what that day, time zone and hour gave.
@@ -5947,6 +5966,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - `node scripts/next-day.mjs http://127.0.0.1:3100` opens every page of a built Daedalus 33 days later in another time zone and names the ones
       that are drawn again. Run it after a change to what a page shows first.
     Tests: scripts/test-kept-look.mjs.
+
 338. **A build that passes again takes its failure notice away.** (2027-01-01: three notices of failed builds stood in the Inbox; all three had passed
     again 12 to 33 minutes later. GitHub writes when a build fails and never when the next one passes, so rule 334 had nothing to go by.)
     - lib/buildNoticeRules.ts (pure) reads the subject (`[owner/shop] Run failed: CI - main (1a2b3c4)`) and decides from GitHub's own list of runs:
@@ -5962,6 +5982,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       branch the subject names and the run that ended when the email came; a plain 403 is one account not being let in there, only `tooMany` is GitHub
       asking to be left alone; `over.seen` is when it was found out, and the lists go by that (the build may have passed days before).
     Tests: scripts/test-build-notices.mjs.
+
 339. **Daedalus doesn't triage what it wrote itself.** (2027-01-01: 69 of the 80 forum posts on the Community page were its own release notes. Claude
     had judged each one, with a first reply suggested, and the members' posts stood below the thirty that were shown.)
     - `ownPost` (lib/communityRules.ts) goes by the names the site gives the AI team account (`aiTeamNames`). Its posts aren't triaged, make no card,
@@ -5970,6 +5991,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - The page opens with what waits for the owner, then what members wrote (with "Daedalus answered"), then the queue. Its own posts, posting as the
       AI team and the settings are folded below (rule 333). A post of the AI team is shown as it goes out (`plainPost`).
     Tests: scripts/test-community-own.mjs.
+
 340. **A page doesn't take room for what it can't say; on a plan, what counts is how full it is.** (2027-01-01: Analytics ended in four tiles of zeros,
     two empty charts and where a file lies; the spend page listed eleven empty months; the table of networks was cut off on a phone.)
     - Analytics: what the fleet did, then **How full your plans are** (components/hub/PlanRings.tsx): a ring per LOGIN from `accountUsage`, with a mark
@@ -5981,6 +6003,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Networks: a card per network (machines as squares, four figures, what needs a look), the set-up folded below (rule 333).
     - The helpers a Next.js build starts ("processChild.js 2.7 GB") are called "next build" (`NEXT_HELPER`), before the pattern for jest.
     Tests: scripts/test-account-usage.mjs, test-spend.mjs, test-cpu-look.mjs.
+
 341. **A long conversation opens from its last steps, also after an update.** (2027-01-01: a session's file of 1.4 GB. What is worked out of it (rule 287)
     is forgotten after an hour and at every update; whoever opened the session next waited 5.6 seconds to see its last few hundred steps.)
     - lib/longFiles.ts keeps a bookmark per long file (data/long-files.json, this machine only): a byte, a line number, how many entries came before,
@@ -5990,6 +6013,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       A reader that needs everything (the shared copy, the sums) must not use it.
     - `eachLine` with `fromLine` and `near` takes the same way to a line: a picture among the last steps needs no reading of the whole file.
     Tests: scripts/test-long-files.mjs, test-growing-file.mjs.
+
 342. **What somebody is writing and hasn't sent yet isn't lost, and a phone's return key doesn't send it.** (2027-01-01, by looking at the Hub at 390 px
     and typing in it. Return sent half a job: a phone has no Shift+Enter. The box stayed two lines high. Another page, an update, or the phone putting
     the page to sleep emptied it.)
@@ -6006,6 +6030,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Words nobody typed (a suggestion, an example, a link's `prompt=` or `ask=`) go in through the fourth of `useWords`, never through its setter: what the
       person had written there stands beside them and can be put back (`asideOf`, `openBox`).
     Test: scripts/test-kept-words.mjs.
+
 343. **A session opens on a page of its own, at its newest words.** (2027-01-01, by opening a session from an alert at 390 px. It stood 1,600 px down a page
     called Projects, under eight buttons, in a box that scrolled inside the page; each step had a row of its own, so a turn of 40 steps hid the
     sentence before it; the reply box was further down still.)
@@ -6034,6 +6059,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Went out with it, from an independent look: a form that starts from what it is given (`useState(initial)`) needs a `key` of that entry where it is
       drawn. In Team, **Change** on a second teammate kept the first one's form: Save and Remove hit somebody else than the page showed.
     Test: scripts/test-session-page.mjs.
+
 344. **A page opens with what it has for the owner; how it works is one tap away.** (2027-01-01, by opening every page at 390 px. Meeting prep, Incidents,
     Site health, Watcher, Teams updates and Tester each began with 8 to 18 lines about themselves; the meetings, the open incidents and the drafts that
     wait for a Yes stood below. Runs began with the form for the next one, above what was running.)
@@ -6047,6 +6073,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       of it (`went`: ran, failed, at it, waits), never just a tick because it was tried. Which days are weekdays is judged on its own machine's clock.
     - What went wrong never stands only inside something folded: a posted update whose emails didn't all go is said at the top of Teams updates.
     Tests: scripts/test-page-openings.mjs (a new page with a long explanation fails there), scripts/test-schedule-week.mjs.
+
 345. **The Hub says what got done, in the sessions' own words.** (2027-01-01. Three sessions on Autopilot had finished 51 things in a day, each with a
     plain line of its own; the Hub said "Done, last day: 3" and gave half its height to questions of one to two weeks ago.)
     - lib/gotDoneRules.ts (pure) makes a block for each session, its lines newest first; lib/gotDone.ts asks for them. The lines come from the RUNS
@@ -6063,6 +6090,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - scripts/release.mjs gives a test that failed while others ran one more go by itself, and says so; what fails twice, or more than three, stops the
       release. A wait in a test polls, it doesn't count on a fixed time.
     Tests: scripts/test-got-done.mjs, scripts/test-release.mjs.
+
 346. **Connections opens with the sign-ins that need the owner.** (2027-01-01. It said "ready", in green, for three Claude sign-ins that Health knew would
     end within three days, and "not signed in · 0%" for a tool that wasn't there; on a phone its table of six machines showed three.)
     - lib/connectionRules.ts (pure) says it all. Whether a sign-in needs the owner is not worked out a second time: GET /api/connections takes the Board's
@@ -6076,6 +6104,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       it isn't the same (`keySay`). Without a subscription there is one line, not two empty boxes.
     - A login without a name of its own is its tool and plan ("ChatGPT Team"), with a number only when two read the same.
     Test: scripts/test-connections.mjs.
+
 347. **The Workbench opens on the project somebody works in now.** (2027-01-01. It offered 70 folders, 47 of them no projects, and opened on this
     machine's own newest one while two sessions were at work on another; on a phone the head of the changes alone took four lines.)
     - lib/workbenchRules.ts (pure) says what is a project (`notAProject`: a container, the home folder, temp, AppData, a program's own hidden folder;
@@ -6091,6 +6120,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       project it was asked for (`onPage`), never the one on the page now. Two folders of one name say what tells them apart (`nameIn`).
     - Autopilot and Task copies are folded (FoldPanel, rule 333) unless something goes on there; what to test is three at a time.
     Test: scripts/test-workbench.mjs.
+
 348. **The Agents page is a list, and nothing that deletes is hidden on a phone.** (2027-01-01. Ten cards with a paragraph, a field and three buttons each
     were 2,500 pixels on a phone, and what an agent waited for stood nowhere; the bin of a goal showed only under a mouse, and a finger that
     landed on it deleted at once.)
@@ -6105,6 +6135,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - The Board on a phone, also held sideways, shows one column, chosen above with its number (`.board-states`, `.board-col`); side by side they were six
       boxes that scrolled inside the page. A column begins with its newest 15 (`FewFirst`).
     Test: scripts/test-agent-list.mjs.
+
 349. **Fleet opens with the machines; everything else is a line that says how it stands.** (2027-01-01. Twenty panels, all open, were 28,700 pixels on a
     phone, and whether one of them had something to say was only seen by reading it. Folded they are 3,160.)
     - Inside `InFolds` (components/ui/folds.ts) a Panel with a title is one line: its name and its `says`. It opens by a press, by a link to it
@@ -6123,6 +6154,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - A check that writes (can the outputs folder be used?) gives its file a name of its own each time: two looks at once shared one, and the second said
       "The folder can't be used". A page only shows what was found in the last ten minutes (`folderLook`), since the folder is synced.
     Tests: scripts/test-fleet-says.mjs (every part of the page has its line, every link into the page finds its part), scripts/test-remote-log.mjs.
+
 350. **The Inbox is for answering: what is set up once, or only read now and then, is a line.** (2027-01-01. Sixteen things that waited were 12,800 pixels on
     a phone, a fifth of it the notification settings and the log of what was sent; now 7,300.)
     - `FoldCard` (components/InboxParts.tsx): a title and how it stands. `deviceSays` (lib/alertRouteRules.ts): a computer without notifications is no trouble
@@ -6136,6 +6168,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       stands still on before all others, and never one less that is being answered; several runs that are on are two lines each (`pilotBrief`) until pressed. An
       answer with a long word gets a whole row (`wideWords`). A brief that isn't written yet folds on a phone like a written one.
     Test: scripts/test-inbox-folds.mjs.
+
 351. **A list shows a screenful, newest or most urgent first, and says how many there are.** (2027-01-01. On a phone GitHub was 26,500 pixels tall,
     Conversations 24,000 and Timeline 17,900, because each drew everything it had; now 4,300, 2,300 and 3,100.)
     - `FewFirst` (components/ui/FewFirst.tsx) with `step` adds so many at each press ("Show 30 more of 135"). A number that only counts what is shown is
@@ -6149,6 +6182,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       a short run like a program's (`neverAsked` in `isShort`, rule 336). A slash command that starts a turn and a scheduled task of the Claude app ARE messages:
       `cleanPromptText` (lib/sessions.ts) gives their words, so such a session has a title, a prompt and its place in every list; /model and the like aren't.
     Tests: scripts/test-long-lists.mjs, scripts/test-own-runs.mjs.
+
 352. **Settings opens with a field that finds any setting, and each part of it is a line that says how it stands.** (2027-01-01. On a phone Settings
     was 11,800 pixels tall with every form open; now 1,500. A Bot that couldn't answer and a machine signed out of Claude were only seen by reading it all.)
     - The lines are written in lib/settingsSaysRules.ts (pure): amber only for what the owner can put right in that part, "Looking…" before the first
@@ -6163,6 +6197,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       page, where a phone doesn't show it.
     - The User Profile goes by the day in the note itself (`noteDay`): the master writes it, so a machine's own last try, 63 days old, said nothing about it.
     Test: scripts/test-settings-page.mjs.
+
 353. **On Command each thing stands once, and what is wrong on another machine can be read there.** (2027-01-01. On a phone the page was 8,600 pixels
     tall, now under 3,000: the open sessions stood there twice, answers from six days ago in full, and the other machines only as "2 issues" with the
     reasons in a mouse tip.) The lines are written in lib/commandSaysRules.ts (pure).
@@ -6273,6 +6308,25 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       `downsTold` and `downsDone` are two lists: in one, whichever was written last would take the other's entry with it (`mergeSaved`).
     - An end nobody wrote is said ("no word on when it was back"), never guessed.
     Tests: scripts/test-outages.mjs, test-gmail-order.mjs (13), test-agent-waiting.mjs.
+
+361. **A session the owner runs directly in another program is followed like one of Claude Code's.** (The owner, 2027-01-01: "Can you track/pull in sessions that I run, directly, on
+    ChatGPT (codex) on any of the fleet machines?", "I also run Gemini, and GLM jobs directly on these machines sometimes.") Codex's were listed, but without what they were doing, a message when they
+    asked something, their pictures, or a way into an open window; Gemini CLI's and ZCode's (GLM) not at all.
+    - READ ONLY from what each program keeps: Codex ~/.codex/sessions (lib/codexFile.ts), Gemini CLI ~/.gemini/tmp/<project>/chats (lib/geminiChats.ts; a diary of changes: `$set`, `$rewindTo`, a line
+      again = its newer version), ZCode ~/.zcode/cli/db/db.sqlite (lib/zcodeSessions.ts, opened read-only). Helpers' conversations are left out. Never touch what these programs own, nor their settings.
+    - `directStatus` (lib/directRules.ts) says what one is doing. Codex holds a lock file per open session (~/.codex/thread-writer-locks; Windows refuses to read a held one): `codexOpen()`. Without
+      a lock only time tells: 5 quiet minutes, 45 while a step has no result.
+    - A session in which Codex looks at pictures grows by a megabyte a minute, so everything reads it on (`overCodex`, rule 287); a packed one (.zst) rests and is read whole.
+    - `directTurnsTick` (every 30 s, lib/directTurns.ts) tells each ended turn once through `ingestHook`: a question, an offer, done, or stopped. Nothing that ended before following began, no background
+      runs, and not what Codex's own hook told (`toldByHook`: that message comes AFTER the turn's end; one from before is about the turn before). Gemini CLI writes a step down when it is over, so its turn counts
+      as ended after two quiet minutes (`unsure`).
+    - A message to a Codex session that a window has open goes INTO it with `codex queue --thread <id> --message=<text>` (lib/codexWindow.ts; Codex 0.148 on). `codex exec resume` beside an open window fails. One that is
+      closed goes on the ordinary way. Gemini CLI and ZCode read no messages: `answers: false` in lib/sessionTools.ts, `onlyFollowed()` is the refusal, `START_TOOL_IDS` are the tools work can be started in, and their
+      questions carry `onlyThere` (answered at that machine; the card has no box).
+    - Codex writes its steps as small programs: `inCode` in lib/stepWords.ts reads the step out of them. What a person said is `codexSaid`: the app puts files and browser pages before "## My request for Codex:".
+    - The shared memory gets them by the ordinary way: `turnsOf` (lib/sessionDigest.ts) and `scanDirect` (lib/sessionIndex.ts) feed the session notes, `textsOfDirect` the search.
+    - Chats on a website or a phone are on no machine: only ChatGPT's and Claude's come in, by their export (/import). The Sessions page says so under "What is followed".
+    Test: scripts/test-direct-sessions.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 
