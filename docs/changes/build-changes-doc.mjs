@@ -98,7 +98,7 @@ const SECTIONS = [
   },
   {
     title: "The Email page on a phone (31 Dec)",
-    intro: "On a phone, **Email → Today** was several screens of buttons: three to six under every email. What waited for your Yes stood below what didn't (rule 335). Built and tested on 31 December, not released yet.",
+    intro: "On a phone, **Email → Today** was several screens of buttons: three to six under every email. What waited for your Yes stood below what didn't (rule 335). Built and tested on 31 December, put live by Autopilot on 1 January (daf3075).",
     items: [
       { name: "One or two buttons, the rest behind more", date: "31 Dec", what: "An important email shows **Done**, a question shows **Yes** and **No**, an invite shows **Accept** and **Decline**. **more** opens the others: Always, Never, Another folder…, Make a rule, Add to LevelUp, Tell me next time, Dismiss." },
       { name: "What needs you comes first", date: "31 Dec", what: "Important mail, invites and **Waiting for your OK** stand at the top. Then what may need a look, what was asked of you, what is due, what is over and what was paid. A list with nothing in it isn't shown, and the last report is folded." },
