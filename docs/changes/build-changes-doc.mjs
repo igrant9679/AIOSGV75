@@ -61,7 +61,7 @@ const SECTIONS = [
   },
   {
     title: "Gmail emails show who they are from (31 Dec)",
-    intro: "Found while checking the new mail rules on real mail: every Gmail email was listed without sender and subject, so your rules, your lists of senders and meeting invites didn't count there (rule 330). Built and tested on 31 December, not released yet.",
+    intro: "Found while checking the new mail rules on real mail: every Gmail email was listed without sender and subject, so your rules, your lists of senders and meeting invites didn't count there (rule 330). Built, tested and put live by Autopilot on 31 December (bfc27ae).",
     items: [
       { name: "Sender and subject are read", date: "31 Dec", what: "Gmail sends an email's text before its sender and subject, and Daedalus took the one for the other. It now goes by the name of each part, in whatever order a mail server sends them." },
       { name: "What was listed is put right", date: "31 Dec", what: "Once, by itself: the emails already listed get their sender and subject back. Your own rules are then used on what is still in the inbox, and mail from people you marked as always important, and meeting invites, are looked for. Nothing rings for it. A line on **Email → Today** says what was done." },
