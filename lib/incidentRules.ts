@@ -182,8 +182,13 @@ const hasWord = (text: string, w: string) => {
   return !/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after);
 };
 
+/** Rule 334: a service that writes "[Resolved] shop is down" says that it is over: no new incident, whatever the rest names. */
+export const saysOver = (subject: string, text: string): boolean =>
+  /^\s*(?:(?:re|fwd?):\s*)?[[(]?(?:resolved|recovered|recovery|solved|closed)(?: alert| notice)? ?[\]):–-]/i.test(subject.slice(0, 200)) || /^\s*(?:this |the |your )?(?:incident|alert|issue|problem|outage)(?: #?\d{1,12})? (?:has been |was |is now |is |now )?(?:resolved|cleared)\b/i.test((text ?? "").slice(0, 200));
+
 /** Is this message worth reading in full as a possible alert? (Cheap: sender, subject and the preview.) */
 export function looksLikeAlert(m: { from: string; subject: string; snippet: string }, apps: App[]): boolean {
+  if (saysOver(m.subject, m.snippet)) return false;
   if (apps.some((a) => a.senders.length && senderMatches(m.from, a.senders))) return FAIL.test(`${m.subject} ${m.snippet}`) || /alert|incident|monitor/i.test(m.subject);
   if (fromMonitor(m.from)) return FAIL.test(`${m.subject} ${m.snippet}`) || /\bdown\b/i.test(m.subject);
   // the shape of an app's own failure notice: "What went wrong:" / "Where:" lines, or "X is failing for people using Y"

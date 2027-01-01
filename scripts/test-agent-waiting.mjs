@@ -223,6 +223,33 @@ t("an important email that asks something is one card with both (rule 271)", () 
   assert.deepEqual(it[0].actions.map((a) => a.body.id), ["i1", "f1", "i1"], "LevelUp gets the ask, which has the day");
 });
 
+t("the brief names a client once, however many updates are drafted for them", () => {
+  const p = (id, client) => ({ id, client, at: NOW - 3_600_000, subject: "" });
+  assert.match(R.agentDay({ pulse: [p("a", "Oak Bakery"), p("b", "Oak Bakery"), p("c", "Quay")] }, NOW).lines.join(" "), /client updates drafted for Oak Bakery, Quay$/);
+});
+t("a payment that goes out by itself is a line in the brief, not a card", () => {
+  const spend = [{ key: "due:a", kind: "due", text: "Card payment ($40.00) goes out by itself Monday, January 4.", at: NOW + 3 * 86_400_000, auto: true }];
+  assert.equal(R.agentItems({ spend }, NOW).length, 0);
+  const d = R.agentDay({ spend }, NOW);
+  assert.match(d.lines.join(" "), /goes out by itself Monday/);
+  assert.ok(!/bill/.test(JSON.stringify(d.short ?? "")), "nothing is due");
+});
+t("rule 334: one matter is one card, it says what the email says and where a rule put it, and news leaves by itself", () => {
+  const x = { id: "i3", at: NOW - 3_600_000, from: "Lookout <alerts@lookout.example>", subject: "garden.example Went Down Incident #1055", why: "your rule: Notifications", says: "The website doesn't answer", went: "Trash", ids: ["i3", "i2"] };
+  const items = (...important) => R.agentItems({ mail: { pending: [], asked: [], important } }, NOW);
+  const [c] = items(x);
+  assert.equal(c.detail, "The website doesn't answer · your rule (Notifications) put it in Trash · and 1 earlier about the same");
+  assert.deepEqual(c.actions.map((a) => a.body), [{ action: "important", id: "i3", ids: ["i3", "i2"], status: "done" }, { action: "important", id: "i3", ids: ["i3", "i2"], status: "dismissed" }]);
+  assert.equal(items({ ...x, went: undefined, ids: ["i3"] })[0].detail, "The website doesn't answer · your rule: Notifications");
+  assert.equal(items({ ...x, says: undefined, went: undefined, ids: undefined })[0].detail, "your rule: Notifications", "from a machine that doesn't say more yet");
+  // news only: gone after two days, from the brief too; what matters, or asks something, stays
+  const old = { ...x, at: NOW - 49 * 3_600_000 };
+  const day = (...important) => R.agentDay({ mail: { pending: [], asked: [], important } }, NOW).lines.join(" ");
+  assert.equal(items(old).length, 0);
+  assert.ok(!/important/.test(day(old)) && /1 important email/.test(day(x, old)));
+  assert.equal(items({ ...old, why: "Sign by Friday" }).length, 1);
+  assert.equal(items({ ...old, ask: { id: "f1", text: "Nina: send the key" } }).length, 1);
+});
 t("rule 328: an email's card leads to a rule for it, by its id alone", () => {
   const p = (id) => ({ id, at: NOW, from: '"Nina" <nina@fernhill.example>', subject: "Roses & co", why: "w" });
   const one = R.agentItems({ mail: { pending: [p("p/1")], asked: [], important: [{ ...p("i1") }] } }, NOW);

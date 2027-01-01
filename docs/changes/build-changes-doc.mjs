@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.36",
+  version: "6.37",
 };
 
 const SUMMARY = [
@@ -47,6 +47,19 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Alerts that are over leave by themselves (31 Dec)",
+    intro: "Five of the 19 cards in your Inbox were emails of one monitoring service: two for each time a website was down, because it writes again when the website is back. Both waited for a Done (rule 334). Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "What is solved takes its card away", date: "31 Dec", what: "When the same sender writes that it works again, the alert leaves your Inbox and the Email page's lists. A receipt does the same for the notice that this payment had failed. If your phone had rung for it, it hears once that it is solved." },
+      { name: "Over by itself", date: "31 Dec", what: "Email → Today shows for three days what was settled that way, when, and what the later email said. **Open it again** brings one back, and then it stays until you press Done." },
+      { name: "One matter, one card", date: "31 Dec", what: "Several emails about the same incident, or in the same thread, are one card that says how many. **Done** settles them together. An email that asks you for something keeps a card of its own." },
+      { name: "The card says what the email says", date: "31 Dec", what: "A card from one of your rules said only \"your rule: Notifications\". Now it says in a line what is in the email, and where your rule put it. Such news leaves the Inbox after two days; the Email page keeps it." },
+      { name: "A payment you have scheduled is no bill to pay", date: "31 Dec", what: "An email that says a payment is scheduled, or is charged by itself, gave a \"Bill due\" card. Now it is a line in your morning brief: \"goes out by itself Monday, January 4\"." },
+      { name: "No incident for what is over", date: "31 Dec", what: "An email like \"[Resolved] garden shop is down\" opened a new incident, because it names the error. It no longer does." },
+      { name: "Too many sessions rings each time", date: "31 Dec", what: "The card \"slowed down by Claude sessions\" rang your phone once and then not again for 14 days. Now it rings once each time a machine gets that slow; a spell is over after six hours without." },
+    ],
+  },
   {
     title: "Pages that open with what they are for (31 Dec)",
     intro: "Every page was looked at on a phone. Work showed two and a half screens of settings before its first task, and long paragraphs after that (rule 333). Built and tested on 31 December, not released yet.",
@@ -2132,6 +2145,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.37: an alert that a later email calls solved leaves the Inbox by itself; several emails about one matter are one card that says what they say (rule 334)." },
   { date: "31 Dec 2026", change: "6.36: Work opens with its tasks and folds its settings below them; shorter Flow and Sessions; a bill's card names the right day; the waiting list was checked against the machines (rule 333)." },
   { date: "31 Dec 2026", change: "6.35: a machine short of memory names the projects' test servers that hold it, tells the session, and offers to stop them (rule 332)." },
   { date: "31 Dec 2026", change: "6.34: Reports, the Overview and Analytics open with what the fleet did, by day, machine, project and hour (rule 331)." },

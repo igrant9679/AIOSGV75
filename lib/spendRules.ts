@@ -21,6 +21,9 @@ export interface DueIn {
   by?: string;
   from: string;
   status: string;
+  /** it is charged, or sent, without the owner doing anything */
+  autopay?: boolean;
+  subject?: string;
 }
 
 export interface Money {
@@ -189,6 +192,16 @@ export interface Flag {
   at?: number;
   /** since when it is worth saying: a date that is still to come can't tell how long something has waited */
   since?: number;
+  /** a payment that goes out by itself: news for the brief, nothing to do (rule 334) */
+  auto?: true;
+}
+
+/**
+ * "Your payment of $40.00 is scheduled for January 4": the owner has arranged it, or it is arranged. Read from the subject
+ * and the summary, so what was noted before the sorter knew `autopay` for it is right too. "No payment is scheduled" isn't.
+ */
+export function paysItself(...texts: (string | undefined)[]): boolean {
+  return texts.some((t) => !!t && !/\bno (?:\w+ )?payment\b|\b(?:unless|until|if|once|when|before)\b.{0,40}\bpayment\b/i.test(t) && /\b(?:payment|autopay|transfer)\b.{0,80}\b(?:is|was|are|has been|have been)\s+(?:now\s+)?(?:scheduled|set up)\b/i.test(t));
 }
 
 /**
@@ -207,6 +220,11 @@ const longDay = (at: number): string => new Date(at).toLocaleDateString("en-US",
 export function dueWords(at: number, now: number): string {
   const days = Math.round((new Date(at).setHours(12, 0, 0, 0) - new Date(now).setHours(12, 0, 0, 0)) / DAY);
   return days === 0 ? "is due today" : days === 1 ? `is due tomorrow (${longDay(at)})` : days < 0 ? `was due ${longDay(at)}` : `is due ${longDay(at)}`;
+}
+/** "goes out by itself Monday, January 4". */
+function outWords(at: number, now: number): string {
+  const days = Math.round((new Date(at).setHours(12, 0, 0, 0) - new Date(now).setHours(12, 0, 0, 0)) / DAY);
+  return days === 0 ? "goes out by itself today" : days === 1 ? `goes out by itself tomorrow (${longDay(at)})` : `goes out by itself ${longDay(at)}`;
 }
 
 /**
@@ -227,6 +245,10 @@ export function flagsFor(subs: Subscription[], dues: DueIn[], domains: Record<st
   for (const d of dues) {
     if (d.status !== "open" || !d.by) continue;
     const by = dueDay(d.by);
+    if (by !== null && (d.autopay || paysItself(d.subject, d.text))) {
+      if (by - now < 7 * DAY && by >= new Date(now).setHours(0, 0, 0, 0)) out.push({ key: `due:${d.id}`, kind: "due", at: by, since: Math.max(d.at, by - 7 * DAY), auto: true, text: `${d.text}${d.amount ? ` (${d.amount})` : ""} ${outWords(by, now)}.` });
+      continue;
+    }
     if (by !== null && by - now < 7 * DAY && by - now > -2 * DAY) out.push({ key: `due:${d.id}`, kind: "due", at: by, since: Math.max(d.at, by - 7 * DAY), text: `${d.text}${d.amount ? ` (${d.amount})` : ""} ${dueWords(by, now)}.` });
   }
   return out;

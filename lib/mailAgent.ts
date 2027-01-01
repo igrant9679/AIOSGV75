@@ -55,6 +55,8 @@ import {
   type MoneyRow,
 } from "./mailRules";
 import { howMany } from "./mailHabitRules";
+import { byMatter, byRule, settled, spanWords, type OverMark } from "./mailMatterRules";
+import { paysItself } from "./spendRules";
 import { byPath, type FolderBox } from "./mailFolderRules";
 import { MAX_RULES, cleanRule, cleanRuleList, firstRule, isSenderRule, looksSecurity, mergeSaved, movedRule, needsText, ruleLabel, ruleMatches, ruleOutcome, withSenderRule, type MailRule, type RuleMail } from "./mailFilterRules";
 
@@ -219,13 +221,22 @@ export interface Important {
   subject: string;
   why: string;
   vip?: boolean;
-  status: "open" | "done" | "dismissed";
+  /** rule 334: what the email says, in a line (`why` is only the name of the rule when a rule of the owner's has it told) */
+  says?: string;
+  /** over: a later email said that it is solved (`over`), so nobody has to press anything */
+  status: "open" | "done" | "dismissed" | "over";
+  over?: Solved;
+  /** the owner opened it again: it stays open until they say so */
+  kept?: number;
   /** when the phone / Telegram were told (unset while quiet hours hold it) */
   toldAt?: number;
   messageId?: string;
   /** a LevelUp task made from it */
   levelup?: string;
 }
+
+/** Rule 334: the email that settled it: when it came, what it says, and its mark's id. */
+export type Solved = { at: number; says: string; by: string };
 
 /** 2026-12-20: a meeting invite in the mail. Told once; answered only when the owner taps Accept or Decline. */
 export interface MailInvite {
@@ -271,7 +282,9 @@ export interface Look {
   subject: string;
   kind: LookKind;
   why: string;
-  status: "open" | "done" | "gone";
+  status: "open" | "done" | "gone" | "over";
+  over?: Solved;
+  kept?: number;
 }
 
 /** Rule 145: every payment the classifier saw (the spend agent's ledger), kept two years. */
@@ -304,6 +317,8 @@ interface State {
   important?: Important[];
   invites?: MailInvite[];
   looks?: Look[];
+  /** rule 334: emails that said something is over, or that a payment went through (30 days) */
+  overs?: OverMark[];
   /** messages Claude gave no answer about, and how many passes tried */
   tries?: Record<string, number>;
   /** the last money list sent to LevelUp (a hash of it, so an unchanged list isn't sent again) */
@@ -426,7 +441,7 @@ async function saveState(s: State): Promise<void> {
   return next;
 }
 const writeState = (s: State): Promise<string> =>
-  writeJson(STATE, { ...s, payments: (s.payments ?? []).filter((p) => p.at > Date.now() - 730 * 86_400_000).slice(0, 6000), domains: pruneDomains(s.domains ?? {}), ledgerSeen: (s.ledgerSeen ?? []).slice(-20000), activity: s.activity.slice(0, 3000), pending: s.pending.slice(0, 500), followups: s.followups.slice(0, 1000), important: (s.important ?? []).slice(0, 500), invites: (s.invites ?? []).slice(0, 300), looks: (s.looks ?? []).filter((x) => x.status === "open" || x.at > Date.now() - 30 * 86_400_000).slice(0, 500), tries: Object.fromEntries(Object.entries(s.tries ?? {}).slice(-1000)), noes: (s.noes ?? []).slice(0, 1000), seen: s.seen.slice(-8000), reports: s.reports.slice(0, 30) });
+  writeJson(STATE, { ...s, payments: (s.payments ?? []).filter((p) => p.at > Date.now() - 730 * 86_400_000).slice(0, 6000), domains: pruneDomains(s.domains ?? {}), ledgerSeen: (s.ledgerSeen ?? []).slice(-20000), activity: s.activity.slice(0, 3000), pending: s.pending.slice(0, 500), followups: s.followups.slice(0, 1000), important: (s.important ?? []).slice(0, 500), invites: (s.invites ?? []).slice(0, 300), looks: (s.looks ?? []).filter((x) => x.status === "open" || x.at > Date.now() - 30 * 86_400_000).slice(0, 500), overs: (s.overs ?? []).filter((x) => x.at > Date.now() - 30 * 86_400_000).slice(0, 400), tries: Object.fromEntries(Object.entries(s.tries ?? {}).slice(-1000)), noes: (s.noes ?? []).slice(0, 1000), seen: s.seen.slice(-8000), reports: s.reports.slice(0, 30) });
 
 /** Accounts as the page may see them: never a secret or a token. */
 export const publicAccount = (a: MailAccount) => ({ id: a.id, label: a.label, provider: a.provider, address: a.address, enabled: a.enabled, addedAt: a.addedAt, lastRun: a.lastRun, lastError: a.lastError, errorSince: a.errorSince, behind: a.behind === true, signedIn: a.provider === "microsoft" ? !!a.refresh : !!a.secret, trial: a.trial === true, ...(a.provider === "microsoft" ? { calendar: a.scopes === 2 } : {}) });
@@ -801,6 +816,7 @@ export async function runMail(o: Pass["o"] = {}): Promise<Pass["out"]> {
         out.errors.push(`${a.label}: ${(e as Error).message}`);
         await patchAccount(a.id, { lastRun: Date.now(), lastError: (e as Error).message.slice(0, 300), errorSince: a.errorSince ?? Date.now() });
       }
+      settleOver(st);
       await saveState(st); // after each one: a restart (every update) must not forget what was moved
     }
   } finally {
@@ -926,13 +942,15 @@ async function handle(p: Pass, a: MailAccount, imap: Imap | undefined, m: Msg, v
   const { o, s, st, out } = p;
   const known = knownSender(m.from, { wroteTo: st.wroteTo?.[a.id]?.addrs ?? null, own: [a.address], protectedSenders: s.protectedSenders });
   noteFollowUp(st, a, m, v, !known);
+  // rule 334: which earlier email it settles is looked up when the whole mailbox has been read (settleOver)
+  if (v.over || v.paid?.amount) (st.overs ??= []).unshift({ id: `o-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, from: m.from, subject: m.subject.slice(0, 200), messageId: m.messageId, says: v.summary.slice(0, 160), ...(v.over ? {} : { amount: v.paid!.amount }), ...(o.backlogDays ? { toldAt: 0 } : {}) });
   const vip = isVip(m.from, s.vips);
   const alert = alertFor(v, { vip, known, protectedSender: isProtected(m.from, s.protectedSenders), tellFailed: isVip(m.from, s.tellFailed) });
   // rule 243: the owner's own rule for it, the first that fits
   const rule = firstRule(s.rules, ruleMail(a, m));
   if (alert.alert || rule?.tell) {
     if (!alert.alert) alert.why = `your rule: ${ruleLabel(rule!)}`;
-    (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: m.subject.slice(0, 200), why: alert.why.slice(0, 200), ...(vip ? { vip: true } : {}), status: "open", messageId: m.messageId, ...(o.backlogDays ? { toldAt: 0 } : {}) });
+    (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: m.subject.slice(0, 200), why: alert.why.slice(0, 200), ...(v.summary && v.summary !== alert.why ? { says: v.summary.slice(0, 160) } : {}), ...(vip ? { vip: true } : {}), status: "open", messageId: m.messageId, ...(o.backlogDays ? { toldAt: 0 } : {}) });
     out.important++;
   }
   // what the owner set comes first, on a mailbox on trial too: it goes where the rule says and is never asked about
@@ -983,6 +1001,24 @@ async function handleUnsorted(p: Pass, a: MailAccount, imap: Imap | undefined, m
 function noteLook(p: Pass, a: MailAccount, m: Msg, kind: LookKind, why: string): void {
   (p.st.looks ??= []).unshift({ id: `l-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, messageId: m.messageId, from: m.from, subject: m.subject.slice(0, 200), kind, why: why.slice(0, 200), status: "open" });
   p.out.looks++;
+}
+
+/**
+ * Rule 334: what a later email says is over leaves the lists: "it works again" settles the alert about the same matter,
+ * a receipt the notice that this payment had failed. The email that says so needs nothing from the owner either. Done
+ * after a whole mailbox was read, so it doesn't matter which of the two was handled first.
+ */
+function settleOver(st: State): void {
+  const over = settled([...(st.important ?? []), ...(st.looks ?? [])], st.overs ?? []);
+  for (const { x, by } of over) {
+    Object.assign(x, { status: "over", over: { at: by.at, says: by.says, by: by.id } satisfies Solved });
+    const asked = (y: Important) => y.vip || byRule(y.why); // the owner wants to hear of it, whatever it is
+    const own = by.amount ? undefined : (st.important ?? []).find((y) => y.status === "open" && !y.kept && sameMail(y, by));
+    if (own) own.status = "done";
+    // the all-clear goes to who was alarmed, or asked for every one of these
+    const heard = "toldAt" in x && !!x.toldAt;
+    if (heard || (x.id.startsWith("i-") && (x as Important).toldAt === undefined && asked(x as Important)) || (own && own.toldAt === undefined)) by.was ??= { subject: x.subject, from: x.from, at: x.at };
+  }
 }
 
 /**
@@ -1427,7 +1463,7 @@ async function refreshWroteTo(a: MailAccount, st: State): Promise<void> {
 function noteFollowUp(st: State, a: MailAccount, m: Msg, v: MailVerdict, stranger = false): void {
   const base = { id: `f-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, from: m.from, subject: m.subject, status: "open" as const, ...(m.messageId ? { messageId: m.messageId } : {}) };
   if (v.paid) st.followups.unshift({ ...base, kind: "paid", text: `${v.paid.to ?? domainOf(addressOf(m.from))}${v.paid.when ? ` (${v.paid.when})` : ""}`, amount: v.paid.amount });
-  if (v.due) st.followups.unshift({ ...base, kind: "due", text: v.due.what, amount: v.due.amount, by: v.due.by, ...(v.due.to ? { to: v.due.to } : {}), ...(v.due.repeats ? { repeats: v.due.repeats } : {}), ...(v.due.autopay ? { autopay: true } : {}) });
+  if (v.due) st.followups.unshift({ ...base, kind: "due", text: v.due.what, amount: v.due.amount, by: v.due.by, ...(v.due.to ? { to: v.due.to } : {}), ...(v.due.repeats ? { repeats: v.due.repeats } : {}), ...(v.due.autopay || paysItself(m.subject, v.due.what) ? { autopay: true } : {}) });
   if (v.asked && !v.cold) st.followups.unshift({ ...base, kind: "asked", text: `${v.asked.who}: ${v.asked.what}`, by: v.asked.by, ...(stranger ? { stranger: true } : {}) });
 }
 
@@ -1712,15 +1748,26 @@ export async function trustAccount(id: string): Promise<string> {
   return `${a.label} now acts on its own by your settings. Everything it does is under What it did, each with Put back.`;
 }
 
-export async function setImportant(id: string, status: Important["status"]): Promise<void> {
+/** ids: every email the line stands for (rule 334) */
+export async function setImportant(ids: string[], status: "open" | "done" | "dismissed"): Promise<void> {
   const st = await readState();
-  const f = (st.important ?? []).find((x) => x.id === id);
-  if (f) {
+  for (const f of (st.important ?? []).filter((x) => ids.includes(x.id))) {
     f.status = status;
+    if (status === "open") f.kept = Date.now(); // opened again: no later email settles it (rule 334)
     // rule 271: what it asked for is on the same card, so one tap settles both
     for (const g of st.followups) if (g.kind === "asked" && g.status === "open" && sameMail(f, g)) g.status = status;
   }
   await saveState(st);
+}
+
+/** Rule 334: it isn't over after all: back on its list, until the owner says Done. */
+export async function notOver(id: string): Promise<string> {
+  const st = await readState();
+  const x = [...(st.important ?? []), ...(st.looks ?? [])].find((y) => y.id === id && y.status === "over");
+  if (!x) throw Object.assign(new Error("That email is no longer listed."), { status: 404 });
+  Object.assign(x, { status: "open", kept: Date.now(), over: undefined });
+  await saveState(st);
+  return "Back on the list. It stays there until you press Done.";
 }
 
 /**
@@ -1743,11 +1790,30 @@ async function tellImportant(st: State, s: MailSettings, accounts: MailAccount[]
   const t = await readTalosSettings().catch(() => null);
   if (t && inQuiet(new Date(), t.quietFrom, t.quietTo)) return stale.length > 0;
   const name = (id: string) => accounts.find((a) => a.id === id)?.label ?? "";
-  const who = (from: string) => (/^\s*"?([^"<]+?)"?\s*</.exec(from)?.[1] ?? addressOf(from)).trim().slice(0, 60);
-  const line = (x: Important) => `${who(x.from)}: ${x.subject.slice(0, 90)}${x.why ? ` (${x.why.slice(0, 120)})` : ""}`;
-  const title = tell.length === 1 ? `Important email${name(tell[0].account) ? ` · ${name(tell[0].account)}` : ""}` : `${tell.length} important emails`;
-  await import("./push").then((m) => m.sendPush({ title, body: line(tell[0]).slice(0, 280) + (tell.length > 1 ? ` (and ${tell.length - 1} more)` : ""), tag: "mail-important", url: "/mail" })).catch(() => {});
-  await import("./telegram").then((m) => m.sendTelegram([`❗ ${title}`, ...tell.slice(0, 8).map((x) => `- ${line(x)}`), ...(tell.length > 8 ? [`- and ${tell.length - 8} more: open Email in Daedalus`] : [])].join("\n"), { pushed: true })).catch(() => {});
+  const line = (x: Important) => `${who(x.from)}: ${x.subject.slice(0, 90)}${x.why ? ` (${(byRule(x.why) && x.says ? x.says : x.why).slice(0, 120)})` : ""}`;
+  const say = byMatter(tell); // rule 334: two emails about one matter are one line
+  const title = say.length === 1 ? `Important email${name(say[0].account) ? ` · ${name(say[0].account)}` : ""}` : `${say.length} important emails`;
+  await import("./push").then((m) => m.sendPush({ title, body: line(say[0]).slice(0, 280) + (say.length > 1 ? ` (and ${say.length - 1} more)` : ""), tag: "mail-important", url: "/mail" })).catch(() => {});
+  await import("./telegram").then((m) => m.sendTelegram([`❗ ${title}`, ...say.slice(0, 8).map((x) => `- ${line(x)}`), ...(say.length > 8 ? [`- and ${say.length - 8} more: open Email in Daedalus`] : [])].join("\n"), { pushed: true })).catch(() => {});
+  for (const x of tell) x.toldAt = Date.now();
+  return true;
+}
+
+/** Rule 334: the all-clear, once, to who was alarmed: held through quiet hours like the alarm, and under a day old. */
+async function tellOver(st: State, s: MailSettings): Promise<boolean> {
+  const fresh = (st.overs ?? []).filter((x) => x.was && x.toldAt === undefined);
+  if (!fresh.length) return false;
+  const old = fresh.filter((x) => !s.alerts || Date.now() - x.at > 86_400_000);
+  for (const x of old) x.toldAt = 0;
+  const tell = fresh.filter((x) => !old.includes(x));
+  if (!tell.length) return true;
+  const { readTalosSettings, inQuiet } = await import("./talosNotify");
+  const t = await readTalosSettings().catch(() => null);
+  if (t && inQuiet(new Date(), t.quietFrom, t.quietTo)) return old.length > 0;
+  const line = (x: OverMark) => `${who(x.was!.from)}: ${x.was!.subject.slice(0, 90)}${x.says ? ` (${x.says.slice(0, 120)})` : ""}`;
+  const title = tell.length > 1 ? `${tell.length} problems are over` : tell[0].amount ? "The payment went through" : `Solved after ${spanWords(tell[0].at - tell[0].was!.at)}`;
+  await import("./push").then((m) => m.sendPush({ title, body: line(tell[0]).slice(0, 280) + (tell.length > 1 ? ` (and ${tell.length - 1} more)` : ""), tag: "mail-over", url: "/mail" })).catch(() => {});
+  await import("./telegram").then((m) => m.sendTelegram([`✅ ${title}`, ...tell.slice(0, 8).map((x) => `- ${line(x)}`)].join("\n"), { pushed: true })).catch(() => {});
   for (const x of tell) x.toldAt = Date.now();
   return true;
 }
@@ -2033,12 +2099,15 @@ export function reportText(st: Pick<State, "activity" | "pending" | "followups" 
   const failed = count("failed");
   const open = st.followups.filter((f) => f.status === "open");
   const newPaid = st.followups.filter((f) => f.kind === "paid" && f.at >= since);
-  const important = (st.important ?? []).filter((x) => x.status === "open");
-  const { asks, rest } = pairAsks(important, open); // rule 271: a message is one line
+  const all = (st.important ?? []).filter((x) => x.status === "open");
+  const { asks, rest } = pairAsks(all, open); // rule 271: a message is one line
+  const important = byMatter(all, (x) => asks.has(x.id)); // rule 334: and so is a matter
+  const solved = [...(st.important ?? []), ...(st.looks ?? [])].filter((x) => x.status === "over" && (x.over?.at ?? 0) >= since);
   const looks = (st.looks ?? []).filter((x) => x.status === "open");
   const unread = mailTroubles(accounts.map((a) => ({ ...a, enabled: a.enabled !== false })));
   const lines: string[] = [`Email, the last ${Math.round((Date.now() - since) / 3_600_000)} hours: ${unread.length ? `${unread.map((t) => t.label).join(", ")} not read (${unread.some((t) => t.signIn) ? "sign in again" : "no answer"}), ` : ""}${important.length ? `${important.length} important, ` : ""}${looks.length ? `${looks.length} to look at, ` : ""}${filed.length} filed, ${trashed.length} moved to Trash, ${unsub.length} unsubscribed, ${st.pending.length} waiting for you.`];
-  if (important.length) lines.push("", "Important:", ...important.slice(0, 15).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"${x.why ? `: ${x.why.slice(0, 120)}` : ""}${asks.has(x.id) ? `. Asked of you: ${asks.get(x.id)!.text}${asks.get(x.id)!.by ? ` (by ${asks.get(x.id)!.by})` : ""}` : ""}`), ...(important.length > 15 ? [`- and ${important.length - 15} more`] : []));
+  if (important.length) lines.push("", "Important:", ...important.slice(0, 15).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"${x.why ? `: ${(byRule(x.why) && x.says ? x.says : x.why).slice(0, 120)}` : ""}${asks.has(x.id) ? `. Asked of you: ${asks.get(x.id)!.text}${asks.get(x.id)!.by ? ` (by ${asks.get(x.id)!.by})` : ""}` : ""}`), ...(important.length > 15 ? [`- and ${important.length - 15} more`] : []));
+  if (solved.length) lines.push("", "Over by itself:", ...solved.slice(0, 15).map((x) => `- ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"${x.over?.says ? `: ${x.over.says.slice(0, 120)}` : ""}`), ...(solved.length > 15 ? [`- and ${solved.length - 15} more`] : []));
   if (unread.length) lines.push("", "Not being read:", ...unread.map((t) => `- ${t.label}, since ${new Date(t.since).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}: ${t.error.slice(0, 160)}`));
   if (looks.length) lines.push("", "May need a look (left in the inbox):", ...looks.slice(0, 15).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"${x.kind === "failed" ? `: ${x.why.slice(0, 120)}` : x.kind === "unknown" ? ": says it is important, from someone you never wrote to" : ": couldn't be sorted"}`), ...(looks.length > 15 ? [`- and ${looks.length - 15} more`] : []));
   if (trashed.length) lines.push("", "Moved to Trash (recoverable for about 30 days):", ...trashed.slice(0, 40).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"`), ...(trashed.length > 40 ? [`- and ${trashed.length - 40} more`] : []));
@@ -2069,9 +2138,10 @@ export async function mailTick(): Promise<void> {
   const habits = await import("./mailHabits");
   if (!paused) await habits.habitsTick().catch((e: Error) => console.error(`[mission-control] mail suggestions: ${e.message}`));
   const told = await tellImportant(st, s, accs).catch(() => false);
+  const toldOver = await tellOver(st, s).catch(() => false);
   const toldInv = await tellInvites(st, s, accs).catch(() => false);
   const money = paused ? false : await syncLevelupMoney(st, s, accs).catch((e: Error) => (console.error(`[mission-control] mail → LevelUp: ${e.message}`), false));
-  if (told || toldInv || money) await saveState(st);
+  if (told || toldOver || toldInv || money) await saveState(st);
   // the daily report, once, after the hour
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), s.reportHour).getTime();
@@ -2115,16 +2185,21 @@ export async function mailView() {
   // rule 271: what an important message asks is told with it, not as a second item
   const important = (st.important ?? []).filter((x) => x.status === "open").slice(0, 100);
   const { asks, rest } = pairAsks(important, st.followups.filter((f) => f.status === "open"));
+  // rule 334: where a rule of the owner's put it, so nobody looks for it in the inbox
+  const went = new Map(st.activity.filter((x) => (x.kind === "filed" || x.kind === "trashed") && !x.undone).map((x) => [x.ref, x.kind === "trashed" ? "Trash" : x.folder ?? ""]));
+  const over = [...(st.important ?? []).map((x) => ({ x, look: false })), ...(st.looks ?? []).map((x) => ({ x, look: true }))].filter(({ x }) => x.status === "over" && x.over && Date.now() - x.over.at < 3 * 86_400_000).sort((a, b) => b.x.over!.at - a.x.over!.at);
   return {
     settings: s,
     suggest: await import("./mailHabits").then((m) => m.habitsView(habitsOf(s, accounts, st))),
     accounts: accounts.map(publicAccount),
     pending: st.pending.slice(0, 200),
     followups: rest.slice(0, 200),
-    important: important.map((x) => {
+    important: byMatter(important, (x) => asks.has(x.id)).map((x) => {
       const a = asks.get(x.id);
-      return { ...x, ...(a ? { ask: { id: a.id, text: a.text, by: a.by } } : {}) };
+      return { ...x, ...(went.get(x.ref) ? { went: went.get(x.ref) } : {}), ...(a ? { ask: { id: a.id, text: a.text, by: a.by } } : {}) };
     }),
+    /** rule 334: for three days, what a later email settled by itself */
+    over: over.slice(0, 30).map(({ x }) => ({ id: x.id, at: x.at, account: x.account, from: x.from, subject: x.subject, overAt: x.over!.at, says: x.over!.says })),
     looks: (st.looks ?? []).filter((x) => x.status === "open").slice(0, 100).map((x) => ({ id: x.id, at: x.at, account: x.account, from: x.from, subject: x.subject, kind: x.kind, why: x.why })),
     troubles: mailTroubles(accounts),
     /** rule 330: for three days, what was put right in a mailbox whose senders couldn't be read */

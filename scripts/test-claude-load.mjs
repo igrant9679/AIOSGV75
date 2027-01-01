@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 // lib/claudeLoadRules.ts (rule 98). Run: node --experimental-strip-types scripts/test-claude-load.mjs
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { claudeLimit, claudeLoad, idleOf, cleanIdle, isIdleSession, overloadItem, isClaudeDesktop } = await import(pathToFileURL(path.join(here, "..", "lib", "claudeLoadRules.ts")).href);
+const { claudeLimit, claudeLoad, idleOf, cleanIdle, isIdleSession, overloadItem, slowSpell, isClaudeDesktop } = await import(pathToFileURL(path.join(here, "..", "lib", "claudeLoadRules.ts")).href);
 
 assert.equal(claudeLimit(16), 8);
 assert.equal(claudeLimit(64), 32);
@@ -57,6 +57,20 @@ assert.equal(overloadItem({ label: "A", processes: 16, memTotalGb: 16, cpu: 30, 
 assert.equal(overloadItem({ label: "A", processes: 16, memTotalGb: 16, cpu: 100, memWarn: 85, idle: [], now }), null, "nothing idle to close");
 assert.equal(overloadItem({ label: "A", processes: 5, memTotalGb: 16, cpu: 100, memWarn: 85, idle, now }), null, "within the limit");
 assert.equal(overloadItem({ label: "A", processes: 16, memTotalGb: 16, cpu: 100, memWarn: 85, idle: [idle[0]], now }).button, "Close the idle session");
+
+// one ring for each spell: a flicker goes on, hours of quiet end it
+{
+  const H = 3_600_000;
+  let s = slowSpell(undefined, true, now);
+  assert.deepEqual(s, { since: now, last: now });
+  s = slowSpell(s, false, now + H);
+  assert.deepEqual(s, { since: now, last: now }, "under the line for an hour: not over yet");
+  s = slowSpell(s, true, now + 5 * H);
+  assert.deepEqual(s, { since: now, last: now + 5 * H }, "the same spell");
+  assert.equal(slowSpell(s, false, now + 11 * H), undefined, "six hours without");
+  assert.deepEqual(slowSpell(s, true, now + 12 * H), { since: now + 12 * H, last: now + 12 * H }, "a new one: the phone rings again");
+  assert.equal(slowSpell(undefined, false, now), undefined);
+}
 
 // the desktop app's own processes are not Claude Code sessions (the command lines Raider18 showed, 2026-12-08)
 const BS = String.fromCharCode(92);

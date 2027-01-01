@@ -45,7 +45,7 @@ export interface AgentFacts {
     asked: { id: string; at: number; from: string; text: string; by?: string; levelup?: string }[];
     /** 2026-12-20: important mail the agent already told the owner about (open ones) */
     /** `ask` (rule 271): what someone asks of the owner in that same message; it isn't in `asked` then */
-    important?: { id: string; at: number; from: string; subject: string; why: string; levelup?: string; ask?: { id: string; text: string; by?: string } }[];
+    important?: { id: string; at: number; from: string; subject: string; why: string; levelup?: string; ask?: { id: string; text: string; by?: string }; /** rule 334: every email about this matter, this one first; what it says; where a rule of the owner's put it */ ids?: string[]; says?: string; went?: string }[];
     /** 2026-12-20: meeting invites still open (the meeting hasn't ended) */
     invites?: { id: string; at: number; from: string; title: string; when: string; organizer?: string; location?: string }[];
     /** rule 244: automated mail that says something of the owner's broke, left in the inbox and not rung about */
@@ -59,7 +59,7 @@ export interface AgentFacts {
   };
   watch?: { id: string; at: number; watchName: string; summary: string; draft: { kind: "email" | "message"; to: string; subject?: string } }[];
   meetings?: { key: string; title: string; end: number; to: string; subject: string; text: string }[];
-  spend?: { key: string; kind: string; text: string; at?: number; since?: number }[];
+  spend?: { key: string; kind: string; text: string; at?: number; since?: number; auto?: true }[];
   sites?: { id: string; name: string; at: number; high: number; medium: number; first: string; cert?: string }[];
   pulse?: { id: string; client: string; at: number; subject: string; to?: string }[];
   /** rule 185: Teams and site updates waiting on the owner (lib/teamsUpdatesRules.ts flagsFrom + replyFlags) */
@@ -85,6 +85,16 @@ const named = (from: string) => from.includes("@");
 /** draftHref in lib/draftRules.ts, written out: this file imports nothing (scripts/test-drafts.mjs keeps them the same) */
 const toDraft = (ref: string) => ((u) => (u.length > 200 ? "/inbox" : u))(`/inbox?draft=${encodeURIComponent(ref)}`);
 const board = (id: string): AgentAction => ({ label: "Dismiss", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [id] } });
+
+type ImportantMail = NonNullable<NonNullable<AgentFacts["mail"]>["important"]>[number];
+/** what the owner's rule is called when an email is told only because of it ("your rule: Receipts") */
+const ruleOf = (why: string) => (why.startsWith("your rule: ") ? why.slice(11) : "");
+/**
+ * Important mail that waits for the owner, the newest first. What only a rule of theirs has told is news (rule 334):
+ * after two days it leaves the Inbox and the morning brief by itself, and the Email page keeps it.
+ */
+export const waitingMail = (list: ImportantMail[] | undefined, now: number): ImportantMail[] =>
+  (list ?? []).filter((x) => x.ask || !ruleOf(x.why) || now - x.at < 2 * DAY).sort((a, b) => b.at - a.at);
 
 export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
   const out: AgentItem[] = [];
@@ -146,22 +156,26 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
         ...(named(l[0].from) ? [{ label: "Tell me next time", method: "POST" as const, path: "/api/mail", body: { action: "look-tell", id: l[0].id } }] : []),
       ],
     });
-  // email: important mail (the newest eight), left in the inbox
-  for (const x of [...(f.mail?.important ?? [])].sort((a, b) => b.at - a.at).slice(0, 8))
+  // email: important mail (the newest eight)
+  for (const x of waitingMail(f.mail?.important, now).slice(0, 8)) {
+    const ids = x.ids ?? [x.id];
+    const rule = ruleOf(x.why);
+    const why = rule && x.went ? `your rule (${rule.slice(0, 80)}) put it in ${x.went}` : x.why.slice(0, 160);
     push({
       id: `agent:mail:important:${x.id}`,
       kindLabel: "Important email",
       title: mailTitle(x.from, x.subject),
-      detail: (x.ask ? `Asked of you: ${x.ask.text.slice(0, 160)}${x.ask.by ? `, by ${x.ask.by}` : ""}${x.why ? ` · ${x.why.slice(0, 160)}` : ""}` : x.why.slice(0, 160)) || undefined,
+      detail: [x.ask ? `Asked of you: ${x.ask.text.slice(0, 160)}${x.ask.by ? `, by ${x.ask.by}` : ""}` : rule && x.says ? x.says.slice(0, 160) : "", why, ids.length > 1 ? `and ${ids.length - 1} earlier about the same` : ""].filter(Boolean).join(" · ") || undefined,
       at: x.at,
       href: "/mail",
       also: ruleFrom(x.id),
       actions: [
-        { label: "Done", style: "primary", method: "POST", path: "/api/mail", body: { action: "important", id: x.id, status: "done" } },
+        { label: "Done", style: "primary", method: "POST", path: "/api/mail", body: { action: "important", id: x.id, ...(ids.length > 1 ? { ids } : {}), status: "done" } },
         ...(f.mail?.levelup && !x.levelup ? [{ label: "Add to LevelUp", method: "POST" as const, path: "/api/mail", body: x.ask ? { action: "to-levelup", what: "followup", id: x.ask.id } : { action: "to-levelup", what: "important", id: x.id } }] : []),
-        { label: "Dismiss", method: "POST", path: "/api/mail", body: { action: "important", id: x.id, status: "dismissed" } },
+        { label: "Dismiss", method: "POST", path: "/api/mail", body: { action: "important", id: x.id, ...(ids.length > 1 ? { ids } : {}), status: "dismissed" } },
       ],
     });
+  }
   // email: meeting invites (answered only by the owner's tap: Accept sends the answer to the organizer)
   for (const v of [...(f.mail?.invites ?? [])].sort((x, y) => y.at - x.at).slice(0, 8))
     push({
@@ -225,6 +239,7 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
   }
   // spend: what it is warning about now (renewals, price rises, bills due, unused)
   for (const s of f.spend ?? []) {
+    if (s.auto) continue; // it pays itself: a line in the brief, nothing to do
     const id = `agent:spend:${s.key}`;
     push({ id, kindLabel: s.kind === "due" ? "Bill due" : s.kind === "renews-soon" ? "Renewal soon" : s.kind === "price-up" ? "Price went up" : "Still using it?", title: s.text.slice(0, 160), at: s.since ?? s.at, href: "/spend", actions: [board(id)] });
   }
@@ -293,7 +308,7 @@ export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
   const money = (f.spend ?? []).filter((s) => s.kind === "due" || s.kind === "renews-soon" || s.kind === "price-up");
   if (money.length) {
     lines.push(`💳 ${money.slice(0, 5).map((s) => s.text.replace(/\.$/, "")).join("; ")}${money.length > 5 ? `; and ${money.length - 5} more on the Spend page` : ""}`);
-    const due = money.filter((s) => s.kind !== "price-up").length;
+    const due = money.filter((s) => s.kind !== "price-up" && !s.auto).length;
     if (due) short.push(many(due, "bill or renewal due", "bills or renewals due"));
   }
   if (f.sites) {
@@ -317,7 +332,7 @@ export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
   const report = f.mail?.report;
   if (report && new Date(report.at).toDateString() === new Date(now).toDateString()) lines.push(`📬 ${report.line.slice(0, 260)}`);
   const asks: string[] = [];
-  const imp = f.mail?.important?.length ?? 0;
+  const imp = waitingMail(f.mail?.important, now).length;
   if (imp) asks.push(`${many(imp, "important email", "important emails")} open`);
   const broke = f.mail?.failed?.length ?? 0;
   if (broke) asks.push(`${many(broke, "failure notice", "failure notices")} in your mail`);
@@ -332,7 +347,7 @@ export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
   const follow = (f.meetings ?? []).filter((m) => now - m.end <= 3 * DAY).length;
   if (follow) asks.push(`${many(follow, "meeting follow-up", "meeting follow-ups")} to send`);
   const pulse = (f.pulse ?? []).filter((p) => now - p.at <= 6 * DAY);
-  if (pulse.length) asks.push(`client update${pulse.length === 1 ? "" : "s"} drafted for ${pulse.map((p) => p.client).join(", ")}`);
+  if (pulse.length) asks.push(`client update${pulse.length === 1 ? "" : "s"} drafted for ${[...new Set(pulse.map((p) => p.client))].join(", ")}`);
   const teams = (f.teams ?? []).filter((t) => t.kind === "draft" || t.kind === "stale");
   if (teams.length) asks.push(`Update${teams.length === 1 ? "" : "s"} for ${[...new Set(teams.map((t) => t.title.split(":")[0]))].join(", ")} waiting for your Yes`);
   if (asks.length) {

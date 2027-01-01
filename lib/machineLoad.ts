@@ -3,7 +3,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { outagesFrom, parseNetsh, type NetLink } from "./netLinkRules";
-import { idleOf, isClaudeDesktop, type IdleClaude } from "./claudeLoadRules";
+import { idleOf, isClaudeDesktop, overloadItem, slowSpell, SPELL_GAP, type IdleClaude, type SlowSpell } from "./claudeLoadRules";
 import { busySince, cpuShares, type CpuShare, type ProcCpu } from "./cpuRules";
 import { plainName, toolName, type CpuLook, type Prog } from "./cpuLookRules";
 import { sameServer, serverLabel, shortSince, testServers, type TestServer } from "./testServerRules";
@@ -49,6 +49,8 @@ export interface MachineLoad {
   link?: NetLink;
   /** open Claude sessions idle 2 h+, oldest first (rule 118): the Board offers to close them when the machine is strained */
   idleClaude?: IdleClaude[];
+  /** this spell of being slowed down by them: one card, one ring (rule 118) */
+  slowBy?: SlowSpell;
   /** what used the processor since the previous sample, % of the machine (rule 122, Windows) */
   cpuTop?: CpuShare[];
   /** since when the processor has been at 90% or more (rule 122) */
@@ -409,6 +411,12 @@ export async function sampleLoad(): Promise<MachineLoad> {
     // rule 118: named by session id, so the owner can close them from any machine (checked again here first)
     const live = await import("./sessions").then((m) => m.liveClaudeProcesses()).catch(() => null);
     if (live) load.idleClaude = idleOf([...live.entries()].map(([id, x]) => ({ id, name: x.name, status: x.status, updatedAt: x.updatedAt })), load.at);
+  }
+  {
+    const claude = load.top.find((x) => /^claude(\.exe)?$/i.test(x.name));
+    const { MEM_WARN } = await import("./runPlacement");
+    const slow = !!claude && !!overloadItem({ label: "", processes: claude.count, gb: claude.gb, memTotalGb: load.memTotalGb, cpu: load.cpu, pressure: memPressure(load), memWarn: MEM_WARN, idle: load.idleClaude ?? [], now: load.at });
+    load.slowBy = slowSpell(readLoad(SPELL_GAP)?.slowBy, slow, load.at);
   }
   try {
     fs.mkdirSync(path.dirname(FILE), { recursive: true });

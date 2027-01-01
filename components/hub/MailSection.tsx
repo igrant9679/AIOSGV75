@@ -10,7 +10,7 @@ import FolderPicker, { useMailFolders, type FolderLists } from "./FolderPicker";
 import MailRulesTab, { type RuleRun, type RuleSeed } from "./MailRulesTab";
 import type { SuggestView } from "./MailSuggestions";
 import { howMany } from "@/lib/mailHabitRules";
-import { MailLooks, MailMended, MailPending, MailTrials, MailTroubles, addr, type Look, type Mended, type MailTroubleRow, type Pending } from "./MailToday";
+import { MailLooks, MailMended, MailOver, MailPending, MailTrials, MailTroubles, addr, type Look, type Mended, type MailTroubleRow, type OverRow, type Pending } from "./MailToday";
 import { SmallButton } from "./SessionPanel";
 import Choices from "../ui/Choices";
 
@@ -18,7 +18,7 @@ type Policy = "auto" | "ask" | "off";
 type Account = { id: string; label: string; provider: "gmail" | "icloud" | "microsoft"; address: string; enabled: boolean; lastRun?: number; lastError?: string; signedIn: boolean; trial?: boolean; calendar?: boolean; behind?: boolean };
 type Activity = { id: string; at: number; account: string; from: string; subject: string; kind: string; folder?: string; detail?: string; how: string; canPutBack?: boolean; /** rule 330: what the owner's own settings say about a move made while the sender couldn't be read */ ought?: string; oughtTo?: string };
 type FollowUp = { id: string; at: number; account: string; kind: "paid" | "due" | "asked"; from: string; subject: string; text: string; amount?: string; by?: string; stranger?: boolean; repeats?: string; autopay?: boolean; levelup?: string; levelupError?: string };
-type Important = { id: string; at: number; account: string; from: string; subject: string; why: string; vip?: boolean; levelup?: string; ask?: { id: string; text: string; by?: string } };
+type Important = { id: string; at: number; account: string; from: string; subject: string; why: string; vip?: boolean; levelup?: string; ask?: { id: string; text: string; by?: string }; /** rule 334 */ ids?: string[]; first?: number; says?: string; went?: string };
 type Invite = { id: string; at: number; account: string; from: string; subject: string; title: string; when: string; location: string; organizer: { email: string; name: string } | null; levelup?: string; error?: string; unknownZone?: string; inCalendar?: boolean };
 type Sender = { key: string; name: string; count: number; last: number; subjects: string[]; hasUnsub: boolean };
 type Cleanout = {
@@ -38,6 +38,7 @@ type View = {
   looks?: Look[];
   troubles?: MailTroubleRow[];
   mended?: Mended[];
+  over?: OverRow[];
   invites?: Invite[];
   answeredInvites?: { id: string; title: string; when: string; status: string; how?: string; levelup?: string }[];
   levelup?: { connected: boolean; moneySent: { hash: string; at: number; error?: string } | null };
@@ -231,7 +232,14 @@ export default function MailSection() {
             }}
           />
           <div className="panel flex flex-col p-0" style={v?.important?.length ? { borderColor: "var(--ac-rose)" } : undefined}>
-            <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Important</p>
+            <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
+              <p className="min-w-0 flex-1 basis-64 text-sm font-semibold text-ink">Important</p>
+              {(v?.important?.length ?? 0) > 2 && (
+                <SmallButton disabled={busy === "iall"} onClick={() => void run("iall", { action: "important", id: v!.important![0].id, ids: v!.important!.flatMap((x) => x.ids ?? [x.id]), status: "done" }, () => "All off the list. The emails stay where they are.")}>
+                  {`Done with all ${v!.important!.length}`}
+                </SmallButton>
+              )}
+            </div>
             {!v?.important?.length ? (
               <p className="px-4 py-3 text-[13px] text-ink-faint">Nothing important is open. Important mail stays in your inbox (unless a rule of yours files it) and you&apos;re told on your phone and Telegram{s && !s.alerts ? " (alerts are off in Settings)" : ""}.</p>
             ) : (
@@ -240,15 +248,18 @@ export default function MailSection() {
                   <div className="min-w-0 flex-1 basis-64">
                     <p className="text-[13px] text-ink">
                       <b>{x.subject || "(no subject)"}</b>
-                      {x.why ? ` · ${x.why}` : ""}
+                      {x.says ? ` · ${x.says}` : x.why && !x.went ? ` · ${x.why}` : ""}
                       {x.vip && <span className="ml-2 rounded border border-line px-1.5 py-0.5 text-[11px] text-ink-faint">always important</span>}
                     </p>
                     {x.ask && <p className="text-[13px] text-ink"><span className="text-ink-faint">Asked of you: </span>{x.ask.text}{x.ask.by ? ` · by ${x.ask.by}` : ""}</p>}
                     <p className="truncate font-mono text-[11px] text-ink-faint">
                       {when(x.at)} · {addr(x.from)} · {name(x.account)}
                     </p>
+                    {(x.went || (x.says && x.why) || (x.ids?.length ?? 1) > 1) && (
+                      <p className="text-[12px] text-ink-faint">{[x.went ? `in ${x.went}${x.why.startsWith("your rule: ") ? ` by ${x.why}` : ""}` : x.says ? x.why : "", (x.ids?.length ?? 1) > 1 ? `with ${x.ids!.length - 1} earlier about the same, since ${when(x.first ?? x.at)}` : ""].filter(Boolean).join(" · ")}</p>
+                    )}
                   </div>
-                  <SmallButton onClick={() => void run(`i${x.id}`, { action: "important", id: x.id, status: "done" }, () => "Marked done.")}>Done</SmallButton>
+                  <SmallButton onClick={() => void run(`i${x.id}`, { action: "important", id: x.id, ids: x.ids, status: "done" }, () => "Marked done.")}>Done</SmallButton>
                   {lu && !x.levelup && (
                     <SmallButton disabled={busy === `lui${x.id}`} onClick={() => void run(`lui${x.id}`, { action: "to-levelup", what: x.ask ? "followup" : "important", id: x.ask?.id ?? x.id }, (j) => String(j.said ?? "Added to LevelUp."))}>
                       Add to LevelUp
@@ -256,12 +267,13 @@ export default function MailSection() {
                   )}
                   {x.levelup && <span className="text-[11px] text-ink-faint">in LevelUp</span>}
                   <SmallButton title="Make a rule by sender, subject, recipient or words" onClick={() => makeRule(x.from, x.subject)}>Make a rule</SmallButton>
-                  <SmallButton onClick={() => void run(`ix${x.id}`, { action: "important", id: x.id, status: "dismissed" }, () => "Dismissed.")}>Dismiss</SmallButton>
+                  <SmallButton onClick={() => void run(`ix${x.id}`, { action: "important", id: x.id, ids: x.ids, status: "dismissed" }, () => "Dismissed.")}>Dismiss</SmallButton>
                 </div>
               ))
             )}
           </div>
           <MailLooks list={v?.looks ?? []} busy={busy} run={run} name={name} makeRule={makeRule} />
+          <MailOver list={v?.over ?? []} busy={busy} run={run} name={name} />
           {(!!v?.invites?.length || !!v?.answeredInvites?.length) && (
             <div className="panel flex flex-col p-0" style={v?.invites?.length ? { borderColor: "var(--page-accent, var(--ac-cyan))" } : undefined}>
               <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Meeting invites</p>

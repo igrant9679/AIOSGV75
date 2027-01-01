@@ -94,6 +94,22 @@ export function claudeLoad(i: { processes: number; gb?: number; memTotalGb?: num
   };
 }
 
+/** One spell of a machine being slowed down by Claude sessions: since when, and when it was last seen so. */
+export interface SlowSpell {
+  since: number;
+  last: number;
+}
+/** The processor goes over the line and under it again all the time: only after this long without is it over. */
+export const SPELL_GAP = 6 * 3_600_000;
+/**
+ * Rule 118: the phone rings once for each spell, so the card's id names it. (With one id for good, the phone was told
+ * once and then not again for 14 days, however often the machine slowed down.)
+ */
+export function slowSpell(prev: SlowSpell | undefined, slow: boolean, now: number): SlowSpell | undefined {
+  const goesOn = prev && now - prev.last < SPELL_GAP ? prev : undefined;
+  return slow ? { since: goesOn?.since ?? now, last: now } : goesOn;
+}
+
 /**
  * Rule 118: the Board's item for a machine strained by Claude sessions, or null. Only when it is over its limit, strained
  * (the warning level) and has idle sessions to close: a busy machine with nothing idle has nothing to offer.

@@ -52,6 +52,11 @@ t("reads other shapes: counts, affected lists, a bare stack line", () => {
   assert.equal(R.parseAlert("Your weekly newsletter", "Ten tips for a better garden."), null);
   assert.equal(R.parseAlert("Monitor is DOWN: api.example.com", "The monitor failed its check.").title, "Monitor is DOWN: api.example.com");
 });
+t("rule 334: an email that says it is over opens no incident; one that only speaks of it does", () => {
+  const at = (subject, snippet) => R.looksLikeAlert({ from: "alerts@betterstack.com", subject, snippet }, []);
+  for (const [s, x] of [["[Resolved] garden.example is down", "Error: timeout"], ["Recovered: garden shop is down", ""], ["Re: (Closed) Build failed", ""], ["garden.example is down", "This incident has been resolved. Error: timeout"], ["garden.example is down", "Incident #1055 resolved after 4 minutes, was down"]]) assert.ok(!at(s, x), s + " | " + x);
+  for (const [s, x] of [["garden.example is down", "Error: timeout. We will tell you when the incident is resolved."], ["garden.example is down", "This incident is not resolved yet."], ["Closed form is down", "The incident goes on"], ["garden.example is down", "The issue was closed too early and failed again"]]) assert.ok(at(s, x), s + " | " + x);
+});
 t("looksLikeAlert: the app's senders, monitors, the notice's shape; not marketing", () => {
   const apps = [app()];
   assert.ok(R.looksLikeAlert({ from: "alerts@example.com", subject: SUBJECT, snippet: "" }, apps));

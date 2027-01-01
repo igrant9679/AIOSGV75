@@ -9,7 +9,7 @@ import { ago, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
 
 type Money = { value: number; currency: string };
 type Sub = { key: string; name: string; domain: string; cadence: string; amount?: Money; monthly?: number; count: number; first: number; last: number; next?: number; priceUp?: { from: number; to: number }; mark?: "keep" | "cancel" };
-type Flag = { key: string; kind: string; text: string; sub?: string };
+type Flag = { key: string; kind: string; text: string; sub?: string; auto?: true };
 type View = {
   error?: string;
   home?: { label: string; isThis: boolean };
@@ -59,7 +59,7 @@ export default function SpendSection() {
           <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Worth a look</p>
           {v.flags.map((f) => (
             <p key={f.key} className="border-b border-line px-4 py-2 text-[13px] text-ink last:border-b-0">
-              <span className="mr-2 text-[11px] uppercase" style={f.kind === "due" || f.kind === "price-up" ? ROSE : AMBER}>{f.kind.replace("-", " ")}</span>
+              <span className="mr-2 text-[11px] uppercase" style={f.auto ? undefined : f.kind === "due" || f.kind === "price-up" ? ROSE : AMBER}>{f.auto ? "pays itself" : f.kind.replace("-", " ")}</span>
               {f.text}
             </p>
           ))}

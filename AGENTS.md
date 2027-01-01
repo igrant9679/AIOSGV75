@@ -94,6 +94,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `rollout.ts` + `rolloutRules.ts` (rule 128: Update all as a staged rollout, the biggest machine first),
   `workHoursRules.ts` (in which hours each session was at work, and what the fleet did: days, machines, projects, hours; rule 331; the page part is
   `components/FleetWork.tsx`),
+  `mailMatterRules.ts` (which emails are about one matter, and what settles what; rule 334),
   `mailNameRules.ts` (emails whose sender couldn't be read, and how their rows get it back; rule 330),
   `mailFilterRules.ts` (the owner's own rules for their mail: sender, recipient, subject, words; rule 243; what stays, what is listed and what is told: `mailRules.ts`, rule 244),
   `mailIdeas.ts` + `mailIdeaRules.ts` (what a mail rule could be: whole rules, words for its fields, folders to make; rule 328; the form is
@@ -1937,8 +1938,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     Health (rule 98) named the idle sessions, but closing them meant finding each by hand on that machine. Each load sample
     now carries `idleClaude` (session id, name, last activity; 12 at most, oldest first: `idleOf`, lib/claudeLoadRules.ts),
     so the heartbeat takes it to every machine (vault and web front). The Board on every machine (`overloadItem`, pure,
-    scripts/test-claude-load.mjs, `cleanIdle` on arrival) shows one item per machine, id `fleet:claude-load:<host>`, state
-    waiting (so the master's phone notification covers it, once per episode), only when Health's verdict is the WARNING
+    scripts/test-claude-load.mjs, `cleanIdle` on arrival) shows one item per machine, id `fleet:claude-load:<host>:<since>`, state
+    waiting (so the master's phone notification covers it, once per spell: the load's `slowBy` (`slowSpell`, over after six hours
+    without) is in the card's id, because a phone rings once per id), only when Health's verdict is the WARNING
     (over its limit AND strained) and something is idle. Its button is POST /api/hub/sessions {action:"close-idle", host, ids}
     (owner only: a member or viewer gets 403) → lib/closeIdle.ts: this machine runs `closeIdleLocal`, another gets POST
     /peer/close-idle {ids, by} (gate: replies not off; 60 s, a strained machine answers slowly), logged on both ends (kind
@@ -5886,6 +5888,21 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - A day without a time is the READER'S day (`dueDay`, lib/spendRules.ts): `Date.parse("2027-01-04")` is midnight in London, so in New York every bill
       was announced a day early. And a card's `at` is since when it waits, never the moment to come (`since` on a spend flag).
     Tests: scripts/test-work-board.mjs, scripts/test-spend.mjs.
+334. **One matter, one card, and what is over takes its card away.** (2026-12-31: five of the 19 cards in the Inbox were emails of one monitoring
+    service, two for each incident, because it writes again, under the same subject, when the website is back. Each said only "your rule: Notifications".)
+    - The sorter says `over` when an automated email says that something works again (lib/mailRules.ts); said to be broken too, it counts as broken.
+      lib/mailMatterRules.ts (pure) finds the earlier email it belongs to: the same sender and the same matter (`matterOf`: an incident number, else
+      the subject without days, times and words for how it stands). A receipt settles the notice that this same amount couldn't be paid.
+    - `settleOver` runs after a whole mailbox was read, so the order of the two doesn't matter. The line gets status `over`, its all-clear isn't an
+      alarm, and the phone is told once (`tellOver`), only when it had been alarmed or a rule wants every one told. **Open it again** sets `kept`: no
+      later email takes that one away.
+    - Lists show one line for each matter (`byMatter`, `ids`): whoever sends `important` back sends all `ids`. An email that asks the owner for
+      something stays a line of its own.
+    - An email that says it is over opens no incident (`saysOver`, lib/incidentRules.ts): "[Resolved] shop is down" opened a new one.
+    - A payment that goes out by itself (`autopay`, or the email says it is scheduled: `paysItself`, lib/spendRules.ts) is a line in the brief,
+      `auto` on its flag: no card, no alert, not counted as a bill due.
+    - What only a rule of the owner's has told is news: after two days it leaves the Inbox and the brief (`waitingMail`), not the Email page.
+    Tests: scripts/test-mail-matter.mjs, scripts/test-gmail-order.mjs (part 10, the real agent), scripts/test-agent-waiting.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

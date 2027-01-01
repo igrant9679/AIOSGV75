@@ -85,6 +85,20 @@ t("a bill is due on its own day, wherever the reader lives (rule 333)", () => {
     else process.env.TZ = was;
   }
 });
+t("a payment that goes out by itself is no bill to pay (rule 334)", () => {
+  const now = new Date(2026, 11, 31, 20).getTime();
+  const due = (o) => R.flagsFor([], [{ id: "d", at: now - DAY, text: "Card payment", amount: "$40.00", by: "2027-01-04", from: "x", status: "open", ...o }], {}, {}, now)[0];
+  for (const o of [{ autopay: true }, { subject: "Your payment of $1,240.00 is scheduled for Jan. 4, 2027" }, { text: "The payment to Oak Power has been scheduled" }, { text: "No action needed: your payment of $40 is scheduled" }]) {
+    assert.equal(due(o).auto, true, JSON.stringify(o));
+    assert.match(due(o).text, / \(\$40\.00\) goes out by itself Monday, January 4\.$/);
+  }
+  assert.match(due({ autopay: true, by: "2026-12-31" }).text, /goes out by itself today\.$/);
+  assert.equal(due({ autopay: true, by: "2026-12-30" }), undefined, "it went out: nothing to say");
+  for (const subject of ["Your payment of $40 is due Jan. 4", "No payment is scheduled for your card", "Your payment is not scheduled yet", "Schedule your payment today", "Your bill is ready", "Once your payment is scheduled we will write"]) {
+    assert.equal(due({ subject }).auto, undefined, subject);
+    assert.match(due({ subject }).text, /is due Monday, January 4\.$/, subject);
+  }
+});
 t("monthly total leaves out what's marked to cancel", () => {
   const subs = R.findSubscriptions([pay("Netflix", 30, "$10"), pay("Netflix", 0, "$10"), pay("Spotify", 30, "$5"), pay("Spotify", 0, "$5")]);
   assert.deepEqual(R.subscriptionTotals(subs), { USD: 15 });

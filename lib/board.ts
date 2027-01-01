@@ -331,7 +331,7 @@ export async function buildBoard(): Promise<Board> {
       if (!claude || !idle.length) continue;
       const label = n.label || n.host;
       const o = overloadItem({ label, processes: claude.count, gb: claude.gb, memTotalGb: l.memTotalGb, cpu: l.cpu, pressure: typeof l.commitUsed === "number" ? l.commitUsed : l.memUsed, memWarn: MEM_WARN, idle, now });
-      if (o) items.push({ id: `fleet:claude-load:${n.host}`, kind: "fleet", kindLabel: "Too many sessions", title: o.title, detail: o.detail, state: "waiting", machine: label, href: "/command", at: idle[0]?.since, actions: [{ label: o.button, style: "primary", method: "POST", path: "/api/hub/sessions", body: { action: "close-idle", host: n.host, ids: o.ids } }] });
+      if (o) items.push({ id: `fleet:claude-load:${n.host}${l.slowBy?.since ? `:${l.slowBy.since}` : ""}`, about: `fleet:claude-load:${n.host}`, kind: "fleet", kindLabel: "Too many sessions", title: o.title, detail: o.detail, state: "waiting", machine: label, href: "/command", at: idle[0]?.since, actions: [{ label: o.button, style: "primary", method: "POST", path: "/api/hub/sessions", body: { action: "close-idle", host: n.host, ids: o.ids } }] });
     }
   } catch (e) {
     notes.push(`claude load: ${(e as Error).message}`);

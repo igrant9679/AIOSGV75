@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { groupPending, type PendingGroup } from "@/lib/mailRules";
+import { spanWords } from "@/lib/mailMatterRules";
 import Nothing from "../ui/Nothing";
 import FolderPicker, { useMailFolders, type FolderLists } from "./FolderPicker";
 import { SmallButton } from "./SessionPanel";
@@ -137,6 +138,44 @@ export function MailLooks({ list, busy, run, name, makeRule }: Common & { list: 
         </div>
       ))}
       <p className="border-t border-line px-4 py-2 text-[12px] text-ink-faint">These stay in your inbox and never ring. An email you move or delete leaves this list by itself.</p>
+    </div>
+  );
+}
+
+export type OverRow = { id: string; at: number; account: string; from: string; subject: string; overAt: number; says: string };
+/** Rule 334: what a later email settled. Nothing to do here; each leaves after three days. */
+export function MailOver({ list, busy, run, name }: Omit<Common, "makeRule"> & { list: OverRow[] }) {
+  const [all, setAll] = useState(false);
+  if (!list.length) return null;
+  const shown = all ? list : list.slice(0, 3);
+  return (
+    <div className="panel flex flex-col p-0">
+      <div className="border-b border-line px-4 py-2.5">
+        <p className="text-sm font-semibold text-ink">Over by itself</p>
+        <p className="text-[12px] text-ink-faint">A later email said so, so these left your lists. Each goes from here after three days.</p>
+      </div>
+      {shown.map((x) => (
+        <div key={x.id} className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 last:border-b-0">
+          <div className="min-w-0 flex-1 basis-64">
+            <p className="text-[13px] text-ink-dim">
+              <span aria-hidden="true" style={{ color: "var(--ac-lime)" }}>✓ </span>
+              <b className="text-ink">{x.subject || "(no subject)"}</b>
+              {x.says ? ` · ${x.says}` : ""}
+            </p>
+            <p className="truncate font-mono text-[11px] text-ink-faint">
+              {`${when(x.overAt)}, after ${spanWords(x.overAt - x.at)} · ${addr(x.from)} · ${name(x.account)}`}
+            </p>
+          </div>
+          <SmallButton disabled={busy === `no${x.id}`} title="Back on its list, until you press Done" onClick={() => void run(`no${x.id}`, { action: "not-over", id: x.id }, said)}>
+            Open it again
+          </SmallButton>
+        </div>
+      ))}
+      {list.length > 3 && (
+        <button type="button" className="px-4 py-2 text-left text-[12px] text-ink-faint underline" onClick={() => setAll(!all)}>
+          {all ? "Show fewer" : `Show the other ${list.length - 3}`}
+        </button>
+      )}
     </div>
   );
 }

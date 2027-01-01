@@ -240,6 +240,8 @@ export interface MailVerdict {
   important?: boolean;
   /** an automated message that says something of the owner's own failed, stopped or is down (rule 244) */
   failed?: boolean;
+  /** rule 334: it says that something which had failed, stopped or was down works again, or that an alert is closed */
+  over?: boolean;
   /** why it matters, one short line (only with important or failed) */
   why?: string;
 }
@@ -272,7 +274,7 @@ export function classifyPrompt(items: MailInput[], folders: Record<MailKind, str
     "",
     `For each message pick one kind: ${KINDS.join(", ")}.`,
     "- paid: a receipt, payment confirmation or refund that already happened. Give amount (with its currency sign or code), to whom, when, and recurring: true when it is a subscription, membership or plan that renews.",
-    "- due: a bill, invoice, renewal, deadline or payment the owner still has to make, or a subscription that will renew and charge them. Give what, amount, by when (YYYY-MM-DD when stated), to (the company or person paid, short), repeats (monthly, yearly, weekly or quarterly, only when the mail says), and autopay: true when it will be charged automatically.",
+    "- due: a bill, invoice, renewal, deadline or payment the owner still has to make, or a subscription that will renew and charge them. Give what, amount, by when (YYYY-MM-DD when stated), to (the company or person paid, short), repeats (monthly, yearly, weekly or quarterly, only when the mail says), and autopay: true when it will be charged automatically, or when the mail says that this payment is scheduled already.",
     "- asked: a real person (not an automated sender) the owner already deals with asks the owner to do, answer or decide something: a client, colleague, supplier, friend or family. Give who, what, by when.",
     "- cold: true when the sender is pitching something the owner didn't ask for: selling a service or product, offering leads or lead lists, investor, partner or acquisition introductions, agency, SEO, design or development offers, recruiting, guest posts, \"are you open to…\", \"can I send you…\", \"worth a quick call?\", or a follow-up to their own unanswered pitch. A cold pitch is NEVER asked, however it is worded: use work (or promo when it is bulk mail).",
     "- security: sign-in alerts, codes, password resets (never junk, never filed away).",
@@ -280,13 +282,14 @@ export function classifyPrompt(items: MailInput[], folders: Record<MailKind, str
     "- unsubscribe: true only for a newsletter or promotion that has an unsubscribe header and looks like bulk marketing.",
     "- important: true only when the owner would want to know NOW, not at the end of the day: a deadline within days, money owed or a payment that failed, a contract, legal or tax matter, an account problem (suspended, locked, a charge they don't recognise), or a client or person they deal with who needs them urgently. Give why: one short line saying what to do. Never for marketing, newsletters, cold pitches, routine receipts or ordinary notices. Most messages are not important.",
     "- failed: true when an automated message says that something of the owner's OWN didn't work, stopped or is down: a nightly job, a backup or sync, a build or deployment, a website or server, an export, a scheduled report, a payment run. Give why: what failed, one short line. Never for marketing, news, a sign-in code, a delivery that is late, or a message that something works again.",
+    "- over: true when an automated message says that something that had failed, stopped or was down works again, or that an earlier alert, incident or problem is solved or closed, even when its subject still names the problem (then the body decides). Say in the summary what works again. Never together with failed or important, and never for an ordinary success no problem went before.",
     "",
     "The owner's folders by kind (empty = stays in the inbox):",
     ...KINDS.map((k) => `- ${k}: ${folders[k] || "(inbox)"}`),
     "",
     fence,
     "",
-    'Answer with JSON only: {"mail": [{"ref": "…", "kind": "…", "sure": 0.0-1.0, "summary": "one short line", "paid": {…}?, "due": {…}?, "asked": {…}?, "cold": true?, "unsubscribe": true?, "junk": true?, "important": true?, "failed": true?, "why": "…"?}]}',
+    'Answer with JSON only: {"mail": [{"ref": "…", "kind": "…", "sure": 0.0-1.0, "summary": "one short line", "paid": {…}?, "due": {…}?, "asked": {…}?, "cold": true?, "unsubscribe": true?, "junk": true?, "important": true?, "failed": true?, "over": true?, "why": "…"?}]}',
   ].join("\n");
 }
 
@@ -313,6 +316,9 @@ export function parseVerdicts(j: unknown, refs: string[], folders: Record<MailKi
     const d = obj(o.due);
     const a = obj(o.asked);
     const fails = o.failed === true && !cold && !NEVER_IMPORTANT.has(kind) && kind !== "security";
+    // "it works again" is no alarm; said to be both, it counts as broken: that is the one not to miss
+    const over = o.over === true && !fails && !cold && !NEVER_IMPORTANT.has(kind);
+    const matters = !over && important(o, kind, cold);
     out.push({
       ref,
       kind,
@@ -325,9 +331,10 @@ export function parseVerdicts(j: unknown, refs: string[], folders: Record<MailKi
       ...(cold ? { cold: true } : {}),
       unsubscribe: o.unsubscribe === true && (kind === "newsletter" || kind === "promo"),
       junk: kind === "junk" || o.junk === true,
-      ...(important(o, kind, cold) ? { important: true } : {}),
+      ...(matters ? { important: true } : {}),
       ...(fails ? { failed: true } : {}),
-      ...(fails || important(o, kind, cold) ? { why: str(o.why, 160) ?? str(o.summary, 160) ?? "" } : {}),
+      ...(over ? { over: true } : {}),
+      ...(fails || matters ? { why: str(o.why, 160) ?? str(o.summary, 160) ?? "" } : {}),
     });
   }
   return out;

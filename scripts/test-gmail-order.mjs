@@ -22,7 +22,7 @@ if (!process.env.GMAIL_ORDER_TEST) {
 // ── the stand-in server ──
 const DAY = 86_400_000;
 const now = Math.floor(Date.now() / 1000) * 1000;
-const W = (globalThis.__w = { order: "text-first", boxes: {}, next: {}, log: [], asked: [], verdict: () => ({}) });
+const W = (globalThis.__w = { order: "text-first", boxes: {}, next: {}, log: [], asked: [], told: [], quiet: false, verdict: () => ({}) });
 const month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const imapTime = (t) => ((d) => `${String(d.getUTCDate()).padStart(2, " ")}-${month[d.getUTCMonth()]}-${d.getUTCFullYear()} ${d.toISOString().slice(11, 19)} +0000`)(new Date(t));
 const put = (box, m) => {
@@ -119,6 +119,11 @@ const stubs = {
     export const claudeNoTools = async (p) => { w.asked.push(p); return { text: JSON.stringify(w.answers(p)) }; };`,
   "./incidents": `export const takeMailAlert = async () => false;`,
   "./aiModels": `export const modelFor = () => "claude-haiku-5-5";`,
+  // rule 334: what the phone and Telegram are told, and the hours in which they aren't
+  "./push": `export const sendPush = async (m) => void globalThis.__w.told.push(["phone", m.title, m.body]);`,
+  "./telegram": `export const sendTelegram = async (t) => void globalThis.__w.told.push(["telegram", t]);`,
+  "./talosNotify": `export const readTalosSettings = async () => ({ quietFrom: "22:00", quietTo: "07:00" }); export const inQuiet = () => globalThis.__w.quiet;`,
+  "./morning": `export const inMorningMessage = async () => true;`,
   "./levelup": `export const levelupConnected = async () => false; export const levelupCapture = async () => ({});`,
 };
 registerHooks({
@@ -341,6 +346,94 @@ assert.equal(state().looks.filter((x) => x.status === "open").length, 2);
   await ruleIdeas("lou@pier.example");
   assert.ok(!W.log.includes('SELECT "INBOX"'));
   assert.ok(!W.log.some((c) => /^LIST/.test(c)));
+}
+
+// 10. rule 334: an alert and its all-clear. The sorter says what is over; the agent finds what it settles, tells the phone
+// once, and nothing is left to press. Whichever of the two emails is handled first.
+W.gm = false;
+W.boxes = { INBOX: new Map(), "[Gmail]/Trash": new Map(), "[Gmail]/Sent Mail": new Map() };
+fs.rmSync("data/mail-agent-state.json", { force: true });
+const watchRule = { id: "r9", on: true, name: "Notifications", from: ["alerts@lookout.example"], action: "trash", tell: true, at: 1 };
+save("mail-accounts.json", [{ ...account, seenUntil: now - DAY }]);
+save("mail-agent.json", { enabled: true, rules: [watchRule], reportHour: 23, suggest: false });
+const LOOKOUT = "Lookout <alerts@lookout.example>";
+const SEED = "Seed Ltd. <pay@seed.example>";
+const downs = (n) => `garden.example Went Down Incident #${n} - critical`;
+// the body decides: the subject is the same when it is back
+W.answers = (p) => ({
+  mail: [...p.matchAll(/<mail ref="(h:\d+)">([\s\S]*?)<\/mail>/g)].map(([, ref, t]) =>
+    /is back/.test(t) ? { ref, kind: "notice", sure: 0.9, summary: "The website is back up", over: true, important: true, why: "x" }
+    : /is down/.test(t) ? { ref, kind: "notice", sure: 0.9, summary: "The website doesn't answer", failed: true, why: "The website is down" }
+    : /was unsuccessful/.test(t) ? { ref, kind: "due", sure: 0.9, summary: "The card was refused", failed: true, why: "Your $22 payment failed: update the card" }
+    : /receipt/.test(t) ? { ref, kind: "paid", sure: 0.9, summary: "Paid", paid: { amount: "$22.00", to: "Seed Ltd." } }
+    : { ref, kind: "personal", sure: 0.9, summary: "s" }),
+});
+const tick = async () => {
+  W.told = [];
+  const acc = JSON.parse(fs.readFileSync("data/mail-accounts.json", "utf8"));
+  save("mail-accounts.json", acc.map((a) => ({ ...a, lastRun: undefined })));
+  await agent.mailTick();
+  return W.told;
+};
+{
+  put("INBOX", email(LOOKOUT, downs(1054), 9, { id: "a1", text: "garden.example is down" }));
+  let told = await tick();
+  assert.deepEqual(told[0], ["phone", "Important email · Home", `Lookout: ${downs(1054)} (The website doesn't answer)`]);
+  let v = await agent.mailView();
+  assert.deepEqual(v.important.map((x) => [x.subject, x.says, x.why, x.went, x.ids.length]), [[downs(1054), "The website doesn't answer", "your rule: Notifications", "Trash", 1]]);
+  assert.deepEqual(v.over, []);
+
+  // a reminder while it lasts: still one line
+  put("INBOX", email(LOOKOUT, downs(1054), 8, { id: "a2", text: "garden.example is down, still" }));
+  await tick();
+  v = await agent.mailView();
+  assert.deepEqual(v.important.map((x) => x.ids.length), [2]);
+
+  // solved: both leave the list, and the all-clear is one line on the phone, not another alarm
+  put("INBOX", email(LOOKOUT, downs(1054), 7, { id: "a3", text: "garden.example is back" }));
+  told = await tick();
+  assert.deepEqual(told.map((t) => t[0]), ["phone", "telegram"]);
+  assert.match(told[0][1], /^Solved after [12] h$/);
+  assert.equal(told[0][2], `Lookout: ${downs(1054)} (The website is back up)`);
+  v = await agent.mailView();
+  assert.deepEqual([v.important.length, v.looks.length, v.over.length], [0, 0, 2]);
+  assert.equal(v.over[0].says, "The website is back up");
+  assert.deepEqual(await tick(), [], "said once");
+
+  // opened again by the owner: the same all-clear doesn't take it away a second time
+  assert.match(await agent.notOver(v.over[0].id), /Back on the list/);
+  await assert.rejects(agent.notOver(v.over[0].id), /no longer listed/);
+  await tick();
+  v = await agent.mailView();
+  assert.deepEqual([v.important.length, v.over.length], [1, 1]);
+  await agent.setImportant(v.important[0].ids, "done");
+  assert.equal((await agent.mailView()).important.length, 0);
+}
+{
+  // down and back between two passes, the all-clear read first; another incident goes on
+  W.quiet = true;
+  put("INBOX", email(LOOKOUT, downs(1055), 5, { id: "b2", text: "garden.example is back" }));
+  put("INBOX", email(LOOKOUT, downs(1055), 6, { id: "b1", text: "garden.example is down" }));
+  put("INBOX", email(LOOKOUT, downs(1056), 4, { id: "c1", text: "garden.example is down" }));
+  assert.deepEqual(await tick(), [], "quiet hours");
+  let v = await agent.mailView();
+  assert.deepEqual(v.important.map((x) => x.subject), [downs(1056)]);
+  W.quiet = false;
+  const told = await tick();
+  assert.deepEqual(told.filter((t) => t[0] === "phone").map((t) => t[1]), ["Important email · Home", "Solved after 1 h"]);
+}
+{
+  // a payment that failed, then its receipt, from two addresses of one company; nobody was told, so nobody is told now
+  put("INBOX", email(SEED, "$22.00 payment to Seed Ltd. was unsuccessful", 3, { id: "d1" }));
+  await tick();
+  assert.deepEqual((await agent.mailView()).looks.map((x) => x.kind), ["failed"]);
+  put("INBOX", email("Seed Ltd. <receipts@seed.example>", "Your receipt from Seed Ltd.", 2, { id: "d2" }));
+  assert.deepEqual((await tick()).filter((t) => t[0] === "phone"), []);
+  const v = await agent.mailView();
+  assert.deepEqual([v.looks.length, v.over[0].subject, v.over[0].says], [0, "$22.00 payment to Seed Ltd. was unsuccessful", "Paid"]);
+  const report = agent.reportText(state(), [{ id: "h", label: "Home" }], now - DAY);
+  assert.match(report, /Over by itself:\n- .*Went Down Incident/);
+  assert.match(report, /Important:\n- Home: alerts@lookout\.example: "garden\.example Went Down Incident #1056 - critical": The website doesn't answer/);
 }
 
 console.log("gmail order: ok");

@@ -145,6 +145,16 @@ t("important: kept from the classifier, never for bulk mail or a cold pitch", ()
   assert.equal(v[3].why, "contract"); // no why: the summary stands in
   assert.ok(R.classifyPrompt([], F).includes("Most messages are not important"));
 });
+t("rule 334: 'it works again' is no alarm; said to be broken as well, it counts as broken", () => {
+  const say = (o) => R.parseVerdicts({ mail: [{ ref: "a", kind: "notice", sure: 0.9, summary: "The website is back", ...o }] }, ["a"], F)[0];
+  const back = say({ over: true, important: true, why: "x" });
+  assert.deepEqual([back.over, back.important, back.failed, back.why], [true, undefined, undefined, undefined]);
+  const both = say({ over: true, failed: true });
+  assert.deepEqual([both.over, both.failed], [undefined, true]);
+  assert.equal(say({ over: true, kind: "promo" }).over, undefined, "\"We're back!\" in an advertisement");
+  assert.equal(say({ over: "yes" }).over, undefined);
+  assert.match(R.classifyPrompt([], F), /- over: true when an automated message says/);
+});
 t("VIPs are addresses or @domains; an alert needs a known sender, a VIP or a security notice", () => {
   const vips = R.cleanVips(["Boss@Client.com", "acme.com", "@bank.co.uk", "not an address", 5]);
   assert.deepEqual(vips, ["boss@client.com", "@acme.com", "@bank.co.uk"]);

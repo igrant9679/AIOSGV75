@@ -39,7 +39,7 @@ async function compute() {
   const { dayOf } = await import("./mailRules");
   const [d, st] = await Promise.all([spendData(), read()]);
   const subs = findSubscriptions(d.payments);
-  const dues = d.dues.map((f) => ({ id: f.id, at: f.at, text: f.text, amount: f.amount, by: dayOf(f.by, f.at) ?? f.by, from: f.from, status: f.status }));
+  const dues = d.dues.map((f) => ({ id: f.id, at: f.at, text: f.text, amount: f.amount, by: dayOf(f.by, f.at) ?? f.by, from: f.from, status: f.status, autopay: f.autopay, subject: f.subject }));
   const flags = flagsFor(subs, dues, d.domains, st.marks);
   return { d, st, subs, flags, months: monthlyTotals(d.payments, 12), perMonth: subscriptionTotals(subs, st.marks) };
 }
@@ -97,7 +97,7 @@ export async function spendTick(): Promise<void> {
       await write(st1);
     }
     const { flags, st, months } = await compute();
-    const fresh = flags.filter((f: Flag) => !st.told[f.key]);
+    const fresh = flags.filter((f: Flag) => !st.told[f.key] && !f.auto); // what pays itself stands in the brief
     if (fresh.length) {
       await tell(fresh.length === 1 ? "Spending: one thing to look at" : `Spending: ${fresh.length} things to look at`, fresh.slice(0, 8).map((f) => f.text), "spend");
       for (const f of fresh) st.told[f.key] = Date.now();

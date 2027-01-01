@@ -2,7 +2,7 @@ import crypto from "crypto";
 import { answerParts } from "@/lib/answerParts";
 import { actorOf } from "@/lib/people";
 import { homeError } from "@/lib/agentHome";
-import { moveOught, addAppPasswordAccount, answerInvite, mailFolders, moveRule, putRule, removeRule, runRule, saveRule, sendToLevelup, setRuleOn, tryRule, cleanoutApply, cleanoutPutBack, cleanoutScan, decideMany, decidePending, lookDone, tellNextTime, setImportant, putBack, trustAccount, finishMicrosoft, mailHome, mailView, removeAccount, runMail, saveSettings, renameAccount, setAccountEnabled, setFollowUp, startMicrosoft } from "@/lib/mailAgent";
+import { moveOught, notOver, addAppPasswordAccount, answerInvite, mailFolders, moveRule, putRule, removeRule, runRule, saveRule, sendToLevelup, setRuleOn, tryRule, cleanoutApply, cleanoutPutBack, cleanoutScan, decideMany, decidePending, lookDone, tellNextTime, setImportant, putBack, trustAccount, finishMicrosoft, mailHome, mailView, removeAccount, runMail, saveSettings, renameAccount, setAccountEnabled, setFollowUp, startMicrosoft } from "@/lib/mailAgent";
 
 export const dynamic = "force-dynamic";
 
@@ -61,7 +61,8 @@ const said = (e: unknown, home: { label: string } | null) => homeError(e, home ?
  * POST { action: "put-back", id, keepSender? } a filed / trashed message back to the inbox, never moved again (rule 151)
  * POST { action: "move-ought", ids }   emails moved while their sender couldn't be read, on to where the owner's rule puts them (rule 330)
  * POST { action: "trust", id }   end a new mailbox's trial: it acts by the policy from now on (rule 151)
- * POST { action: "important", id, status: "done"|"dismissed"|"open" }   an important email the agent told you about
+ * POST { action: "important", id, ids?, status: "done"|"dismissed"|"open" }   an important email the agent told you about
+ *        (ids: every email its line stands for, rule 334) · { action: "not-over", id } one a later email had settled is open again
  * POST { action: "cleanout-scan", account, days? }   the marketing clear-out: list a mailbox's bulk senders (headers only;
  *        runs in the background, GET shows `cleanout`) · { action: "cleanout-apply", account, keys: [sender addresses],
  *        unsubscribe } unsubscribe from and file every inbox message of the ticked senders into Promotions (never deleted)
@@ -180,8 +181,10 @@ export async function POST(req: Request) {
         await setFollowUp(String(b.id ?? ""), b.status === "done" ? "done" : b.status === "dismissed" ? "dismissed" : "open");
         return Response.json({ ok: true });
       case "important":
-        await setImportant(String(b.id ?? ""), b.status === "done" ? "done" : b.status === "dismissed" ? "dismissed" : "open");
+        await setImportant([String(b.id ?? ""), ...idsOf(b.ids)], b.status === "done" ? "done" : b.status === "dismissed" ? "dismissed" : "open");
         return Response.json({ ok: true });
+      case "not-over":
+        return Response.json({ said: await notOver(String(b.id ?? "")) });
       case "cleanout-scan":
         return Response.json({ said: await cleanoutScan(String(b.account ?? ""), typeof b.days === "number" ? b.days : 180) });
       case "cleanout-apply":

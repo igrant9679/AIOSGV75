@@ -18,7 +18,7 @@ export async function gatherAgentFacts(): Promise<AgentFacts> {
       f.mail = {
         pending: m.pending.map((p) => ({ id: p.id, at: p.at, from: p.from, subject: p.subject, why: p.action?.why ?? "" })),
         asked: m.followups.filter((x) => x.kind === "asked" && x.status === "open" && !x.stranger).map((x) => ({ id: x.id, at: x.at, from: x.from, text: x.text, by: x.by, levelup: x.levelup })),
-        important: m.important.map((x) => ({ id: x.id, at: x.at, from: x.from, subject: x.subject, why: x.why, levelup: x.levelup, ask: x.ask })),
+        important: m.important.map((x) => ({ id: x.id, at: x.at, from: x.from, subject: x.subject, why: x.why, levelup: x.levelup, ask: x.ask, ids: x.ids, says: x.says, went: x.went })),
         invites: m.invites.filter((x) => x.status === "open").map((x) => ({ id: x.id, at: x.at, from: x.from, title: x.title, when: x.when, organizer: x.organizer?.name || x.organizer?.email, location: x.location })),
         // rule 244: failure notices (the other two kinds are listed on the Email page only) and mailboxes that aren't read
         failed: m.looks.filter((x) => x.kind === "failed").map((x) => ({ id: x.id, at: x.at, from: x.from, subject: x.subject, why: x.why })),
@@ -48,7 +48,7 @@ export async function gatherAgentFacts(): Promise<AgentFacts> {
   if (moduleOn("spend") && moduleOn("mail")) {
     try {
       const { spendView } = await import("./spend");
-      f.spend = (await spendView()).flags.map((x) => ({ key: x.key, kind: x.kind, text: x.text, at: x.at, since: x.since }));
+      f.spend = (await spendView()).flags.map((x) => ({ key: x.key, kind: x.kind, text: x.text, at: x.at, since: x.since, ...(x.auto ? { auto: true as const } : {}) }));
     } catch {}
   }
   if (moduleOn("sitehealth")) {

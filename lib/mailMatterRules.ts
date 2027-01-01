@@ -1,0 +1,119 @@
+import { addressOf, sameMail, type MailMark } from "./mailRules";
+import { parseAmount } from "./spendRules";
+
+/**
+ * Rule 334: one matter, one card, and what is over takes its card away. A monitoring service writes when a website goes
+ * down and again when it is back, under the same subject: that was two cards that waited for the owner, both of them
+ * about something that had been solved for hours. Pure (scripts/test-mail-matter.mjs). What an email says is decided by
+ * the sorter (`over` in lib/mailRules.ts); here is only which earlier one it belongs to.
+ */
+
+/** Words that say how something stands, not what it is: "[DOWN] shop" and "[UP] shop" are about the same shop. */
+const STANDING = new Set(
+  ("up down back again online offline reachable unreachable available unavailable working works running stopped resolved solved recovered recovery restored fixed cleared closed open opened triggered started ended ok okay " +
+    "failed fails failing failure error errors critical warning alert alerts problem notice urgent success successful successfully succeeded completed passed unsuccessful " +
+    "went goes is was are were has have been now still not no the a an of on in at for to your our").split(" "),
+);
+const REPLY = /^\s*(?:re|fw|fwd|aw|wg|sv|antw|tr)\s*(?:\[\d{1,3}\])?\s*:\s*/i;
+const DATE = /\b\d{1,4}[-/.]\d{1,2}[-/.]\d{2,4}\b/g;
+const TIME = /\b\d{1,2}:\d{2}(?::\d{2})?(?: ?[ap]m)?\b/gi;
+const NUMBERED = /\b(incident|ticket|case|alert|issue|outage|problem|event|request)\b(?: (?:no|nr|number|id)\b)?[ .:]{0,3}#?([a-z]{0,6}-?\d{3,12})\b/i;
+
+/** What an email's subject is about, without "Re:", days and times, and how it stands. "" when nothing is left. */
+export function matterOf(subject: string): string {
+  let s = subject.slice(0, 300);
+  for (let i = 0; i < 6 && REPLY.test(s); i++) s = s.replace(REPLY, "");
+  s = s.replace(DATE, " ").replace(TIME, " ").replace(/\s+/g, " ");
+  const n = NUMBERED.exec(s);
+  if (n) return `${n[1]} ${n[2]}`.toLowerCase();
+  const words = (s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []) as string[];
+  const what = words.filter((w) => !STANDING.has(w));
+  // one word alone ("Hello") says what it is about only when the rest said how it stands ("[DOWN] shop")
+  return what.length > 1 || (what.length === 1 && words.length > 1) ? what.join(" ") : "";
+}
+
+const sender = (from: string) => ((a) => (a.includes("@") ? a : ""))(addressOf(from));
+/** Two emails about one thing: the same sender, and the same matter in the subject. */
+export function sameMatter(a: Pick<MailMark, "from" | "subject">, b: Pick<MailMark, "from" | "subject">): boolean {
+  const who = sender(a.from), what = matterOf(a.subject);
+  return !!who && !!what && who === sender(b.from) && what === matterOf(b.subject);
+}
+
+const DAY = 86_400_000;
+/** how far apart two emails about one matter may lie to be one line */
+export const TOGETHER = 3 * DAY;
+
+/** A line for each matter, the newest email first; `ids` are all it stands for. What `alone` names is never put away under another. */
+export function byMatter<T extends MailMark & { id: string }>(list: T[], alone: (x: T) => boolean = () => false): (T & { ids: string[]; first: number })[] {
+  const out: (T & { ids: string[]; first: number })[] = [];
+  for (const x of [...list].sort((a, b) => b.at - a.at)) {
+    const g = alone(x) ? undefined : out.find((o) => o.first - x.at <= TOGETHER && !alone(o) && sameMatter(o, x));
+    if (g) {
+      g.ids.push(x.id);
+      g.first = x.at;
+    } else out.push({ ...x, ids: [x.id], first: x.at });
+  }
+  return out;
+}
+
+/** An email that says something is over: it works again, or (with `amount`) a payment went through. */
+export interface OverMark extends MailMark {
+  id: string;
+  /** what it says, one short line */
+  says: string;
+  /** a receipt: what was paid. It settles what said that this same amount couldn't be paid, or had to be */
+  amount?: string;
+  /** the all-clear: undefined while it has still to be told, 0 when nobody needed it */
+  toldAt?: number;
+  /** what it was about, and since when, for the all-clear */
+  was?: { subject: string; from: string; at: number };
+}
+
+const MONEY = /(?:[$£€¥₹]|\b(?:USD|GBP|EUR|CAD|AUD|CHF)) ?\d[\d.,]{0,12}|\b\d[\d.,]{0,12} ?(?:[€£]|(?:USD|GBP|EUR|CAD|AUD|CHF)\b)/g;
+const PAYING = /pay|paid|charge|card|invoice|bill|subscription|plan|balance/i;
+const named = (from: string) => (/^\s*"?([^"<]+?)"?\s*</.exec(from.slice(0, 300))?.[1] ?? "").trim().toLowerCase();
+
+/** Does this email settle that earlier one? */
+export function settles(o: OverMark, x: MailMark & { why?: string; says?: string }): boolean {
+  if (o.at < x.at || o.at - x.at > 30 * DAY || sameMail(o, x)) return false;
+  if (!o.amount) return sameMatter(o, x);
+  // a receipt and the notice that the payment failed come from one company, often from two addresses of it
+  const same = (sender(o.from) && sender(o.from) === sender(x.from)) || (named(o.from) && named(o.from) === named(x.from));
+  const paid = parseAmount(o.amount);
+  const said = `${x.subject} ${x.why ?? ""} ${x.says ?? ""}`;
+  if (!same || !paid?.value || !PAYING.test(said)) return false;
+  return ((said.match(MONEY) ?? []) as string[]).some((m) => ((a) => a?.value === paid.value && a.currency === paid.currency)(parseAmount(m.replace(/[.,]$/, ""))));
+}
+
+export interface Watched extends MailMark {
+  id: string;
+  status: string;
+  why: string;
+  says?: string;
+  toldAt?: number;
+  /** the owner took it back: it stays open until they say so */
+  kept?: number;
+  over?: { at: number; says: string; by: string };
+}
+
+/** Which open ones are over, and by which email: the first that settles each. */
+export function settled<T extends Watched>(open: T[], marks: OverMark[]): { x: T; by: OverMark }[] {
+  const list = [...marks].sort((a, b) => a.at - b.at);
+  return open.flatMap((x) => {
+    const by = x.status === "open" && !x.kept ? list.find((o) => settles(o, x)) : undefined;
+    return by ? [{ x, by }] : [];
+  });
+}
+
+/** "12 min", "3 h", "2 days" */
+export function spanWords(ms: number): string {
+  const min = Math.max(1, Math.round(ms / 60_000));
+  if (min < 60) return `${min} min`;
+  const h = Math.round(min / 60);
+  return h < 48 ? `${h} h` : `${Math.round(h / 24)} days`;
+}
+
+/** Told only because a rule of the owner's says so: news, not something that waits for them. */
+export const byRule = (why: string) => why.startsWith("your rule: ");
+/** such news leaves the Inbox by itself after this long (the Email page keeps it) */
+export const NEWS_FOR = 2 * DAY;
