@@ -63,6 +63,13 @@ await t("what a session is doing, from what its program keeps", () => {
   assert.equal(at({ open: true, held: true, asking: true }), "waiting");
   assert.equal(at({ held: true, lastAt: NOW - 600 * MIN }), "idle", "its window is open, its turn is over");
   assert.equal(at({ held: false }), "ended");
+  // Gemini CLI: that its turn is over is a guess from a pause
+  assert.deepEqual([1, 10, 60].map((m) => at({ unsure: "Planted.", lastAt: NOW - m * MIN })), ["running", "idle", "ended"]);
+  assert.equal(at({ unsure: "I will run the whole build now.", lastAt: NOW - 10 * MIN }), "running", "the step stands in its file when it is over");
+});
+await t("words that announce a step are no end of a turn", () => {
+  for (const yes of ["I will run the tests now.", "The beds are measured. Now I'll plant the beans.", "Let me look at the hens:", "Okay, I am going to build it", "Next, I'll check:\n"]) assert.ok(R.announcesStep(yes), yes);
+  for (const no of ["Planted.", "", "I will wait for your answer.", "Let me know!", "Let me know if that fits.", "I'll stop here.", "The roof is done; I will let you decide."]) assert.ok(!R.announcesStep(no), no);
 });
 await t("which turns are told: each once, none from before, none that is going on", () => {
   const one = (x) => ({ key: "codex:a", at: NOW - MIN, ...x });
@@ -72,13 +79,17 @@ await t("which turns are told: each once, none from before, none that is going o
   assert.equal(say({}, {}, NOW), 0, "before following began");
   assert.equal(say({ open: true }), 0);
   assert.equal(say({ at: NOW - 1000 }), 0, "the program's own message may still come");
-  assert.equal(say({ unsure: true }), 0, "a pause in the middle of a turn looks like its end");
-  assert.equal(say({ unsure: true, at: NOW - 3 * MIN }), 1);
-  assert.equal(say({ unsure: true, stopped: true }), 1);
+  assert.equal(say({ unsure: "Planted." }), 0, "a pause in the middle of a turn looks like its end");
+  assert.equal(say({ unsure: "Planted.", at: NOW - 3 * MIN }), 1);
+  assert.equal(say({ unsure: "I will build it now.", at: NOW - 30 * MIN }), 0, "a long step");
+  assert.equal(say({ unsure: "I will build it now.", at: NOW - 50 * MIN }), 1);
+  assert.equal(say({ unsure: "", stopped: true }), 1);
   assert.equal(say({ at: NOW - 30 * 60 * MIN }), 0, "no news any more");
   assert.ok(R.toldByHook(NOW, [{ ts: NOW + 2_000, kind: "finished" }]));
   assert.ok(!R.toldByHook(NOW, [{ ts: NOW - 5 * MIN, kind: "finished" }, { ts: NOW, kind: "ended" }]));
   assert.ok(!R.toldByHook(NOW, [{ ts: NOW - 15_000, kind: "waiting" }]), "that was the turn before, answered at once");
+  assert.ok(R.toldByWatch(NOW, [{ ts: NOW - 2_000, kind: "finished" }]));
+  assert.ok(!R.toldByWatch(NOW, [{ ts: NOW - 2_000, kind: "ended" }, { ts: NOW - 5 * MIN, kind: "finished" }]));
 });
 await t("Gemini CLI's file is a diary of changes", () => {
   const d = G.geminiDiary(
@@ -109,6 +120,8 @@ await t("…and a turn of it is over with an answer that takes no step", () => {
   assert.ok(!done.open);
   assert.deepEqual([done.last.text, done.last.calls, done.last.began], ["Planted.", 1, NOW]);
   assert.ok(of(ask, step("cancelled")).last.stopped, "every step called off: whoever sits there stopped it");
+  const thinks = of(ask, { id: "2", timestamp: iso(NOW + 1000), type: "gemini", content: "", thoughts: [{}] });
+  assert.ok(thinks.open && !thinks.last, "only its thoughts so far");
   assert.equal(of(), null, "nobody asked anything");
   assert.equal(G.geminiSession(lines([{ sessionId: "s1", kind: "subagent" }, ask]), ""), null);
 });
@@ -129,6 +142,17 @@ await t("ZCode's rows: words, steps, how it ended; its own notes to the model ar
   assert.deepEqual([b.open, b.last.text, b.last.at, b.last.calls], [false, "Mended.", NOW + 20, 1]);
   const c = Z.zcodeSession(row, [ask, zm("m3", { role: "assistant", error: { name: "MessageAbortedError" }, time: { created: NOW + 10, completed: NOW + 20 } })], parts);
   assert.deepEqual([c.open, c.last.stopped, c.last.text], [false, true, ""]);
+  const asks = (status) => [zp("m1", { type: "text", text: "Mend the till" }), zp("m4", { type: "tool", callID: "q", tool: "question", state: { status, input: { questions: [{ question: "Which till?", options: [{ label: "The old one" }, { label: "The new one" }] }] }, time: { start: NOW + 12 } } })];
+  const m4 = zm("m4", { role: "assistant", time: { created: NOW + 10 } });
+  const d = Z.zcodeSession(row, [ask, m4], asks("running"));
+  assert.deepEqual([d.open, d.pending, d.asking], [true, true, { at: NOW + 12, text: "Which till?", options: ["The old one", "The new one"] }]);
+  assert.equal(Z.zcodeSession(row, [ask, m4], asks("completed")).asking, undefined, "answered");
+});
+await t("Codex's question card beside its work, and whose conversation a file holds", () => {
+  assert.equal(R.asksOn('{"questions":[{"title":"Which  bed\\nfirst?"}]}'), "Which bed first?");
+  assert.deepEqual([R.asksOn("half"), R.asksOn("{}"), R.asksOn('{"questions":[{}]}')], ["", "", ""]);
+  for (const own of [{ source: "vscode", thread_source: "user" }, { source: "exec" }, { source: { custom: "shop" } }, {}]) assert.ok(!R.codexHelper(own), JSON.stringify(own));
+  for (const helper of [{ source: { subagent: { thread_spawn: { depth: 1 } } } }, { source: { subagent: "review" } }, { thread_source: "subagent" }, { source: { internal: "memory_consolidation" } }]) assert.ok(R.codexHelper(helper), JSON.stringify(helper));
 });
 await t("a step of Codex's in words: it stands inside a small program", () => {
   const w = (code) => stepWords("exec", code);
@@ -215,6 +239,10 @@ if (zlib.zstdCompressSync)
     path.join(day, `rollout-2027-01-01T09-00-00-${PACKED}.jsonl.zst`),
     zlib.zstdCompressSync(Buffer.from(lines([c(NOW - 200 * MIN, "session_meta", { id: PACKED, cwd: "C:\\work\\barn", originator: "codex-tui" }), ...begin(NOW - 200 * MIN, "Count the hens"), ...end(NOW - 199 * MIN, "Eleven hens.")]))),
   );
+// a helper of Codex's own, and a session that began as a copy of another: that one's first line stands after its own
+const COPY = "0199cccc-0000-7000-8000-00000000000c";
+fs.writeFileSync(path.join(day, "rollout-2027-01-01T08-00-00-0199dddd-0000-7000-8000-00000000000d.jsonl"), lines([c(NOW - 300 * MIN, "session_meta", { id: "0199dddd-0000-7000-8000-00000000000d", cwd: "C:\\work\\barn", originator: "Codex Desktop", source: { subagent: { thread_spawn: { parent_thread_id: ID, depth: 1 } } } }), ...begin(NOW - 300 * MIN, "Count the eggs"), ...end(NOW - 299 * MIN, "Should I count them twice?")]));
+fs.writeFileSync(path.join(day, `rollout-2027-01-01T08-30-00-${COPY}.jsonl`), lines([c(NOW - 280 * MIN, "session_meta", { id: COPY, forked_from_id: ID, cwd: "C:\\work\\hay", originator: "Codex Desktop", source: "vscode" }), c(NOW - 290 * MIN, "session_meta", { id: ID, cwd: "C:\\work\\shop", originator: "Codex Desktop", source: "vscode" }), ...begin(NOW - 280 * MIN, "Mow the meadow"), ...end(NOW - 279 * MIN, "Mown.")]));
 const chats = path.join(HOME, ".gemini", "tmp", "garden", "chats");
 fs.mkdirSync(chats, { recursive: true });
 fs.writeFileSync(path.join(chats, "..", ".project_root"), "C:\\work\\garden");
@@ -248,7 +276,9 @@ const row = async (key) => (await list()).find((s) => s.key === key);
 
 await t("all three stand in the list, with their own words, folder, time and launch point", async () => {
   const all = await list();
-  assert.equal(all.length, zlib.zstdCompressSync ? 4 : 3);
+  assert.equal(all.length, zlib.zstdCompressSync ? 5 : 4);
+  assert.ok(!all.some((s) => s.title === "Count the eggs"), "a helper's conversation isn't the owner's");
+  assert.deepEqual(all.filter((s) => s.key === `codex:${COPY}`).map((s) => [s.title, s.cwd]), [["Mow the meadow", "C:\\work\\hay"]], "a copy is a session of its own");
   const a = all.find((s) => s.key === `codex:${ID}`);
   assert.deepEqual([a.title, a.userTurns, a.cwd, a.model, a.origin, a.tokensIn, a.tokensOut, a.status], ["Repair the till of the shop", 1, "C:\\work\\shop", "gpt-6", "Codex Desktop", 40, 9, "ended"]);
   const g = all.find((s) => s.key === `gemini:${GID}`);
@@ -326,10 +356,33 @@ await t("Codex at work, then its question: read on from where the last look stop
   assert.equal((await ownEvents(50)).length, many, "told once");
 });
 await t("stopped by whoever sits there: nothing to tell, and the old question is over", async () => {
-  fs.appendFileSync(roll, lines([...begin(NOW - 20_000, "No, wait"), c(NOW - 15_000, "event_msg", { type: "turn_aborted", reason: "interrupted" })]));
+  fs.appendFileSync(roll, lines([...begin(NOW - 26_000, "No, wait"), c(NOW - 25_000, "event_msg", { type: "turn_aborted", reason: "interrupted" })]));
   await look();
   const e = await newest(`codex:${ID}`);
-  assert.deepEqual([e.kind, e.message, e.ask], ["finished", "Stopped before it was done.", undefined]);
+  assert.deepEqual([e.kind, e.message, e.ask, e.long], ["finished", "Stopped before it was done.", undefined, false]);
+});
+await t("ended by an error: that waits for somebody", async () => {
+  fs.appendFileSync(roll, lines([...begin(NOW - 22_000, "Ring it"), c(NOW - 21_000, "event_msg", { type: "error", message: "You've hit your usage limit." }), c(NOW - 20_500, "event_msg", { type: "task_complete", last_agent_message: null })]));
+  await look();
+  const e = await newest(`codex:${ID}`);
+  assert.deepEqual([e.kind, e.ask, e.message], ["waiting", "action", "It stopped with an error: You've hit your usage limit."]);
+});
+await t("a question asked in a card while it worked on still stands at the end of the turn; an answer ends it", async () => {
+  const asks = (ms) => [c(ms, "response_item", { type: "function_call", call_id: `q${ms}`, name: "request_user_input_async", arguments: '{"questions":[{"title":"Brass or iron?"}]}' }), c(ms + 10, "response_item", { type: "function_call_output", call_id: `q${ms}`, output: '{"accepted":true}' })];
+  fs.appendFileSync(roll, lines([...begin(NOW - 17_000, "Choose a bell"), ...asks(NOW - 16_500), ...end(NOW - 16_000, "The plan is ready.")]));
+  await look();
+  const e = await newest(`codex:${ID}`);
+  assert.deepEqual([e.kind, e.ask, e.message, e.said], ["waiting", "question", "Brass or iron?", "The plan is ready."]);
+  const answer = c(NOW - 11_000, "response_item", { type: "message", role: "user", content: [{ type: "input_text", text: '<send_user_message_question_reply>[{"question":"Brass or iron?","answer":"Brass"}]</send_user_message_question_reply>' }] });
+  fs.appendFileSync(roll, lines([...begin(NOW - 12_000, "And a rope"), ...asks(NOW - 11_500), answer, ...end(NOW - 10_000, "Hung with a rope.")]));
+  await look();
+  assert.deepEqual([(await newest(`codex:${ID}`)).kind, (await newest(`codex:${ID}`)).message], ["finished", "Hung with a rope."]);
+});
+await t("the hook's own message about a turn that is told already, late after a start: one event", async () => {
+  const { ingestHook } = await lib("sessionEvents");
+  const many = (await ownEvents(50)).length;
+  assert.equal(await ingestHook({ source: "codex", at: NOW - 9_500, payload: { type: "agent-turn-complete", "thread-id": ID, cwd: "C:\\work\\shop", "last-assistant-message": "Hung with a rope." } }), null);
+  assert.equal((await ownEvents(50)).length, many);
 });
 await t("Gemini CLI asks: told after a pause, and that it is answered at its own window", async () => {
   const more = (ms, text) => fs.appendFileSync(chat, lines([{ id: `u${ms}`, timestamp: iso(ms - 1000), type: "user", content: "Go on" }, { id: `g${ms}`, timestamp: iso(ms), type: "gemini", content: text }]));
@@ -340,6 +393,31 @@ await t("Gemini CLI asks: told after a pause, and that it is answered at its own
   await look();
   const e = await newest(`gemini:${GID}`);
   assert.deepEqual([e.kind, e.onlyThere, e.windowOnly, e.options, e.suggest], ["waiting", true, true, undefined, undefined]);
+});
+await t("…and an end that was only a pause gives way to the real one of the same turn", async () => {
+  const put = (...m) => fs.appendFileSync(chat, lines(m));
+  put({ id: "u8", timestamp: iso(NOW - 9 * MIN), type: "user", content: "Count the seeds" }, { id: "g8", timestamp: iso(NOW - 8 * MIN), type: "gemini", content: "The bags are open." });
+  await look();
+  const first = await newest(`gemini:${GID}`);
+  assert.deepEqual([first.kind, first.message], ["finished", "The bags are open."]);
+  const many = (await ownEvents(50)).length;
+  put({ id: "g9", timestamp: iso(NOW - 3 * MIN), type: "gemini", content: "Ninety seeds." });
+  await look();
+  const then = await newest(`gemini:${GID}`);
+  assert.deepEqual([then.message, then.id === first.id, (await ownEvents(50)).length], ["Ninety seeds.", true, many]);
+});
+await t("ZCode stands at a question of its own: told, and that it is answered there", async () => {
+  db.prepare("insert into message values (?,?,?,?,?,?)").run("qa", "ses_z1", NOW - 2 * MIN, NOW - 2 * MIN, JSON.stringify({ role: "user", time: { created: NOW - 2 * MIN } }), ++q);
+  db.prepare("insert into part values (?,?,?,?,?,?,?)").run(`p${q}`, "ses_z1", "qa", NOW - 2 * MIN, NOW - 2 * MIN, JSON.stringify({ type: "text", text: "Bake again" }), q);
+  db.prepare("insert into message values (?,?,?,?,?,?)").run("qb", "ses_z1", NOW - MIN, NOW - MIN, JSON.stringify({ role: "assistant", time: { created: NOW - MIN } }), ++q);
+  db.prepare("insert into part values (?,?,?,?,?,?,?)").run(`p${q}`, "ses_z1", "qb", NOW - MIN, NOW - MIN, JSON.stringify({ type: "tool", callID: "q", tool: "question", state: { status: "running", input: { questions: [{ question: "Rye or wheat?", options: [{ label: "Rye" }, { label: "Wheat" }] }] }, time: { start: NOW - MIN } } }), q);
+  assert.equal((await row("zcode:ses_z1")).status, "waiting");
+  await look();
+  const e = await newest("zcode:ses_z1");
+  assert.deepEqual([e.kind, e.ask, e.message, e.onlyThere], ["waiting", "question", "Rye or wheat? (Rye / Wheat)", true]);
+  const many = (await ownEvents(50)).length;
+  await look();
+  assert.equal((await ownEvents(50)).length, many, "told once");
 });
 await t("a reply isn't taken for a program that reads none; a Codex session gets one", async () => {
   const { startJob } = await lib("sessionActions");
@@ -373,19 +451,32 @@ else { require("fs").writeFileSync(${JSON.stringify(given)}, JSON.stringify(a));
     await W.tellCodex(ID, words, HOME);
     assert.deepEqual(JSON.parse(fs.readFileSync(given, "utf8")), ["queue", "--thread", ID, `--message=${words}`]);
     await assert.rejects(W.tellCodex(ID, "refuse me", HOME), /^Error: no rollout found for thread id$/);
+    fs.appendFileSync(path.join(js, "codex.js"), '\nconsole.log = () => {};');
+    fs.writeFileSync(path.join(js, "codex.js"), fs.readFileSync(path.join(js, "codex.js"), "utf8").replace("Queued message 7 for thread", "Accepted, number 7 of"));
+    await W.tellCodex(ID, "Ring", HOME); // another version's words for "taken"
   });
   await t("a session its program has open: open, not closed; and closed once it lets go", async () => {
     const locks = path.join(HOME, ".codex", "thread-writer-locks");
     fs.mkdirSync(locks, { recursive: true });
     const lock = path.join(locks, `${ID}.lock`);
     fs.writeFileSync(lock, "x");
+    // one that began as a run of a script's, and that a window has now
+    const RUN = "0199eeee-0000-7000-8000-00000000000e";
+    fs.writeFileSync(path.join(day, `rollout-2027-01-01T10-30-00-${RUN}.jsonl`), lines([c(NOW - 9 * MIN, "session_meta", { id: RUN, cwd: "C:\\work\\hay", originator: "codex_exec", source: "exec" }), ...begin(NOW - 9 * MIN, "Count the bales"), ...end(NOW - 8 * MIN, "Forty bales.")]));
+    await look();
+    assert.equal(await newest(`codex:${RUN}`), undefined, "a run's end is told to nobody");
+    const lock2 = path.join(locks, `${RUN}.lock`);
+    fs.writeFileSync(lock2, "x");
     assert.equal((await row(`codex:${ID}`)).status, "ended", "a lock left lying says nothing");
-    const held = spawn("powershell", ["-NoProfile", "-Command", `$f=[IO.File]::Open('${lock}','Open','ReadWrite','ReadWrite'); $f.Lock(0,1); 'held'; [Console]::In.ReadLine() | Out-Null; $f.Close(); 'free'; [Console]::In.ReadLine() | Out-Null`], { windowsHide: true });
+    const held = spawn("powershell", ["-NoProfile", "-Command", `$f=[IO.File]::Open('${lock}','Open','ReadWrite','ReadWrite'); $f.Lock(0,1); $g=[IO.File]::Open('${lock2}','Open','ReadWrite','ReadWrite'); $g.Lock(0,1); 'held'; [Console]::In.ReadLine() | Out-Null; $f.Close(); $g.Close(); 'free'; [Console]::In.ReadLine() | Out-Null`], { windowsHide: true });
     const said = (w) => new Promise((r, no) => (held.stdout.on("data", (d) => String(d).includes(w) && r()), held.on("exit", () => no(new Error("the lock's holder ended")))));
     await said("held");
     try {
       assert.equal((await row(`codex:${ID}`)).status, "idle");
       assert.equal(await W.codexListens(ID), true);
+      assert.equal((await row(`codex:${RUN}`)).status, "idle");
+      await look();
+      assert.deepEqual([(await newest(`codex:${RUN}`)).kind, (await newest(`codex:${RUN}`)).message], ["finished", "Forty bales."], "somebody sits at it now");
       able(false);
       assert.equal(await W.codexListens(ID), false, "one has it open, but this Codex is too old to be told anything");
       held.stdin.write("\n");
@@ -398,5 +489,27 @@ else { require("fs").writeFileSync(${JSON.stringify(given)}, JSON.stringify(a));
     }
   });
 }
+if (zlib.zstdCompressSync)
+  await t("a packed session is read line by line, as if it lay there unpacked", async () => {
+    const C = await lib("codexFile");
+    const all = [JSON.stringify({ a: "é€🌾".repeat(700_000) }), "", ...Array.from({ length: 3000 }, (_, i) => JSON.stringify({ i, say: "Bäume €" })), "the last has no end"];
+    const [plain, packed] = [path.join(HOME, "x.jsonl"), path.join(HOME, "x.jsonl.zst")];
+    fs.writeFileSync(plain, `${all.join("\n")}\n`);
+    fs.writeFileSync(packed, zlib.zstdCompressSync(Buffer.from(all.join("\n"))));
+    const read = async (f, want) => {
+      const got = [];
+      await C.codexLines(f, (l, n) => void got.push([n, l]), want);
+      return got;
+    };
+    const full = all.map((l, n) => [n, l]).filter(([, l]) => l);
+    assert.deepEqual(await read(packed), full);
+    assert.deepEqual((await read(plain)).filter(([, l]) => l), full);
+    assert.deepEqual(await read(packed, ['"i":2999']), [[3001, all[3001]]]);
+    let n = 0;
+    await C.codexLines(packed, () => ++n < 2);
+    assert.equal(n, 2, "enough is enough");
+    fs.writeFileSync(packed, "no such thing");
+    await assert.rejects(read(packed));
+  });
 db.close();
 process.exit(0);
