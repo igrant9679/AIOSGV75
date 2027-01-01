@@ -166,4 +166,15 @@ const look = (page, body) => {
   assert.ok(/entry=/.test(src("lib/peer.ts")) || /get\("entry"\)/.test(src("lib/peer.ts")));
   ok("the page asks the light way everywhere");
 }
+{
+  const { lookOnceMore } = await import("../lib/threadPartsRules.ts");
+  const was = { key: "codex:1", at: 100, live: true };
+  assert.equal(lookOnceMore(was, { ...was, live: false }), true, "it ended: its last words may have come after the last look");
+  assert.equal(lookOnceMore(was, { ...was, live: false, at: 200 }), true);
+  assert.equal(lookOnceMore({ ...was, live: false }, { ...was, live: false, at: 200 }), true, "it went on for a moment elsewhere");
+  for (const [a, b] of [[was, was], [was, { ...was, at: 200 }], [{ ...was, live: false }, was], [{ ...was, live: false }, { ...was, live: false }], [was, { key: "codex:2", at: 200, live: false }]]) assert.equal(lookOnceMore(a, b), false, JSON.stringify([a, b]));
+  const hook = fs.readFileSync(new URL("../components/hub/useThread.ts", import.meta.url), "utf8");
+  assert.ok(/if \(lookOnceMore\(was, listed\.current\)\) void load\(true\)/.test(hook), "the page does look");
+  ok("a session that ends is looked at once more");
+}
 console.log(`${n} ok`);
