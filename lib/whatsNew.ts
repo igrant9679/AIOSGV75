@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 362, day: "2027-01-01", title: "Codex, Gemini and ZCode can know what was done", say: "Switch it on under Fleet → Session notes, and a new session in Codex, Gemini CLI or ZCode starts with what earlier sessions did in its project, as Claude Code's do. Codex asks you once on each machine to approve it.", href: "/fleet#session-notes" },
   { rule: 361, day: "2027-01-01", title: "Your own Codex, Gemini and ZCode sessions", say: "A session you run directly in Codex, Gemini CLI or ZCode (GLM) is followed like one of Claude Code's: what it is doing, its steps and pictures, a message when it asks you something, and a note in the shared memory. An open Codex window takes your answer from Daedalus.", href: "/sessions" },
   { rule: 350, day: "2027-01-01", title: "A shorter Inbox on your phone", say: "What waits on you starts on the first screen. Notification settings and the list of alerts you were sent are one line each that says how they stand; a session's card shows three of its questions first, and an email's seldom used buttons are behind more.", href: "/inbox" },
   { rule: 349, day: "2027-01-01", title: "Fleet on one screen, each part in a line", say: "Your machines come first. Versions, accounts, backups and everything else stand below as one line each that says how it is, in amber when it needs you; press one to open it. What you do on the Email and Work pages is no longer counted as a request nobody sent.", href: "/fleet" },
