@@ -1,0 +1,86 @@
+/* Rule 331: what the fleet did (components/FleetWork.tsx). Tokens only, so every theme has it. The eight colours are for
+   the machines and nothing else, in this order: it was checked for colour-blind eyes on light and dark grounds. */
+.fleet-work {
+  --m1: #257de0; --m2: #f47230; --m3: #00b894; --m4: #f2a600; --m5: #ee7fac; --m6: #008a17; --m7: #6a4ce2; --m8: #ec4647;
+  --one: var(--ac-violet);
+  display: flex; flex-direction: column; gap: 1.25rem; padding: 1rem 1.25rem 1.25rem;
+  transition: opacity 0.2s ease;
+}
+:root:not([data-theme="light"]) .fleet-work { --m1: #338ced; --m2: #e76624; --m3: #00a888; --m4: #d28e05; --m5: #e24d8b; --m6: #0aac23; --m7: #9887ef; --m8: #eb6263; }
+.fleet-work[data-waits="1"] { opacity: 0.55; }
+
+.fw-wait { min-height: 30rem; }
+.fw-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.fw-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+.fw-half { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--tone-line); }
+@media (min-width: 900px) {
+  .fw-top { grid-template-columns: 16.5rem minmax(0, 1fr); gap: 2rem; }
+  .fw-half { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2rem; }
+}
+.fw-title { font-size: 13.5px; font-weight: 600; color: var(--color-ink); }
+.fw-sub { font-size: 12px; line-height: 1.45; color: var(--color-ink-dim); }
+
+/* today, as a clock of 24 hours */
+.fw-today { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; min-width: 0; text-align: center; }
+.fw-clock { position: relative; width: min(100%, 16.5rem); aspect-ratio: 1; }
+.fw-clock svg { width: 100%; height: 100%; display: block; }
+.fw-clock-in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
+.fw-hero { font-size: 2.1rem; line-height: 1.05; font-weight: 700; letter-spacing: -0.03em; color: var(--color-ink); }
+.fw-hero small { font-size: 0.52em; font-weight: 650; letter-spacing: 0; margin: 0 0.12em 0 0.06em; color: var(--color-ink-dim); }
+.fw-facts { display: grid; grid-template-columns: repeat(4, auto); justify-content: center; gap: 0.25rem 1.1rem; }
+.fw-facts > div { display: flex; flex-direction: column; align-items: center; }
+.fw-facts b { white-space: nowrap; font-size: 16px; font-weight: 650; color: var(--color-ink); }
+.fw-facts span { font-size: 11px; color: var(--color-ink-dim); }
+
+/* the days, a column each, a machine a colour */
+.fw-key { display: flex; flex-wrap: wrap; gap: 0.15rem 0.35rem; margin-left: -0.35rem; }
+.fw-key button { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 1.6rem; padding: 0 0.35rem; border-radius: 7px; font-size: 12px; color: var(--color-ink-dim); cursor: pointer; }
+.fw-key button:hover, .fw-key button[aria-pressed="true"] { background: var(--surface-panel-2); color: var(--color-ink); }
+.fw-key i { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+.fw-plot { position: relative; height: 13rem; margin-left: 3.1rem; outline: none; border-radius: 6px; }
+.fw-plot:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--ac-violet) 45%, transparent); }
+.fw-step { position: absolute; left: 0; right: 0; border-top: 1px solid var(--tone-line); pointer-events: none; }
+.fw-step span { position: absolute; right: calc(100% + 0.5rem); transform: translateY(-50%); white-space: nowrap; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--color-ink-faint); }
+.fw-cols { position: absolute; inset: 0; display: flex; }
+.fw-col { position: relative; display: flex; flex: 1 1 0; min-width: 0; height: 100%; flex-direction: column-reverse; align-items: center; padding: 0 2px; }
+.fw-col[data-lit="1"] { background: color-mix(in srgb, var(--color-ink) 6%, transparent); border-radius: 4px 4px 0 0; }
+.fw-part { width: 100%; max-width: 16px; min-height: 3px; border-top: 2px solid var(--surface-panel); transform-origin: bottom; transition: opacity 0.15s ease; }
+.fw-part:last-child { border-top: 0; border-radius: 4px 4px 0 0; }
+.fw-part[data-dim="1"] { opacity: 0.18; }
+.fw-days { position: relative; height: 1.2rem; margin: 0.35rem 0 0 3.1rem; }
+.fw-days span { position: absolute; transform: translateX(-50%); white-space: nowrap; font-size: 11px; color: var(--color-ink-faint); }
+.fw-tip { position: absolute; z-index: 5; top: 0; min-width: 10.5rem; padding: 0.55rem 0.7rem; border: 1px solid var(--tone-line-bright); border-radius: 10px; background: var(--surface-panel); box-shadow: 0 12px 30px -12px rgb(0 0 0 / 0.35); font-size: 12px; text-align: left; pointer-events: none; }
+.fw-tip-row { display: flex; align-items: center; gap: 0.45rem; margin-top: 0.2rem; white-space: nowrap; }
+.fw-tip-row i { width: 12px; height: 3px; border-radius: 2px; flex-shrink: 0; }
+.fw-tip-row b { font-variant-numeric: tabular-nums; color: var(--color-ink); }
+.fw-tip-row span { color: var(--color-ink-dim); }
+
+/* the projects */
+.fw-bars { display: grid; grid-template-columns: clamp(6.5rem, 32%, 10rem) minmax(0, 1fr) auto; align-items: center; gap: 0.5rem 0.7rem; }
+.fw-bars .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--color-ink); }
+.fw-bars .t { height: 12px; }
+.fw-bars .t > i { display: block; height: 100%; min-width: 3px; border-radius: 0 4px 4px 0; background: var(--one); }
+.fw-bars .v { text-align: right; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-ink); white-space: nowrap; }
+
+.fw-bars .line { display: contents; }
+
+/* weekday by hour */
+.fw-when { display: grid; grid-template-columns: 2.1rem repeat(24, minmax(0, 1fr)); gap: 2px; align-items: center; }
+.fw-when > i { display: block; height: 1.15rem; border-radius: 3px; background: var(--tone-line); }
+.fw-when > i[data-on="1"] { background: color-mix(in srgb, var(--one) calc(var(--v) * 1%), var(--surface-panel)); }
+.fw-when > i:hover { box-shadow: 0 0 0 2px var(--color-ink); }
+.fw-when > span { font-size: 11px; color: var(--color-ink-faint); }
+.fw-when > .h { grid-column: span 6; }
+.fw-scale { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 11px; color: var(--color-ink-faint); }
+.fw-scale i { width: 1.1rem; height: 0.7rem; border-radius: 3px; background: color-mix(in srgb, var(--one) calc(var(--v) * 1%), var(--surface-panel)); }
+
+.fw-table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.fw-table th, .fw-table td { padding: 0.3rem 0.6rem; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--tone-line); color: var(--color-ink-dim); }
+.fw-table th { font-weight: 600; color: var(--color-ink); }
+.fw-table th:first-child, .fw-table td:first-child { text-align: left; }
+
+/* they rise once, when the page opens */
+@media (prefers-reduced-motion: no-preference) {
+  .fw-col > .fw-part { animation: fw-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+}
+@keyframes fw-rise { from { transform: scaleY(0); } }

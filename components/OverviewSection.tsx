@@ -7,8 +7,8 @@ import { motion } from "framer-motion";
 import { ACCENTS } from "@/lib/accents";
 import Panel from "./ui/Panel";
 import GlowTile from "./ui/GlowTile";
-import EmptyState from "./ui/EmptyState";
 import DeepSpaceScan from "./DeepSpaceScan";
+import FleetWork from "./FleetWork";
 import StatusOrb from "./ui/StatusOrb";
 import NumberTicker from "./ui/NumberTicker";
 import Avatar, { type AvatarKind } from "./Avatar";
@@ -151,6 +151,10 @@ export default function OverviewSection() {
 
   return (
     <div className="grid gap-4 xl:grid-cols-3">
+      {/* rule 331: what the sessions did. The run tiles below count only chats and runs of Daedalus's own, so without any they stay away */}
+      <div className="xl:col-span-3">
+        <FleetWork />
+      </div>
       <div className="flex flex-col gap-4 xl:col-span-2">
         <SystemVitals />
 
@@ -187,47 +191,46 @@ export default function OverviewSection() {
           </div>
         </Panel>
 
-        <Panel title="Fleet Activity · 7 Days" delay={0.12}>
-          <div className="flex flex-col gap-2 p-4">
-            {fleetActivity.length === 0 && (
-              <EmptyState accent="cyan" title="Scanning for activity" hint="Runs appear here after chats, missions, and schedules fly." />
-            )}
-            {fleetActivity.map((row) => {
-              const known = fleet.find((f) => f.id === row.agent);
-              const llm = registry.llms.find((l) => l.id === row.agent);
-              const accent = known?.accent ?? llm?.accent ?? "cyan";
-              const c = ACCENTS[accent];
-              const max = Math.max(1, ...row.days);
-              return (
-                <div key={row.agent} className="flex items-center gap-3 rounded-xl border border-line bg-white/[0.02] px-3 py-2">
-                  <Avatar name={known?.name ?? llm?.name ?? row.agent} kind={known && !llm ? (row.agent as AvatarKind) : undefined} accent={accent} size={28} />
-                  <span className="w-20 shrink-0 truncate text-sm font-semibold" style={{ color: c.base }}>
-                    {known?.name ?? llm?.name ?? row.agent}
-                  </span>
-                  <span className="flex flex-1 items-end gap-1" aria-label="7-day activity">
-                    {row.days.map((n, i) => (
-                      <span
-                        key={i}
-                        title={counted(n, "run")}
-                        className="rounded-full"
-                        style={{
-                          width: 10 + Math.round((n / max) * 8),
-                          height: 10 + Math.round((n / max) * 8),
-                          background: n > 0 ? c.base : "var(--color-line)",
-                          opacity: n > 0 ? 0.4 + 0.6 * (n / max) : 0.6,
-                        }}
-                      />
-                    ))}
-                  </span>
-                  <span className="w-28 shrink-0 text-right font-mono text-[10px] text-ink-faint">
-                    {counted(row.runs, "run")} · {row.successPct}%
-                  </span>
-                  <span className="w-14 shrink-0 text-right font-mono text-[10px] text-ink-dim">{agoShort(row.lastTs)} ago</span>
-                </div>
-              );
-            })}
-          </div>
-        </Panel>
+        {fleetActivity.length > 0 && (
+          <Panel title="Chats and runs · 7 days" delay={0.12}>
+            <div className="flex flex-col gap-2 p-4">
+              {fleetActivity.map((row) => {
+                const known = fleet.find((f) => f.id === row.agent);
+                const llm = registry.llms.find((l) => l.id === row.agent);
+                const accent = known?.accent ?? llm?.accent ?? "cyan";
+                const c = ACCENTS[accent];
+                const max = Math.max(1, ...row.days);
+                return (
+                  <div key={row.agent} className="flex items-center gap-3 rounded-xl border border-line bg-white/[0.02] px-3 py-2">
+                    <Avatar name={known?.name ?? llm?.name ?? row.agent} kind={known && !llm ? (row.agent as AvatarKind) : undefined} accent={accent} size={28} />
+                    <span className="w-20 shrink-0 truncate text-sm font-semibold" style={{ color: c.base }}>
+                      {known?.name ?? llm?.name ?? row.agent}
+                    </span>
+                    <span className="flex flex-1 items-end gap-1" aria-label="7-day activity">
+                      {row.days.map((n, i) => (
+                        <span
+                          key={i}
+                          title={counted(n, "run")}
+                          className="rounded-full"
+                          style={{
+                            width: 10 + Math.round((n / max) * 8),
+                            height: 10 + Math.round((n / max) * 8),
+                            background: n > 0 ? c.base : "var(--color-line)",
+                            opacity: n > 0 ? 0.4 + 0.6 * (n / max) : 0.6,
+                          }}
+                        />
+                      ))}
+                    </span>
+                    <span className="w-28 shrink-0 text-right font-mono text-[10px] text-ink-faint">
+                      {counted(row.runs, "run")} · {row.successPct}%
+                    </span>
+                    <span className="w-14 shrink-0 text-right font-mono text-[10px] text-ink-dim">{agoShort(row.lastTs)} ago</span>
+                  </div>
+                );
+              })}
+            </div>
+          </Panel>
+        )}
 
         <EventFeed delay={0.14} />
       </div>
@@ -236,52 +239,54 @@ export default function OverviewSection() {
         <AttentionPanel delay={0.06} />
 
         <Panel title="Ops Pulse" delay={0.08}>
-          <div className="grid grid-cols-2 gap-3 p-4">
-            <GlowTile accent="cyan" label="Queue" value={<NumberTicker value={queue} />}>
-              {queue > 0 ? (
-                <span className="flex items-center gap-1.5">
-                  {Array.from({ length: Math.min(queue, 5) }).map((_, i) => (
+          <div className={`grid gap-3 p-4 ${queue > 0 || usage.length > 0 ? "grid-cols-2" : ""}`}>
+            {queue > 0 && (
+              <GlowTile accent="cyan" label="Queue" value={<NumberTicker value={queue} />}>
+                  <span className="flex items-center gap-1.5">
+                    {Array.from({ length: Math.min(queue, 5) }).map((_, i) => (
+                      <span
+                        key={i}
+                        className="h-2 w-2 animate-pulse rounded-full"
+                        style={{ background: ACCENTS.cyan.base, animationDelay: `${i * 160}ms` }}
+                      />
+                    ))}
+                    <span className="font-mono text-[10px] text-ink-faint">live</span>
+                  </span>
+              </GlowTile>
+            )}
+
+            {usage.length > 0 && (
+              <>
+              <GlowTile accent="lime" label="Runs · Today" value={<NumberTicker value={todayRuns.length} />}>
+                <span className="flex items-end gap-[3px]" aria-label="today's runs by 2-hour window">
+                  {hourBuckets.map((n, i) => (
                     <span
                       key={i}
-                      className="h-2 w-2 animate-pulse rounded-full"
-                      style={{ background: ACCENTS.cyan.base, animationDelay: `${i * 160}ms` }}
+                      title={counted(n, "run")}
+                      className="w-[5px] rounded-t-sm"
+                      style={{
+                        height: n === 0 ? 2 : 4 + Math.round((n / maxBucket) * 12),
+                        background: n > 0 ? ACCENTS.lime.base : "var(--color-line)",
+                        opacity: n > 0 ? 0.5 + 0.5 * (n / maxBucket) : 0.8,
+                      }}
                     />
                   ))}
-                  <span className="font-mono text-[10px] text-ink-faint">live</span>
                 </span>
-              ) : (
-                <span className="font-mono text-[10px] text-ink-faint">idle</span>
-              )}
-            </GlowTile>
+              </GlowTile>
 
-            <GlowTile accent="lime" label="Runs · Today" value={<NumberTicker value={todayRuns.length} />}>
-              <span className="flex items-end gap-[3px]" aria-label="today's runs by 2-hour window">
-                {hourBuckets.map((n, i) => (
-                  <span
-                    key={i}
-                    title={counted(n, "run")}
-                    className="w-[5px] rounded-t-sm"
-                    style={{
-                      height: n === 0 ? 2 : 4 + Math.round((n / maxBucket) * 12),
-                      background: n > 0 ? ACCENTS.lime.base : "var(--color-line)",
-                      opacity: n > 0 ? 0.5 + 0.5 * (n / maxBucket) : 0.8,
-                    }}
-                  />
-                ))}
-              </span>
-            </GlowTile>
-
-            <GlowTile
-              accent={todayErrors > 0 ? "rose" : "lime"}
-              label="Errors · Today"
-              value={<NumberTicker value={todayErrors} />}
-            >
-              <span className="font-mono text-[10px] text-ink-faint">
-                {todayErrors > 0
-                  ? `${Math.round((todayErrors / Math.max(1, todayRuns.length)) * 100)}% of today's runs`
-                  : "clean sheet"}
-              </span>
-            </GlowTile>
+              <GlowTile
+                accent={todayErrors > 0 ? "rose" : "lime"}
+                label="Errors · Today"
+                value={<NumberTicker value={todayErrors} />}
+              >
+                <span className="font-mono text-[10px] text-ink-faint">
+                  {todayErrors > 0
+                    ? `${Math.round((todayErrors / Math.max(1, todayRuns.length)) * 100)}% of today's runs`
+                    : "clean sheet"}
+                </span>
+              </GlowTile>
+              </>
+            )}
 
             <div
               className="relative flex flex-wrap items-center gap-x-3 gap-y-1 overflow-hidden rounded-xl border border-line p-3"
@@ -301,14 +306,16 @@ export default function OverviewSection() {
           </div>
         </Panel>
 
-        <Panel title="Claude Mission Totals" delay={0.16}>
-          <div className="grid grid-cols-2 gap-3 p-4">
-            <GlowTile accent="cyan" label="Missions" value={<NumberTicker value={claudeStats.runs} />} />
-            <GlowTile accent="amber" label="Spend" value={<NumberTicker value={claudeStats.totalCostUsd} decimals={3} prefix="$" />} />
-            <GlowTile accent="magenta" label="Tokens Out" value={<NumberTicker value={claudeStats.outputTokens} />} />
-            <GlowTile accent="lime" label="Turns" value={<NumberTicker value={claudeStats.turns} />} />
-          </div>
-        </Panel>
+        {claudeStats.runs > 0 && (
+          <Panel title="Claude Mission Totals" delay={0.16}>
+            <div className="grid grid-cols-2 gap-3 p-4">
+              <GlowTile accent="cyan" label="Missions" value={<NumberTicker value={claudeStats.runs} />} />
+              <GlowTile accent="amber" label="Spend" value={<NumberTicker value={claudeStats.totalCostUsd} decimals={3} prefix="$" />} />
+              <GlowTile accent="magenta" label="Tokens Out" value={<NumberTicker value={claudeStats.outputTokens} />} />
+              <GlowTile accent="lime" label="Turns" value={<NumberTicker value={claudeStats.turns} />} />
+            </div>
+          </Panel>
+        )}
       </div>
 
       <DeepSpaceScan />

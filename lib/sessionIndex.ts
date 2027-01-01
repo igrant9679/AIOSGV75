@@ -30,6 +30,7 @@ import {
   type SessionNote,
 } from "./sessionIndexRules";
 import type { SessionSummary } from "./sessions";
+import type { WorkDays } from "./workHoursRules";
 import { claudeTranscript } from "./sessionTools";
 import { isSelfTestJob } from "./selfTestRules";
 import { ownerWords } from "./frontDoorRules";
@@ -199,8 +200,9 @@ export function publishIndex(local: SessionSummary[], label: string, complete: b
     } catch {
       /* no job list: the marks already in the record stay */
     }
+    const hours = await import("./sessions").then((m) => m.workDaysByKey()).catch(() => new Map<string, WorkDays>());
     const current = local.filter((s) => s.host === host && !s.indexing).map((s) => {
-      const r = rowFrom({ ...s, repo: repoOfFolder(s.folder) });
+      const r = rowFrom({ ...s, repo: repoOfFolder(s.folder), days: hours.get(s.key) });
       const t = viaJob.get(s.key);
       return t ? { ...r, viaJob: t } : r;
     });

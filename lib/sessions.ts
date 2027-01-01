@@ -27,6 +27,7 @@ import { abacusAccount, abacusBin, abacusCredits, abacusReady, abacusSessions } 
 import { listAcpSessions } from "./acpStore";
 import { renameOver } from "./safeWrite";
 import { readOn, rests } from "./growingFile";
+import { freshClock, markLine, workDays, type WorkClock, type WorkDays } from "./workHoursRules";
 
 /**
  * Native session reader — the "capture" layer of the second brain. Reads the
@@ -152,6 +153,8 @@ interface CachedEntry {
   lives?: true;
   /** claude only: the newest "you've hit your limit" line in this file */
   limitHit?: ClaudeLimitHit;
+  /** in which hours it was at work (rule 331); none: read before that rule, and it waits for measureOlder */
+  days?: WorkDays;
 }
 
 interface CodexRateLimits {
@@ -364,8 +367,9 @@ interface ClaudeSums {
   samples: [number, number][];
   touched: string[];
   limitHit?: ClaudeLimitHit;
+  work: WorkClock;
 }
-const freshSums = (): ClaudeSums => ({ cwds: new Set(), firstPrompt: "", aiTitle: "", customTitle: "", startedAt: 0, updatedAt: 0, userTurns: 0, tokensIn: 0, tokensOut: 0, tokensCached: 0, seen: new Set(), samples: [], touched: [] });
+const freshSums = (): ClaudeSums => ({ cwds: new Set(), firstPrompt: "", aiTitle: "", customTitle: "", startedAt: 0, updatedAt: 0, userTurns: 0, tokensIn: 0, tokensOut: 0, tokensCached: 0, seen: new Set(), samples: [], touched: [], work: freshClock() });
 
 function addLine(s: ClaudeSums, line: string): void {
   // Tool results are user-typed lines carrying file dumps — skip the parse.
@@ -391,6 +395,7 @@ function addLine(s: ClaudeSums, line: string): void {
   if (ts) {
     if (!s.startedAt || ts < s.startedAt) s.startedAt = ts;
     if (ts > s.updatedAt) s.updatedAt = ts;
+    markLine(s.work, ts, type === "assistant" && !o.isApiErrorMessage ? "work" : "other");
   }
   if (typeof o.cwd === "string" && o.cwd) s.cwds.add(o.cwd);
   if (!s.origin && typeof o.entrypoint === "string") s.origin = o.entrypoint;
@@ -408,6 +413,7 @@ function addLine(s: ClaudeSums, line: string): void {
     const prompt = cleanPrompt(textOf(content));
     if (!prompt) return;
     s.userTurns++;
+    markLine(s.work, ts, "prompt");
     if (!s.firstPrompt) s.firstPrompt = prompt;
     return;
   }
@@ -436,7 +442,7 @@ function addLine(s: ClaudeSums, line: string): void {
   }
 }
 
-async function parseClaude(file: string, tool: SessionTool = "claude"): Promise<CachedEntry["summary"] & { samples: [number, number][]; limitHit?: ClaudeLimitHit }> {
+async function parseClaude(file: string, tool: SessionTool = "claude"): Promise<CachedEntry["summary"] & { samples: [number, number][]; limitHit?: ClaudeLimitHit; days: WorkDays }> {
   const id = idFromFile(file);
   const sums = await readOn({
     name: "sums",
@@ -444,9 +450,9 @@ async function parseClaude(file: string, tool: SessionTool = "claude"): Promise<
     want: CLAUDE_WANTED,
     fresh: freshSums,
     take: addLine,
-    done: ({ seen: _seen, ...s }) => ({ ...s, cwds: [...s.cwds], touched: [...s.touched], samples: compactSamples(s.samples) }),
+    done: ({ seen: _seen, work, ...s }) => ({ ...s, days: workDays(work), cwds: [...s.cwds], touched: [...s.touched], samples: compactSamples(s.samples) }),
   });
-  const { cwds, firstPrompt, aiTitle, customTitle, userTurns, tokensIn, tokensOut, tokensCached, model, origin, samples, touched, limitHit } = sums;
+  const { cwds, firstPrompt, aiTitle, customTitle, userTurns, tokensIn, tokensOut, tokensCached, model, origin, samples, touched, limitHit, days } = sums;
   let { startedAt, updatedAt } = sums;
 
   const st = await statSig(file);
@@ -474,6 +480,7 @@ async function parseClaude(file: string, tool: SessionTool = "claude"): Promise<
     origin,
     samples,
     limitHit,
+    days,
   };
 }
 
@@ -501,7 +508,7 @@ export async function readCodexText(file: string): Promise<string> {
   return buf.toString("utf8");
 }
 
-async function parseCodex(file: string): Promise<{ summary: CachedEntry["summary"]; rateLimits?: CodexRateLimits; openTurn: boolean; samples: [number, number][] }> {
+async function parseCodex(file: string): Promise<{ summary: CachedEntry["summary"]; rateLimits?: CodexRateLimits; openTurn: boolean; samples: [number, number][]; days: WorkDays }> {
   const text = await readCodexText(file);
   let id = idFromFile(file);
   let cwd = "";
@@ -516,6 +523,7 @@ async function parseCodex(file: string): Promise<{ summary: CachedEntry["summary
   let openTurn = false;
   const samples: [number, number][] = [];
   const touched: string[] = [];
+  const work = freshClock();
 
   for (const line of text.split("\n")) {
     if (!line) continue;
@@ -529,6 +537,7 @@ async function parseCodex(file: string): Promise<{ summary: CachedEntry["summary
     if (ts) {
       if (!startedAt || ts < startedAt) startedAt = ts;
       if (ts > updatedAt) updatedAt = ts;
+      markLine(work, ts, openTurn ? "work" : "other");
     }
     const p = o.payload ?? {};
     if (o.type === "session_meta") {
@@ -542,6 +551,7 @@ async function parseCodex(file: string): Promise<{ summary: CachedEntry["summary
       const prompt = cleanPrompt(textOf(p.content));
       if (prompt) {
         userTurns++;
+        markLine(work, ts, "prompt");
         if (!firstPrompt) firstPrompt = prompt;
       }
     } else if (o.type === "response_item" && /call$/.test(String(p.type)) && touched.length < 600) {
@@ -595,6 +605,7 @@ async function parseCodex(file: string): Promise<{ summary: CachedEntry["summary
     rateLimits,
     openTurn,
     samples: compactSamples(samples),
+    days: workDays(work),
   };
 }
 
@@ -703,6 +714,53 @@ export async function findSessionFile(key: string): Promise<string | undefined> 
   return undefined;
 }
 
+/** A file read whole, as the cache keeps it. */
+async function entryOf(f: Pick<Found, "file" | "tool" | "sig">): Promise<CachedEntry> {
+  if (f.tool === "claude" || f.tool === "glm") {
+    const { samples, limitHit, days, ...summary } = await parseClaude(f.file, f.tool);
+    return { sig: f.sig, summary, samples, limitHit, lives: true, days };
+  }
+  const r = await parseCodex(f.file);
+  return { sig: f.sig, summary: r.summary, rateLimits: r.rateLimits, openTurn: r.openTurn, samples: r.samples, days: r.days };
+}
+
+/** So far back the hours of sessions read before rule 331 are still counted. */
+const MEASURE_BACK_MS = 100 * 86_400_000;
+
+/**
+ * The hours of the sessions that were read before hours were counted (rule 331), the newest first and for at most
+ * `budgetMs`: their files are read once more, in the background, a few at a time. Returns how many are left.
+ */
+export async function measureOlder(budgetMs: number): Promise<number> {
+  const started = Date.now();
+  const left = Object.entries((await readCache()).entries)
+    .filter(([, e]) => !e.days && e.summary.userTurns > 0 && Date.now() - e.summary.updatedAt < MEASURE_BACK_MS)
+    .sort((a, b) => b[1].summary.updatedAt - a[1].summary.updatedAt);
+  const updates: Record<string, CachedEntry> = {};
+  let done = 0;
+  for (const [file, e] of left) {
+    if (Date.now() - started >= budgetMs) break;
+    done++;
+    const st = await statSig(file);
+    if (!st) continue; // gone since: the next look at the list takes it out
+    try {
+      updates[file] = await entryOf({ file, tool: e.summary.tool, sig: st.sig });
+    } catch {
+      updates[file] = { ...e, days: {} }; // it can't be read: not tried at every pass
+    }
+    await new Promise((r) => setTimeout(r, 50)); // whoever waits for this program comes first
+  }
+  if (Object.keys(updates).length) await mergeCache(updates, []);
+  return left.length - done;
+}
+
+/** In which hours each session of this machine was at work, by its key. */
+export async function workDaysByKey(): Promise<Map<string, WorkDays>> {
+  const out = new Map<string, WorkDays>();
+  for (const e of Object.values((await readCache()).entries)) if (e.days && Object.keys(e.days).length) out.set(e.summary.key, e.days);
+  return out;
+}
+
 export interface SessionsSnapshot {
   host: string;
   sessions: SessionSummary[];
@@ -736,13 +794,7 @@ export async function sessionsSnapshot(): Promise<SessionsSnapshot> {
         for (const f of pending) {
           if (Date.now() - started > PARSE_BUDGET_MS) break;
           try {
-            if (f.tool === "claude" || f.tool === "glm") {
-              const { samples, limitHit, ...summary } = await parseClaude(f.file, f.tool);
-                          updates[f.file] = { sig: f.sig, summary, samples, limitHit, lives: true };
-            } else {
-              const r = await parseCodex(f.file);
-              updates[f.file] = { sig: f.sig, summary: r.summary, rateLimits: r.rateLimits, openTurn: r.openTurn, samples: r.samples };
-            }
+            updates[f.file] = await entryOf(f);
           } catch {
             /* unreadable file — retried next time */
           }

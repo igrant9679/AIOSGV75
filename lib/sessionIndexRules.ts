@@ -10,6 +10,7 @@
  * asked, done and left open, written by Claude with no tools. The notes are also written as monthly Markdown, which
  * vault search indexes, so the Hub, Talos and chats can answer from what happened, not only from titles.
  */
+import type { WorkDays } from "./workHoursRules";
 
 /** How the monthly note says a session was a Hub conversation: search ranks it after its sources (rule 208) */
 export const HUB_NOTE = "asked in the Hub";
@@ -63,6 +64,8 @@ export interface IndexRow {
   viaJob?: string;
   /** "owner/name" of the folder's GitHub repository, read on the machine that has the folder (rule 232) */
   repo?: string;
+  /** the hours it was at work in, with its prompts and minutes (rule 331, lib/workHoursRules.ts) */
+  days?: WorkDays;
   /** a front-door conversation, asked in the Hub: search ranks its note after the notes it was answered from (rule 208) */
   hub?: boolean;
   note?: SessionNote;
@@ -110,7 +113,7 @@ export function cleanNotesSettings(v: unknown): NotesSettings {
 export const monthOf = (ts: number) => new Date(ts > 0 ? ts : 0).toISOString().slice(0, 7);
 
 /** The fields of a live session the record keeps (no status: it changes every minute and says nothing later). */
-export function rowFrom(s: { key: string; id: string; tool: string; title?: string; project?: string; folder?: string; cwd?: string; startedAt?: number; updatedAt?: number; userTurns?: number; tokensIn?: number; tokensOut?: number; model?: string; origin?: string; firstPrompt?: string; hub?: boolean; repo?: string }): IndexRow {
+export function rowFrom(s: { key: string; id: string; tool: string; title?: string; project?: string; folder?: string; cwd?: string; startedAt?: number; updatedAt?: number; userTurns?: number; tokensIn?: number; tokensOut?: number; model?: string; origin?: string; firstPrompt?: string; hub?: boolean; repo?: string; days?: WorkDays }): IndexRow {
   const r: IndexRow = {
     key: s.key,
     id: s.id,
@@ -130,6 +133,7 @@ export function rowFrom(s: { key: string; id: string; tool: string; title?: stri
   if (s.firstPrompt) r.firstPrompt = s.firstPrompt.replace(/\s+/g, " ").slice(0, 300);
   if (s.hub) r.hub = true;
   if (s.repo) r.repo = s.repo.slice(0, 140);
+  if (s.days) r.days = s.days;
   return r;
 }
 
@@ -142,7 +146,7 @@ export function mergeRows(prev: Record<string, IndexRow>, current: IndexRow[], c
   const next: Record<string, IndexRow> = {};
   for (const c of current) {
     const p = prev[c.key];
-    next[c.key] = { ...c, ...(p?.note ? { note: p.note } : {}), ...(p?.noteError ? { noteError: p.noteError } : {}), ...(p?.viaJob && !c.viaJob ? { viaJob: p.viaJob } : {}), ...(p?.repo && !c.repo && p.folder === c.folder ? { repo: p.repo } : {}) };
+    next[c.key] = { ...c, ...(p?.note ? { note: p.note } : {}), ...(p?.noteError ? { noteError: p.noteError } : {}), ...(p?.viaJob && !c.viaJob ? { viaJob: p.viaJob } : {}), ...(p?.repo && !c.repo && p.folder === c.folder ? { repo: p.repo } : {}), ...(p?.days && !c.days ? { days: p.days } : {}) };
   }
   for (const [k, p] of Object.entries(prev)) {
     if (next[k]) continue;

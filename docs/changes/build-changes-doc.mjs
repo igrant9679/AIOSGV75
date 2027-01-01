@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.33",
+  version: "6.34",
 };
 
 const SUMMARY = [
@@ -47,6 +47,18 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "What the fleet did, in pictures (31 Dec)",
+    intro: "The Overview said \"0 runs today\" and \"Scanning for activity\" while your machines had worked for hours: it counted only chats and runs of Daedalus's own, and the work is in sessions. Now it shows the work itself, and so do Reports and Analytics (rule 331). Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "What the fleet did", date: "31 Dec", what: "Stands first on **Reports**, the **Overview** and **Analytics**. Today is drawn on a clock of 24 hours and held against a usual day at this hour. Beside it every day has a column in which each machine has its own colour. Below: which projects it went to, and at which hours of the week it happened." },
+      { name: "7, 30 or 90 days, time or prompts", date: "31 Dec", what: "Two switches above the charts change all of them at once. Point at a column for its numbers, or at a machine's name to see that one alone; on a phone, tap. Every number also stands in a table under the charts." },
+      { name: "Time at work", date: "31 Dec", what: "How long each session was busy, added up, wherever it ran: in the Claude app, a terminal or Daedalus. Two sessions side by side for an hour are two hours. Waiting for you doesn't count, and no single step counts for more than ten minutes. Of tools that don't record their times (Hermes, for example) only the prompts are counted." },
+      { name: "Each hour where it belongs", date: "31 Dec", what: "Until now the record held a session as one moment, its last activity, with everything it had ever been asked. A session that ran for weeks looked like weeks of work on one evening. Now it holds each hour. Machines count their sessions of the last 100 days by themselves, a few at a time, so the first figures fill in within some minutes of the update." },
+      { name: "Session reports count right", date: "31 Dec", what: "**Session Insights**, **Project Pulse** and **Machine Activity** now count the prompts of the period you chose, not all a long session ever had, and evening work no longer stands under the next day." },
+      { name: "No more empty figures", date: "31 Dec", what: "Tiles about Daedalus's own runs only show when there are any. \"0 runs, 100% success\" is gone." },
+    ],
+  },
   {
     title: "Gmail emails show who they are from (31 Dec)",
     intro: "Found while checking the new mail rules on real mail: every Gmail email was listed without sender and subject, so your rules, your lists of senders and meeting invites didn't count there (rule 330). Built and tested on 31 December, not released yet.",
@@ -2101,6 +2113,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.34: Reports, the Overview and Analytics open with what the fleet did, by day, machine, project and hour (rule 331)." },
   { date: "31 Dec 2026", change: "6.33: Gmail emails are read with their sender and subject, and what was listed without them is put right (rule 330)." },
   { date: "31 Dec 2026", change: "6.32: mail rules that suggest themselves, with folders to create (rule 328), and the vivid look (rule 329)." },
   { date: "31 Dec 2026", change: "6.31: an answer that holds for every question like it (rule 325), a short list of things to try (rule 326), and taps that go through while a machine updates (rule 327)." },

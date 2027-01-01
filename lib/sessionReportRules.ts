@@ -4,8 +4,9 @@
  * category; each takes a period (7 / 30 / 90 days).
  */
 import type { IndexRow } from "./sessionIndexRules";
+import { dayBack, dayOf, promptsFrom, spotsOf } from "./workHoursRules";
 
-// as in lib/hourWords.ts and lib/countWords.ts (this file imports types only)
+// as in lib/hourWords.ts and lib/countWords.ts
 const hourText = (h: number) => `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`;
 const counted = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
 
@@ -41,7 +42,8 @@ export interface Parts {
 
 const DAY = 86_400_000;
 const fmt = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}k` : String(Math.round(n)));
-const day = (t: number) => (t > 0 ? new Date(t).toISOString().slice(0, 10) : "");
+/** The day as it is on the wall (rule 331): by the world clock an evening's work stood under the next day. */
+const day = (t: number) => (t > 0 ? dayOf(t) : "");
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "0%");
 const proj = (r: IndexRow) => (r.project && r.project !== "Unsorted" ? r.project : "Unsorted");
 
@@ -63,6 +65,9 @@ export function inWindow(rows: MRow[], now: number, days: number): MRow[] {
   return rows.filter((x) => x.r.updatedAt >= now - days * DAY && x.r.userTurns > 0);
 }
 
+/** What a session was asked within the period: one that began long before it also has prompts from then (rule 331). */
+const asked = (x: MRow, now: number, days: number): number => (x.r.days ? promptsFrom(x.r, dayBack(now, days - 1)) : x.r.userTurns);
+
 function count<T>(items: T[], key: (t: T) => string, weight: (t: T) => number = () => 1): { label: string; value: number }[] {
   const m = new Map<string, number>();
   for (const t of items) m.set(key(t), (m.get(key(t)) ?? 0) + weight(t));
@@ -76,6 +81,17 @@ export const cleanDays = (v: unknown): number => {
   return (PERIODS as readonly number[]).includes(n) ? n : 30;
 };
 
+/** Sessions at work on each day of the window (weeks over 45 days), a long one on every day it worked (rule 331). */
+function atWork(rows: MRow[], now: number, days: number): { label: string; value: number }[] {
+  const on = rows.map((x) => new Set(x.r.days ? spotsOf(x.r).map((s) => s.day) : [day(x.r.updatedAt)]));
+  const size = days <= 45 ? 1 : 7;
+  const n = Math.ceil(days / size);
+  return Array.from({ length: n }, (_, i) => {
+    const mine = Array.from({ length: size }, (_, k) => dayBack(now, (n - i) * size - 1 - k));
+    return { label: size === 1 ? mine[0].slice(5) : `wk ${mine[0].slice(5)}`, value: on.filter((s) => mine.some((d) => s.has(d))).length };
+  });
+}
+
 /**
  * Sessions per day for the window, oldest first (days with none show as 0); over 45 days, per WEEK instead (labelled
  * by the week's first day), so 90 and 180 days stay readable.
@@ -85,7 +101,7 @@ export function perDay(rows: MRow[], now: number, days: number, weight: (x: MRow
   const out: { label: string; value: number }[] = [];
   if (days <= 45) {
     for (let i = days - 1; i >= 0; i--) {
-      const d = day(now - i * DAY);
+      const d = dayBack(now, i);
       out.push({ label: d.slice(5), value: sum(rows.filter((x) => day(x.r.updatedAt) === d)) });
     }
     return out;
@@ -106,7 +122,7 @@ export function sessionInsights(all: MRow[], now: number, days: number): Parts {
   const rows = inWindow(all, now, days);
   const prev = all.filter((x) => x.r.updatedAt >= now - 2 * days * DAY && x.r.updatedAt < now - days * DAY && x.r.userTurns > 0);
   const noted = rows.filter((x) => x.r.note);
-  const prompts = rows.reduce((n, x) => n + x.r.userTurns, 0);
+  const prompts = rows.reduce((n, x) => n + asked(x, now, days), 0);
   const tokens = rows.reduce((n, x) => n + (x.r.tokensIn ?? 0) + (x.r.tokensOut ?? 0), 0);
   const open = noted.reduce((n, x) => n + (x.r.note?.open.length ?? 0), 0);
   const change = prev.length ? Math.round(((rows.length - prev.length) / prev.length) * 100) : 0;
@@ -115,7 +131,7 @@ export function sessionInsights(all: MRow[], now: number, days: number): Parts {
   const projects = count(rows, (x) => proj(x.r));
   return {
     kpis: [
-      { label: "Sessions", value: String(rows.length), hint: prev.length ? `${change >= 0 ? "+" : ""}${change}% vs prior ${days} d` : period(days), accent: "cyan", spark: perDay(rows, now, days).map((b) => b.value) },
+      { label: "Sessions", value: String(rows.length), hint: prev.length ? `${change >= 0 ? "+" : ""}${change}% vs prior ${days} d` : period(days), accent: "cyan", spark: atWork(rows, now, days).map((b) => b.value) },
       { label: "Prompts", value: fmt(prompts), hint: rows.length ? `${Math.round(prompts / rows.length)} per session` : "", accent: "violet" },
       { label: "Projects", value: String(projects.length), hint: projects[0] ? `most: ${projects[0].label}` : "", accent: "magenta" },
       { label: "Machines", value: String(new Set(rows.map((x) => x.machine)).size), accent: "lime" },
@@ -123,10 +139,10 @@ export function sessionInsights(all: MRow[], now: number, days: number): Parts {
       { label: "Open items", value: String(open), hint: `${pct(noted.length, rows.length)} noted`, accent: open ? "rose" : "lime" },
     ],
     charts: [
-      { title: days <= 45 ? "Sessions per day" : "Sessions per week", kind: "trend", bars: perDay(rows, now, days) },
+      { title: days <= 45 ? "Sessions at work per day" : "Sessions at work per week", kind: "trend", bars: atWork(rows, now, days) },
       { title: "Sessions by machine", bars: count(rows, (x) => x.machine).slice(0, 12) },
       { title: "Sessions by project", bars: projects.filter((b) => b.label !== "Unsorted").slice(0, 12) },
-      { title: "Prompts by project", bars: count(rows, (x) => proj(x.r), (x) => x.r.userTurns).filter((b) => b.label !== "Unsorted").slice(0, 12) },
+      { title: "Prompts by project", bars: count(rows, (x) => proj(x.r), (x) => asked(x, now, days)).filter((b) => b.label !== "Unsorted").slice(0, 12) },
       { title: "Sessions by tool", kind: "share", bars: count(rows, (x) => x.r.tool) },
       { title: "How noted sessions ended", kind: "share", bars: outcomes },
     ],
@@ -232,7 +248,7 @@ export function projectPulse(all: MRow[], now: number, days: number): Parts {
       return {
         p,
         sessions: xs.length,
-        prompts: xs.reduce((n, x) => n + x.r.userTurns, 0),
+        prompts: xs.reduce((n, x) => n + asked(x, now, days), 0),
         machines: [...new Set(xs.map((x) => x.machine))].join(", "),
         last: Math.max(...xs.map((x) => x.r.updatedAt)),
         done: notes.reduce((n, x) => n + x!.done.length, 0),
@@ -267,8 +283,9 @@ export function projectPulse(all: MRow[], now: number, days: number): Parts {
 export function machineActivity(all: MRow[], now: number, days: number, extra: Record<string, { version?: string; online?: boolean; recordAge?: number }> = {}): Parts {
   const rows = inWindow(all, now, days);
   const machines = [...new Set(all.map((x) => x.machine))];
-  const hours = Array.from({ length: 24 }, (_, h) => ({ label: hourText(h), value: rows.filter((x) => new Date(x.r.updatedAt).getHours() === h).length }));
-  const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d, i) => ({ label: d, value: rows.filter((x) => new Date(x.r.updatedAt).getDay() === i).length }));
+  const { cells } = activityGrid(all, now, days);
+  const hours = Array.from({ length: 24 }, (_, h) => ({ label: hourText(h), value: cells.reduce((n, d) => n + d[h], 0) }));
+  const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d, i) => ({ label: d, value: cells[i].reduce((n, v) => n + v, 0) }));
   const peak = [...hours].sort((a, b) => b.value - a.value)[0];
   return {
     kpis: [
@@ -278,9 +295,9 @@ export function machineActivity(all: MRow[], now: number, days: number, extra: R
       { label: "Kept after deletion", value: String(all.filter((x) => x.r.goneAt).length), hint: "sessions gone from disk", accent: "amber" },
     ],
     charts: [
-      { title: "Sessions by hour of day (local time)", kind: "columns", bars: hours },
-      { title: "Sessions by weekday", kind: "columns", bars: weekdays },
-      { title: "Prompts by machine", bars: count(rows, (x) => x.machine, (x) => x.r.userTurns).slice(0, 12) },
+      { title: "Sessions at work by hour of day (local time)", kind: "columns", bars: hours },
+      { title: "Sessions at work by weekday", kind: "columns", bars: weekdays },
+      { title: "Prompts by machine", bars: count(rows, (x) => x.machine, (x) => asked(x, now, days)).slice(0, 12) },
     ],
     tables: [
       {
@@ -291,12 +308,12 @@ export function machineActivity(all: MRow[], now: number, days: number, extra: R
             const mine = all.filter((x) => x.machine === m);
             const inP = rows.filter((x) => x.machine === m);
             const e = extra[m] ?? {};
-            return [m, mine.length, inP.length, inP.reduce((n, x) => n + x.r.userTurns, 0), mine.filter((x) => x.r.note).length, mine.filter((x) => x.r.goneAt).length, e.version ?? "", e.recordAge ? `${Math.round((now - e.recordAge) / 3_600_000)} h ago` : ""] as (string | number)[];
+            return [m, mine.length, inP.length, inP.reduce((n, x) => n + asked(x, now, days), 0), mine.filter((x) => x.r.note).length, mine.filter((x) => x.r.goneAt).length, e.version ?? "", e.recordAge ? `${Math.round((now - e.recordAge) / 3_600_000)} h ago` : ""] as (string | number)[];
           })
           .sort((a, b) => Number(b[2]) - Number(a[2])),
       },
     ],
-    notes: [peak?.value ? `Most sessions end around ${peak.label}.` : "", `${counted(machines.length, "machine")} ${machines.length === 1 ? "keeps" : "keep"} a session record; a machine on an older version keeps none until it is updated.`].filter(Boolean),
+    notes: [peak?.value ? `Most sessions are at work around ${peak.label}.` : "", `${counted(machines.length, "machine")} ${machines.length === 1 ? "keeps" : "keep"} a session record; a machine on an older version keeps none until it is updated.`].filter(Boolean),
   };
 }
 
@@ -362,13 +379,11 @@ export function webChats(convos: { source: string; title: string; createdAt: num
   };
 }
 
-/** Sessions by weekday (0 = Sunday) and hour of their last activity, local time, for the Analytics heat map. */
+/** Sessions at work by weekday (0 = Sunday) and hour, local time: each hour of each day a session worked in (rule 331). */
 export function activityGrid(all: MRow[], now: number, days: number): { cells: number[][]; max: number; total: number } {
   const cells = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0));
   const rows = inWindow(all, now, days);
-  for (const x of rows) {
-    const d = new Date(x.r.updatedAt);
-    cells[d.getDay()][d.getHours()]++;
-  }
+  const from = dayBack(now, days - 1);
+  for (const x of rows) for (const s of spotsOf(x.r)) if (s.day >= from) cells[new Date(`${s.day}T12:00:00`).getDay()][s.hour]++;
   return { cells, max: Math.max(1, ...cells.flat()), total: rows.length };
 }

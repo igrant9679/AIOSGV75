@@ -8,6 +8,7 @@ import Panel from "./ui/Panel";
 import GlowTile from "./ui/GlowTile";
 import EmptyState from "./ui/EmptyState";
 import Markdown from "./Markdown";
+import FleetWork from "./FleetWork";
 import ProjectReportsPanel from "./ProjectReportsPanel";
 import { useMission } from "./store";
 import { IconPulse } from "./icons";
@@ -108,6 +109,7 @@ export default function ReportsSection() {
 
   return (
     <div className="flex flex-col gap-4">
+      <FleetWork />
       <ProjectReportsPanel />
 
       {/* catalog */}

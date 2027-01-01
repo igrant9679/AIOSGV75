@@ -379,8 +379,8 @@ const RUN_STEPS = [
 
 export const PAGE_HELP: Record<string, PageHelp> = {
   "/overview": {
-    what: "The overview: your agents, this computer's vitals, what's queued, and anything blocked on you.",
-    useFor: ["A quick glance at whether everything is up", "Seeing if anything needs your attention", "This computer's CPU, memory and disk"],
+    what: "The overview: what your machines did, this computer's vitals, your agents, and anything blocked on you.",
+    useFor: ["What was done today and in the last weeks, by machine and project", "A quick glance at whether everything is up", "Seeing if anything needs your attention", "This computer's CPU, memory and disk"],
     tips: ["Lime means healthy, amber degraded, rose needs attention.", "Command is the more useful home screen day to day; you can make it your start page in Appearance."],
     guide: ["ops-pages", "the-deck"],
   },
@@ -579,14 +579,14 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     guide: ["arena-analytics-evals"],
   },
   "/analytics": {
-    what: "What your AI use costs and how it performs.",
+    what: "What the fleet did, what your AI use costs and how it performs.",
     useFor: ["Real per-use spend and the month-end projection", "Subscription use (estimated, not billed)", "Which agents are slow or failing"],
     guide: ["arena-analytics-evals"],
   },
   "/reports": {
-    what: "Project reports (a Word file of what changed in one project, on demand or daily / weekly / monthly), plus 18 ready-made reports built from everything the app records, exportable as Markdown, HTML or a vault note.",
+    what: "What the fleet did, in pictures: time at work and prompts by day, machine, project and hour. Then project reports (a Word file of what changed in one project, on demand or daily / weekly / monthly), plus 18 ready-made reports built from everything the app records, exportable as Markdown, HTML or a vault note.",
     useFor: ["A \"what changed\" Word report for a project, for yesterday, last week, last month or any dates", "A one-page Executive Brief", "Cost, reliability, topics, productivity"],
-    tips: ["Project reports are written by Claude with every tool off, from the project's commits, session notes and Work tasks, and saved in Project outputs under the client.", "Open Schedule in Project reports to choose daily, weekly or monthly, the hour, and which projects. Test folders and the nightly backup are left out by themselves, and a report that would only repeat another one is a line in the email instead.", "The reports are emailed to you from the mailbox connected on the Email page: one email a day with a summary of each and every Word file attached (or one email per report: Schedule). Add other addresses under Schedule."],
+    tips: ["Point at a column of **What the fleet did** for its numbers, and at a machine's name to see that one alone. On a phone, tap.", "Project reports are written by Claude with every tool off, from the project's commits, session notes and Work tasks, and saved in Project outputs under the client.", "Open Schedule in Project reports to choose daily, weekly or monthly, the hour, and which projects. Test folders and the nightly backup are left out by themselves, and a report that would only repeat another one is a line in the email instead.", "The reports are emailed to you from the mailbox connected on the Email page: one email a day with a summary of each and every Word file attached (or one email per report: Schedule). Add other addresses under Schedule."],
     guide: ["reports"],
   },
   "/evals": {

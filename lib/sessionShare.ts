@@ -5,7 +5,7 @@ import os from "os";
 import path from "path";
 import { clusterStatus, isRetired, readConfig, readRetired } from "./cluster";
 import { vaultAvailable, vaultInfo } from "./vault";
-import { sessionsSnapshot, type SessionSummary, type SubscriptionMeter } from "./sessions";
+import { measureOlder, sessionsSnapshot, type SessionSummary, type SubscriptionMeter } from "./sessions";
 import { readNames } from "./sessionNaming";
 import { looksLikeJunkTitle } from "./projectNames";
 import { publishDigests } from "./sessionDigest";
@@ -323,6 +323,11 @@ export function shareNow(): Promise<ShareResult> {
     }
 
     const digests = settings.conversations ? await publishDigests(local, label).catch(() => 0) : 0;
+    // the hours of sessions read before they were counted (rule 331): a little at every pass, until none is left
+    if (!partial) {
+      const slow = await import("./lightMode").then((m) => m.backgroundSlow()).catch(() => false);
+      await measureOlder(slow ? 5_000 : 20_000).catch(() => 0);
+    }
     // the complete record of every session, kept in the vault (rule 66): no cap, and kept after a session is deleted
     await import("./sessionIndex").then((m) => m.publishIndex(local, label, !partial)).catch(() => 0);
     const memoryFiles = settings.toolMemory ? await mirrorToolMemory(label).catch(() => 0) : 0;

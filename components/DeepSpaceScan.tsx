@@ -76,10 +76,11 @@ export default function DeepSpaceScan() {
 
   return (
     <Panel title="Deep Space Scan" delay={0.2} className="xl:col-span-3">
-      <div className="grid gap-5 p-5 md:grid-cols-2 xl:grid-cols-4">
+      {/* without any run there is no load and no health to show: “100% success, 0 runs” says nothing (rule 331) */}
+      <div className={`grid gap-5 p-5 md:grid-cols-2 ${usage.length ? "xl:grid-cols-4" : ""}`}>
         <FleetRadar />
-        <AgentLoad usage={usage} />
-        <RunHealth usage={usage} />
+        {usage.length > 0 && <AgentLoad usage={usage} />}
+        {usage.length > 0 && <RunHealth usage={usage} />}
         <GroupHealth cluster={cluster} />
       </div>
     </Panel>

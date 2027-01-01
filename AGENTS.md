@@ -92,6 +92,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `closeIdle.ts` + `claudeLoadRules.ts` (a machine slowed by Claude sessions: the Board's "Close the idle sessions", the owner's tap; rules 98, 118),
   `buildShare.ts` + `buildShareRules.ts` (rules 124, 240: a machine takes the finished build from one that runs it already),
   `rollout.ts` + `rolloutRules.ts` (rule 128: Update all as a staged rollout, the biggest machine first),
+  `workHoursRules.ts` (in which hours each session was at work, and what the fleet did: days, machines, projects, hours; rule 331; the page part is
+  `components/FleetWork.tsx`),
   `mailNameRules.ts` (emails whose sender couldn't be read, and how their rows get it back; rule 330),
   `mailFilterRules.ts` (the owner's own rules for their mail: sender, recipient, subject, words; rule 243; what stays, what is listed and what is told: `mailRules.ts`, rule 244),
   `mailIdeas.ts` + `mailIdeaRules.ts` (what a mail rule could be: whole rules, words for its fields, folders to make; rule 328; the form is
@@ -931,8 +933,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       Insights, What Got Done, Open Loops, Project Pulse, Machine Activity, Topics & Trends, Web Chats; each takes days
       7 / 30 / 90 / 180 (`cleanDays`; over 45 days the activity chart is weekly). Any report can get written insights
       (lib/reportInsights.ts: Claude Sonnet, no tools, the report fenced as data, cached 24 h per report + period in
-      data/report-insights.json, carried into exports). Analytics' "Sessions across the fleet" reads
-      /api/session-index?activity=<days>.
+      data/report-insights.json, carried into exports). What the fleet did, by the hour: rule 331.
     - WEB CHATS: ChatGPT / Claude.ai conversations come only from their data exports (no API reads consumer chat
       history). `autoImportTick` (lib/llmImport.ts, every 30 min) copies an export zip it recognises by NAME from
       Downloads into the exports folder, scans it, and distills 40 (a new export at once, an older backlog once a day),
@@ -5839,6 +5840,24 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - lib/mailIdeas.ts asks Gmail for the labels of a message (`X-GM-LABELS`) in All Mail: three places opened instead of every label, which had
       taken over half a minute on a mailbox with many; and the inbox and the sender are read side by side.
     Tests: scripts/test-gmail-order.mjs (the real agent against a stand-in IMAP server).
+331. **A page shows what was done, not figures nothing fills any more.** (2026-12-31, found on the live Overview: "Runs today 0", "Scanning for
+    activity" and "100% success" on an evening when six machines had worked for hours. Those figures count chats and runs of Daedalus's own; the work
+    is in sessions.) "What the fleet did" (components/FleetWork.tsx, styles app/fleet-work.css) stands first on Reports, the Overview and Analytics.
+    - A session was one point in time in the record: its last activity, with every prompt it had ever had. One that ran for three weeks was three
+      weeks of work on one evening. Now each row keeps `days` (lib/workHoursRules.ts): per local day and hour the prompts and the minutes at work.
+      `markLine` counts while a transcript is read (lib/sessions.ts): the time up to a line the session wrote, at most ten minutes a step; the time
+      before a prompt is the person's. Codex says itself when a turn runs. Other tools have prompts only.
+    - `days` stays in the parse cache and the record. It isn't in `SessionSummary`: every page asks for that list.
+    - What was read before the rule is read once more by `measureOlder`, 100 days back, a few files at each sharing pass (20 s, 5 s in light mode).
+      Until then a session has its prompts at its last activity, and the page says how many are without a time.
+    - /api/session-index?work=7|30|90 is `fleetWork`: every chart on the page comes from that one answer, so they add up to the same. A period is
+      held against the one before only when that one was counted; today against the same hour of the last 14 days.
+    - The machines have the eight colours of app/fleet-work.css in the order they were first seen: a colour stays with its machine whatever the period,
+      and a ninth shares the last one. Those colours are for nothing else. Every chart's numbers are in the table under it.
+    - A day is the local day (`dayOf`, `dayBack`). lib/sessionReportRules.ts took it from the world clock, so an evening's work stood under tomorrow;
+      its reports now count a period's own prompts, and a session on every day it worked.
+    - Tiles that count Daedalus's own runs show only when there are any. "0 runs, 100% success" says nothing.
+    Tests: scripts/test-work-hours.mjs (also on made-up transcripts), scripts/test-session-reports.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import path from "node:path";
+import { registerHooks } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 // Tests lib/sessionReportRules.ts: the "Sessions & Work" report templates. Run: node scripts/test-session-reports.mjs
+registerHooks({ resolve: (s, c, next) => next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c) });
 const here = path.dirname(fileURLToPath(import.meta.url));
 const R = await import(pathToFileURL(path.join(here, "..", "lib", "sessionReportRules.ts")).href);
 const now = Date.parse("2026-12-01T20:00:00Z");
