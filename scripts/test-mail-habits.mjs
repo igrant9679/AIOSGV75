@@ -115,7 +115,7 @@ test("two mailboxes, one suggestion", () => {
 
 // ─── from the answers ───
 const act = (from, o = {}) => ({ at: NOW - DAY, account: "a", from: `X <${from}>`, subject: "Hello", kind: "filed", folder: "Daedalus/Newsletters", how: "owner", ...o });
-const answers = (activity, noes = [], w = world()) => H.fromAnswers({ activity, noes: noes.map((from) => ({ at: NOW - DAY, from })) }, w);
+const answers = (activity, noes = [], w = world()) => H.fromAnswers({ activity, noes: noes.map((from, i) => ({ at: NOW - DAY - i * 60_000, from })) }, w);
 test("Yes three times to the same: always", () => {
   assert.deepEqual(answers([act("n@x.com"), act("n@x.com"), act("n@x.com")]).map(short), ["always | n@x.com | Daedalus/Newsletters"]);
   assert.deepEqual(answers([act("n@x.com"), act("n@x.com")]), []);

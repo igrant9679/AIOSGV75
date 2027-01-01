@@ -254,7 +254,7 @@ export function MailPending({ list, busy, run, name, makeRule, post, reload, say
   const one = (p: Pending) => (
     <MailRow
       key={p.id}
-      meta={`${(p.action.kind === "unsubscribe" ? [(p.times ?? 1) > 1 ? `${emails(p.times!)} from them` : p.action.why, addr(p.from), name(p.account)] : [addr(p.from), name(p.account), p.action.why]).join(" · ")}${p.trial ? " · trial: it would have done this by itself" : ""}`}
+      meta={`${(p.action.kind === "unsubscribe" ? [...((p.times ?? 1) > 1 ? [`${emails(p.times!)} from them`] : []), ...((p.times ?? 1) > 1 && !/^still writes/.test(p.action.why) ? [] : [p.action.why]), addr(p.from), name(p.account)] : [addr(p.from), name(p.account), p.action.why]).join(" · ")}${p.trial ? " · trial: it would have done this by itself" : ""}`}
       main={
         <>
           <SmallButton disabled={busy === p.id} title={p.action.kind === "unsubscribe" ? "Unsubscribe from this sender" : "Do it for this email only"} onClick={() => void run(p.id, { action: "decide", id: p.id, yes: true }, said)}>

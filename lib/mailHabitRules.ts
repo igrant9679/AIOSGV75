@@ -288,7 +288,7 @@ export function fromAnswers(o: { activity: HabitActivity[]; noes: { at: number; 
     if (!a.includes("@") || own.has(a) || covered(a)) continue;
     const l = theirs.get(a) ?? [];
     const back = l.filter((x) => x.undone);
-    const no = noes.get(a) ?? [];
+    const no = [...group(noes.get(a) ?? [], (x) => [String(x.at)]).values()].map((l) => l[0]); // "No to all" is one No (rule 367)
     if ((back.length < 2 && no.length < 3) || back.length + no.length <= l.length - back.length) continue;
     kept.add(a);
     const rule: NewRule = { on: true, from: [a], action: "leave" };
@@ -298,7 +298,7 @@ export function fromAnswers(o: { activity: HabitActivity[]; noes: { at: number; 
   for (const [a, l] of byAddr(moved.filter((x) => x.how === "owner" && !x.trial && !x.undone)))
     for (const [where, k] of group(l, (x) => [x.kind === "trashed" ? "" : x.folder ?? ""])) {
       if (k.length < 3 || k.length < l.length || kept.has(a) || noes.has(a) || (k[0].kind === "filed" && cleanFolder(where) !== where)) continue;
-      push("always", { on: true, from: [a], ...(k[0].kind === "trashed" ? { action: "trash" as const } : { action: "file" as const, folder: where }) }, k, `You said Yes ${k.length} times, and never No.`);
+      push("always", { on: true, from: [a], ...(k[0].kind === "trashed" ? { action: "trash" as const } : { action: "file" as const, folder: where }) }, k, `You said Yes to ${k.length} of their emails, and never No.`);
     }
   return out;
 }

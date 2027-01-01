@@ -23,6 +23,17 @@ test("three emails of one sender are one question, about the newest, under the i
   assert.deepEqual(R.onePerSender(one, [], [], NOW), one, "and a second time changes nothing");
 });
 
+test("the newest is the one that was sent last, not the one that was asked about last", () => {
+  const sent = (id, asked, days, o) => ask(id, GARDEN, asked, { date: NOW - days * DAY, ...o });
+  // a mailbox read for the first time: the newest email is asked about first
+  const [one] = R.onePerSender([sent("p3", 1, 9), sent("p2", 1.1, 5), sent("p1", 1.2, 1)], [], [], NOW);
+  assert.deepEqual([one.id, one.ref, one.times], ["p1", "a:p1", 3]);
+  // they wrote before and after the owner left: only what came long enough after counts
+  const left = [did(GARDEN, 20, { kind: "unsubscribed", folder: undefined })];
+  assert.deepEqual(R.onePerSender([sent("p1", 2, 24), sent("p2", 1, 12)], [], left, NOW), []);
+  assert.deepEqual(R.onePerSender([sent("p1", 2, 24), sent("p2", 1, 3)], [], left, NOW).map((x) => [x.id, x.ref, x.times]), [["p1", "a:p2", 2]]);
+});
+
 test("another mailbox, a sender that couldn't be read, and a question about one email stay their own", () => {
   const file = { action: { kind: "file", folder: "News", why: "newsletter" } };
   const list = [ask("1", GARDEN, 1), ask("2", GARDEN, 2, { account: "b" }), ask("3", "", 1), ask("4", "", 2), ask("5", GARDEN, 1, file), ask("6", GARDEN, 2, file)];
@@ -41,6 +52,9 @@ test("a No holds for half a year, a fresh unsubscribe for two weeks", () => {
   assert.deepEqual([may([], left(3)), may([], left(3, "unsubscribe-link")), may([], left(16)), may([], left(3, "failed"))], [{ ask: false }, { ask: false }, { ask: true, after: 16 }, { ask: true }]);
   assert.deepEqual(may([], left(16, "unsubscribe-link")), { ask: true }, "whether their own page was ever finished isn't known here");
   assert.deepEqual(may([], [...left(40), ...left(5)]), { ask: false }, "the last time counts");
+  // an email from before they were told, or from the days it may take, read late: no reason to ask, and nothing to claim
+  const late = (days) => R.unsubAsk({ account: "a", from: GARDEN, date: NOW - days * DAY }, [], left(20), NOW);
+  assert.deepEqual([late(25), late(15), late(4), late(-1)], [{ ask: false }, { ask: false }, { ask: true, after: 16 }, { ask: true, after: 20 }]);
   assert.equal(R.unsubAsk({ account: "a", from: "" }, [{ at: NOW, account: "a", from: "", kind: "unsubscribe" }], [], NOW).ask, true, "two without a sender aren't one sender");
 });
 
@@ -60,6 +74,14 @@ test("three Yeses for a sender and a folder, and nothing else, settle it", () =>
   assert.equal(before(yes.map((x) => ({ ...x, how: "auto" }))), false, "what it did when it was sure is no answer of the owner's");
   assert.equal(before(yes.map((x) => ({ ...x, trial: true }))), false, "a mailbox on trial asks about everything");
   assert.equal(before(yes.map((x) => ({ ...x, how: "auto", detail: R.SAID_BEFORE }))), true, "or it would ask again after ninety days");
+  // "Yes to all" for twenty-eight emails is one answer
+  const all = (days) => Array.from({ length: 28 }, (_, i) => did(GARDEN, days, { at: NOW - days * DAY + i * 2_000 }));
+  assert.equal(before(all(3)), false);
+  assert.equal(before([...all(3), ...all(9)]), false);
+  assert.equal(before([...all(3), ...all(9), did(GARDEN, 20)]), true);
+  // a mailbox that keeps no folder inside its Inbox
+  const beside = yes.map((x) => ({ ...x, folder: "News", wanted: "Inbox/News" }));
+  assert.deepEqual([before(beside, [], { folder: "Inbox/News" }), before(beside), before(beside, [], { folder: "Inbox/Offers" })], [true, true, false]);
   const no = (o = {}) => [{ at: NOW - DAY, account: "a", from: GARDEN, ...o }];
   assert.equal(before(yes, no()), false);
   assert.equal(before(yes, no({ kind: "file" })), false);
@@ -72,7 +94,12 @@ test("the suggested rules don't take it for a No to moving their mail either", (
   const activity = [1, 2, 3].map((d) => ({ ...did(GARDEN, d), subject: "Hello" }));
   assert.deepEqual(H.fromAnswers({ activity, noes }, w).map((s) => s.kind), ["always"]);
   assert.deepEqual(H.fromAnswers({ activity: [], noes }, w), []);
-  assert.deepEqual(H.fromAnswers({ activity: [], noes: noes.map((x) => ({ ...x, kind: "file" })) }, w).map((s) => s.kind), ["keep"]);
+  const files = noes.map((x) => ({ ...x, kind: "file" }));
+  assert.deepEqual(H.fromAnswers({ activity: [], noes: files }, w).map((s) => s.kind), ["keep"]);
+  // "No to all" is one No: not enough to offer "leave their mail", enough not to say "and never No"
+  const once = files.map((x) => ({ ...x, at: NOW - DAY }));
+  assert.deepEqual(H.fromAnswers({ activity: [], noes: once }, w), []);
+  assert.deepEqual(H.fromAnswers({ activity, noes: once }, w), []);
 });
 
 test("the Inbox says what is asked: emails to move, and senders to leave", () => {

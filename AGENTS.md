@@ -6469,16 +6469,21 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     Tests: scripts/test-clips.mjs, and a clip through the real front in scripts/test-front-relay.mjs.
 367. **The email agent asks once per sender, and an answer holds.** (2027-01-02. The day a busy mailbox was connected 26 emails waited for an OK. 16 asked
     "unsubscribe?" about 13 senders, one of them three times; a No was forgotten at once. Six asked "file it there?" for a sender and a folder that had got
-    a Yes 6 or 22 times and never a No.)
+    a Yes before and never a No.)
     - lib/mailAskRules.ts (pure) decides what is asked. Several questions to unsubscribe from one sender in one mailbox are ONE (`onePerSender`, after each
       mailbox): about the newest email, whose address to unsubscribe at still works, under the oldest one's id and time, so the Inbox's card stays the same.
+      "Newest" is by the email's own `date`: the first reading of a mailbox asks about the newest one first.
     - A No to unsubscribing holds 180 days (`NO_HOLDS`), also from "No to all" and where unsubscribing is set to By itself. After an unsubscribe a sender has
-      14 days to stop (`UNSUB_TAKES`; Clean out's list counts too); then it asks again and says "still writes, 16 days after you unsubscribed". Where only
-      the sender's own page could finish it, it claims nothing.
-    - Filing it isn't sure of is done without asking after three Yeses in 90 days for that sender AND folder (`saidYesBefore`), if there was no No, nothing
+      14 days to stop (`UNSUB_TAKES`; Clean out's list counts too); then it asks again and says "still writes, 16 days after you unsubscribed". Counted to
+      the day the email was SENT, never to now: one from before that, read late, is no reason to ask. Where only the sender's own page could finish it,
+      it claims nothing.
+    - Filing it isn't sure of is done without asking after a Yes at three different times in 90 days for that sender AND folder (`saidYesBefore`; answers a
+      minute apart or less are ONE, `answers`: on the real mailbox 28 Yeses to one sender were a single press on "Yes to all"), if there was no No, nothing
       put back or moved back by hand, and no email of theirs went elsewhere. Only where filing is set to By itself and the mailbox is off trial; never Trash.
       *What it did* says "you said Yes to these before" (`SAID_BEFORE`); such a filing counts as the Yes it stands for, and **Put back** ends it.
-    - `noes` say what they were about (`kind`): staying subscribed says nothing about where the mail goes, so mailHabitRules leaves those out.
+      A mailbox that keeps no folder inside its Inbox files "Inbox/News" in "News": the row keeps what was asked (`wanted`), or no Yes there would count.
+    - `noes` say what they were about (`kind`): staying subscribed says nothing about where the mail goes, so mailHabitRules leaves those out. "No to all" is
+      remembered for every kind, all at one moment: one No (mailHabitRules counts moments), and enough to keep a sender from being filed without asking.
     - An unsubscribe is counted in senders, the rest in emails: "2 emails and 13 unsubscribes wait for your OK" (`pendingWords`); its row on the Email page
       begins with the sender's name (`senderName`) and why it asks, for a phone cuts the end.
     - What came of a Yes is said per sender (`yesSays`; POST decide-many answers `left` and `links` beside `done`): a sender that only lets you leave on its

@@ -146,6 +146,8 @@ export interface Activity {
   /** read / kept: one of the owner's rules only marked it as read, or had to leave it in the inbox (detail says why) */
   kind: "filed" | "trashed" | "unsubscribed" | "unsubscribe-link" | "failed" | "restored" | "read" | "kept";
   folder?: string;
+  /** rule 367: the folder that was asked for, where the mailbox keeps it under another name */
+  wanted?: string;
   detail?: string;
   how: "auto" | "owner" | "rule";
   /** rule 151: where the message went, so Put back can find it (a UID or Microsoft's new id) */
@@ -480,7 +482,7 @@ async function saveState(s: State): Promise<void> {
   return next;
 }
 const writeState = (s: State): Promise<string> =>
-  writeJson(STATE, { ...s, payments: (s.payments ?? []).filter((p) => p.at > Date.now() - 730 * 86_400_000).slice(0, 6000), domains: pruneDomains(s.domains ?? {}), ledgerSeen: (s.ledgerSeen ?? []).slice(-20000), activity: s.activity.slice(0, 3000), pending: s.pending.slice(0, 500), followups: s.followups.slice(0, 1000), important: (s.important ?? []).slice(0, 500), invites: (s.invites ?? []).slice(0, 300), looks: (s.looks ?? []).filter((x) => x.status === "open" || x.at > Date.now() - 30 * 86_400_000).slice(0, 500), overs: (s.overs ?? []).filter((x) => x.at > Date.now() - 30 * 86_400_000).slice(0, 400), tries: Object.fromEntries(Object.entries(s.tries ?? {}).slice(-1000)), noes: (s.noes ?? []).slice(0, 1000), seen: s.seen.slice(-8000), reports: s.reports.slice(0, 30) });
+  writeJson(STATE, { ...s, payments: (s.payments ?? []).filter((p) => p.at > Date.now() - 730 * 86_400_000).slice(0, 6000), domains: pruneDomains(s.domains ?? {}), ledgerSeen: (s.ledgerSeen ?? []).slice(-20000), activity: s.activity.slice(0, 3000), pending: s.pending.slice(0, 500), followups: s.followups.slice(0, 1000), important: (s.important ?? []).slice(0, 500), invites: (s.invites ?? []).slice(0, 300), looks: (s.looks ?? []).filter((x) => x.status === "open" || x.at > Date.now() - 30 * 86_400_000).slice(0, 500), overs: (s.overs ?? []).filter((x) => x.at > Date.now() - 30 * 86_400_000).slice(0, 400), tries: Object.fromEntries(Object.entries(s.tries ?? {}).slice(-1000)), noes: (s.noes ?? []).slice(0, 3000), seen: s.seen.slice(-8000), reports: s.reports.slice(0, 30) });
 
 /** Accounts as the page may see them: never a secret or a token. */
 export const publicAccount = (a: MailAccount) => ({ id: a.id, label: a.label, provider: a.provider, address: a.address, enabled: a.enabled, addedAt: a.addedAt, lastRun: a.lastRun, lastError: a.lastError, errorSince: a.errorSince, behind: a.behind === true, signedIn: a.provider === "microsoft" ? !!a.refresh : !!a.secret, trial: a.trial === true, ...(a.provider === "microsoft" ? { calendar: a.scopes === 2 } : {}) });
@@ -811,6 +813,8 @@ const OVERLAP = 10 * 60_000;
 /** New mail in one go, and how many goes a mailbox gets in one pass when it is behind (the next pass carries on). */
 const PART = 120;
 const PARTS = 2;
+/** Some mailboxes keep no folder inside their Inbox, so "Inbox/News" became "News": what was asked about stays known (rule 367). */
+const wantedOf = (act: PlannedAction, done: { kind: string; folder?: string }): { wanted?: string } => (done.kind === "filed" && act.folder && act.folder !== done.folder ? { wanted: act.folder } : {});
 const row = (x: Omit<Activity, "id" | "at">): Activity => ({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), ...x });
 
 interface Pass {
@@ -1014,7 +1018,7 @@ async function handle(p: Pass, a: MailAccount, imap: Imap | undefined, m: Msg, v
   for (const act of planFor(v, s.policy, { protectedSender: isProtected(m.from, s.protectedSenders), hasUnsub: !!m.unsub })) {
     // rule 367: an answer holds. Not asked again (nor done again) after a No or a fresh unsubscribe…
     if (act.kind === "unsubscribe") {
-      const may = unsubAsk({ account: a.id, from: m.from }, st.noes ?? [], [...p.left, ...st.activity], Date.now());
+      const may = unsubAsk({ account: a.id, from: m.from, date: m.date }, st.noes ?? [], [...p.left, ...st.activity], Date.now());
       if (!may.ask) continue;
       if (may.after) act.why = `still writes, ${may.after} days after you unsubscribed`;
     }
@@ -1027,7 +1031,7 @@ async function handle(p: Pass, a: MailAccount, imap: Imap | undefined, m: Msg, v
     }
     try {
       const done = await doAction(a, imap, m, act);
-      st.activity.unshift(row({ account: a.id, ref: m.ref, from: m.from, subject: m.subject, kind: done.kind, folder: done.folder, detail: before ? SAID_BEFORE : done.detail, how: "auto", where: done.where, messageId: m.messageId }));
+      st.activity.unshift(row({ account: a.id, ref: m.ref, from: m.from, subject: m.subject, kind: done.kind, folder: done.folder, ...wantedOf(act, done), detail: before ? SAID_BEFORE : done.detail, how: "auto", where: done.where, messageId: m.messageId }));
       out.acted++;
       if (act.kind === "trash" || act.kind === "file") break; // the message has left the inbox
     } catch (e) {
@@ -1642,7 +1646,7 @@ async function carryOut(st: State, a: MailAccount, list: Pending[]): Promise<{ d
     out.done.add(q.id);
     if (r.kind === "unsubscribed") out.left++;
     if (r.kind === "unsubscribe-link") (out.links++, (out.link = r.detail));
-    st.activity.unshift(row({ account: a.id, ref: q.ref, from: q.from, subject: q.subject, kind: r.kind, folder: r.folder, detail: r.detail, how: "owner", where: r.where, messageId: q.messageId, ...(q.trial ? { trial: true } : {}) }));
+    st.activity.unshift(row({ account: a.id, ref: q.ref, from: q.from, subject: q.subject, kind: r.kind, folder: r.folder, ...wantedOf(q.action, r), detail: r.detail, how: "owner", where: r.where, messageId: q.messageId, ...(q.trial ? { trial: true } : {}) }));
   };
   const couldnt = (q: Pending, e: unknown) => {
     if (isGone(e)) return void out.gone.add(q.id);
@@ -1753,9 +1757,10 @@ export async function decideMany(ids: string[], yes: boolean, folder?: string): 
   const emails = (n: number) => `${n} email${n === 1 ? "" : "s"}`;
   if (!yes) {
     st.pending = st.pending.filter((p) => !list.includes(p));
-    // rule 367: for an unsubscribe a No is about the sender; what to do with an email is asked about each one
+    // rule 367: a No is remembered, also one for many (at one moment: it is one answer). For an unsubscribe it is about the sender
     const stay = list.filter((p) => p.action.kind === "unsubscribe");
-    st.noes = [...stay.map((p) => ({ at: Date.now(), account: p.account, from: p.from, kind: p.action.kind })), ...(st.noes ?? [])];
+    const at = Date.now();
+    st.noes = [...list.map((p) => ({ at, account: p.account, from: p.from, kind: p.action.kind })), ...(st.noes ?? [])];
     await saveState(st);
     const left = list.length - stay.length;
     return { ...out, done: list.length, said: [left ? `Left ${emails(left)} as ${left === 1 ? "it is" : "they are"}.` : "", stay.length ? `You stay subscribed to ${stay.length === 1 ? "that sender" : `those ${stay.length} senders`}, and aren't asked about ${stay.length === 1 ? "it" : "them"} again for half a year.` : ""].filter(Boolean).join(" ") };

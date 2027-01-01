@@ -783,13 +783,20 @@ const tick = async () => {
   await tick();
   assert.deepEqual((await asks()).filter((x) => x[0] === "unsubscribe"), []);
 
-  // the timetable is asked about until it got three Yeses
-  for (const s of ["Monday", "Tuesday", "Wednesday"]) {
+  // the timetable is asked about until it got a Yes three times; "Yes to all" for three of them is one answer
+  const hourLater = () => save("mail-agent-state.json", { ...state(), activity: state().activity.map((x) => ({ ...x, at: x.at - 3_600_000 })) });
+  for (const s of ["Friday before", "Saturday", "Sunday"]) post(BUS, s);
+  await tick();
+  const three = (await agent.mailView()).pending.filter((x) => x.from === BUS);
+  assert.equal((await agent.decideMany(three.map((x) => x.id), true)).said, "3 emails done.");
+  hourLater();
+  for (const s of ["Tuesday", "Wednesday"]) {
     post(BUS, s);
     await tick();
     const [q] = (await agent.mailView()).pending.filter((x) => x.from === BUS);
-    assert.deepEqual([q.action.kind, q.action.folder, q.subject], ["file", "Daedalus/Newsletters", s]);
+    assert.deepEqual([q?.action.kind, q?.action.folder, q?.subject], ["file", "Daedalus/Newsletters", s]);
     await agent.decidePending(q.id, true);
+    hourLater();
   }
   post(BUS, "Thursday");
   await tick();
@@ -808,7 +815,10 @@ const tick = async () => {
   const all = (await agent.mailView()).pending;
   const r = await agent.decideMany(all.map((x) => x.id), false);
   assert.equal(r.said, `Left ${all.length - 1} email${all.length === 2 ? "" : "s"} as ${all.length === 2 ? "it is" : "they are"}. You stay subscribed to that sender, and aren't asked about it again for half a year.`);
-  assert.deepEqual(state().noes.map((x) => [x.from, x.kind]), [[SHOP, "unsubscribe"]]);
+  const noes = state().noes;
+  assert.deepEqual(noes.map((x) => [x.from, x.kind]), all.map((x) => [x.from, x.action.kind]));
+  assert.ok(noes.some((x) => x.kind === "unsubscribe") && noes.some((x) => x.kind === "file"));
+  assert.equal(new Set(noes.map((x) => x.at)).size, 1, "one press, one moment");
 
   // "Yes to all": one sender is told, another only lets you leave on its own page, and that isn't called done
   save("mail-agent-state.json", { ...state(), noes: [], activity: [], pending: [] });
