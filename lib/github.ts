@@ -72,7 +72,8 @@ export async function ghToken(login: string): Promise<string | null> {
 }
 
 export class GitHubError extends Error {
-  constructor(message: string, readonly status?: number) {
+  /** `tooMany`: GitHub asks to be left alone for a while, which a plain 403 ("not for you") doesn't */
+  constructor(message: string, readonly status?: number, readonly tooMany = false) {
     super(message);
   }
 }
@@ -98,7 +99,8 @@ export async function rest<T = unknown>(path: string, token?: string, opts: { ra
   const res = await fetch(`${API}${path}`, { headers: headers(token, opts.raw ? "application/vnd.github.raw" : undefined), signal: AbortSignal.timeout(30_000) });
   if (!res.ok) {
     const msg = ((await res.json().catch(() => ({}))) as { message?: string }).message;
-    throw new GitHubError(msg || `GitHub answered ${res.status}`, res.status);
+    const tooMany = res.status === 429 || (res.status === 403 && (res.headers.has("retry-after") || res.headers.get("x-ratelimit-remaining") === "0" || /rate limit/i.test(msg ?? "")));
+    throw new GitHubError(msg || `GitHub answered ${res.status}`, res.status, tooMany);
   }
   return (opts.raw ? Buffer.from(await res.arrayBuffer()) : await res.json()) as T;
 }
