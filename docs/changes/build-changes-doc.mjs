@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.55",
+  version: "6.64",
 };
 
 const SUMMARY = [
@@ -129,8 +129,19 @@ const SECTIONS = [
     ],
   },
   {
+    title: "Sessions you run directly in Codex, Gemini and ZCode (1 Jan)",
+    intro: "You asked whether sessions you run yourself in ChatGPT's Codex, in Gemini and with GLM can be pulled in, and whether they add to the shared memory (rule 361). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "In the list within a minute", date: "1 Jan", what: "With its folder, what it is doing in plain words, its steps and the pictures it looked at. The search finds them by what was said. Gemini CLI and ZCode are new; Codex was listed before, without most of this." },
+      { name: "It tells you when it waits", date: "1 Jan", what: "A question, an offer or a finished turn comes to the Inbox and the phone like one of Claude Code's. What ended before this release isn't told." },
+      { name: "Your answer goes into the open Codex window", date: "1 Jan", what: "As if you had typed it there. It needs Codex 0.148 or newer on that machine. Gemini CLI and ZCode take no messages from outside: their cards say on which machine to answer." },
+      { name: "The shared memory", date: "1 Jan", what: "About 45 minutes after a session goes quiet it gets a note: what was done, decided and left open, and which files it changed. Project pages, the Hub and the search use those notes." },
+      { name: "What stays out", date: "1 Jan", what: "Chats on a website or a phone, because no computer of yours keeps them. ChatGPT's and Claude's can be brought in with a data export. The Sessions page says all this under What is followed." },
+    ],
+  },
+  {
     title: "Pages open with what they have for you (1 Jan)",
-    intro: "Found by opening every page on a phone-sized screen: six pages began with 8 to 18 lines about themselves, and what waited there stood below (rule 344). Built and tested on 1 January, not released yet.",
+    intro: "Found by opening every page on a phone-sized screen: six pages began with 8 to 18 lines about themselves, and what waited there stood below (rule 344). Built, tested and put live by Autopilot on 1 January (583b1b3).",
     items: [
       { name: "What waits comes first", date: "1 Jan", what: "Meeting prep, Incidents, Site health, Watcher, Client pulse, Teams updates and Tester begin with what is there for you. How the page works is one tap away, under How it works. On a page where nothing is set up yet it stands open." },
       { name: "Incidents", date: "1 Jan", what: "Open incidents are at the top. Reporting one by hand is a folded panel below them; it opens by itself when an incident is handed over from another network." },
@@ -2330,6 +2341,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.64: sessions run directly in Codex, Gemini CLI and ZCode are followed like Claude Code's, and noted in the shared memory (rule 361)." },
   { date: "1 Jan 2027", change: "6.55: Settings opens with a search field and one line per part that says how it stands; forms open when wanted (rule 352)." },
   { date: "1 Jan 2027", change: "6.54: GitHub, Conversations and Timeline show a screenful at a time; repositories as rows, readable titles, sessions that open from Timeline (rule 351)." },
   { date: "1 Jan 2027", change: "6.53: a shorter Inbox on a phone: settings and the alert list folded into a line, three questions first, seldom used buttons behind more (rule 350)." },

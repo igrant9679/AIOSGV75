@@ -3,7 +3,6 @@ import { productName } from "./netSettings";
 import fsp from "fs/promises";
 import path from "path";
 import os from "os";
-import zlib from "zlib";
 import crypto from "crypto";
 import { parseClaudeLimit, type ClaudeLimitHit } from "./accountUsage";
 import {
@@ -19,13 +18,19 @@ import {
   type ProjectSource,
   type TitleSource,
 } from "./projectNames";
+import { codexHead, codexOpen, isStepResult, overCodex, readCodexText } from "./codexFile";
+import { CODEX_ASKS, codexSaid, directStatus, type DirectSession, type DirectTurn } from "./directRules";
 import { isProjectDirOf, livesIn } from "./folderRules";
+import { geminiFiles, readGemini } from "./geminiChats";
+import { launchSurface } from "./launchSurface";
+import { askFromTool } from "./needsYouRules";
 import { readNames } from "./sessionNaming";
-import type { SessionTool } from "./sessionTools";
+import { splitAcpId, type SessionTool } from "./sessionTools";
 import { hermesHasModel, hermesInstalled, hermesSessions } from "./hermesSessions";
 import { abacusAccount, abacusBin, abacusCredits, abacusReady, abacusSessions } from "./abacusSessions";
 import { listAcpSessions } from "./acpStore";
 import { renameOver } from "./safeWrite";
+import { readZcode, zcodeSessions } from "./zcodeSessions";
 import { readOn, rests } from "./growingFile";
 import { freshClock, isVaultErrand, markLine, workDays, type WorkClock, type WorkDays } from "./workHoursRules";
 import { vaultInfo } from "./vault";
@@ -43,6 +48,8 @@ import { vaultInfo } from "./vault";
  *   Hermes       <hermes home>/state.db — a database, not files, so it is
  *                queried fresh each time instead of going through the file
  *                cache below (lib/hermesSessions.ts)
+ *   Gemini CLI   ~/.gemini/tmp/<project>/chats/session-*.jsonl (lib/geminiChats.ts, rule 361)
+ *   ZCode        ~/.zcode/cli/db/db.sqlite, a database (lib/zcodeSessions.ts, rule 361)
  *
  * The list of tools, their labels and commands is lib/sessionTools.ts.
  *
@@ -58,6 +65,7 @@ import { vaultInfo } from "./vault";
  */
 
 export type { SessionTool } from "./sessionTools";
+export { readCodexText };
 export type SessionStatus = "running" | "waiting" | "idle" | "ended";
 
 export interface SessionSummary {
@@ -137,7 +145,7 @@ const CLAUDE_JSON = path.join(HOME, ".claude.json");
 const CODEX_SESSIONS = path.join(HOME, ".codex", "sessions");
 const CODEX_INDEX = path.join(HOME, ".codex", "session_index.jsonl");
 const CACHE_FILE = path.join(process.cwd(), "data", "sessions-cache.json");
-const CACHE_VERSION = 6; // bump when parsing changes, so cached summaries are re-read
+const CACHE_VERSION = 8; // bump when parsing changes, so cached summaries are re-read
 const PARSE_BUDGET_MS = 6_000;
 const RUNNING_WINDOW_MS = 3 * 60_000;
 
@@ -146,8 +154,16 @@ interface CachedEntry {
   summary: Omit<SessionSummary, "status" | "host">;
   /** codex only: the newest rate-limit snapshot seen in this file */
   rateLimits?: CodexRateLimits;
-  /** codex only: a turn started and never completed/aborted */
+  /** codex, gemini: a turn started and never completed/aborted */
   openTurn?: boolean;
+  /** rule 361: …and one of its steps has no result yet */
+  pending?: true;
+  /** …that step is a question of its own, standing in its window */
+  asking?: { at: number; text: string; options: string[] };
+  /** how its last turn ended, until the next one begins */
+  last?: DirectTurn;
+  /** that it ended is a guess from a pause (Gemini CLI) */
+  unsure?: true;
   /** usage samples for trailing-window meters: [ts, tokens] */
   samples?: [number, number][];
   /** claude / glm: read since rule 248, so `summary.cwd` is where the session lives now, not where it began */
@@ -273,6 +289,19 @@ async function findCodexFiles(): Promise<Found[]> {
   return out;
 }
 
+async function findGeminiFiles(): Promise<Found[]> {
+  const files = await geminiFiles();
+  if (!files.length) return [];
+  // the ones Daedalus itself began over ACP are listed as its own (lib/acpStore.ts)
+  const ours = new Set(listAcpSessions().map((a) => splitAcpId(a.key.slice("acp:".length))?.sessionId.slice(0, 8)));
+  const out: Found[] = [];
+  for (const file of files) {
+    const st = ours.has(/([0-9a-f]{8})\.jsonl?$/i.exec(file)?.[1]) ? null : await statSig(file);
+    if (st) out.push({ file, tool: "gemini", ...st });
+  }
+  return out;
+}
+
 // ─── helpers ───
 
 function projectOf(cwd: string): string {
@@ -323,7 +352,7 @@ function unwrapped(text: string): string {
 
 /** The whole human prompt with Mission Control's preamble and injected context blocks removed. */
 export function cleanPromptText(text: string): string {
-  let body = unwrapped(text);
+  let body = codexSaid(unwrapped(text));
   // Runs launched by Mission Control carry profile/memory/vault context first;
   // the real request starts after the OS-verbs hint line.
   const pre = body.indexOf(MC_PREAMBLE_END);
@@ -522,116 +551,197 @@ function compactSamples(samples: [number, number][]): [number, number][] {
 
 // ─── Codex parser ───
 
-export async function readCodexText(file: string): Promise<string> {
-  const buf = await fsp.readFile(file);
-  if (file.endsWith(".zst")) {
-    const z = zlib as unknown as { zstdDecompressSync?: (b: Buffer) => Buffer };
-    if (!z.zstdDecompressSync) throw new Error("this Node version can't read .zst (needs Node 22.15+)");
-    return z.zstdDecompressSync(buf).toString("utf8");
+/** What a Codex session's lines add up to; kept between two readings of the same file (rules 287, 361). */
+interface CodexSums {
+  id: string;
+  cwd: string;
+  startedAt: number;
+  updatedAt: number;
+  firstPrompt: string;
+  userTurns: number;
+  model?: string;
+  origin?: string;
+  total?: Record<string, number>;
+  rateLimits?: CodexRateLimits;
+  openTurn: boolean;
+  samples: [number, number][];
+  touched: string[];
+  work: WorkClock;
+  /** the turn under way: since when, its steps without a result, how many it took, the last words said */
+  began: number;
+  steps: Map<string, { name: string; input: unknown; at: number }>;
+  calls: number;
+  said: string;
+  last?: DirectTurn;
+}
+type CodexSummary = Pick<CachedEntry, "summary" | "rateLimits" | "samples" | "days" | "pending" | "asking" | "last"> & { openTurn: boolean };
+const MOST_SAID = 12_000;
+
+function codexSum(s: CodexSums, line: string): void {
+  const head = codexHead(line);
+  const at = (ts: number) => {
+    if (!ts) return;
+    if (!s.startedAt || ts < s.startedAt) s.startedAt = ts;
+    if (ts > s.updatedAt) s.updatedAt = ts;
+    markLine(s.work, ts, s.openTurn ? "work" : "other");
+  };
+  if (head?.type === "response_item" && isStepResult(head.of)) {
+    // what came back can be megabytes of pictures: here only that it came, and when
+    at(head.ts);
+    const call = /"call_id":"([^"]{1,120})"/.exec(line.slice(0, 600))?.[1];
+    if (call && s.steps.has(call)) s.steps.delete(call);
+    else if (!call) s.steps.clear();
+    return;
   }
-  return buf.toString("utf8");
+  let o: { type?: string; timestamp?: string; payload?: Record<string, unknown> };
+  try {
+    o = JSON.parse(line);
+  } catch {
+    return;
+  }
+  const ts = o.timestamp ? Date.parse(o.timestamp) : 0;
+  at(ts);
+  const p = o.payload ?? {};
+  if (o.type === "session_meta") {
+    if (typeof p.id === "string") s.id = p.id;
+    if (typeof p.cwd === "string") s.cwd = p.cwd;
+    if (typeof p.originator === "string") s.origin = p.originator;
+  } else if (o.type === "turn_context") {
+    if (typeof p.model === "string") s.model = p.model;
+    if (!s.cwd && typeof p.cwd === "string") s.cwd = p.cwd;
+  } else if (o.type === "response_item" && p.type === "message" && p.role === "user") {
+    const prompt = cleanPrompt(textOf(p.content));
+    if (prompt) {
+      s.userTurns++;
+      markLine(s.work, ts, "prompt");
+      if (!s.firstPrompt) s.firstPrompt = prompt;
+      if (!s.openTurn) s.began = ts;
+    }
+  } else if (o.type === "response_item" && p.type === "message" && p.role === "assistant") {
+    const t = textOf(p.content).trim();
+    if (t) s.said = t.slice(-MOST_SAID);
+  } else if (o.type === "response_item" && /call$/.test(String(p.type))) {
+    // shell / patch tool calls: arguments (function_call) or input (custom_tool_call)
+    const raw = typeof p.arguments === "string" ? p.arguments : typeof p.input === "string" ? p.input : "";
+    if (raw && s.touched.length < 600) s.touched.push(...pathsIn(raw).slice(0, 8));
+    s.calls++;
+    if (typeof p.call_id === "string") s.steps.set(p.call_id, { name: String(p.name ?? p.type), input: p.name === CODEX_ASKS ? raw : undefined, at: ts });
+  } else if (o.type === "event_msg") {
+    if (p.type === "task_started") {
+      s.openTurn = true;
+      s.began = ts;
+      s.calls = 0;
+      s.said = "";
+      s.steps.clear();
+      s.last = undefined;
+    }
+    if (p.type === "task_complete" || p.type === "turn_aborted") {
+      const wrong = (p.error as { message?: unknown } | undefined)?.message;
+      const text = typeof p.last_agent_message === "string" && p.last_agent_message.trim() ? p.last_agent_message.trim().slice(-MOST_SAID) : s.said;
+      const stopped = p.type === "turn_aborted" || typeof wrong === "string";
+      s.last = { at: ts, ...(s.began ? { began: s.began } : {}), text: typeof wrong === "string" ? wrong.slice(0, 2_000) : stopped ? "" : text, calls: s.calls, ...(stopped ? { stopped: true as const } : {}) };
+      s.openTurn = false;
+      s.steps.clear();
+    }
+    if (p.type === "token_count") {
+      const info = p.info as { total_token_usage?: Record<string, number>; last_token_usage?: Record<string, number> } | undefined;
+      if (info?.total_token_usage) s.total = info.total_token_usage;
+      const last = info?.last_token_usage;
+      if (last && ts) s.samples.push([ts, (last.input_tokens ?? 0) - (last.cached_input_tokens ?? 0) + (last.output_tokens ?? 0)]);
+      const rl = p.rate_limits as Record<string, unknown> | undefined;
+      if (rl && ts) {
+        s.rateLimits = {
+          ts,
+          plan: typeof rl.plan_type === "string" ? rl.plan_type : undefined,
+          primary: (rl.primary as CodexRateLimits["primary"]) ?? null,
+          secondary: (rl.secondary as CodexRateLimits["secondary"]) ?? null,
+          reached: (rl.rate_limit_reached_type as string | null) ?? null,
+        };
+      }
+    }
+  }
 }
 
-async function parseCodex(file: string): Promise<{ summary: CachedEntry["summary"]; rateLimits?: CodexRateLimits; openTurn: boolean; samples: [number, number][]; days: WorkDays }> {
-  const text = await readCodexText(file);
-  let id = idFromFile(file);
-  let cwd = "";
-  let startedAt = 0;
-  let updatedAt = 0;
-  let firstPrompt = "";
-  let userTurns = 0;
-  let model: string | undefined;
-  let origin: string | undefined;
-  let total: Record<string, number> | undefined;
-  let rateLimits: CodexRateLimits | undefined;
-  let openTurn = false;
-  const samples: [number, number][] = [];
-  const touched: string[] = [];
-  const work = freshClock();
-
-  for (const line of text.split("\n")) {
-    if (!line) continue;
-    let o: { type?: string; timestamp?: string; payload?: Record<string, unknown> };
-    try {
-      o = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    const ts = o.timestamp ? Date.parse(o.timestamp) : 0;
-    if (ts) {
-      if (!startedAt || ts < startedAt) startedAt = ts;
-      if (ts > updatedAt) updatedAt = ts;
-      markLine(work, ts, openTurn ? "work" : "other");
-    }
-    const p = o.payload ?? {};
-    if (o.type === "session_meta") {
-      if (typeof p.id === "string") id = p.id;
-      if (typeof p.cwd === "string") cwd = p.cwd;
-      if (typeof p.originator === "string") origin = p.originator;
-    } else if (o.type === "turn_context") {
-      if (typeof p.model === "string") model = p.model;
-      if (!cwd && typeof p.cwd === "string") cwd = p.cwd;
-    } else if (o.type === "response_item" && p.type === "message" && p.role === "user") {
-      const prompt = cleanPrompt(textOf(p.content));
-      if (prompt) {
-        userTurns++;
-        markLine(work, ts, "prompt");
-        if (!firstPrompt) firstPrompt = prompt;
-      }
-    } else if (o.type === "response_item" && /call$/.test(String(p.type)) && touched.length < 600) {
-      // shell / patch tool calls: arguments (function_call) or input (custom_tool_call)
-      const raw = typeof p.arguments === "string" ? p.arguments : typeof p.input === "string" ? p.input : "";
-      if (raw) touched.push(...pathsIn(raw).slice(0, 8));
-    } else if (o.type === "event_msg") {
-      if (p.type === "task_started") openTurn = true;
-      if (p.type === "task_complete" || p.type === "turn_aborted") openTurn = false;
-      if (p.type === "token_count") {
-        const info = p.info as { total_token_usage?: Record<string, number>; last_token_usage?: Record<string, number> } | undefined;
-        if (info?.total_token_usage) total = info.total_token_usage;
-        const last = info?.last_token_usage;
-        if (last && ts) samples.push([ts, (last.input_tokens ?? 0) - (last.cached_input_tokens ?? 0) + (last.output_tokens ?? 0)]);
-        const rl = p.rate_limits as Record<string, unknown> | undefined;
-        if (rl && ts) {
-          rateLimits = {
-            ts,
-            plan: typeof rl.plan_type === "string" ? rl.plan_type : undefined,
-            primary: (rl.primary as CodexRateLimits["primary"]) ?? null,
-            secondary: (rl.secondary as CodexRateLimits["secondary"]) ?? null,
-            reached: (rl.rate_limit_reached_type as string | null) ?? null,
-          };
-        }
-      }
-    }
-  }
-  const st = await statSig(file);
-  if (!updatedAt && st) updatedAt = st.mtimeMs;
-  if (!startedAt) startedAt = updatedAt;
-  const cached = total?.cached_input_tokens ?? 0;
+function codexSummary(s: CodexSums): CodexSummary {
+  const cached = s.total?.cached_input_tokens ?? 0;
+  const ask = [...s.steps.values()].reverse().find((x) => x.name === CODEX_ASKS);
+  const asked = s.openTurn && ask ? askFromTool("AskUserQuestion", ask.input) : null;
   return {
     summary: {
-      key: `codex:${id}`,
-      id,
+      key: `codex:${s.id}`,
+      id: s.id,
       tool: "codex",
-      title: firstPrompt || "Untitled session",
-      cwd,
-      project: projectOf(cwd),
-      firstPrompt: firstPrompt || undefined,
-      touchedDirs: tallyDirs(touched),
-      startedAt,
-      updatedAt,
-      userTurns,
-      tokensIn: Math.max(0, (total?.input_tokens ?? 0) - cached),
-      tokensOut: total?.output_tokens ?? 0,
+      title: s.firstPrompt || "Untitled session",
+      cwd: s.cwd,
+      project: projectOf(s.cwd),
+      firstPrompt: s.firstPrompt || undefined,
+      touchedDirs: tallyDirs(s.touched),
+      startedAt: s.startedAt || s.updatedAt,
+      updatedAt: s.updatedAt,
+      userTurns: s.userTurns,
+      tokensIn: Math.max(0, (s.total?.input_tokens ?? 0) - cached),
+      tokensOut: s.total?.output_tokens ?? 0,
       tokensCached: cached,
-      model,
-      origin,
+      model: s.model,
+      origin: s.origin,
     },
-    rateLimits,
-    openTurn,
-    samples: compactSamples(samples),
-    days: workDays(work),
+    rateLimits: s.rateLimits,
+    openTurn: s.openTurn,
+    ...(s.openTurn && s.steps.size ? { pending: true as const } : {}),
+    ...(asked && ask ? { asking: { at: ask.at, text: asked.text, options: asked.options } } : {}),
+    ...(s.last ? { last: { ...s.last } } : {}),
+    samples: compactSamples(s.samples),
+    days: workDays(s.work),
   };
 }
+
+async function parseCodex(file: string): Promise<CodexSummary> {
+  const r = await overCodex({
+    name: "codex-sums",
+    file,
+    fresh: (): CodexSums => ({ id: idFromFile(file), cwd: "", startedAt: 0, updatedAt: 0, firstPrompt: "", userTurns: 0, openTurn: false, samples: [], touched: [], work: freshClock(), began: 0, steps: new Map(), calls: 0, said: "" }),
+    take: (s, line) => (line ? codexSum(s, line) : undefined),
+    lastAt: (s) => s.updatedAt,
+    done: codexSummary,
+  });
+  const st = r.summary.updatedAt ? null : await statSig(file);
+  if (st) r.summary.updatedAt = r.summary.startedAt = st.mtimeMs;
+  return r;
+}
+
+/** A conversation of Gemini CLI, as the cache keeps it (rule 361); null when it isn't one of the owner's. */
+async function parseGemini(file: string): Promise<(CodexSummary & { unsure?: true }) | null> {
+  const s = await readGemini(file, cleanPromptText);
+  if (!s) return null;
+  const work = freshClock();
+  for (const e of s.entries) markLine(work, e.ts, e.kind === "user" ? "prompt" : "work");
+  return { summary: directSummary("gemini", s), openTurn: s.open, pending: s.pending || undefined, last: s.last, unsure: s.unsure, samples: compactSamples(s.samples), days: workDays(work) };
+}
+
+/** What a session of another program says about itself, in the form every session has here. */
+function directSummary(tool: SessionTool, s: DirectSession): CachedEntry["summary"] {
+  const firstPrompt = cleanPrompt(s.firstPrompt) || undefined;
+  return {
+    key: `${tool}:${s.id}`,
+    id: s.id,
+    tool,
+    title: firstPrompt ?? "Untitled session",
+    cwd: s.cwd,
+    project: projectOf(s.cwd),
+    firstPrompt,
+    startedAt: s.startedAt,
+    updatedAt: s.updatedAt,
+    userTurns: s.userTurns,
+    tokensIn: s.tokensIn,
+    tokensOut: s.tokensOut,
+    tokensCached: s.tokensCached,
+    model: s.model,
+    origin: DIRECT_ORIGIN[tool],
+    aiTitle: s.title,
+  };
+}
+/** where those programs are used: read by launchSurface() */
+const DIRECT_ORIGIN: Partial<Record<SessionTool, string>> = { gemini: "gemini_cli", zcode: "ZCode desktop" };
 
 async function codexTitles(): Promise<Map<string, string>> {
   const out = new Map<string, string>();
@@ -738,14 +848,25 @@ export async function findSessionFile(key: string): Promise<string | undefined> 
   return undefined;
 }
 
+/** A whole conversation of Gemini CLI or ZCode on this machine, by its key (rule 361). */
+export async function readDirect(key: string): Promise<DirectSession | null> {
+  if (key.startsWith("zcode:")) return readZcode(key.slice("zcode:".length), cleanPromptText);
+  const file = key.startsWith("gemini:") ? await findSessionFile(key) : undefined;
+  return file ? readGemini(file, cleanPromptText) : null;
+}
+
 /** A file read whole, as the cache keeps it. */
 async function entryOf(f: Pick<Found, "file" | "tool" | "sig">): Promise<CachedEntry> {
   if (f.tool === "claude" || f.tool === "glm") {
     const { samples, limitHit, days, ...summary } = await parseClaude(f.file, f.tool);
     return { sig: f.sig, summary, samples, limitHit, lives: true, cmds: true, days };
   }
-  const r = await parseCodex(f.file);
-  return { sig: f.sig, summary: r.summary, rateLimits: r.rateLimits, openTurn: r.openTurn, samples: r.samples, days: r.days };
+  if (f.tool === "gemini") {
+    const g = await parseGemini(f.file);
+    // a sub-agent's, or nobody asked anything: kept, so it isn't read at every look, and listed nowhere
+    return g ? { sig: f.sig, ...g } : { sig: f.sig, summary: { ...directSummary("gemini", { id: idFromFile(f.file), cwd: "", startedAt: 0, updatedAt: 0, userTurns: 0, firstPrompt: "", tokensIn: 0, tokensOut: 0, tokensCached: 0, open: false, pending: false, samples: [], entries: [] }) } };
+  }
+  return { sig: f.sig, ...(await parseCodex(f.file)) };
 }
 
 /** So far back the hours of sessions read before rule 331 are still counted. */
@@ -799,7 +920,7 @@ export interface SessionsSnapshot {
  */
 export async function sessionsSnapshot(): Promise<SessionsSnapshot> {
   const host = os.hostname();
-  const found = [...(await findClaudeFiles()), ...(await findClaudeFiles(GLM_PROJECTS, "glm")), ...(await findCodexFiles())].sort((a, b) => b.mtimeMs - a.mtimeMs);
+  const found = [...(await findClaudeFiles()), ...(await findClaudeFiles(GLM_PROJECTS, "glm")), ...(await findCodexFiles()), ...(await findGeminiFiles())].sort((a, b) => b.mtimeMs - a.mtimeMs);
   const cache = await readCache();
 
   // read before rule 248 and filed under another folder than its first: read once more (the others are right as they are)
@@ -845,7 +966,7 @@ export async function sessionsSnapshot(): Promise<SessionsSnapshot> {
 
   const fresh = await readCache();
   const titles = await codexTitles();
-  const liveMap = await liveClaude();
+  const [liveMap, codex] = await Promise.all([liveClaude(), codexOpen()]);
   const [appTitles, jobs, names] = await Promise.all([desktopAppTitles(), readJobDefs(), readNames()]);
   const now = Date.now();
   const sessions: SessionSummary[] = [];
@@ -876,6 +997,7 @@ export async function sessionsSnapshot(): Promise<SessionsSnapshot> {
     }
     done++;
     const s = e.summary;
+    if (s.tool === "gemini" && !s.userTurns) continue;
     let status: SessionStatus;
     let liveName: string | undefined;
     if (s.tool === "claude") {
@@ -883,7 +1005,12 @@ export async function sessionsSnapshot(): Promise<SessionsSnapshot> {
       status = claudeStatus(live);
       liveName = live?.name;
     } else {
-      status = e.openTurn && now - f.mtimeMs < RUNNING_WINDOW_MS ? "running" : "ended";
+      // rule 361: while its program has a file open, Windows leaves the file's time as it was: the last line's counts too
+      const lastAt = Math.max(f.mtimeMs, s.updatedAt);
+      const held = s.tool === "codex" ? codex.state(s.id) : undefined;
+      // a run that Daedalus or a script started is over when it is quiet; one somebody sits at may be building for a long time
+      if (held === undefined && launchSurface(s.origin) === "background") status = e.openTurn && now - lastAt < RUNNING_WINDOW_MS ? "running" : "ended";
+      else status = directStatus({ open: Boolean(e.openTurn) && held !== false, pending: Boolean(e.pending), asking: Boolean(e.asking), held, lastAt, now });
     }
     const named = resolveNames(s, {
       override: names.sessions[s.key],
@@ -947,6 +1074,13 @@ export async function sessionsSnapshot(): Promise<SessionsSnapshot> {
     };
     const named = resolveNames(base, { override: names.sessions[key], job: jobTitle(firstPrompt, a.startedAt, jobs) });
     sessions.push({ ...base, ...named, hidden: names.sessions[key]?.hidden || undefined, host, status: "ended" });
+  }
+
+  // ZCode (Z.ai's app for GLM): one row per conversation from its own database (rule 361)
+  for (const z of zcodeSessions(cleanPromptText)) {
+    const base = directSummary("zcode", z);
+    const named = resolveNames(base, { override: names.sessions[base.key], job: jobTitle(base.firstPrompt, z.startedAt, jobs) });
+    sessions.push({ ...base, ...named, hidden: names.sessions[base.key]?.hidden || undefined, host, status: directStatus({ open: z.open, pending: z.pending, lastAt: z.updatedAt, now }) });
   }
 
   // Hermes: one row per session from its own store. No indexing stubs — the query is the index.
@@ -1017,6 +1151,30 @@ export async function sessionsSnapshot(): Promise<SessionsSnapshot> {
     indexing: { done, total: found.length },
     generatedAt: now,
   };
+}
+
+/** A session of a program without a hook of ours, as far as the watcher needs it (lib/directTurns.ts, rule 361). */
+export interface DirectState {
+  key: string;
+  id: string;
+  tool: SessionTool;
+  cwd: string;
+  origin?: string;
+  updatedAt: number;
+  open: boolean;
+  unsure?: boolean;
+  last?: DirectTurn;
+  asking?: { at: number; text: string; options: string[] };
+}
+/** What the last look at the list found about them; read nothing again. */
+export async function directStates(): Promise<DirectState[]> {
+  const out: DirectState[] = [];
+  for (const e of Object.values((await readCache()).entries)) {
+    const s = e.summary;
+    if ((s.tool === "codex" || s.tool === "gemini") && s.userTurns) out.push({ key: s.key, id: s.id, tool: s.tool, cwd: s.cwd, origin: s.origin, updatedAt: s.updatedAt, open: Boolean(e.openTurn), unsure: e.unsure, last: e.last, asking: e.asking });
+  }
+  for (const z of zcodeSessions(cleanPromptText)) out.push({ key: `zcode:${z.id}`, id: z.id, tool: "zcode", cwd: z.cwd, origin: DIRECT_ORIGIN.zcode, updatedAt: z.updatedAt, open: z.open, last: z.last });
+  return out;
 }
 
 /** Pick the best title and project for a session — order documented in lib/projectNames.ts. */
@@ -1335,8 +1493,8 @@ async function buildMeters(cache: CacheFile, foundTools: Set<SessionTool>): Prom
     tool: "gemini",
     label: "Gemini",
     account: gem.account,
-    tokens5h: 0,
-    tokens7d: 0,
+    tokens5h: sumWindow(cache, "gemini", H5),
+    tokens7d: sumWindow(cache, "gemini", D7),
     status: gem.signedIn ? "unknown" : "not_set_up",
     note: gem.signedIn ? "Signed in to the Gemini CLI. It doesn't record how much of its limit is used." : "The Gemini CLI isn't signed in on this machine.",
   });
