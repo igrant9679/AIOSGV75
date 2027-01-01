@@ -92,7 +92,7 @@ const SECTIONS = [
   },
   {
     title: "A session has a page of its own (1 Jan)",
-    intro: "Found by opening a session from an alert on a phone-sized screen: it stood far down a page called Projects, under eight buttons, and its newest words and the reply box were further down still (rule 343). Built and tested on 1 January, not released yet.",
+    intro: "Found by opening a session from an alert on a phone-sized screen: it stood far down a page called Projects, under eight buttons, and its newest words and the reply box were further down still (rule 343). Built, tested and put live by Autopilot on 1 January (78e50f8).",
     items: [
       { name: "It opens like a conversation", date: "1 Jan", what: "At its newest words, with its name at the top and the reply box at the foot of the screen. While you read further up nothing moves; a button leads back to the newest words." },
       { name: "Steps are one row", date: "1 Jan", what: "What a session does between two sentences is one row: how many steps, how many didn't work, and the last one in words. A tap shows each of them, with its pictures." },
