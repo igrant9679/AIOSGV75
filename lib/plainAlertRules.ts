@@ -67,7 +67,9 @@ export const TITLE_MAX = 120, BODY_MAX = 320;
  * that is nothing but its title stays as it came: an alert is never made empty.
  */
 export function plainAlert(n: { title: string; body: string }): { title: string; body: string } {
-  const title = cutWords(plainText(String(n.title ?? "")).replace(/\s+/g, " "), TITLE_MAX);
+  const raw = String(n.title ?? "");
+  // a title of nothing but signs stays as it came: an alert without one says only the browser's name
+  const title = cutWords((plainText(raw).trim() || raw).replace(/\s+/g, " "), TITLE_MAX);
   const lines = String(n.body ?? "")
     .split(/\r?\n/)
     .map((l) => plainLine(l, false)?.replace(LIST, "").trim())

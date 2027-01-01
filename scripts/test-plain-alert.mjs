@@ -31,6 +31,7 @@ assert.equal(body("Garden plan\nNina asks for a date", "Garden plan · Home"), "
 assert.equal(body("Garden plan", "Garden plan · Home"), "Garden plan", "nothing else to say: it stays");
 assert.equal(body("Garden plan moved\nto 3 PM", "Garden plan"), "Garden plan moved\nto 3 PM", "it says more than the title");
 assert.equal(body("---\nHello", "x"), "Hello");
+for (const t of ["---", "****", "***"]) assert.ok(r.plainAlert({ title: t, body: "Hello" }).title.trim(), t);
 assert.deepEqual(r.plainAlert({ title: undefined, body: undefined }), { title: "", body: "" });
 assert.equal(body("**", "**"), "**", "never empty because of signs");
 ok("a first line that repeats the title goes, unless it is all there is");
