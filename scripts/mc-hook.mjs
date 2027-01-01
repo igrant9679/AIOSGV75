@@ -16,6 +16,8 @@
 // "context" mode is Claude Code's SessionStart hook (rule 139): a session that starts fresh in a project folder
 // is told what earlier sessions on the owner's machines did there (Mission Control's session notes and the
 // project page). Mission Control's own headless runs get nothing; resumed sessions already have their history.
+// "context codex|gemini|zcode" is the same for a session started in one of those (rule 362): they hand over the same fields
+// and read the same answer.
 //
 // It must never break a session: it always exits 0. Alert events return quickly.
 // Installed and removed by Mission Control (Fleet -> Session alerts).
@@ -107,9 +109,10 @@ async function context() {
   const p = JSON.parse(raw);
   if (p.source && p.source !== "startup" && p.source !== "clear") return;
   const cwd = typeof p.cwd === "string" ? p.cwd : process.cwd();
+  const program = ["codex", "gemini", "zcode"].includes(process.argv[3]) ? process.argv[3] : "";
   let j;
   try {
-    const q = new URLSearchParams({ cwd, session: typeof p.session_id === "string" ? p.session_id : "" });
+    const q = new URLSearchParams({ cwd, session: typeof p.session_id === "string" ? p.session_id : "", ...(program ? { program } : {}) });
     const r = await fetch(`${APP}/api/hub/session-context?${q}`, { signal: AbortSignal.timeout(4000) });
     if (!r.ok) return;
     j = await r.json();

@@ -9,6 +9,7 @@ import { replaceFile } from "./safeWrite";
  *  - Claude Code: ~/.claude/settings.json → hooks.Notification / Stop / SessionEnd, SessionStart (rule 139), and
  *    PermissionRequest (answer permission prompts from the app - lib/permissions.ts)
  *  - Codex:       ~/.codex/config.toml    → notify = ["node", ".../mc-hook.mjs", "codex"]
+ *  - the memory at the start of a Codex, Gemini CLI or ZCode session has a switch of its own: lib/startMemory.ts (rule 362)
  *
  * Your own hooks are kept; ours are recognized by "mc-hook.mjs" in the command.
  * A settings file saved by Windows PowerShell starts with a byte-order mark, which Claude Code ignores and JSON.parse
@@ -26,7 +27,7 @@ const PERMISSION_TIMEOUT_S = 900;
 const CLAUDE_SETTINGS = path.join(os.homedir(), ".claude", "settings.json");
 const CODEX_CONFIG = path.join(os.homedir(), ".codex", "config.toml");
 
-const scriptPath = () => path.join(process.cwd(), "scripts", "mc-hook.mjs").replace(/\\/g, "/");
+export const scriptPath = () => path.join(process.cwd(), "scripts", "mc-hook.mjs").replace(/\\/g, "/");
 const claudeCommand = () => `node "${scriptPath()}" claude`;
 const permissionCommand = () => `node "${scriptPath()}" permission`;
 /** rule 139: SessionStart tells a new session what earlier sessions did in its project */
@@ -50,7 +51,7 @@ interface HookGroup {
 }
 type Settings = Record<string, unknown> & { hooks?: Record<string, HookGroup[]> };
 
-async function readJson(file: string): Promise<Settings | null> {
+export async function readJson(file: string): Promise<Settings | null> {
   try {
     const j = JSON.parse((await fsp.readFile(file, "utf8")).replace(/^\uFEFF/, "")) as unknown;
     return j && typeof j === "object" && !Array.isArray(j) ? (j as Settings) : null;
@@ -66,7 +67,7 @@ async function backupOnce(file: string): Promise<void> {
   await fsp.copyFile(file, bak).catch(() => {});
 }
 
-async function writeAtomic(file: string, text: string): Promise<void> {
+export async function writeAtomic(file: string, text: string): Promise<void> {
   await fsp.mkdir(path.dirname(file), { recursive: true });
   if (await fsp.stat(file).catch(() => null)) await backupOnce(file);
   await replaceFile(file, text);

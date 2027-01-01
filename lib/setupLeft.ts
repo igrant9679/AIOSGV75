@@ -37,7 +37,7 @@ async function facts(): Promise<SetupFacts> {
   const managed = (await homeAskedAt().catch(() => null)) !== null;
   const label = (await readConfig().catch(() => null))?.label || os.hostname();
   const mine = !managed;
-  const [alerts, mail, calendars, projectHomes, incidents, streams, testerLogins, community, assistants, levelup, autoInstall, backup, waitAtSignIn] = await Promise.all([
+  const [alerts, mail, calendars, projectHomes, incidents, streams, testerLogins, community, assistants, levelup, autoInstall, backup, waitAtSignIn, startMemory] = await Promise.all([
     fact(mine, async () => {
       const [{ ownerPhones, ownerDevices }, { maybePhone }, { effectiveNetSettings }, { telegramTransport }, { hermesPushMachines }] = await Promise.all([import("./push"), import("./alertRouteRules"), import("./netSettings"), import("./telegram"), import("./hermesPush")]);
       return { to: String(effectiveNetSettings().alertsTo), phones: await ownerPhones(), app: (await hermesPushMachines()).length > 0, unsure: (await ownerDevices()).find((d) => maybePhone(d))?.label ?? null, telegram: telegramTransport() === "bot" };
@@ -79,8 +79,12 @@ async function facts(): Promise<SetupFacts> {
       }
       return out;
     }),
+    fact(true, async () => {
+      const v = await (await import("./startMemory")).startMemoryView();
+      return { on: v.on, there: v.lines.length > 0, waiting: v.waiting };
+    }),
   ]);
-  return { managed, home: label, alerts, mail, calendars, projectHomes, incidents, streams, testerLogins, community, assistants, levelup, autoInstall, backup, waitAtSignIn };
+  return { managed, home: label, alerts, mail, calendars, projectHomes, incidents, streams, testerLogins, community, assistants, levelup, autoInstall, backup, waitAtSignIn, startMemory };
 }
 
 export async function setupLeftView(): Promise<{ items: SetupItem[]; line: string; now: number }> {
