@@ -157,9 +157,9 @@ await t("Codex's question card beside its work, and whose conversation a file ho
 await t("a step of Codex's in words: it stands inside a small program", () => {
   const w = (code) => stepWords("exec", code);
   assert.equal(w('const r = await tools.exec_command({cmd:"npm test",workdir:"C:\\\\work"}); text(r.output);'), "Running npm test");
-  assert.equal(w('await tools.exec_command({"cmd":"Set-Location shop; node \\"till.mjs\\""})'), 'Running node "till.mjs"');
+  assert.equal(w('await tools.exec_command({"cmd":"Set-Location shop; node \\"till.mjs\\""})'), 'Running till.mjs');
   assert.equal(w("await eval(load(\"sh\"))(`Set-Location edit; npm run build`)"), "Running npm run build");
-  assert.equal(stepWords("shell_command", { command: "(Get-Content beds.md | Measure-Object).Count" }), "Running Get-Content beds.md | Measure-Object");
+  assert.equal(stepWords("shell_command", { command: "(Get-Content beds.md | Measure-Object).Count" }), "Reading beds.md");
   assert.equal(w('await eval(load("listen"))("bell.wav",3)'), "Running its own “listen”");
   assert.equal(w("await eval(load('im'))('beds.jpg','hens.jpg')"), "Looking at beds.jpg");
   assert.equal(w("await eval(load('im'))(1,2)"), "Looking at a picture");

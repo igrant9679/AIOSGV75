@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 1 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 January 2027",
-  version: "6.67",
+  version: "6.68",
 };
 
 const SUMMARY = [
@@ -47,6 +47,14 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Codex's steps in plain words (1 Jan)",
+    intro: "Codex describes none of its commands, so nearly a third of its steps stood in Daedalus as raw PowerShell (rule 365). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "What it reads, searches or runs", date: "1 Jan", what: "A step now says “Reading beds.md and 2 more”, “Searching the files for …”, “Running sourdough.py 1 merge” or “Running a small Python program”. On one computer 564 of 1,886 Codex steps showed the command as typed; now 143 do, mostly short ones such as “Running npm test”." },
+      { name: "Nothing is made to look harmless", date: "1 Jan", what: "A line that also deletes, moves or writes something is never called reading or looking. The exact command is still one press away, and a permission request shows the command itself, as before." },
+    ],
+  },
   {
     title: "Press a file a session names, and read it (1 Jan)",
     intro: "Sessions name the files they worked on, and pressing such a name led nowhere (rule 364). Built and tested on 1 January, not released yet.",
@@ -2458,6 +2466,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.68: Codex's steps in plain words instead of raw PowerShell (rule 365)." },
   { date: "1 Jan 2027", change: "6.67: a file a session names opens in the Workbench, at its line (rule 364)." },
   { date: "1 Jan 2027", change: "6.66: alerts read like sentences, say what they are about, and one tap ends the ones a rule of yours causes (rule 363)." },
   { date: "1 Jan 2027", change: "6.65: a new Codex, Gemini CLI or ZCode session can be told what earlier sessions did in its project, behind a switch (rule 362)." },

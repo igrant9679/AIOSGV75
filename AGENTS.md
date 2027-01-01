@@ -132,7 +132,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `plainStart.ts` (a program that is given someone's words gets them exactly as they are, with no shell in between; rule 314),
   `quickFindRules.ts` + `quickFindItems.ts` + `app/api/find` + `components/CommandPalette.tsx` (the quick search: a page, a setting, an answer, a
   conversation or a project from one's own words; rule 296),
-  `stepWords.ts` (what a session is doing right now, in plain words; rule 288),
+  `stepWords.ts` (what a session is doing right now, in plain words; rule 288; a command line in words, PowerShell too: rule 365),
   `morning.ts` + `morningRules.ts` + `morningOnce.ts` (one morning message with the written brief on top; what a brief and a weekly schedule are told; rule 238),
   `briefPointRules.ts` + `briefCheck.ts` + `components/BriefPoints.tsx` (the brief's points, ticked off during the day; rule 270),
   `autopilotRules.ts` + `autopilot.ts` + `autopilotViewRules.ts` + `autopilotFleet.ts` + `components/hub/Pilot.tsx` (Autopilot, also until the owner stops it; rules 155, 276, 278, 279;
@@ -6415,6 +6415,18 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - `codeFile` (lib/codeOps.ts) gives a picture as `image` (png, jpeg, gif, webp, told by its first bytes: `pictureType`; 4 MB at most, whole or not
       at all, because it travels as JSON, over the web front too); any other file that is no text says where it lies. An older machine still says `binary`.
     Tests: scripts/test-file-links.mjs.
+365. **A command nobody described is said in plain words too, PowerShell included.** (2027-01-01. Rule 288 took the steps into a folder and the
+    settings off a command and showed the rest as typed. That was enough for Claude, which describes nearly every command; Codex describes none, and on
+    Windows it writes PowerShell. On one computer 564 of 1,886 Codex steps read like "Running $p='C:…'; Add-Type @'; using System…", now 143 do.)
+    - `commandWords` (lib/stepWords.ts) cuts the line into its commands (`cut`, which knows quotes, brackets, `@'…'@` and `<<EOF`), says what each does
+      (`partOf`) and names what matters most: what RUNS, else a program written on the spot, else what is changed, searched, read, looked at.
+    - Never say less than it does: a command that only looks counts as one only while every stage after its `|` merely shows, and nothing goes into a
+      file. `Get-ChildItem *.tmp | Remove-Item` stays as it is written, and what is deleted or moved beside a program that runs stays in the line.
+    - A script goes by its own name ("Running sourdough.py 1 merge"), without what starts it, where its words go, and the last "| Select-Object -Last 20".
+    - The shell's own loops and conditions say what stands in them; one that only asks again and again is "Waiting for something".
+    - Where nothing can be told (a lone `cd`, a `case`) the old words stay (`bareCommand`). The exact call is still one press or one
+      hover away, and a permission request still shows the command itself (rule 284).
+    Tests: scripts/test-step-words.mjs. Before changing these words, compare old and new on real steps of Codex (`/api/hub/sessions?thread=`).
 
 ## Dev cycle (production server auto-starts at login)
 
