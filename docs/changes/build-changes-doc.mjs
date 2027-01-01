@@ -212,11 +212,12 @@ const SECTIONS = [
       { name: "The rest is behind More", date: "1 Jan", what: "Move it to a project or to another machine, hide it, stop it, open its folder and the other buttons. What it may do, the model and when it gets your reply stand behind one button beside the reply box, which says what is chosen." },
       { name: "An Autopilot run's questions", date: "1 Jan", what: "Several questions it keeps for you are one line on this page, so the newest words stay in sight. They stand open when the run waits for your answer, and in the Inbox as before." },
       { name: "A message that stood there as unread", date: "1 Jan", what: "A reply the session had read long ago could still be shown as waiting for its turn to end, when the conversation was too long to be shown whole. Put right." },
+      { name: "Team: the right teammate", date: "1 Jan", what: "With one teammate's form open, pressing Change on another kept the first one's form, so Save and Remove could hit the wrong one. Each now opens its own." },
     ],
   },
   {
     title: "What you are writing isn't lost (1 Jan)",
-    intro: "Found by typing a job into the Hub on a phone-sized screen: the return key sent it half-written, the box stayed two lines high, and a choice ran off the screen (rule 342). Built and tested on 1 January, not released yet.",
+    intro: "Found by typing a job into the Hub on a phone-sized screen: the return key sent it half-written, the box stayed two lines high, and a choice ran off the screen (rule 342). Built, tested and put live by Autopilot on 1 January (58c1dee).",
     items: [
       { name: "Half-written words stay", date: "1 Jan", what: "A job for the Hub, a reply to a session, an answer in the Inbox, a question an Autopilot run keeps, a new run or project: what isn't sent yet is still there after an update, another page, or a phone that put the page to sleep. A line says since when, and Clear them empties the box. The words are kept in that browser only, for 14 days at most." },
       { name: "Return doesn't send on a phone", date: "1 Jan", what: "A phone's keyboard has no Shift and Enter, so a job of two lines couldn't be written there. Now return starts a new line and Send sends. At a computer Enter still sends where it did." },
