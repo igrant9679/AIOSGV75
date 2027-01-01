@@ -141,7 +141,7 @@ const SECTIONS = [
   },
   {
     title: "Your sessions, not the machines' own (1 Jan)",
-    intro: "Of 1,287 sessions in the list, about 440 were yours. The rest were small runs that programs start, such as an email being sorted or a note being written, and the watches of a memory plugin that was removed in December (rule 336). Built and tested on 1 January, not released yet.",
+    intro: "Of 1,287 sessions in the list, about 440 were yours. The rest were small runs that programs start, such as an email being sorted or a note being written, and the watches of a memory plugin that was removed in December (rule 336). Built, tested and put live by Autopilot on 1 January (f1534a7).",
     items: [
       { name: "Projects, Fleet and Timeline without the small runs", date: "1 Jan", what: "They no longer count as sessions or projects. One line says how many there are, such as \"412 short runs by programs, like the self-test\", with **Show**. Searching the Timeline still finds them, and a run you named or sorted yourself stays." },
       { name: "No more projects called 21, 11 and 22", date: "1 Jan", what: "These were folders of the memory plugin. A small run that starts in your notes vault isn't a project any more either." },
