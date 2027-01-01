@@ -78,10 +78,16 @@ async function look(list) {
       errors = [];
       await ask("Page.navigate", { url: base + page });
       await sleep(LOAD_MS);
-      const { result } = await ask("Runtime.evaluate", { expression: "document.documentElement.dataset.shell + '|' + document.documentElement.dataset.theme", returnByValue: true });
+      // a busy computer may still be loading it: no answer is not "its look is gone"
+      let found;
+      for (let i = 0; i < 20 && !found; i++) {
+        if (i) await sleep(500);
+        found = (await ask("Runtime.evaluate", { expression: "document.readyState === 'complete' ? document.documentElement.dataset.shell + '|' + document.documentElement.dataset.theme : ''", returnByValue: true })).result?.value;
+      }
       const redrawn = errors.filter((x) => /#(?:418|423|425)\b|ydrat/.test(x));
       if (redrawn.length) out.push(`${page}: drawn again`);
-      if (/undefined/.test(result?.value ?? "undefined")) out.push(`${page}: its look is gone (${result?.value})`);
+      if (!found) out.push(`${page}: didn't load in time, so it wasn't looked at`);
+      else if (/undefined/.test(found)) out.push(`${page}: its look is gone (${found})`);
       for (const x of errors.filter((e) => !redrawn.includes(e))) out.push(`${page}: ${x}`);
     }
     ws.close();

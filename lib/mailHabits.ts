@@ -72,7 +72,7 @@ export interface HabitState {
   settings: MailSettings;
   accounts: Pick<MailAccount, "id" | "address" | "label">[];
   activity: Activity[];
-  noes: { at: number; from: string }[];
+  noes: { at: number; from: string; kind?: string }[];
   wroteTo?: Record<string, { addrs?: string[] }>;
 }
 const worldOf = (o: HabitState): HabitWorld => ({ accounts: o.accounts.map((a) => ({ id: a.id, address: a.address.toLowerCase() })), rules: o.settings.rules, protectedSenders: o.settings.protectedSenders, vips: o.settings.vips, wroteTo: Object.fromEntries(o.accounts.map((a) => [a.id, o.wroteTo?.[a.id]?.addrs ?? null])), now: Date.now() });

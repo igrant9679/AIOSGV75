@@ -102,6 +102,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `scheduleChangeRules.ts` + `components/hub/ScheduleForm.tsx` (a schedule's time, day, place and text changed where it stands; rule 359),
   `watchWords.ts` (what a watcher waits for, in words), `components/ui/OnOff.tsx` (on or off in a list); rule 360,
   `mailNameRules.ts` (emails whose sender couldn't be read, and how their rows get it back; rule 330),
+  `mailAskRules.ts` (what the email agent asks the owner about, and how long an answer holds; rule 367),
   `mailFilterRules.ts` (the owner's own rules for their mail: sender, recipient, subject, words; rule 243; what stays, what is listed and what is told: `mailRules.ts`, rule 244),
   `mailIdeas.ts` + `mailIdeaRules.ts` (what a mail rule could be: whole rules, words for its fields, folders to make; rule 328; the form is
   `components/hub/MailRuleForm.tsx` + `MailIdeas.tsx` + `useRuleIdeas.ts`, its styles app/mail-ideas.css),
@@ -6456,6 +6457,25 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - A picture with a WEB address is a link, never loaded by itself: these words are often made from other people's emails, issues and pages, and a
       picture that loads tells its server whatever was put into its address. Only the owner's own article (`webPictures`, ContentSection) shows them.
     Tests: scripts/test-clips.mjs, and a clip through the real front in scripts/test-front-relay.mjs.
+367. **The email agent asks once per sender, and an answer holds.** (2027-01-02. The day a busy mailbox was connected 26 emails waited for an OK. 16 asked
+    "unsubscribe?" about 13 senders, one of them three times; a No was forgotten at once. Six asked "file it there?" for a sender and a folder that had got
+    a Yes 6 or 22 times and never a No.)
+    - lib/mailAskRules.ts (pure) decides what is asked. Several questions to unsubscribe from one sender in one mailbox are ONE (`onePerSender`, after each
+      mailbox): about the newest email, whose address to unsubscribe at still works, under the oldest one's id and time, so the Inbox's card stays the same.
+    - A No to unsubscribing holds 180 days (`NO_HOLDS`), also from "No to all" and where unsubscribing is set to By itself. After an unsubscribe a sender has
+      14 days to stop (`UNSUB_TAKES`; Clean out's list counts too); then it asks again and says "still writes, 16 days after you unsubscribed". Where only
+      the sender's own page could finish it, it claims nothing.
+    - Filing it isn't sure of is done without asking after three Yeses in 90 days for that sender AND folder (`saidYesBefore`), if there was no No, nothing
+      put back or moved back by hand, and no email of theirs went elsewhere. Only where filing is set to By itself and the mailbox is off trial; never Trash.
+      *What it did* says "you said Yes to these before" (`SAID_BEFORE`); such a filing counts as the Yes it stands for, and **Put back** ends it.
+    - `noes` say what they were about (`kind`): staying subscribed says nothing about where the mail goes, so mailHabitRules leaves those out.
+    - An unsubscribe is counted in senders, the rest in emails: "2 emails and 13 unsubscribes wait for your OK" (`pendingWords`); its row on the Email page
+      begins with the sender's name (`senderName`) and why it asks, for a phone cuts the end.
+    - What came of a Yes is said per sender (`yesSays`; POST decide-many answers `left` and `links` beside `done`): a sender that only lets you leave on its
+      own page isn't called done. "Yes to all" used to say "13 emails done" and nothing of those; their page opens from *What it did*.
+    - GET /api/mail no longer hands out the addresses to unsubscribe at (`unsub`): they hold a key of their own, and no page needs them.
+    - scripts/next-day.mjs waits for a page that is still loading instead of calling its look gone.
+    Tests: scripts/test-mail-asks.mjs, and the whole way through a mailbox in part 15 of scripts/test-gmail-order.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

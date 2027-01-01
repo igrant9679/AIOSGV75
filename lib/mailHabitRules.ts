@@ -236,7 +236,7 @@ export interface HabitActivity {
 }
 
 /** From Yes, No and Put back, and rules that take more than was meant. Needs no mailbox. */
-export function fromAnswers(o: { activity: HabitActivity[]; noes: { at: number; from: string }[] }, w: HabitWorld): Suggestion[] {
+export function fromAnswers(o: { activity: HabitActivity[]; noes: { at: number; from: string; kind?: string }[] }, w: HabitWorld): Suggestion[] {
   const out: Suggestion[] = [];
   const own = new Set(w.accounts.map((a) => a.address.toLowerCase()));
   const since = w.now - HABIT_DAYS * DAY;
@@ -280,7 +280,8 @@ export function fromAnswers(o: { activity: HabitActivity[]; noes: { at: number; 
 
   const covered = (from: string) => protects(from, w.protectedSenders) || isVip(from, w.vips) || allOn(w.rules).some((r) => isSenderRule(r) && r.from!.some((f) => hasAddress(from, f)));
   const byAddr = (l: HabitActivity[]): [string, HabitActivity[]][] => [...group(l, (x) => [addressOf(x.from)])].filter(([a]) => a.includes("@") && !own.has(a) && !covered(a));
-  const noes = group(o.noes.filter((x) => x.at >= since), (x) => [addressOf(x.from)]);
+  // staying subscribed to someone says nothing about where their mail goes (rule 367)
+  const noes = group(o.noes.filter((x) => x.at >= since && x.kind !== "unsubscribe"), (x) => [addressOf(x.from)]);
   const theirs = new Map(byAddr(moved.filter((x) => x.how !== "rule")));
   const kept = new Set<string>();
   for (const a of new Set([...theirs.keys(), ...noes.keys()])) {

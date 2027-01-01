@@ -32,7 +32,7 @@ const put = (box, m) => {
 };
 const email = (from, subject, hoursAgo, o = {}) => ({
   date: now - hoursAgo * 3_600_000,
-  head: o.noHead ? "" : [`From: ${from}`, "To: sam@harbour.example", `Subject: ${subject}`, `Message-ID: <${o.id ?? subject.replace(/\W/g, "")}@mail.example>`, ...(o.type ? [`Content-Type: ${o.type}`] : []), ...(o.unsub ? ["List-Unsubscribe: <https://news.example/u>"] : []), "", ""].join("\r\n"),
+  head: o.noHead ? "" : [`From: ${from}`, "To: sam@harbour.example", `Subject: ${subject}`, `Message-ID: <${o.id ?? subject.replace(/\W/g, "")}@mail.example>`, ...(o.type ? [`Content-Type: ${o.type}`] : []), ...(o.unsub ? ["List-Unsubscribe: <https://news.example/u>"] : []), ...(o.unsub === "one-click" ? ["List-Unsubscribe-Post: List-Unsubscribe=One-Click"] : []), "", ""].join("\r\n"),
   text: o.text ?? `Hello Sam,\r\nthis is about ${subject}.\r\n`,
 });
 const literal = (s) => `{${Buffer.byteLength(s)}}\r\n${s}`;
@@ -748,6 +748,88 @@ const tick = async () => {
   assert.deepEqual(rules().map((r) => r[3]), [false, false]);
   await assert.rejects(agent.stopTelling(y.id), /No rule of yours has these told any more/);
   await assert.rejects(agent.stopTelling("i-none"), /no longer listed/);
+}
+
+// 15. rule 367: one question per sender, a No that holds, and what got a Yes three times goes by itself
+{
+  save("mail-agent-state.json", { seen: [], reports: [], activity: [], pending: [], followups: [] });
+  save("mail-agent.json", { ...JSON.parse(fs.readFileSync("data/mail-agent.json", "utf8")), rules: [], policy: { file: "auto", trashJunk: "auto", unsubscribe: "ask", minSure: 0.8 } });
+  W.boxes.INBOX = new Map();
+  const BUS = '"Ferry lines" <timetable@ferry.example>', SHOP = '"Garden shop" <offers@garden.example>';
+  // the timetable: never quite sure. The shop: sure of the folder, and it can be unsubscribed from.
+  const say = (bus) => bus ? { kind: "newsletter", sure: 0.5, summary: "Timetable" } : { kind: "promo", sure: 0.95, unsubscribe: true, summary: "Offers" };
+  W.answers = (p) => ({ mail: [...p.matchAll(/<mail ref="(h:\d+)">([\s\S]*?)<\/mail>/g)].map(([, ref, body]) => ({ ref, ...say(/ferry\.example/.test(body)) })) });
+  let k = 0;
+  const post = (from, subject, o = {}) => put("INBOX", email(from, subject, 1 - k / 100, { id: `ask${++k}`, text: subject, ...o }));
+  const asks = async () => (await agent.mailView()).pending.map((x) => [x.action.kind, x.from, x.subject, x.times]);
+  for (const s of ["Tulips", "Roses", "Spades"]) post(SHOP, s, { unsub: true });
+  await tick();
+  assert.deepEqual((await asks()).filter((x) => x[0] === "unsubscribe"), [["unsubscribe", SHOP, "Spades", 3]]);
+  const [first] = (await agent.mailView()).pending.filter((x) => x.action.kind === "unsubscribe");
+  assert.equal("unsub" in first, false, "the address to unsubscribe at isn't handed out with the list");
+  assert.ok(state().pending.find((x) => x.id === first.id).unsub, "it is kept where it is used");
+  post(SHOP, "Hoes", { unsub: true });
+  await tick();
+  const [then] = (await agent.mailView()).pending.filter((x) => x.action.kind === "unsubscribe");
+  assert.deepEqual([then.id, then.at, then.subject, then.times], [first.id, first.at, "Hoes", 4], "the same question, about the newest");
+  assert.equal(await agent.decidePending(then.id, false), "You stay subscribed to offers@garden.example, and aren't asked about it again for half a year.");
+  post(SHOP, "Rakes", { unsub: true });
+  await tick();
+  assert.deepEqual((await asks()).filter((x) => x[0] === "unsubscribe"), []);
+
+  // left through Clean out, which keeps a list of its own: not asked about while that may still be under way
+  save("mail-cleanout.json", { scans: {}, done: [{ id: "c1", at: Date.now() - 3 * 86_400_000, account: state().activity[0]?.account ?? "h", sender: "post@barn.example", name: "Barn", moved: 2, folder: "x", unsubscribed: "one-click" }] });
+  post("Barn <post@barn.example>", "Hay", { unsub: true });
+  await tick();
+  assert.deepEqual((await asks()).filter((x) => x[0] === "unsubscribe"), []);
+
+  // the timetable is asked about until it got three Yeses
+  for (const s of ["Monday", "Tuesday", "Wednesday"]) {
+    post(BUS, s);
+    await tick();
+    const [q] = (await agent.mailView()).pending.filter((x) => x.from === BUS);
+    assert.deepEqual([q.action.kind, q.action.folder, q.subject], ["file", "Daedalus/Newsletters", s]);
+    await agent.decidePending(q.id, true);
+  }
+  post(BUS, "Thursday");
+  await tick();
+  assert.deepEqual((await agent.mailView()).pending.filter((x) => x.from === BUS), []);
+  const went = (await agent.mailView()).activity.find((x) => x.subject === "Thursday");
+  assert.deepEqual([went.kind, went.folder, went.how, went.detail, went.canPutBack], ["filed", "Daedalus/Newsletters", "auto", "you said Yes to these before", true]);
+  // put back: it asks again
+  await agent.putBack(went.id);
+  post(BUS, "Friday");
+  await tick();
+  assert.deepEqual((await asks()).filter((x) => x[1] === BUS).map((x) => x[2]), ["Friday"]);
+  // "No to all" says the same about a sender as one No
+  save("mail-agent-state.json", { ...state(), noes: [] });
+  post(SHOP, "Buckets", { unsub: true });
+  await tick();
+  const all = (await agent.mailView()).pending;
+  const r = await agent.decideMany(all.map((x) => x.id), false);
+  assert.equal(r.said, `Left ${all.length - 1} email${all.length === 2 ? "" : "s"} as ${all.length === 2 ? "it is" : "they are"}. You stay subscribed to that sender, and aren't asked about it again for half a year.`);
+  assert.deepEqual(state().noes.map((x) => [x.from, x.kind]), [[SHOP, "unsubscribe"]]);
+
+  // "Yes to all": one sender is told, another only lets you leave on its own page, and that isn't called done
+  save("mail-agent-state.json", { ...state(), noes: [], activity: [], pending: [] });
+  post("Oakline <news@oakline.example>", "Chairs", { unsub: "one-click" });
+  post("Seed Ltd. <post@seed.example>", "Beans", { unsub: true });
+  await tick();
+  const told = [], web = globalThis.fetch;
+  globalThis.fetch = async (u, o) => (told.push([String(u), o.method, o.body]), { status: 200 });
+  const yes = await agent.decideMany((await agent.mailView()).pending.map((x) => x.id), true);
+  assert.deepEqual([yes.said, yes.done, yes.left, yes.links], ["Unsubscribed from 1 sender. 1 more only lets you leave on its own page: open it under What it did.", 2, 1, 1]);
+  assert.deepEqual(told, [["https://news.example/u", "POST", "List-Unsubscribe=One-Click"]]);
+  assert.deepEqual((await agent.mailView()).activity.filter((x) => x.kind.startsWith("unsub")).map((x) => [x.kind, x.detail]).sort(), [["unsubscribe-link", "https://news.example/u"], ["unsubscribed", "one-click (news.example)"]]);
+  // one by one it says who it was
+  save("mail-agent-state.json", { ...state(), activity: [] });
+  post("Oakline <news@oakline.example>", "Tables", { unsub: "one-click" });
+  post("Seed Ltd. <post@seed.example>", "Peas", { unsub: true });
+  await tick();
+  const says = {};
+  for (const p of (await agent.mailView()).pending) says[p.subject] = await agent.decidePending(p.id, true);
+  assert.deepEqual(says, { Tables: "Unsubscribed from news@oakline.example.", Peas: "post@seed.example only lets you leave on its own page: https://news.example/u" });
+  globalThis.fetch = web;
 }
 
 console.log("gmail order: ok");

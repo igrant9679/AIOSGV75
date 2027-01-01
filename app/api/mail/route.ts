@@ -25,7 +25,7 @@ const said = (e: unknown, home: { label: string } | null) => homeError(e, home ?
  * POST { action: "decide", id, yes, remember?: "always"|"never", folder?: file it here instead of where it was suggested }   a waiting email: yes does it; remember "always" also
  *        saves a rule so that sender's mail is handled that way from now on without asking, "never" leaves it and never
  *        asks about that sender again
- * POST { action: "decide-many", ids: [waiting emails], yes, folder? }   one answer for up to 100 of them → { said, done, gone, failed }
+ * POST { action: "decide-many", ids: [waiting emails], yes, folder? }   one answer for up to 100 of them → { said, done, gone, failed, left: senders unsubscribed from, links: senders that only let you leave on their own page }
  * POST { action: "look-done", ids: [...] }   mail that may need a look (a failure notice, an important one from a stranger,
  *        one that couldn't be sorted) leaves the list; the email stays in the inbox
  * POST { action: "look-tell", id }   tell the owner at once when that sender reports a failure again

@@ -55,6 +55,7 @@ import {
   paymentTask,
   type MoneyRow,
 } from "./mailRules";
+import { SAID_BEFORE, onePerSender, saidYesBefore, unsubAsk, yesSays, type WasDone } from "./mailAskRules";
 import { howMany } from "./mailHabitRules";
 import { alarmOf, byMatter, byRule, heardOver, looksOver, matterOf, ownAllClear, saidOver, settled, spanWords, TOGETHER, toldTitle, type OverMark } from "./mailMatterRules";
 import { downHabits, habitSays, habitTitle, outagesOf, reportsOf, stillDown, toTell, type Alarm, type DownHabit, type Moments } from "./outageRules";
@@ -188,6 +189,8 @@ export interface Pending {
   messageId?: string;
   /** asked only because the mailbox is on trial (rule 151) */
   trial?: boolean;
+  /** rule 367: how many emails of this sender ask the same (none = one) */
+  times?: number;
 }
 
 export interface FollowUp {
@@ -360,7 +363,7 @@ interface State {
   /** the last money list sent to LevelUp (a hash of it, so an unchanged list isn't sent again) */
   moneySent?: { hash: string; at: number; error?: string };
   /** rule 245: the questions the owner said No to (the email itself is not kept) */
-  noes?: { at: number; account: string; from: string }[];
+  noes?: { at: number; account: string; from: string; /** what it was about: file, trash, unsubscribe (rule 367) */ kind?: string }[];
   /** refs already classified (account:id) */
   seen: string[];
   /** rule 330: per mailbox, the emails that were sorted while their sender couldn't be read */
@@ -817,6 +820,8 @@ interface Pass {
   seen: Set<string>;
   out: { read: number; acted: number; asked: number; important: number; invites: number; looks: number; more: boolean; errors: string[] };
   ask: (part: Msg[]) => Promise<MailVerdict[]>;
+  /** senders the owner left through Clean out (rule 367): that page keeps a list of its own */
+  left: WasDone[];
 }
 
 /** One pass over every mailbox. */
@@ -844,7 +849,8 @@ export async function runMail(o: Pass["o"] = {}): Promise<Pass["out"]> {
       }
       return parseVerdicts(j, part.map((m) => m.ref), s.folders);
     };
-    const pass: Pass = { o, s, st, seen, out, ask };
+    const left = (await readClean()).done.flatMap((d): WasDone[] => (d.unsubscribed || d.link ? [{ at: d.at, account: d.account, from: d.sender, kind: d.unsubscribed ? "unsubscribed" : "unsubscribe-link", how: "owner" }] : []));
+    const pass: Pass = { o, s, st, seen, out, ask, left };
     for (const a of accounts) {
       if (!o.force && a.lastRun && Date.now() - a.lastRun < s.everyMinutes * 60_000) continue;
       try {
@@ -854,6 +860,7 @@ export async function runMail(o: Pass["o"] = {}): Promise<Pass["out"]> {
         await patchAccount(a.id, { lastRun: Date.now(), lastError: (e as Error).message.slice(0, 300), errorSince: a.errorSince ?? Date.now() });
       }
       settleOver(st);
+      st.pending = onePerSender(st.pending, st.noes ?? [], [...left, ...st.activity], Date.now()); // rule 367
       await saveState(st); // after each one: a restart (every update) must not forget what was moved
     }
   } finally {
@@ -1005,14 +1012,22 @@ async function handle(p: Pass, a: MailAccount, imap: Imap | undefined, m: Msg, v
     return;
   }
   for (const act of planFor(v, s.policy, { protectedSender: isProtected(m.from, s.protectedSenders), hasUnsub: !!m.unsub })) {
-    if (act.mode === "ask" || a.trial) {
+    // rule 367: an answer holds. Not asked again (nor done again) after a No or a fresh unsubscribe…
+    if (act.kind === "unsubscribe") {
+      const may = unsubAsk({ account: a.id, from: m.from }, st.noes ?? [], [...p.left, ...st.activity], Date.now());
+      if (!may.ask) continue;
+      if (may.after) act.why = `still writes, ${may.after} days after you unsubscribed`;
+    }
+    // …and what got a Yes every time is done, where the owner lets it file by itself
+    const before = act.kind === "file" && act.mode === "ask" && !a.trial && s.policy.file === "auto" && saidYesBefore({ account: a.id, from: m.from, folder: act.folder }, st.noes ?? [], st.activity, Date.now());
+    if ((act.mode === "ask" && !before) || a.trial) {
       st.pending.unshift({ id: `p-${crypto.randomBytes(4).toString("hex")}`, at: Date.now(), date: m.date, account: a.id, ref: m.ref, from: m.from, subject: m.subject, action: act, unsub: m.unsub, messageId: m.messageId, ...(act.mode !== "ask" ? { trial: true } : {}) });
       out.asked++;
       continue;
     }
     try {
       const done = await doAction(a, imap, m, act);
-      st.activity.unshift(row({ account: a.id, ref: m.ref, from: m.from, subject: m.subject, kind: done.kind, folder: done.folder, detail: done.detail, how: "auto", where: done.where, messageId: m.messageId }));
+      st.activity.unshift(row({ account: a.id, ref: m.ref, from: m.from, subject: m.subject, kind: done.kind, folder: done.folder, detail: before ? SAID_BEFORE : done.detail, how: "auto", where: done.where, messageId: m.messageId }));
       out.acted++;
       if (act.kind === "trash" || act.kind === "file") break; // the message has left the inbox
     } catch (e) {
@@ -1621,11 +1636,12 @@ function noteFollowUp(st: State, a: MailAccount, m: Msg, v: MailVerdict, strange
  * Does what these waiting emails of one mailbox ask, on one connection. Each leaves the list when it is done or when the
  * owner had moved the mail already; one that couldn't be done stays, to be answered again.
  */
-async function carryOut(st: State, a: MailAccount, list: Pending[]): Promise<{ done: Set<string>; gone: Set<string>; failed: Map<string, string>; link?: string }> {
-  const out: Awaited<ReturnType<typeof carryOut>> = { done: new Set(), gone: new Set(), failed: new Map() };
+async function carryOut(st: State, a: MailAccount, list: Pending[]): Promise<{ done: Set<string>; gone: Set<string>; failed: Map<string, string>; /** senders that were told */ left: number; /** senders that only let you leave on their own page */ links: number; link?: string }> {
+  const out: Awaited<ReturnType<typeof carryOut>> = { done: new Set(), gone: new Set(), failed: new Map(), left: 0, links: 0 };
   const did = (q: Pending, r: { kind: Activity["kind"]; detail?: string; folder?: string; where?: Activity["where"] }) => {
     out.done.add(q.id);
-    if (r.kind === "unsubscribe-link") out.link = r.detail;
+    if (r.kind === "unsubscribed") out.left++;
+    if (r.kind === "unsubscribe-link") (out.links++, (out.link = r.detail));
     st.activity.unshift(row({ account: a.id, ref: q.ref, from: q.from, subject: q.subject, kind: r.kind, folder: r.folder, detail: r.detail, how: "owner", where: r.where, messageId: q.messageId, ...(q.trial ? { trial: true } : {}) }));
   };
   const couldnt = (q: Pending, e: unknown) => {
@@ -1683,13 +1699,13 @@ export async function decidePending(id: string, yes: boolean, remember?: "always
   if (remember === "never" || (!yes && !remember)) {
     // without a sender "never" can only mean this one: every other email without one isn't from the same person (rule 330)
     st.pending = st.pending.filter((x) => (remember === "never" && sender ? !(addressOf(x.from) === sender && x.account === p.account) : x.id !== id));
-    if (!remember) st.noes = [{ at: Date.now(), account: p.account, from: p.from }, ...(st.noes ?? [])];
+    if (!remember) st.noes = [{ at: Date.now(), account: p.account, from: p.from, kind: p.action.kind }, ...(st.noes ?? [])];
     await saveState(st);
     if (remember === "never" && sender) {
       await saveRule({ sender, action: "leave", at: Date.now() });
       return `Left as it is. Nothing from ${sender} will be moved or asked about again (the Rules tab to change it).`;
     }
-    return "Left as it is.";
+    return p.action.kind === "unsubscribe" && sender ? `You stay subscribed to ${sender}, and aren't asked about it again for half a year.` : "Left as it is.";
   }
   const a = (await readAccounts()).find((x) => x.id === p.account);
   if (!a) throw new Error("That mailbox was removed.");
@@ -1713,7 +1729,7 @@ export async function decidePending(id: string, yes: boolean, remember?: "always
   }
   await saveState(st);
   if (r.failed.has(p.id)) throw new Error(`${r.failed.get(p.id)} It is still waiting: try again, or press No.${always && ` The rule is saved.${always}`}`);
-  const first = r.gone.has(p.id) ? "You already moved or deleted that email: nothing left to do." : r.link ? `This sender only unsubscribes on its own page: ${r.link}` : into ? `Moved to ${st.activity.find((x) => x.ref === p.ref)?.folder ?? folder!.trim()}${batch.length > 1 ? ` (${r.done.size} emails)` : ""}.` : batch.length > 1 ? `Done (${r.done.size} emails).` : "Done.";
+  const first = r.gone.has(p.id) ? "You already moved or deleted that email: nothing left to do." : r.link ? `${sender || "This sender"} only lets you leave on its own page: ${r.link}` : r.left ? `Unsubscribed from ${sender || "this sender"}.` : into ? `Moved to ${st.activity.find((x) => x.ref === p.ref)?.folder ?? folder!.trim()}${batch.length > 1 ? ` (${r.done.size} emails)` : ""}.` : batch.length > 1 ? `Done (${r.done.size} emails).` : "Done.";
   return first + always;
 }
 
@@ -1727,18 +1743,22 @@ function otherFolder(folder?: string): ((q: Pending) => Pending) | null {
 }
 
 /** One answer for several waiting emails ("File in Newsletters, 38 emails: Yes to all"), at most 100 at a time. */
-export async function decideMany(ids: string[], yes: boolean, folder?: string): Promise<{ said: string; done: number; gone: number; failed: number }> {
+export async function decideMany(ids: string[], yes: boolean, folder?: string): Promise<{ said: string; done: number; gone: number; failed: number; left: number; links: number }> {
   const into = yes ? otherFolder(folder) : null;
   const st = await readState();
   const want = new Set(ids);
   const list = st.pending.filter((p) => want.has(p.id)).slice(0, 100);
-  const out = { said: "", done: 0, gone: 0, failed: 0 };
+  const out = { said: "", done: 0, gone: 0, failed: 0, left: 0, links: 0 };
   if (!list.length) return { ...out, said: "Those are no longer waiting." };
   const emails = (n: number) => `${n} email${n === 1 ? "" : "s"}`;
   if (!yes) {
     st.pending = st.pending.filter((p) => !list.includes(p));
+    // rule 367: for an unsubscribe a No is about the sender; what to do with an email is asked about each one
+    const stay = list.filter((p) => p.action.kind === "unsubscribe");
+    st.noes = [...stay.map((p) => ({ at: Date.now(), account: p.account, from: p.from, kind: p.action.kind })), ...(st.noes ?? [])];
     await saveState(st);
-    return { ...out, done: list.length, said: `Left ${emails(list.length)} as ${list.length === 1 ? "it is" : "they are"}.` };
+    const left = list.length - stay.length;
+    return { ...out, done: list.length, said: [left ? `Left ${emails(left)} as ${left === 1 ? "it is" : "they are"}.` : "", stay.length ? `You stay subscribed to ${stay.length === 1 ? "that sender" : `those ${stay.length} senders`}, and aren't asked about ${stay.length === 1 ? "it" : "them"} again for half a year.` : ""].filter(Boolean).join(" ") };
   }
   const accounts = await readAccounts();
   const why = new Set<string>();
@@ -1751,6 +1771,8 @@ export async function decideMany(ids: string[], yes: boolean, folder?: string): 
       out.done += r.done.size;
       out.gone += r.gone.size;
       out.failed += r.failed.size;
+      out.left += r.left;
+      out.links += r.links;
       for (const w of r.failed.values()) why.add(w);
     } catch (e) {
       out.failed += mine.length;
@@ -1758,7 +1780,7 @@ export async function decideMany(ids: string[], yes: boolean, folder?: string): 
     }
     await saveState(st);
   }
-  out.said = [`${emails(out.done)} done.`, ...(out.gone ? [`${emails(out.gone)} you had already moved or deleted.`] : []), ...(out.failed ? [`${emails(out.failed)} couldn't be done and still wait${out.failed === 1 ? "s" : ""}: ${[...why].slice(0, 2).join("; ")}`] : [])].join(" ");
+  out.said = [yesSays(out), ...(out.gone ? [`${emails(out.gone)} you had already moved or deleted.`] : []), ...(out.failed ? [`${emails(out.failed)} couldn't be done and still wait${out.failed === 1 ? "s" : ""}: ${[...why].slice(0, 2).join("; ")}`] : [])].join(" ");
   return out;
 }
 
@@ -2413,7 +2435,8 @@ export async function mailView() {
     settings: s,
     suggest: await import("./mailHabits").then((m) => m.habitsView(habitsOf(s, accounts, st))),
     accounts: accounts.map(publicAccount),
-    pending: st.pending.slice(0, 200),
+    // not the address to unsubscribe at: it holds a key of its own, and nobody who reads this list needs it (rule 367)
+    pending: st.pending.slice(0, 200).map(({ unsub: _, ...x }) => x),
     followups: rest.slice(0, 200),
     important: byMatter(important, (x) => asks.has(x.id)).map((x) => {
       const a = asks.get(x.id);

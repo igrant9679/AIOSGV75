@@ -45,7 +45,8 @@ const STANDS = "GitHub says it hasn't passed since";
 
 export interface AgentFacts {
   mail?: {
-    pending: { id: string; at: number; from: string; subject: string; why: string }[];
+    /** kind: file, trash or unsubscribe (a home on an older version doesn't say) */
+    pending: { id: string; at: number; from: string; subject: string; why: string; kind?: string }[];
     asked: { id: string; at: number; from: string; text: string; by?: string; levelup?: string }[];
     /** 2026-12-20: important mail the agent already told the owner about (open ones) */
     /** `ask` (rule 271): what someone asks of the owner in that same message; it isn't in `asked` then */
@@ -112,11 +113,12 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
   const pend = f.mail?.pending ?? [];
   if (pend.length) {
     const newest = [...pend].sort((a, b) => b.at - a.at)[0];
+    const leave = newest.kind === "unsubscribe";
     push({
       id: `agent:mail:pending:${newest.id}`,
       about: "mail:pending",
       kindLabel: "Email agent",
-      title: pend.length === 1 ? `An email waits for your OK${newest.subject.trim() ? `: ${newest.subject.slice(0, 80)}` : ""}` : `${pend.length} emails wait for your OK`,
+      title: pend.length > 1 ? `${pendingWords(pend)} for your OK` : leave ? `Unsubscribe from ${nameOf(newest.from)}?` : `An email waits for your OK${newest.subject.trim() ? `: ${newest.subject.slice(0, 80)}` : ""}`,
       detail: pend.slice(0, 3).map((p) => `${mailTitle(p.from, p.subject, 60)} (${p.why.slice(0, 60)})`).join(" · "),
       at: newest.at,
       href: "/mail",
@@ -124,7 +126,7 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       actions:
         pend.length === 1
           ? [
-              { label: "Just this once", style: "primary", method: "POST", path: "/api/mail", body: { action: "decide", id: newest.id, yes: true } },
+              { label: leave ? "Yes, unsubscribe" : "Just this once", style: "primary", method: "POST", path: "/api/mail", body: { action: "decide", id: newest.id, yes: true } },
               ...(named(newest.from) ? [{ label: "Always for this sender", rest: true as const, method: "POST" as const, path: "/api/mail", body: { action: "decide", id: newest.id, yes: true, remember: "always" } }] : []),
               { label: "No", method: "POST", path: "/api/mail", body: { action: "decide", id: newest.id, yes: false } },
               ...(named(newest.from) ? [{ label: "Never for this sender", rest: true as const, method: "POST" as const, path: "/api/mail", body: { action: "decide", id: newest.id, yes: false, remember: "never" } }] : []),
@@ -305,6 +307,11 @@ export interface AgentDay {
 }
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
+/** Rule 367: an unsubscribe is asked about a sender, the rest about an email: "10 emails and 13 unsubscribes wait". */
+function pendingWords(pend: { kind?: string }[]): string {
+  const leave = pend.filter((p) => p.kind === "unsubscribe").length, move = pend.length - leave;
+  return `${[move ? many(move, "email", "emails") : "", leave ? many(leave, "unsubscribe", "unsubscribes") : ""].filter(Boolean).join(" and ")} ${pend.length === 1 ? "waits" : "wait"}`;
+}
 
 export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
   const lines: string[] = [];
@@ -359,7 +366,7 @@ export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
   const inv = f.mail?.invites?.length ?? 0;
   if (inv) asks.push(`${many(inv, "meeting invite", "meeting invites")} to answer`);
   const pend = f.mail?.pending.length ?? 0;
-  if (pend) asks.push(`${many(pend, "email waits", "emails wait")} for your OK`);
+  if (pend) asks.push(`${pendingWords(f.mail!.pending)} for your OK`);
   const asked = f.mail?.asked.length ?? 0;
   if (asked) asks.push(`${many(asked, "email asks", "emails ask")} something of you`);
   const watch = (f.watch ?? []).filter((c) => now - c.at <= 7 * DAY).length;

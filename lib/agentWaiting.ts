@@ -21,7 +21,7 @@ export async function gatherAgentFacts(): Promise<AgentFacts> {
       const { mailView } = await import("./mailAgent");
       const m = await mailView();
       f.mail = {
-        pending: m.pending.map((p) => ({ id: p.id, at: p.at, from: p.from, subject: p.subject, why: p.action?.why ?? "" })),
+        pending: m.pending.map((p) => ({ id: p.id, at: p.at, from: p.from, subject: p.subject, why: p.action?.why ?? "", kind: p.action?.kind })),
         asked: m.followups.filter((x) => x.kind === "asked" && x.status === "open" && !x.stranger).map((x) => ({ id: x.id, at: x.at, from: x.from, text: x.text, by: x.by, levelup: x.levelup })),
         important: m.important.map((x) => ({ id: x.id, at: x.at, from: x.from, subject: x.subject, why: x.why, levelup: x.levelup, ask: x.ask, ids: x.ids, says: x.says, went: x.went, ...(x.quiet ? { quiet: true as const } : {}), ...(x.build ? { stands: true } : {}), ...siteLine(x) })),
         invites: m.invites.filter((x) => x.status === "open").map((x) => ({ id: x.id, at: x.at, from: x.from, title: x.title, when: x.when, organizer: x.organizer?.name || x.organizer?.email, location: x.location })),

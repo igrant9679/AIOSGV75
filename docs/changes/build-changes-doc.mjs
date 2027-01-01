@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 1 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 January 2027",
-  version: "6.69",
+  version: "6.70",
 };
 
 const SUMMARY = [
@@ -47,6 +47,19 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "The email agent asks once, and your answer holds (1 Jan)",
+    intro: "26 emails waited for your OK, and many of those questions you had answered before (rule 367). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "One question per sender", date: "1 Jan", what: "16 of them asked whether to unsubscribe, about 13 senders. Now a sender is asked about once, however many emails they send, and the row says how many came." },
+      { name: "A No holds", date: "1 Jan", what: "A No to unsubscribing was forgotten with the next email. It now holds for half a year, also when you press **No to all**." },
+      { name: "After an unsubscribe", date: "1 Jan", what: "A sender gets two weeks to stop before you are asked again, and the question then says how long ago you left them. Senders you left through Clean out count too." },
+      { name: "Three times Yes is enough", date: "1 Jan", what: "Six questions were about a sender and a folder you had said Yes to 6 or 22 times and never No. After three Yeses in 90 days those emails are filed without asking; **What it did** says \"you said Yes to these before\", and **Put back** ends it. Nothing goes to Trash this way, and a mailbox on trial still asks about everything." },
+      { name: "Repaired: unsubscribed, or not yet", date: "1 Jan", what: "Some senders only let you leave on their own website. **Yes to all** counted those as done. It now says how many senders were told and how many still need you, and **What it did** has the page to press." },
+      { name: "Clearer words", date: "1 Jan", what: "The Inbox says \"2 emails and 13 unsubscribes wait for your OK\", and a single one asks \"Unsubscribe from Garden shop?\" with **Yes, unsubscribe**. On the Email page such a question begins with the sender's name." },
+      { name: "Repaired: addresses with keys in them", date: "1 Jan", what: "The list the Email page loads also carried the addresses senders are unsubscribed at, which hold a key of their own. They now stay on the machine that uses them." },
+    ],
+  },
   {
     title: "Play, view or download what a session made (1 Jan)",
     intro: "For a clip, a sound, a PDF or a Word file the Workbench only said on which machine it lies (rule 366). Built and tested on 1 January, not released yet.",
@@ -2481,6 +2494,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.70: the email agent asks once per sender, and an answer holds (rule 367)." },
   { date: "1 Jan 2027", change: "6.69: clips, sounds, PDFs and big pictures play and show in the Workbench, and any file there can be downloaded (rule 366)." },
   { date: "1 Jan 2027", change: "6.68: Codex's steps in plain words instead of raw PowerShell (rule 365)." },
   { date: "1 Jan 2027", change: "6.67: a file a session names opens in the Workbench, at its line (rule 364)." },

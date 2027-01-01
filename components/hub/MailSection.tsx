@@ -68,6 +68,20 @@ const when = (t: number) => new Date(t).toLocaleString(undefined, { month: "shor
 const PROVIDER = { gmail: "Gmail", icloud: "Apple (iCloud)", microsoft: "Microsoft (Outlook, Hotmail, Office 365)" };
 const KIND_LABEL: Record<string, string> = { filed: "Filed", trashed: "Moved to Trash", unsubscribed: "Unsubscribed", "unsubscribe-link": "Unsubscribe needs you", failed: "Couldn't", restored: "Put back", read: "Marked as read", kept: "Left in the inbox" };
 
+/** an answer that names a page only the owner can finish something on: the address is there to press */
+function Told({ text }: { text: string }) {
+  const at = /https:\/\/\S+/.exec(text);
+  if (!at) return text;
+  const url = at[0].replace(/[.,;]$/, "");
+  return (
+    <>
+      {text.slice(0, at.index)}
+      <a className="underline" href={url} target="_blank" rel="noreferrer noopener">open it</a>
+      {text.slice(at.index + url.length).replace(/^(?= |$)/, ".")}
+    </>
+  );
+}
+
 async function post(body: unknown) {
   const j = await readAnswer(fetch("/api/mail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), "the email agent");
   if (typeof j.error === "string") throw new Error(j.error);
@@ -205,7 +219,7 @@ export default function MailSection() {
           <SmallButton disabled={busy === "run" || !v?.accounts?.length} onClick={() => void run("run", { action: "run" }, (j) => `Read ${j.read}, did ${j.acted}, ${j.important ? `${j.important} important, ` : ""}${j.looks ? `${j.looks} to look at, ` : ""}${j.asked} waiting for you.${j.more ? " There is more new mail: the next passes go on from there." : ""}${(j.errors as string[])?.length ? ` ${(j.errors as string[]).join("; ")}` : ""}`)}>
             {busy === "run" ? "Reading…" : "Check now"}
           </SmallButton>
-          {msg && <span className="min-w-0 text-[12px] text-ink [overflow-wrap:anywhere]">{msg}</span>}
+          {msg && <span className="min-w-0 text-[12px] text-ink [overflow-wrap:anywhere]"><Told text={msg} /></span>}
         </div>
         {v?.error && <p className="text-[12px]" style={{ color: "var(--ac-rose)" }}>{v.error}</p>}
       </div>
@@ -436,8 +450,13 @@ export default function MailSection() {
                 </p>
                 <p className="truncate font-mono text-[11px] text-ink-faint">
                   {when(a.at)} · {addr(a.from)} · {name(a.account)} · {a.how === "auto" ? "by itself" : a.how === "rule" ? "by your rule" : "you said yes"}
-                  {a.detail ? ` · ${a.detail.replace(/^your rule: /, "")}` : ""}
+                  {a.detail && a.kind !== "unsubscribe-link" ? ` · ${a.detail.replace(/^your rule: /, "")}` : ""}
                 </p>
+                {a.kind === "unsubscribe-link" && a.detail?.startsWith("https://") && (
+                  <p className="text-[12px] text-ink-dim">
+                    This sender only lets you leave on its own page: <a className="underline" href={a.detail} target="_blank" rel="noreferrer noopener">open it</a>.
+                  </p>
+                )}
                 {a.ought && <p className="text-[12px]" style={{ color: "var(--ac-amber)" }}>{a.ought}</p>}
                 {a.kind !== "restored" && (
                   <div className="mt-1 flex flex-wrap gap-2">

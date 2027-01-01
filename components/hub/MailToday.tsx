@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { groupPending, type PendingGroup } from "@/lib/mailRules";
+import { groupPending, senderName, type PendingGroup } from "@/lib/mailRules";
+import { yesSays } from "@/lib/mailAskRules";
 import { spanWords } from "@/lib/mailMatterRules";
 import FolderPicker, { useMailFolders, type FolderLists } from "./FolderPicker";
 import type { SiteLook } from "@/lib/siteLookRules";
@@ -12,7 +13,7 @@ import { SmallButton } from "./SessionPanel";
 
 export type MailTroubleRow = { id: string; label: string; since: number; error: string; signIn: boolean };
 export type Look = { id: string; at: number; account: string; from: string; subject: string; kind: "failed" | "unknown" | "unsorted"; why: string; /** rule 338 */ build?: BuildStands; /** rule 355 */ site?: SiteLook; times?: number };
-export type Pending = { id: string; at: number; account: string; from: string; subject: string; action: { kind: string; folder?: string; why: string }; trial?: boolean };
+export type Pending = { id: string; at: number; account: string; from: string; subject: string; action: { kind: string; folder?: string; why: string }; trial?: boolean; /** how many emails of this sender ask the same (rule 367) */ times?: number };
 type Run = (key: string, body: unknown, done?: (j: Record<string, unknown>) => string) => Promise<Record<string, unknown> | undefined>;
 interface Common {
   busy: string | null;
@@ -27,6 +28,9 @@ export const addr = (from: string) => (/<([^>]+)>/.exec(from)?.[1] ?? from).trim
 const named = (from: string) => addr(from).includes("@");
 const said = (j: Record<string, unknown>) => String(j.said ?? "Done.");
 const emails = (n: number) => `${n} email${n === 1 ? "" : "s"}`;
+/** an unsubscribe is about a sender, everything else about an email (rule 367) */
+const countSenders = (n: number) => `${n} sender${n === 1 ? "" : "s"}`;
+const leaving = (l: Pending[]) => l.every((p) => p.action.kind === "unsubscribe");
 
 export function MailTroubles({ list, open }: { list: MailTroubleRow[]; open: () => void }) {
   return (
@@ -224,7 +228,7 @@ export function MailPending({ list, busy, run, name, makeRule, post, reload, say
 
   /** one answer for many: 25 at a time, so a big group shows how far it is */
   const answer = async (key: string, items: Pending[], yes: boolean, folder?: string) => {
-    let done = 0, gone = 0, failed = 0, last = "";
+    let done = 0, gone = 0, failed = 0, left = 0, links = 0, last = "";
     try {
       for (let i = 0; i < items.length; i += 25) {
         setDoing(`${key}|${i} of ${items.length}`);
@@ -232,11 +236,13 @@ export function MailPending({ list, busy, run, name, makeRule, post, reload, say
         done += Number(j.done ?? 0);
         gone += Number(j.gone ?? 0);
         failed += Number(j.failed ?? 0);
+        left += Number(j.left ?? 0);
+        links += Number(j.links ?? 0);
         if (Number(j.failed ?? 0)) last = String(j.said ?? "");
       }
-      say(!yes ? `Left ${emails(done)} in the inbox.` : `${folder ? `${emails(done)} moved to ${folder}.` : `${emails(done)} done.`}${gone ? ` ${emails(gone)} you had already moved or deleted.` : ""}${failed ? ` ${failed} still wait: ${last}` : ""}`);
+      say(!yes ? (leaving(items) ? `You stay subscribed to ${countSenders(done)}, and aren't asked about ${done === 1 ? "it" : "them"} again for half a year.` : `Left ${emails(done)} in the inbox.`) : `${yesSays({ done, left, links }, folder)}${gone ? ` ${emails(gone)} you had already moved or deleted.` : ""}${failed ? ` ${failed} still wait: ${last}` : ""}`);
     } catch (e) {
-      say(`${done ? `${emails(done)} done, then: ` : ""}${(e as Error).message}`);
+      say(`${done ? `${yesSays({ done, left, links }, folder)} Then: ` : ""}${(e as Error).message}`);
     } finally {
       setDoing(null);
       reload();
@@ -248,13 +254,13 @@ export function MailPending({ list, busy, run, name, makeRule, post, reload, say
   const one = (p: Pending) => (
     <MailRow
       key={p.id}
-      meta={`${addr(p.from)} · ${name(p.account)} · ${p.action.why}${p.trial ? " · trial: it would have done this by itself" : ""}`}
+      meta={`${(p.action.kind === "unsubscribe" ? [(p.times ?? 1) > 1 ? `${emails(p.times!)} from them` : p.action.why, addr(p.from), name(p.account)] : [addr(p.from), name(p.account), p.action.why]).join(" · ")}${p.trial ? " · trial: it would have done this by itself" : ""}`}
       main={
         <>
-          <SmallButton disabled={busy === p.id} title="Do it for this email only" onClick={() => void run(p.id, { action: "decide", id: p.id, yes: true }, said)}>
+          <SmallButton disabled={busy === p.id} title={p.action.kind === "unsubscribe" ? "Unsubscribe from this sender" : "Do it for this email only"} onClick={() => void run(p.id, { action: "decide", id: p.id, yes: true }, said)}>
             Yes
           </SmallButton>
-          <SmallButton disabled={busy === `n${p.id}`} onClick={() => void run(`n${p.id}`, { action: "decide", id: p.id, yes: false }, () => "Left as it is.")}>No</SmallButton>
+          <SmallButton disabled={busy === `n${p.id}`} title={p.action.kind === "unsubscribe" ? "Stay subscribed: you aren't asked about this sender again for half a year" : undefined} onClick={() => void run(`n${p.id}`, { action: "decide", id: p.id, yes: false }, said)}>No</SmallButton>
         </>
       }
       rest={
@@ -290,7 +296,7 @@ export function MailPending({ list, busy, run, name, makeRule, post, reload, say
       }
     >
       <p className="line-clamp-2 text-[13px] text-ink">
-        <b>{what(p.action)}</b> · {p.subject || "(no subject)"}
+        <b>{p.action.kind === "unsubscribe" && named(p.from) ? `Unsubscribe from ${senderName(p.from)}` : what(p.action)}</b> · {p.subject || "(no subject)"}
       </p>
     </MailRow>
   );
@@ -304,7 +310,7 @@ export function MailPending({ list, busy, run, name, makeRule, post, reload, say
         <div className="flex flex-col gap-x-3 gap-y-1.5 px-4 py-2.5 sm:flex-row sm:items-center">
           <div className="min-w-0 flex-1">
             <p className="text-[13px] text-ink">
-              <b>{what({ kind: g.kind, folder: g.folder })}</b> · {emails(g.items.length)}
+              <b>{what({ kind: g.kind, folder: g.folder })}</b> · {g.kind === "unsubscribe" ? countSenders(g.items.length) : emails(g.items.length)}
             </p>
             <p className={`font-mono text-[11px] leading-4 text-ink-faint [overflow-wrap:anywhere] ${shown ? "" : "line-clamp-2"}`}>
               {name(g.account)} · {senders.slice(0, 3).join(", ")}

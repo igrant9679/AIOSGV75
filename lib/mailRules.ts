@@ -750,7 +750,8 @@ export function dayOf(s: string | undefined, mailDate: number): string | null {
   if (!yy && d.getTime() < base.getTime() - 60 * 86_400_000) d = new Date(++y, mi, Number(dd));
   return d.getMonth() === mi ? dayStr(d) : null;
 }
-const senderName = (from: string) => (/^\s*"?([^"<]+?)"?\s*</.exec(from)?.[1] ?? domainOf(addressOf(from))).trim();
+/** who an email is from, by name; without one, the domain it came from */
+export const senderName = (from: string) => (/^\s*"?([^"<]+?)"?\s*</.exec(from)?.[1] ?? domainOf(addressOf(from))).trim();
 
 /** One row of LevelUp's Money → "From your email". */
 export interface MoneyRow {
