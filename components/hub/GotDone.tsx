@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { newSince, sinceSay, type DoneGroup, type DoneLine, type GotDone as Done } from "@/lib/gotDoneRules";
+import { countOf, newSince, sinceSay, type DoneGroup, type DoneLine, type GotDone as Done } from "@/lib/gotDoneRules";
 import { glyphOf } from "@/lib/glyphRules";
 import { sessionHref } from "@/lib/sessionAddress";
 import FewFirst from "../ui/FewFirst";
@@ -105,7 +105,7 @@ function Group({ g, since, few }: { g: DoneGroup; since: number; few: number }) 
           ) : (
             name
           )}
-          <span className="block truncate text-[12px] text-ink-faint">{[g.machine, g.on ? "still at work" : "", `${g.lines.length} done`, fresh && fresh < g.lines.length ? `${fresh} new` : ""].filter(Boolean).join(" · ")}</span>
+          <span className="block truncate text-[12px] text-ink-faint">{[g.machine, g.on ? "still at work" : "", `${countOf(g.lines)} done`, fresh && fresh < countOf(g.lines) ? `${fresh} new` : ""].filter(Boolean).join(" · ")}</span>
         </div>
       </div>
       <ul className="done-lines">
@@ -123,7 +123,7 @@ function Line({ l, isNew }: { l: DoneLine; isNew: boolean }) {
         <span className="break-words">{l.text}</span>
         {l.steps && (
           <details className="text-[12px] text-ink-dim">
-            <summary className="min-h-[28px] w-fit cursor-pointer py-1 text-ink-faint">in {l.steps.length} parts</summary>
+            <summary className="min-h-[28px] w-fit cursor-pointer py-1 text-ink-faint">{partsSay(l.steps.length, l.n)}</summary>
             <ul className="flex flex-col gap-0.5 pb-1">
               {l.steps.map((s, i) => (
                 <li key={i} className="break-words">
@@ -137,6 +137,8 @@ function Line({ l, isNew }: { l: DoneLine; isNew: boolean }) {
     </li>
   );
 }
+
+const partsSay = (shown: number, all = shown) => (all > shown ? `in ${all} parts; the last ${shown}` : `in ${shown} parts`);
 
 const When = ({ at, isNew }: { at: number; isNew: boolean }) => (
   <span className="done-when" data-new={isNew ? "" : undefined} title={`${new Date(at).toLocaleString()}${isNew ? " · new since you were last here" : ""}`}>

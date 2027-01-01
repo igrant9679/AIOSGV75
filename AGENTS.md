@@ -6031,7 +6031,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       (components/ui/FewFirst.tsx). What is set up once per thing stands behind **Settings** on its card, with one line of how it stands (a stream).
     - An empty stage, band or box is not drawn; a page with nothing at all says so once (`Nothing`, rule 322).
     - Schedule shows **The week ahead** (lib/scheduleWeekRules.ts, components/hub/WeekAhead.tsx): a line for each of seven days, a dot where something runs,
-      counted on from `nextRun` in the reader's own hours. What runs every hour is named once, not as 24 dots.
+      counted on from `nextRun` in the reader's own hours. What runs every hour is named once, not as 24 dots. A run whose time has been says what became
+      of it (`went`: ran, failed, at it, waits), never just a tick because it was tried. Which days are weekdays is judged on its own machine's clock.
+    - What went wrong never stands only inside something folded: a posted update whose emails didn't all go is said at the top of Teams updates.
     Tests: scripts/test-page-openings.mjs (a new page with a long explanation fails there), scripts/test-schedule-week.mjs.
 345. **The Hub says what got done, in the sessions' own words.** (2027-01-01. Three sessions on Autopilot had finished 51 things in a day, each with a
     plain line of its own; the Hub said "Done, last day: 3" and gave half its height to questions of one to two weeks ago.)
@@ -6040,7 +6042,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       Stop. Each machine keeps an ended run for a day. Runs are the owner's; anybody else gets what the Board shows them as finished.
     - GET /api/board?done=1 is the last 24 hours; the Inbox's brief has one line a session (`brief.did`), and what stands there isn't under Finished too.
       The figure at the top of the Hub is the `total` of the same answer: never counted a second way.
-    - What comes by itself (updates, daily reports) is one line at the end, not work that got done.
+    - What comes by itself (updates, daily reports) is one line at the end, not work that got done. Nor is a read-only look (`finishedOf` in lib/gotDone.ts).
+    - A turn counts for what it committed (`countOf`, `made`), while it runs and once it is over; otherwise the figure falls when a long turn ends. What a
+      session answered after its run was over is a line too. The brief lists six sessions and counts them all (`didMore`).
     - "New since you were last here" is this browser's own memory (components/hub/useLooked.ts, by network and person). Half an hour without a touch ends
       a visit, so a page left open all night has the night to tell.
     - Recent questions: those of the last two days, and never fewer than three; the search and the filters come with **Search**.

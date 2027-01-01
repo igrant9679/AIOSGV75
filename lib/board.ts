@@ -392,7 +392,7 @@ export async function buildBoard(): Promise<Board> {
 
   for (const r of snap.runs ?? []) {
     const state: BoardState = r.status === "awaiting_approval" ? "waiting" : r.status === "done" ? "done" : r.status === "failed" || r.status === "stopped" ? "failed" : r.status === "paused" ? "pending" : "running";
-    items.push({ id: `run:${r.id}`, kind: "run", kindLabel: "Project run", title: r.title, detail: `${r.done} of ${r.tasks} steps done · ${r.status.replace("_", " ")}`, state, machine: r.machine, href: "/runs", actions: r.status === "awaiting_approval" ? [{ label: "Approve the plan", style: "primary", method: "POST", path: "/api/runs", body: { action: "approve", id: r.id } }, { label: "Reject", style: "danger", method: "POST", path: "/api/runs", body: { action: "reject", id: r.id } }] : undefined });
+    items.push({ id: `run:${r.id}`, kind: "run", kindLabel: "Project run", title: r.title, detail: `${r.done} of ${r.tasks} steps done · ${r.status.replace("_", " ")}`, state, machine: r.machine, at: r.at, href: "/runs", actions: r.status === "awaiting_approval" ? [{ label: "Approve the plan", style: "primary", method: "POST", path: "/api/runs", body: { action: "approve", id: r.id } }, { label: "Reject", style: "danger", method: "POST", path: "/api/runs", body: { action: "reject", id: r.id } }] : undefined });
   }
   // rule 183: project reports written in the last day and a half (the Work home writes the scheduled ones)
   try {
@@ -400,7 +400,7 @@ export async function buildBoard(): Promise<Board> {
     items.push(...reportBoardItems(await reportsP, Date.now(), undefined, (id) => snoozeHolds(id, snoozes)));
   } catch {}
 
-  for (const m of snap.missions ?? []) items.push({ id: `mission:${m.id}`, kind: "mission", kindLabel: "Mission", title: m.title, detail: m.strategy, state: m.status === "running" ? "running" : m.status === "error" || m.status === "failed" ? "failed" : "done", href: "/missions" });
+  for (const m of snap.missions ?? []) items.push({ id: `mission:${m.id}`, kind: "mission", kindLabel: "Mission", title: m.title, detail: m.strategy, state: m.status === "running" ? "running" : m.status === "error" || m.status === "failed" ? "failed" : "done", at: m.at, href: "/missions" });
 
   // session jobs: this machine's list (what it started and what it was asked to run)
   try {

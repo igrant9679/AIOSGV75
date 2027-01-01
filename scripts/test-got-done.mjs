@@ -2,8 +2,10 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 registerHooks({ resolve: (s, c, next) => next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c) });
-const { doneSay, gotDone, lastDay, looked, newSince, opens, plainLine, sinceSay, VISIT_GAP_MS } = await import("../lib/gotDoneRules.ts");
+const { countOf, doneSay, gotDone, lastDay, looked, newSince, opens, plainLine, sinceSay, VISIT_GAP_MS } = await import("../lib/gotDoneRules.ts");
 const { briefFrom, briefNote } = await import("../lib/inboxRules.ts");
+const { finishedOf } = await import("../lib/gotDone.ts");
+const { didParts } = await import("../lib/autopilotRules.ts");
 
 const now = new Date(2027, 0, 5, 8, 30).getTime();
 const h = 3600e3;
@@ -25,7 +27,13 @@ const reply = { id: "job:1", kind: "job", kindLabel: "Reply", title: "Price list
   assert.deepEqual(d.groups[0].lines.map((l) => l.text), ["The till says what is missing", "Six pages load twice as fast.", "The basket keeps what people put in it (rule 12)."], "newest first, on one line, without the rule at the end");
   assert.deepEqual(d.groups[0].lines.map((l) => l.steps?.length ?? 0), [0, 4, 0], "the parts of a long turn only");
   assert.deepEqual(d.groups[0].lines[1].steps[0], "Home");
-  assert.equal(d.total, 4);
+  assert.equal(d.total, 8, "a turn of four parts is four things, and one of two parts two");
+  const over = { ...shop, sofar: undefined, did: [...shop.did, { turn: 4, at: now, text: "The till.", steps: ["The till says what is missing"] }] };
+  assert.equal(lastDay([over], [reply], now).total, d.total, "and when the turn is over it is still as many");
+  const many = Array.from({ length: 20 }, (_, i) => ({ text: `Part ${i + 1}` }));
+  assert.deepEqual([didParts(many).steps.length, didParts(many).made, didParts(many).steps.at(-1), didParts(many.slice(0, 3)).made, didParts([])], [12, 20, "Part 20", undefined, {}]);
+  const [big] = lastDay([{ ...shop, sofar: undefined, did: [{ turn: 1, at: now - h, text: "A long turn.", ...didParts(many) }] }], [], now).groups;
+  assert.deepEqual([countOf(big.lines), big.lines[0].steps.length], [20, 12], "also of a very long one, of which the newest dozen is kept");
   console.log("ok - a block for each session, its lines newest first");
 }
 {
@@ -37,6 +45,12 @@ const reply = { id: "job:1", kind: "job", kindLabel: "Reply", title: "Price list
   assert.equal(lastDay([{ ...shop, quiet: now - 20 * 60e3 }], [], now).groups[0].on, false, "whether it still works isn't known while its machine is silent");
   const [g] = lastDay([ended], [], now).groups;
   assert.deepEqual([g.on, g.lines.length], [false, 1], "a run that was stopped keeps what it got done");
+  const later = { ...old, id: "job:4", answer: "The sign is blue now.", at: now - 3 * h };
+  assert.deepEqual(lastDay([ended], [later], now).groups[0].lines.map((l) => l.text), ["The sign is blue now.", "The sign over the door."], "what it did for the owner after the run was over is there as well");
+  assert.equal(lastDay([shop], [{ ...later, at: now }], now).groups[0].lines.length, 3, "while it is on Autopilot its own turns say it");
+  assert.equal(lastDay([ended], [{ ...later, answer: undefined, detail: undefined }], now).other.length, 0);
+  const alone = lastDay([], [{ id: "pilot-done:PC2:ap-2", kindLabel: "Autopilot finished", title: "Garden gate", state: "done", at: now - h, href: "/session?key=claude%3Agate", detail: "After 3 turns." }], now);
+  assert.deepEqual([alone.groups.length, alone.other.map((o) => o.title), alone.total], [0, ["Garden gate"], 1], "a run whose lines aren't known is there by its name");
   console.log("ok - one session, one block, whatever runs it had, also when it was stopped");
 }
 {
@@ -56,6 +70,20 @@ const reply = { id: "job:1", kind: "job", kindLabel: "Reply", title: "Price list
   assert.deepEqual(lastDay([], [], now), { groups: [], other: [], upkeep: [], total: 0 });
   assert.equal(lastDay([pilot("ap-new")], [], now).total, 0, "a run that has nothing to tell yet is no empty block");
   console.log("ok - what has no words of its own by its title, what comes by itself apart, an offer isn't work done");
+}
+{
+  // the Board folds for reading: here each answer counts, a look doesn't, and the same thing on three machines is one
+  const job = (id, title, more = {}) => ({ id, kind: "job", kindLabel: "Reply", title, state: "done", at: now - h, ...more });
+  const list = [
+    job("a", "Price list", { sessionKey: "claude:list", answer: "Done." }),
+    job("b", "Price list", { sessionKey: "claude:list", answer: "And shorter.", at: now - 2 * h }),
+    job("c", "Shop totals (read only)", { sessionKey: "claude:look", answer: "I looked." }),
+    ...["PC1", "PC2", "PC3"].map((m) => ({ id: m, kind: "work", kindLabel: "Work", title: "Water the ferns", state: "done", at: now - h, machine: m })),
+    job("d", "Still at it", { state: "running" }),
+  ];
+  const d = lastDay([], finishedOf(list), now);
+  assert.deepEqual([d.groups.map((g) => [g.title, g.lines.length]), d.other.map((o) => o.title), d.total], [[["Price list", 2]], ["Water the ferns (on 3 machines)"], 3]);
+  console.log("ok - each answer, no looks, and one thing on several machines once");
 }
 {
   const twice = pilot("ap-two", { did: [{ turn: 1, at: now - 3 * h, text: "All tests pass." }, { turn: 2, at: now - 2 * h, text: "All tests pass." }] });
@@ -96,10 +124,14 @@ const reply = { id: "job:1", kind: "job", kindLabel: "Reply", title: "Price list
   // the brief: the same lines, one a session
   const items = [{ id: "pilot:1", kindLabel: "On Autopilot", title: "Garden shop", state: "running", at: now }, reply, { id: "w", kindLabel: "Work", title: "Water the ferns", state: "done", at: now - h }, { ...reply, id: "job:3", sessionKey: shop.key, title: "Garden shop" }];
   const b = briefFrom({ items }, now, undefined, (from) => doneSay(gotDone([shop], items, from)));
-  assert.deepEqual(b.did.map((d) => [d.title, d.n, d.text]), [["Garden shop", 3, "The till says what is missing"], ["Price list", 1, "The list is in the folder. It has 40 rows. Ask me for a shorter one."]]);
+  assert.deepEqual(b.did.map((d) => [d.title, d.n, d.text]), [["Garden shop", 7, "The till says what is missing"], ["Price list", 1, "The list is in the folder. It has 40 rows. Ask me for a shorter one."]]);
   assert.deepEqual(b.finished.map((f) => f.title), ["Water the ferns"], "what stands there isn't under Finished as well");
-  assert.match(b.line, /^Nothing is waiting on you · 5 things got done · 1 running now\.$/);
-  assert.match(briefNote(b).body, /5 things got done/);
+  assert.match(b.line, /^Nothing is waiting on you · 9 things got done · 1 running now\.$/);
+  assert.match(briefNote(b).body, /9 things got done/);
+  const eight = Array.from({ length: 8 }, (_, i) => pilot(`ap-n${i}`, { did: [{ turn: 1, at: now - (i + 1) * 60e3, text: `Bed ${i}.` }] }));
+  const long = briefFrom({ items }, now, undefined, (from) => doneSay(gotDone(eight, items, from)));
+  assert.deepEqual([long.did.length, long.didMore], [6, { sessions: 4, n: 4 }], "six are listed, all are counted");
+  assert.match(long.line, /11 things got done/);
   const plain = briefFrom({ items }, now);
   assert.deepEqual([plain.did, plain.finishedCount], [undefined, 3], "without the lines it is as it was");
   console.log("ok - the brief says what each session got done, and nothing twice");

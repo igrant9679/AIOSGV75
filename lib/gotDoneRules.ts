@@ -10,6 +10,8 @@ import type { PilotView } from "./autopilotViewRules";
 
 const DAY = 24 * 3600e3;
 const PARTS_FROM = 4;
+/** Autopilot's own turns are replies on the Board too, and end a moment after their line was written */
+const SAME_TURN = 2 * 60e3;
 
 /** What this reads of a Board item. */
 export interface DoneItem {
@@ -32,7 +34,10 @@ export interface DoneLine {
   text: string;
   /** the parts of a long turn: its one line can't name them all (a turn of two or three parts says them itself) */
   steps?: string[];
+  /** how many things it stands for, when that is more than one: a turn counts as much once it is over as it did while it ran */
+  n?: number;
 }
+export const countOf = (lines: { n?: number }[]): number => lines.reduce((sum, l) => sum + (l.n ?? 1), 0);
 export interface DoneGroup {
   id: string;
   /** the session, when it is one that can be opened */
@@ -50,7 +55,7 @@ export interface GotDone {
   other: { id: string; at: number; title: string; machine?: string; href?: string }[];
   /** what matters only when it fails, in a few words each */
   upkeep: string[];
-  /** lines of the groups and the others together */
+  /** all of it: what the lines of the groups stand for, and the others */
   total: number;
 }
 
@@ -77,7 +82,7 @@ export function opens(text: string, max = 220): string {
 }
 
 /** The session an item is about: named by the item, or by the address it opens. */
-function keyOf(i: DoneItem): string | undefined {
+export function keyOf(i: Pick<DoneItem, "sessionKey" | "href">): string | undefined {
   const k = i.sessionKey ?? /[?&](?:key|session)=([^&#]+)/.exec(i.href ?? "")?.[1];
   if (!k) return undefined;
   try {
@@ -87,13 +92,18 @@ function keyOf(i: DoneItem): string | undefined {
   }
 }
 
+const newest = (g: DoneGroup): number => Math.max(...g.lines.map((l) => l.at));
+
 /** What was finished since `since`: a block for each session, the one that finished something last on top. */
 export function gotDone(runs: DoneRun[], items: DoneItem[], since: number): GotDone {
   const groups = new Map<string, DoneGroup>();
   for (const p of runs) {
     const lines: DoneLine[] = [
       ...(p.sofar?.steps ?? []).map((s) => ({ at: s.at, text: plainLine(s.text) })),
-      ...p.did.map((d) => ({ at: d.at, text: plainLine(d.text), ...((d.steps?.length ?? 0) >= PARTS_FROM ? { steps: d.steps!.map(plainLine) } : {}) })),
+      ...p.did.map((d) => {
+        const n = d.made ?? (d.steps?.length || 1);
+        return { at: d.at, text: plainLine(d.text), ...((d.steps?.length ?? 0) >= PARTS_FROM ? { steps: d.steps!.map(plainLine) } : {}), ...(n > 1 ? { n } : {}) };
+      }),
     ].filter((l) => l.text && l.at >= since);
     if (!lines.length) continue;
     const id = p.key ?? p.id;
@@ -107,27 +117,33 @@ export function gotDone(runs: DoneRun[], items: DoneItem[], since: number): GotD
   const other: GotDone["other"] = [];
   const upkeep: string[] = [];
   for (const i of items) {
-    // an offered next step stands with the finished work on the Board, but it isn't something that got done; a run that ended has its own lines
-    if (i.state !== "done" || /^(?:next|pilot-done):/.test(i.id) || !i.at || i.at < since) continue;
+    // an offered next step stands with the finished work on the Board, but it isn't something that got done
+    if (i.state !== "done" || i.id.startsWith("next:") || !i.at || i.at < since) continue;
     if (UPKEEP.has(i.kindLabel)) {
       upkeep.push(i.title);
       continue;
     }
     const key = keyOf(i);
+    const run = key ? groups.get(key) : undefined;
+    const ended = i.id.startsWith("pilot-done:");
+    if (run && ended) continue; // its own lines say it
     const text = opens(i.answer ?? i.detail ?? "");
-    if (!key || !text) {
+    if (run) {
+      // while it is on Autopilot its turns say what got done; an answer it gave the owner after the run was over is one more thing
+      if (!run.on && text && i.at > newest(run) + SAME_TURN) run.lines.push({ at: i.at, text });
+      continue;
+    }
+    if (!key || !text || ended) {
       other.push({ id: i.id, at: i.at, title: i.title, ...(i.machine ? { machine: i.machine } : {}), ...(i.href ? { href: i.href } : {}) });
       continue;
     }
-    // a session on Autopilot has said it in its own lines; what it answered before them is old by now
-    if (groups.has(key)) continue;
     const said = groups.get(`said:${key}`);
     if (said) said.lines.push({ at: i.at, text });
     else groups.set(`said:${key}`, { id: `said:${key}`, key, title: i.title, ...(i.machine ? { machine: i.machine } : {}), on: false, lines: [{ at: i.at, text }] });
   }
   for (const g of groups.values()) g.lines = sameOnce(g.lines.sort((a, b) => b.at - a.at));
   const list = [...groups.values()].sort((a, b) => b.lines[0].at - a.lines[0].at);
-  return { groups: list, other: other.sort((a, b) => b.at - a.at), upkeep, total: list.reduce((n, g) => n + g.lines.length, 0) + other.length };
+  return { groups: list, other: other.sort((a, b) => b.at - a.at), upkeep, total: countOf(list.flatMap((g) => g.lines)) + other.length };
 }
 
 /** The same words twice are one line, at the later time. */
@@ -159,7 +175,7 @@ export function looked(kept: unknown, now: number): Looked {
 }
 
 /** What is newer than the last visit; 0 on a first one. */
-export const newSince = (lines: { at: number }[], since: number): number => (since ? lines.filter((l) => l.at > since).length : 0);
+export const newSince = (lines: { at: number; n?: number }[], since: number): number => (since ? countOf(lines.filter((l) => l.at > since)) : 0);
 
 /** "at 9:12 PM", "yesterday at 11:40 PM", "on Tuesday at 8:05 AM", on this browser's clock. */
 export function sinceSay(since: number, now: number): string {
@@ -175,7 +191,7 @@ export function sinceSay(since: number, now: number): string {
   return `${back < 7 ? `on ${d.toLocaleDateString("en-US", { weekday: "long" })}` : `on ${d.toLocaleDateString("en-US", { month: "long", day: "numeric" })}`} at ${time}`;
 }
 
-/** For the brief: one line a session, its newest words and how many it has. */
+/** For the brief: one line a session, its newest words and how many things they stand for. Every session: the brief counts them all and shows a few. */
 export interface DoneSay {
   title: string;
   machine?: string;
@@ -183,4 +199,4 @@ export interface DoneSay {
   n: number;
   text: string;
 }
-export const doneSay = (d: GotDone, max = 6): DoneSay[] => d.groups.slice(0, max).map((g) => ({ title: g.title, ...(g.machine ? { machine: g.machine } : {}), ...(g.key ? { key: g.key } : {}), n: g.lines.length, text: g.lines[0].text }));
+export const doneSay = (d: GotDone): DoneSay[] => d.groups.map((g) => ({ title: g.title, ...(g.machine ? { machine: g.machine } : {}), ...(g.key ? { key: g.key } : {}), n: countOf(g.lines), text: g.lines[0].text }));

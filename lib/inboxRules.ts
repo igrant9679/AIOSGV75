@@ -62,6 +62,8 @@ export interface Brief {
   finishedCount: number;
   /** rule 345: what sessions got done, in their own words: one line each, the newest, and how many there are */
   did?: { title: string; machine?: string; key?: string; n: number; text: string }[];
+  /** …and the sessions that aren't listed there any more */
+  didMore?: { sessions: number; n: number };
   /** updates, checks and setup changes that finished: counted, not listed */
   upkeep: number;
   failed: BriefLine[];
@@ -156,6 +158,7 @@ export function foldBoard<B extends { items: InboxItem[]; counts: Record<InboxIt
 }
 
 const BRIEF_HOURS = 16;
+const BRIEF_SESSIONS = 6;
 /** housekeeping: it matters when it fails, not when it works */
 const UPKEEP = new Set(["Update", "Check", "Setup change"]);
 const tidy = (t: string) => (/^You are reviewing changes another coding session made/.test(t) ? "Second opinion on the changes" : t);
@@ -187,7 +190,7 @@ export function briefFrom(board: { items: InboxItem[]; machines?: { label: strin
   if (failed.length) parts.push(`${failed.length} didn't finish`);
   if (running) parts.push(`${running} running now`);
   if (down.length) parts.push(`${down.length === 1 ? `${down[0]} is` : `${down.length} machines are`} off`);
-  return { since, line: `${parts.join(" · ")}.`, waiting, running, finished: finished.slice(0, 12).map(line), finishedCount: finished.length, ...(did.length ? { did } : {}), upkeep, failed: failed.slice(0, 8).map(line), failedCount: failed.length, machinesUp: ms.length - down.length, machines: ms.length, machinesDown: down, yours: board.yours ?? 0 };
+  return { since, line: `${parts.join(" · ")}.`, waiting, running, finished: finished.slice(0, 12).map(line), finishedCount: finished.length, ...(did.length ? { did: did.slice(0, BRIEF_SESSIONS) } : {}), ...(did.length > BRIEF_SESSIONS ? { didMore: { sessions: did.length - BRIEF_SESSIONS, n: did.slice(BRIEF_SESSIONS).reduce((n, d) => n + d.n, 0) } } : {}), upkeep, failed: failed.slice(0, 8).map(line), failedCount: failed.length, machinesUp: ms.length - down.length, machines: ms.length, machinesDown: down, yours: board.yours ?? 0 };
 }
 
 /**

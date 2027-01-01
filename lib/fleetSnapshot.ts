@@ -214,9 +214,9 @@ export async function buildSnapshot(opts: { peers?: boolean; quick?: boolean } =
     failedLast24h: jobs.filter((j) => j.status === "error" && !/^stopped\b/i.test(String(j.error ?? "")) && Date.now() - (j.finishedAt ?? j.createdAt ?? 0) < 24 * 3600e3).slice(0, 20).map((j) => ({ id: j.id, mode: j.mode, machine: j.hostLabel, error: String(j.error ?? "").slice(0, 160) })),
   };
   const runs: Any[] = (await runsP) ?? [];
-  snap.runs = runs.filter((r) => !["done", "failed", "stopped"].includes(r.status) || Date.now() - (r.updatedAt ?? 0) < 3 * 24 * 3600e3).map((r) => ({ id: r.id, title: r.title, status: r.status, machine: r.hostLabel, tasks: (r.tasks ?? []).length, done: (r.tasks ?? []).filter((t: Any) => t.status === "done").length }));
+  snap.runs = runs.filter((r) => !["done", "failed", "stopped"].includes(r.status) || Date.now() - (r.updatedAt ?? 0) < 3 * 24 * 3600e3).map((r) => ({ id: r.id, title: r.title, status: r.status, machine: r.hostLabel, tasks: (r.tasks ?? []).length, done: (r.tasks ?? []).filter((t: Any) => t.status === "done").length, at: r.updatedAt }));
   const missions: Any[] = (await missionsP) ?? [];
-  snap.missions = missions.filter((m) => m.status === "running" || Date.now() - (m.createdAt ?? 0) < 24 * 3600e3).slice(0, 15).map((m) => ({ id: m.id, title: String(m.title ?? m.prompt ?? "").slice(0, 100), status: m.status, strategy: m.strategy }));
+  snap.missions = missions.filter((m) => m.status === "running" || Date.now() - (m.createdAt ?? 0) < 24 * 3600e3).slice(0, 15).map((m) => ({ id: m.id, title: String(m.title ?? m.prompt ?? "").slice(0, 100), status: m.status, strategy: m.strategy, at: m.finishedAt ?? m.createdAt }));
   const approvals: Any[] = (await approvalsP) ?? [];
   snap.approvals = approvals.filter((a) => a.status === "pending").map((a) => ({ id: a.id, kind: a.kind, source: a.source, ageMinutes: Math.round((Date.now() - a.ts) / 60000), what: String(a.payload ?? "").slice(0, 200) }));
   const perms: Any = await permsP;
