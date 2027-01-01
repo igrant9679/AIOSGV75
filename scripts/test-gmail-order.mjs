@@ -440,7 +440,7 @@ const tick = async () => {
 
 // 11. rule 354: an all-clear is never an alarm, whoever was quicker and whatever the sorter made of it
 {
-  const phone = (told) => told.filter((t) => t[0] === "phone").map((t) => t.slice(1));
+  const phone = (told) => told.filter((t) => t[0] === "phone" && !/keeps going down/.test(t[1])).map((t) => t.slice(1)); // that one is part 13
   const open = async () => (await agent.mailView()).important.filter((x) => !x.subject.includes("#1056")).map((x) => x.subject);
   const overs = async (n) => (await agent.mailView()).over.filter((x) => x.subject.includes(`#${n}`));
   const sorter = W.answers;
@@ -658,21 +658,62 @@ const tick = async () => {
   assert.deepEqual(habit(told), []);
   assert.ok(told.some((t) => t[1] === "Important email · Home"));
   let v = await agent.mailView();
-  assert.deepEqual(v.keeps.map((k) => [k.host, k.list.length, k.open]), [["shop.example", 3, true]]);
+  assert.deepEqual(v.keeps.map((k) => [k.host, k.list.length, k.on]), [["shop.example", 3, true]]);
   assert.equal(v.important.find((x) => x.subject.includes("#303")).times, 3);
   // over: one message on the phone and one on Telegram, and not again
   say(303, 0.1, true);
   told = habit(await tick());
   assert.deepEqual(told.map((t) => t[1].split("\n")[0]), ["shop.example keeps going down", "🔁 shop.example keeps going down"]);
-  assert.match(told[0][2], /^shop\.example was reported down 3 times since [A-Z][a-z]{2} \d+\. For 24 min to 30 min at a time, 1 h 24 min in all\. The last report came /);
+  assert.match(told[0][2], /^shop\.example was reported down 3 times since [A-Z][a-z]{2} \d+\. For 24 min to 30 min at a time, 1 h 24 min in all\. The last one began [^,]+\.$/);
   assert.deepEqual(habit(await tick()), []);
   v = await agent.mailView();
-  assert.deepEqual(v.keeps.map((k) => [k.host, k.list.length, k.open, k.list.every((o) => o.end > o.at)]), [["shop.example", 3, undefined, true]]);
+  assert.deepEqual(v.keeps.map((k) => [k.host, k.list.length, k.on, k.list.every((o) => o.end > o.at)]), [["shop.example", 3, undefined, true]]);
   assert.match(agent.reportText({ ...state(), keeps: v.keeps }, [{ id: "h", label: "Home" }], now - DAY), /\nKeeps going down:\n- shop\.example was reported down 3 times since /);
   // Done: gone, and only this one's own; a later mail round leaves it so
   await assert.rejects(agent.keepsDownDone("barn.example"), (e) => e.status === 404);
   assert.match(await agent.keepsDownDone("shop.example"), /^Done\. It comes back if shop\.example is reported down three more times within a week\.$/);
   assert.deepEqual(await view(), []);
+  assert.deepEqual(habit(await tick()), []);
+  assert.deepEqual(await view(), []);
+
+  // it is down, the owner says Done on the alarm: they know, and the website is still down, so nothing is told yet
+  const fresh = () => ((W.boxes.INBOX = new Map()), save("mail-agent-state.json", { seen: [], reports: [], activity: [], pending: [], followups: [] }));
+  const done = async () => agent.setImportant((await agent.mailView()).important.flatMap((x) => x.ids), "done");
+  fresh();
+  W.site = () => ({ ok: false, what: "it says 503" });
+  for (const [n, h] of [[311, 9], [312, 6]]) (say(n, h), say(n, h - 0.5, true));
+  say(313, 0.5);
+  await tick();
+  await done();
+  assert.deepEqual(habit(await tick()), []);
+  assert.deepEqual((await view()).map((k) => [k.list.length, k.on]), [[3, true]]);
+  say(313, 0.1, true);
+  assert.equal(habit(await tick()).length, 2, "now it is over");
+
+  // an alarm of days ago that nobody settled, on a website that lets no program look, doesn't silence the ones after it
+  fresh();
+  W.site = () => ({ ok: false, unsure: true, what: "it says 403" });
+  say(320, 12);
+  await tick();
+  const st = state();
+  for (const x of [...(st.important ?? []), ...(st.looks ?? [])]) (x.at -= 4 * DAY);
+  save("mail-agent-state.json", st);
+  for (const [n, h] of [[321, 9], [322, 6], [323, 2]]) (say(n, h), say(n, h - 0.25, true));
+  assert.deepEqual(habit(await tick()).map((t) => t[1].split("\n")[0]), ["shop.example keeps going down", "🔁 shop.example keeps going down"]);
+  assert.deepEqual((await view()).map((k) => [k.list.length, k.on, k.list.at(-1).end]), [[4, undefined, undefined]]);
+
+  // Done while that message goes out: both are kept
+  const before = state();
+  assert.ok(before.downsTold["shop.example"]);
+  await agent.keepsDownDone("shop.example");
+  assert.deepEqual(Object.keys({ ...state().downsTold, ...state().downsDone }), ["shop.example"]);
+  assert.equal(state().downsTold["shop.example"], before.downsTold["shop.example"]);
+
+  // a part of a website that keeps failing says nothing of the website
+  fresh();
+  W.site = () => null;
+  for (const [n, h] of [[331, 9], [332, 6], [333, 2]])
+    for (const back of [false, true]) put("INBOX", email(LOOKOUT, `Checkout on shop.example Went Down Incident #${n} - critical`, back ? h - 0.25 : h, { id: `p${n}${back}`, text: back ? "Checkout on shop.example is back" : "Checkout on shop.example is down" }));
   assert.deepEqual(habit(await tick()), []);
   assert.deepEqual(await view(), []);
   W.boxes.INBOX = new Map();

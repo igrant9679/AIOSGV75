@@ -28,7 +28,7 @@ export async function gatherAgentFacts(): Promise<AgentFacts> {
         // rule 244: failure notices (the other two kinds are listed on the Email page only) and mailboxes that aren't read
         failed: m.looks.filter((x) => x.kind === "failed").map((x) => ({ id: x.id, at: x.at, from: x.from, subject: x.subject, why: x.why, ...(x.build ? { stands: true } : {}), ...siteLine(x) })),
         troubles: m.troubles,
-        keeps: m.keeps.filter((h) => !h.open).map((h) => ({ host: h.host, at: h.list[0].at, title: habitTitle(h), says: habitSays(h, Date.now()) })),
+        keeps: m.keeps.filter((h) => !h.on).map((h) => ({ host: h.host, at: h.list[0].at, title: habitTitle(h), says: habitSays(h, Date.now()) })),
         levelup: m.levelup.connected,
         report: m.reports[0] ? { at: m.reports[0].at, line: m.reports[0].text.split("\n")[0] } : undefined,
       };

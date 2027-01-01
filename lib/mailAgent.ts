@@ -57,7 +57,7 @@ import {
 } from "./mailRules";
 import { howMany } from "./mailHabitRules";
 import { alarmOf, byMatter, byRule, heardOver, looksOver, matterOf, ownAllClear, saidOver, settled, spanWords, TOGETHER, type OverMark } from "./mailMatterRules";
-import { downHabits, habitSays, habitTitle, outagesOf, reportsOf, toTell, type DownHabit, type DownMarks } from "./outageRules";
+import { downHabits, habitSays, habitTitle, outagesOf, reportsOf, stillDown, toTell, type Alarm, type DownHabit, type Moments } from "./outageRules";
 import { alertKind, afterLook, backWords, isBack, lookDue, mayBeBack, siteIn, siteSays, type SiteAsked, type SiteLook } from "./siteLookRules";
 import { fromMonitor } from "./incidentRules";
 import { buildNotice, keptSubject } from "./buildNoticeRules";
@@ -349,8 +349,9 @@ interface State {
   looks?: Look[];
   /** rule 334: emails that said something is over, or that a payment went through (30 days) */
   overs?: OverMark[];
-  /** rule 358: per website that keeps going down: when the owner was told, and when they said Done */
-  downs?: DownMarks;
+  /** rule 358: per website that keeps going down: when the owner was told, and when they said Done (two lists: both may change at once) */
+  downsTold?: Moments;
+  downsDone?: Moments;
   /** messages Claude gave no answer about, and how many passes tried */
   tries?: Record<string, number>;
   /** the last money list sent to LevelUp (a hash of it, so an unchanged list isn't sent again) */
@@ -1944,17 +1945,22 @@ async function tellImportant(st: State, s: MailSettings, accounts: MailAccount[]
   return true;
 }
 
-/** Rule 358: every email that said a website is down, whatever became of it since, with when it was over. */
-const downReports = (st: State) =>
-  reportsOf([...(st.important ?? []), ...(st.looks ?? [])].flatMap((x) => ((s) => (s?.kind === "down" ? [{ account: x.account, messageId: x.messageId, from: x.from, subject: x.subject, at: x.at, host: s.host, ...(x.status === "over" && x.over ? { over: x.over.at } : {}) }] : []))(aboutSite(x))), st.overs ?? []);
-/** The websites that keep going down; `open`: one of its reports still waits on its own card, which says how often. */
-function keepsDown(st: State, now = Date.now()): (DownHabit & { open?: true })[] {
-  const open = new Set([...(st.important ?? []), ...(st.looks ?? [])].flatMap((x) => ((s) => (s?.kind === "down" ? [s.host] : []))(x.status === "open" ? aboutSite(x) : null)));
-  return downHabits(downReports(st), st.downs ?? {}, now).map((h) => (open.has(h.host) ? { ...h, open: true as const } : h));
+/** Rule 358: every email that said a website is down, whatever became of it since, with when it was over. One about a part of it ("Checkout on …") isn't. */
+function downReports(st: State) {
+  const alarms = [...(st.important ?? []), ...(st.looks ?? [])].flatMap((x): Alarm[] => {
+    const s = aboutSite(x);
+    if (s?.kind !== "down" || s.piece || siteIn({ subject: x.subject, from: x.from, whole: true })?.piece) return [];
+    const mail = x.status === "over" && x.over && x.over.by !== "look" ? { over: x.over.at } : {};
+    return [{ account: x.account, messageId: x.messageId, from: x.from, subject: x.subject, at: x.at, host: s.host, ...mail, ...(x.site?.ok && x.site.row > 1 ? { seen: x.site.ok, out: x.site.out } : {}) }];
+  });
+  return reportsOf(alarms, st.overs ?? []);
 }
+/** The websites that keep going down; `on`: the last outage isn't over, as far as anyone knows, and has a card of its own. */
+const keepsDown = (st: State, now = Date.now()): (DownHabit & { on?: true })[] =>
+  downHabits(downReports(st), st.downsDone ?? {}, now).map((h) => (stillDown(h, now) ? { ...h, on: true as const } : h));
 /** Told once, when the last outage is over: while one goes on, its own alert is what rings. */
 async function tellKeepsDown(st: State, s: MailSettings): Promise<boolean> {
-  const tell = s.alerts ? toTell(keepsDown(st).filter((h) => !h.open), st.downs ?? {}, Date.now()) : [];
+  const tell = s.alerts ? toTell(keepsDown(st), st.downsTold ?? {}, Date.now()) : [];
   if (!tell.length) return false;
   const { readTalosSettings, inQuiet } = await import("./talosNotify");
   const t = await readTalosSettings().catch(() => null);
@@ -1963,14 +1969,14 @@ async function tellKeepsDown(st: State, s: MailSettings): Promise<boolean> {
   const line = (h: DownHabit) => `${habitTitle(h)}. ${habitSays(h, Date.now())}`;
   await import("./push").then((m) => m.sendPush({ title, body: line(tell[0]).slice(0, 280) + (tell.length > 1 ? ` (and ${tell.length - 1} more)` : ""), tag: "mail-keeps-down", url: "/mail#keeps-going-down" })).catch(() => {});
   await import("./telegram").then((m) => m.sendTelegram([`🔁 ${title}`, ...tell.slice(0, 8).map((h) => `- ${line(h)}`)].join("\n"), { pushed: true })).catch(() => {});
-  for (const h of tell) (st.downs ??= {})[h.host] = { ...st.downs?.[h.host], told: Date.now() };
+  for (const h of tell) (st.downsTold ??= {})[h.host] = Date.now();
   return true;
 }
 /** The owner knows: off the lists until the website was reported down three more times. */
 export async function keepsDownDone(host: string): Promise<string> {
   const st = await readState();
   if (!keepsDown(st).some((h) => h.host === host)) throw Object.assign(new Error("That website is no longer listed."), { status: 404 });
-  (st.downs ??= {})[host] = { ...st.downs?.[host], done: Date.now() };
+  (st.downsDone ??= {})[host] = Date.now();
   await saveState(st);
   return `Done. It comes back if ${host} is reported down three more times within a week.`;
 }

@@ -46,7 +46,7 @@ type View = {
   mended?: Mended[];
   over?: OverRow[];
   /** rule 358 */
-  keeps?: (DownHabit & { open?: boolean })[];
+  keeps?: (DownHabit & { on?: boolean })[];
   invites?: Invite[];
   answeredInvites?: { id: string; title: string; when: string; status: string; how?: string; levelup?: string }[];
   levelup?: { connected: boolean; moneySent: { hash: string; at: number; error?: string } | null };
@@ -164,7 +164,7 @@ export default function MailSection() {
   };
 
   const s = v?.settings;
-  const again = (v?.keeps ?? []).filter((h) => !h.open).length; // one with a report still open stands under Important already
+  const again = (v?.keeps ?? []).filter((h) => !h.on).length; // one that is down now stands under Important already
   const did = (v?.activity ?? []).filter((a) => (!only || a.account === only) && (!elsewhere || a.ought));
   const kinds = Object.entries(s?.folders ?? {}).filter(([, f]) => f);
   const inside = kinds.length > 0 && kinds.every(([, f]) => f.startsWith("Inbox/"));
@@ -332,7 +332,7 @@ export default function MailSection() {
               <p className="border-t border-line px-4 py-2 text-[12px] text-ink-faint">Accept and Decline send your answer to the organizer, only when you press them.{lu ? " Accept also puts it on your LevelUp calendar." : ""} Dismiss tells nobody.</p>
             </div>
           )}
-          <MailKeepsDown list={v?.keeps ?? []} busy={busy} run={run} say={setMsg} />
+          <MailKeepsDown list={v?.keeps ?? []} busy={busy} run={run} />
           <MailTrials list={(v?.accounts ?? []).filter((a) => a.trial)} busy={busy} run={run} />
           <MailPending list={v?.pending ?? []} busy={busy} run={run} name={name} makeRule={makeRule} post={post} reload={load} say={setMsg} otherFolder={v?.otherFolder} />
           <MailLooks list={v?.looks ?? []} busy={busy} run={run} name={name} makeRule={makeRule} />

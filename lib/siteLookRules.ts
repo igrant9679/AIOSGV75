@@ -77,6 +77,8 @@ export interface SiteAsked {
   kind: SiteKind;
   /** the alert is about one page, a port or a word on it, or may be: that the front page answers is worth saying, and settles nothing */
   part?: true;
+  /** it names that page, port or word itself: "Checkout on garden.example is down" says nothing of the website (rule 358) */
+  piece?: true;
 }
 
 /** Does this email say that a website is down, or that its certificate runs out? */
@@ -106,11 +108,10 @@ export function siteIn(m: { subject: string; text?: string; from: string; whole?
   };
   const inSubject = named(subject, m.from), strong = called(true);
   if (inSubject.length > 1) return null;
-  const says = (host: string, sure: boolean): SiteAsked => ({
-    host,
-    kind,
-    ...(!m.whole || !sure || OTHER_HOST.test(`${host}.`) || OTHER.test(all) || OTHER_SUBJECT.test(subject.replace(LINK, " ").replace(HOST, " ")) || partOf(host, all, kind) ? { part: true as const } : {}),
-  });
+  const says = (host: string, sure: boolean): SiteAsked => {
+    const piece = !sure || OTHER_HOST.test(`${host}.`) || OTHER.test(all) || OTHER_SUBJECT.test(subject.replace(LINK, " ").replace(HOST, " ")) || partOf(host, all, kind);
+    return { host, kind, ...(!m.whole || piece ? { part: true as const } : {}), ...(piece ? { piece: true as const } : {}) };
+  };
   const own = inSubject[0];
   if (strong.length === 1 && (!own || under(own, strong[0]) || under(strong[0], own))) return says(strong[0], true);
   if (own) return !strong.length || DOWN.test(subject) || kind === "cert" ? says(own, !besides(subject, own, m.from).length) : null;
@@ -136,6 +137,8 @@ export interface SiteLook extends SiteAsked {
   /** since when it has answered, and how many looks in a row said so */
   ok?: number;
   row: number;
+  /** the last look that found it down */
+  out?: number;
   /** when the certificate ends; `first`: when it ended at the first look */
   until?: number;
   first?: number;
@@ -150,7 +153,7 @@ export function afterLook(prev: SiteLook | undefined, site: SiteAsked, f: Found,
   // a certificate ends later than it did: it was renewed
   const ok = site.kind === "down" ? f.ok && !f.unsure : !!f.until && f.valid !== false && (f.until - now >= RENEWED || (!!first && f.until - first > 5 * DAY && f.until > now));
   const what = site.kind === "down" || !f.until ? f.what : `its certificate ${f.until > now ? "ends" : "ended"} ${new Date(f.until).toLocaleDateString("en-US", { month: "short", day: "numeric" })}${f.valid === false && f.until > now ? ", but nobody vouches for it" : ""}`;
-  return { ...site, at: now, what, ...(f.unsure ? { unsure: true as const } : {}), ...(ok ? { ok: prev?.ok ?? now } : {}), row: ok ? (prev?.ok ? prev.row : 0) + 1 : 0, ...(f.until ? { until: f.until, first } : {}) };
+  return { ...site, at: now, what, ...(f.unsure ? { unsure: true as const } : {}), ...(ok ? { ok: prev?.ok ?? now } : {}), row: ok ? (prev?.ok ? prev.row : 0) + 1 : 0, ...(site.kind === "down" && !f.ok && !f.unsure ? { out: now } : prev?.out ? { out: prev.out } : {}), ...(f.until ? { until: f.until, first } : {}) };
 }
 
 /** It answered twice in a row, for one answer may be luck; a renewed certificate is one. */

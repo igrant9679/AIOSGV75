@@ -20,14 +20,22 @@ const DATE = /\b\d{1,4}[-/.]\d{1,2}[-/.]\d{2,4}\b/g;
 const TIME = /\b\d{1,2}:\d{2}(?::\d{2})?(?: ?[ap]m)?\b/gi;
 const NUMBERED = /\b(incident|ticket|case|alert|issue|outage|problem|event|request)\b(?: (?:no|nr|number|id)\b)?[ .:]{0,3}#?([a-z]{0,6}-?\d{3,12})\b/i;
 
-/** What an email's subject is about, without "Re:", days and times, and how it stands. "" when nothing is left. */
-export function matterOf(subject: string): string {
+/** The number a service gave its incident ("incident 1059"), or "". "Garden 2 is down" and "down (500)" have none. */
+export function numberOf(subject: string): string {
+  const n = NUMBERED.exec(bare(subject));
+  return n ? `${n[1]} ${n[2]}`.toLowerCase() : "";
+}
+const bare = (subject: string): string => {
   let s = subject.slice(0, 300);
   for (let i = 0; i < 6 && REPLY.test(s); i++) s = s.replace(REPLY, "");
-  s = s.replace(DATE, " ").replace(TIME, " ").replace(/\s+/g, " ");
-  const n = NUMBERED.exec(s);
-  if (n) return `${n[1]} ${n[2]}`.toLowerCase();
-  const words = (s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []) as string[];
+  return s.replace(DATE, " ").replace(TIME, " ").replace(/\s+/g, " ");
+};
+
+/** What an email's subject is about, without "Re:", days and times, and how it stands. "" when nothing is left. */
+export function matterOf(subject: string): string {
+  const no = numberOf(subject);
+  if (no) return no;
+  const words = (bare(subject).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []) as string[];
   const what = words.filter((w) => !STANDING.has(w));
   // one word alone ("Hello") says what it is about only when the rest said how it stands ("[DOWN] shop")
   return what.length > 1 || (what.length === 1 && words.length > 1) ? what.join(" ") : "";

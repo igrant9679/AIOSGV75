@@ -6255,12 +6255,20 @@ manual is `/guide` (source: `lib/guideContent.ts`).
 358. **A website that keeps going down is one matter.** (2027-01-01: one website went down six times in three days, 15 minutes to an hour each time. Every outage had a card of its own, and
     since each leaves by itself once the website answers (rule 355), and a short one never rings, nothing would have shown that they belong together.)
     - lib/outageRules.ts (pure): `reportsOf` gives every email that said "down" its end (the first all-clear about the same matter, or Daedalus's own look, whichever was
-      earlier); `outagesOf` makes outages of them: one number is one outage, reports within half an hour of each other are one, and a service without numbers that writes
-      again within a day while nothing said it was over only reminds. `downHabits`: three outages in seven days. What hangs together with that week is told with it.
-    - TOLD ONCE, WHEN THE LAST ONE IS OVER (`tellKeepsDown`, lib/mailAgent.ts; again only after a week): while one goes on, its own alert is what rings. Held through quiet
-      hours and by the same switch as the other alerts. In the Inbox and the brief it is one item (`keeps`, kindLabel "Website"), also only while none of its reports is open.
+      earlier); `outagesOf` makes outages of them: one number is one outage, so are reports within half an hour of each other (counted from the last word, not the first) or
+      inside one that goes on, and a service without numbers that writes again within a day while nothing said it was over only reminds. `downHabits`: three outages in
+      seven days. What hangs together with that week is told with it.
+    - Only `numberOf` (lib/mailMatterRules.ts) says what an incident's number is: "Garden 2 is down" and "down (500)" have none. A report about a part of a website
+      ("Checkout on garden.example", a port, a page: `piece` in lib/siteLookRules.ts) is no outage of the website; `part` alone also means "the email wasn't read whole".
+    - A look is an END only within an hour or so of the alarm or of the last look that found it down (`out`), and never past the next report. Later than that it is `by`:
+      "it answered again by Jan 1, 10:09 AM". These times go to whoever hosts the website, so what Daedalus saw itself is said to be that.
+    - TOLD ONCE, WHEN THE LAST ONE IS OVER (`tellKeepsDown`, lib/mailAgent.ts; again only after a week, and only as news: an outage that was over more than a day ago
+      rings for nobody). Whether one goes on is judged by the newest OUTAGE (`stillDown`; without any word, for a day after its last report), never by which cards are
+      open: one old alarm that nobody settled would silence the website for good, and Done on an alarm means that the owner knows, not that it is back. Held through
+      quiet hours and by the same switch as the other alerts. In the Inbox and the brief it is one item (`keeps`, kindLabel "Website"), also only while none goes on.
     - Email -> Today -> **Keeps going down** (components/hub/MailKeepsDown.tsx, /mail#keeps-going-down): how often, how long, every time, and **Copy the times** for whoever
       hosts the website. Daedalus sends it to nobody. **Done** (`keeps-down-done`) is kept per website with its moment: it is listed again after three MORE outages.
+      `downsTold` and `downsDone` are two lists: in one, whichever was written last would take the other's entry with it (`mergeSaved`).
     - An end nobody wrote is said ("no word on when it was back"), never guessed.
     Tests: scripts/test-outages.mjs, test-gmail-order.mjs (13), test-agent-waiting.mjs.
 

@@ -126,7 +126,7 @@ export function machineInfo(hub: HubSnapshot | null, host: string): { local: boo
   return { local: false, label: m?.label ?? host, level: (m?.acceptsReplies as Level) ?? "off", queue: (m?.queue ?? 0) >= 1 };
 }
 
-export function SmallButton({ onClick, children, title, disabled, accent }: { onClick: () => void; children: ReactNode; title?: string; disabled?: boolean; accent?: boolean }) {
+export function SmallButton({ onClick, children, title, disabled, accent, open }: { onClick: () => void; children: ReactNode; title?: string; disabled?: boolean; accent?: boolean; /** it opens and closes something: is that open? */ open?: boolean }) {
   return (
     <button
       type="button"
@@ -136,6 +136,7 @@ export function SmallButton({ onClick, children, title, disabled, accent }: { on
       }}
       title={title}
       disabled={disabled}
+      aria-expanded={open}
       className="small-btn cursor-pointer rounded-md border px-2 py-1 font-mono text-[10px] transition-colors hover:bg-white/[0.06] disabled:cursor-default disabled:opacity-40"
       style={accent ? { borderColor: "var(--page-accent)", color: "var(--page-accent)" } : { borderColor: "var(--color-line)", color: "var(--color-ink-dim)" }}
     >
