@@ -6145,7 +6145,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
 352. **Settings opens with a field that finds any setting, and each part of it is a line that says how it stands.** (2027-01-01. On a phone Settings
     was 11,800 pixels tall with every form open; now 1,500. A Bot that couldn't answer and a machine signed out of Claude were only seen by reading it all.)
     - The lines are written in lib/settingsSaysRules.ts (pure): amber only for what the owner can put right in that part, "Looking…" before the first
-      answer. A new part needs `says` and a place in SETTING_PLACES (lib/settingsIndex.ts), which the field at the top (components/settings/FindSetting.tsx),
+      answer (the registry's lists are empty until `registryRead`: that isn't "none"). A machine that is off counts too: it isn't "the same everywhere". A new part needs `says` and a place in SETTING_PLACES (lib/settingsIndex.ts), which the field at the top (components/settings/FindSetting.tsx),
       the quick search and lost addresses go by. A link to Settings names the part (`/settings#llm-connections`): the bare page shows closed lines.
     - components/ui/PartGroup.tsx is the heading with folded parts beneath it, here and on Fleet (rule 349). Inside a part, `SetRow`
       (components/settings/SetRow.tsx) is one thing with its fields behind it, and `Adder` the form that adds one more, a button until it is wanted.
