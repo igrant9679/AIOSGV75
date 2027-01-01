@@ -29,7 +29,7 @@ export interface PilotView {
   now?: string;
   last?: { at: number; text: string };
   /** what its turns got done, oldest first (rule 279), each with what it committed (rule 292) */
-  did: { turn: number; at: number; text: string; steps?: string[] }[];
+  did: { turn: number; at: number; text: string; steps?: string[]; /** how many there were, when that is more than the newest in `steps` */ made?: number }[];
   /** rule 292: the turn that is running: what it last wrote, and what it has committed so far, oldest first */
   sofar?: { said?: { at: number; text: string }; steps: { at: number; text: string }[] };
   /** kept for the owner */
@@ -225,19 +225,19 @@ export function pilotSaid(p: Pick<PilotView, "state" | "sofar">, now: number): s
   return s ? `It wrote ${now - s.at < 60_000 ? "just now" : `${span(now - s.at)} ago`}: ${s.text}` : "";
 }
 
-/** How much there is to tell: a line for each turn that ended, and each commit of the one that runs. */
-export const pilotDone = (p: Pick<PilotView, "did" | "sofar">): number => p.did.length + (p.sofar?.steps.length ?? 0);
+/** How much it got done: a turn counts for what it committed, the one that runs as well as those that ended. */
+export const pilotDone = (p: Pick<PilotView, "did" | "sofar">): number => p.did.reduce((n, d) => n + (d.made ?? (d.steps?.length || 1)), p.sofar?.steps.length ?? 0);
 
 /**
  * What it got done, newest first: the commits of the turn that runs, then one line a turn with what it committed (`steps`);
  * between them what else happened (a rest, an answer of the owner's). A run from before those lines has only its log. Not why it rests now (that stands beside it), and not that it started and nothing more.
  */
-export function pilotStory(p: Pick<PilotView, "did" | "log" | "rest" | "sofar">): { at: number; text: string; done: boolean; steps?: string[] }[] {
+export function pilotStory(p: Pick<PilotView, "did" | "log" | "rest" | "sofar">): { at: number; text: string; done: boolean; steps?: string[]; made?: number }[] {
   const news = p.sofar?.steps ?? [];
   const log = p.log.filter((l) => (!pilotDone(p) || !/^Turn \d+:/.test(l.text)) && !(p.rest && l.at >= p.rest.at - 5_000 && l.text.endsWith(p.rest.why)));
   if (!pilotDone(p) && log.length < 2) return [];
   // a turn that made one commit said the same in its own line
-  return [...news.map((x) => ({ at: x.at, text: x.text, done: true })), ...p.did.map((d) => ({ at: d.at, text: d.text, done: true, ...((d.steps?.length ?? 0) > 1 ? { steps: d.steps } : {}) })), ...log.map((l) => ({ at: l.at, text: l.text, done: false }))].sort((a, b) => b.at - a.at);
+  return [...news.map((x) => ({ at: x.at, text: x.text, done: true })), ...p.did.map((d) => ({ at: d.at, text: d.text, done: true, ...((d.steps?.length ?? 0) > 1 ? { steps: d.steps, ...(d.made ? { made: d.made } : {}) } : {}) })), ...log.map((l) => ({ at: l.at, text: l.text, done: false }))].sort((a, b) => b.at - a.at);
 }
 
 const str = (v: unknown, n: number): string => (typeof v === "string" ? v.slice(0, n) : "");
@@ -273,7 +273,7 @@ export function cleanPilots(raw: unknown, host: string, label: string): PilotVie
       ...(stuck ? { stuck } : {}),
       ...(str(p.now, 300) ? { now: str(p.now, 300) } : {}),
       ...(p.last && str(p.last.text, 400) ? { last: { at: num(p.last.at), text: str(p.last.text, 400) } } : {}),
-      did: (Array.isArray(p.did) ? p.did : []).slice(-40).flatMap((d) => (d && str(d.text, 240) ? [{ turn: num(d.turn), at: num(d.at), text: str(d.text, 240), ...(Array.isArray(d.steps) && d.steps.length ? { steps: d.steps.slice(0, 12).map((x) => str(x, 160)).filter(Boolean) } : {}) }] : [])),
+      did: (Array.isArray(p.did) ? p.did : []).slice(-40).flatMap((d) => (d && str(d.text, 240) ? [{ turn: num(d.turn), at: num(d.at), text: str(d.text, 240), ...(Array.isArray(d.steps) && d.steps.length ? { steps: d.steps.slice(0, 12).map((x) => str(x, 160)).filter(Boolean), ...(num(d.made) > d.steps.length ? { made: Math.min(500, Math.round(num(d.made))) } : {}) } : {}) }] : [])),
       ...(p.sofar && typeof p.sofar === "object"
         ? {
             sofar: {

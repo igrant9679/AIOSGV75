@@ -813,9 +813,13 @@ export interface DidLine {
   text: string;
   /** what it committed in that turn, in the commits' own words, oldest first (rule 292) */
   steps?: string[];
+  /** how many there were, when that is more than are kept in `steps` */
+  made?: number;
 }
-/** The commits of one turn as they are kept: the newest dozen, each on one line. */
-export const didSteps = (steps: { text: string }[]): string[] => steps.slice(-12).map((x) => clean(x.text, 140));
+const STEPS_KEEP = 12;
+/** The commits of one turn as they are kept: the newest dozen, each on one line, and how many there were. */
+export const didSteps = (steps: { text: string }[]): string[] => steps.slice(-STEPS_KEEP).map((x) => clean(x.text, 140));
+export const didParts = (steps: { text: string }[] | undefined): Pick<DidLine, "steps" | "made"> => (steps?.length ? { steps: didSteps(steps), ...(steps.length > STEPS_KEEP ? { made: steps.length } : {}) } : {});
 export const DID_KEEP = 40;
 /** The list with what a turn got done: one line a turn (its last word counts), the same words twice running are one. */
 export function addDid(list: DidLine[], add: DidLine): DidLine[] {

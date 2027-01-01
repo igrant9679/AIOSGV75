@@ -6042,7 +6042,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       Stop. Each machine keeps an ended run for a day. Runs are the owner's; anybody else gets what the Board shows them as finished.
     - GET /api/board?done=1 is the last 24 hours; the Inbox's brief has one line a session (`brief.did`), and what stands there isn't under Finished too.
       The figure at the top of the Hub is the `total` of the same answer: never counted a second way.
-    - What comes by itself (updates, daily reports) is one line at the end, not work that got done.
+    - What comes by itself (updates, daily reports) is one line at the end, not work that got done. Nor is a read-only look (`finishedOf` in lib/gotDone.ts).
+    - A turn counts for what it committed (`countOf`, `made`), while it runs and once it is over; otherwise the figure falls when a long turn ends. What a
+      session answered after its run was over is a line too. The brief lists six sessions and counts them all (`didMore`).
     - "New since you were last here" is this browser's own memory (components/hub/useLooked.ts, by network and person). Half an hour without a touch ends
       a visit, so a page left open all night has the night to tell.
     - Recent questions: those of the last two days, and never fewer than three; the search and the filters come with **Search**.

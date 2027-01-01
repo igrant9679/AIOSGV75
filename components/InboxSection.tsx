@@ -1,5 +1,6 @@
 "use client";
 
+import { counted } from "@/lib/countWords";
 import Link from "next/link";
 import CardLink from "./hub/CardLink";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -881,6 +882,11 @@ export default function InboxSection() {
                       {d.n > 1 && <span className="text-ink-faint"> {`(and ${d.n - 1} more)`}</span>}
                     </p>
                   ))}
+                  {b.didMore && (
+                    <Link href="/#done" className="w-fit text-ink-faint hover:underline">
+                      and {b.didMore.n} more from {counted(b.didMore.sessions, "other session")}
+                    </Link>
+                  )}
                 </div>
               )}
               {b.finished.length > 0 && (
