@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { sessionHref } from "@/lib/sessionAddress";
 import { ACCENTS } from "@/lib/accents";
-import { answerSay, asksFolded, canStand, isBlocked, isGone, isOn, isSparing, isStuck, openAsks, pilotDone, pilotHow, pilotNow, pilotSaid, pilotStory, quietSay, sentSay, SHUT, type PilotView, type Sent } from "@/lib/autopilotViewRules";
+import { answerSay, asksFolded, canStand, isBlocked, isGone, isOn, isSparing, isStuck, openAsks, pilotBrief, pilotDone, pilotHow, pilotNow, pilotSaid, pilotStory, quietSay, sentSay, SHUT, type PilotView, type Sent } from "@/lib/autopilotViewRules";
 import type { BoardItem } from "@/lib/board";
 import { glyphOf } from "@/lib/glyphRules";
-import { sureWords, twoTaps } from "@/lib/needsYouRules";
+import { sureWords, twoTaps, wideWords } from "@/lib/needsYouRules";
 import { counted } from "@/lib/countWords";
 import type { Going } from "@/lib/keepGoingRules";
 import { appendSpoken } from "@/lib/voiceRules";
@@ -32,8 +32,8 @@ const violet = { borderColor: ACCENTS.violet.border, background: ACCENTS.violet.
 /** rule 306: what the session would choose stands out */
 const advised = { borderColor: ACCENTS.violet.base, background: ACCENTS.violet.base, color: "var(--on-accent)" };
 const GO_BACK = "Not yet";
-/** so many of its questions stand there at first (rule 325) */
-const ASKS_FIRST = 6;
+/** so many of its questions stand there at first (rules 325, 350) */
+const ASKS_FIRST = 3;
 /** a refused answer: what the page shows is old, so it looks again at once */
 export const LOOK_AGAIN = "mc-pilots-look";
 /** rule 325 */
@@ -182,7 +182,7 @@ function Kept({ p, alone, given, onSettled, onDone }: { p: PilotView; /** the on
         const also = all ? ", also for every question like it" : "";
         const answer = (w: string) => void send(q.id, { action: "answer", text: w, asked: q.text, ...extra }, `You said “${w}”${also}.`);
         const button = (w: string, onClick: () => void, style: React.CSSProperties | undefined, more = "") => (
-          <button key={w} type="button" disabled={busy !== null || still} onClick={onClick} className={`min-h-[44px] cursor-pointer rounded-xl border px-3 py-2 text-left text-[14px] font-medium leading-snug disabled:cursor-default disabled:opacity-40 ${w.length > 18 ? "w-full" : "min-w-[45%] flex-1"} ${more}`} style={style}>
+          <button key={w} type="button" disabled={busy !== null || still} onClick={onClick} className={`min-h-[44px] cursor-pointer rounded-xl border px-3 py-2 text-left text-[14px] font-medium leading-snug disabled:cursor-default disabled:opacity-40 ${wideWords(w) ? "w-full" : "min-w-[45%] flex-1"} ${more}`} style={style}>
             {w}
           </button>
         );
@@ -507,14 +507,39 @@ export function PilotCard({ item, canAct, onDone }: { item: BoardItem; canAct: b
 /** The sessions that are on, one line of news each. */
 export function PilotsOn({ pilots, onDone }: { pilots: PilotView[]; onDone: (m: SnoozeMsg) => void }) {
   if (!pilots.length) return null;
-  const now = Date.now();
   return (
     <>
       <p className="mt-2 text-[12px] font-medium text-ink-dim">On Autopilot ({pilots.length})</p>
       {pilots.map((p) => (
-        <Card key={p.id}>
-          <p className="text-[11px] text-ink-faint">{[p.label, pilotHow(p, now)].join(" · ")}</p>
-          <p className="mt-1 break-words text-[14px] font-medium text-ink">{p.title}</p>
+        <PilotRow key={`${p.host}:${p.id}`} p={p} start={pilots.length === 1} onDone={onDone} />
+      ))}
+    </>
+  );
+}
+
+/** One of them. With several each is a few lines until it is pressed (rule 350): what it wrote last; the rest, Stop too, is behind it. */
+function PilotRow({ p, start, onDone }: { p: PilotView; start: boolean; onDone: (m: SnoozeMsg) => void }) {
+  const [open, setOpen] = useState(start);
+  const now = Date.now();
+  const brief = pilotBrief(p, now);
+  return (
+    <Card>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="-m-4 flex w-[calc(100%+2rem)] cursor-pointer items-start gap-3 p-4 text-left">
+        <span className="min-w-0 flex-1">
+          <span className="block text-[11px] text-ink-faint">{open ? [p.label, pilotHow(p, now)].join(" · ") : brief.how}</span>
+          <span className="mt-1 block break-words text-[14px] font-medium text-ink">{p.title}</span>
+          {!open && <span className="mt-0.5 line-clamp-2 break-words text-[12px] leading-relaxed text-ink-dim">{brief.text}</span>}
+        </span>
+        <span aria-hidden className={`shrink-0 text-[15px] text-ink-faint transition-transform ${open ? "rotate-90" : ""}`}>›</span>
+      </button>
+      {!open && (
+        <div className="mt-3 empty:hidden">
+          <Quiet p={p} />
+          {p.sent?.why && <OnItsWay p={p} sent={p.sent} onDone={onDone} />}
+        </div>
+      )}
+      {open && (
+        <div className="mt-4">
           <Quiet p={p} />
           <OnItsWay p={p} sent={p.sent} onDone={onDone} />
           {/* with a question left it is said on its card */}
@@ -541,9 +566,9 @@ export function PilotsOn({ pilots, onDone }: { pilots: PilotView[]; onDone: (m: 
               </CardLink>
             )}
           </div>
-        </Card>
-      ))}
-    </>
+        </div>
+      )}
+    </Card>
   );
 }
 

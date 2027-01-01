@@ -60,7 +60,7 @@ export async function dismissItems(ids: string[]): Promise<number> {
 
 /** snoozed: put off by the owner until a time of their choosing (rule 275); for anybody else it waits as before */
 export type BoardState = "waiting" | "snoozed" | "pending" | "running" | "done" | "failed";
-export interface BoardAction { label: string; style?: "primary" | "danger"; method: "POST" | "PATCH"; path: string; body: Record<string, unknown>; /** what to say once it worked, instead of "<label>: done." */ said?: string }
+export interface BoardAction { label: string; style?: "primary" | "danger"; method: "POST" | "PATCH"; path: string; body: Record<string, unknown>; /** what to say once it worked, instead of "<label>: done." */ said?: string; /** rule 350: seldom pressed, so the Inbox's card keeps it behind "more" */ rest?: true }
 export interface BoardItem {
   id: string;
   kind: "work" | "levelup" | "job" | "run" | "mission" | "approval" | "permission" | "card" | "session" | "fleet" | "agent" | "report";

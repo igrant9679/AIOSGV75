@@ -24,7 +24,7 @@ import Nothing from "./ui/Nothing";
 import { ago } from "./hub/common";
 import { NotifySent } from "./hub/NotifySent";
 import { qrPath } from "@/lib/qr";
-import { Btn, Card, FullWords, post } from "./InboxParts";
+import { Btn, Card, FoldCard, FullWords, post } from "./InboxParts";
 import { DraftCard } from "./hub/DraftCard";
 import { recount } from "./useWaiting";
 import { OneByOne } from "./hub/OneByOne";
@@ -34,7 +34,7 @@ import { AskedCard, Waiting } from "./hub/WaitingCard";
 import { useMe } from "./hub/PeoplePanel";
 import { useSettled } from "./hub/promptsOnPage";
 import { parseRef } from "@/lib/draftRules";
-import { deviceBypassed, deviceState, isPhoneLabel, type AlertsTo } from "@/lib/alertRouteRules";
+import { deviceBypassed, deviceSays, deviceState, isPhoneLabel, type AlertsTo } from "@/lib/alertRouteRules";
 import { deviceLabel, deviceTouch, takeInboxAlertsAway } from "./deviceSelf";
 import { SetupLeftLine } from "./SetupLeft";
 import type { RetireStep } from "@/lib/hermesPushRules";
@@ -369,10 +369,19 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
     setBusy(false);
     reload();
   };
+  const devices = view.push.devices;
+  const says = deviceSays({
+    state,
+    others: devices.filter((d) => d.id !== mineId).length,
+    phone: isPhone(deviceLabel()),
+    viewer,
+    viaHome,
+    bypassed: Boolean(bypassed),
+    unsure: owner && devices.some((d) => d.unsure && !d.person && !told.includes(d.id)),
+  });
   return (
-    <Card>
-      <p className="text-[13px] font-medium text-ink">Notifications on this device</p>
-      <p className="mt-1 text-[12px] leading-relaxed text-ink-dim">
+    <FoldCard id="notifications" title="Notifications on this device" says={says}>
+      <p className="text-[12px] leading-relaxed text-ink-dim">
         {viaHome && view.alerts?.say}
         {!viaHome && state === "on" &&
           (viewer
@@ -470,7 +479,7 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
         </details>
       )}
       {owner && !!view.alerts?.retire?.length && <RetireTelegram steps={view.alerts.retire} />}
-    </Card>
+    </FoldCard>
   );
 }
 
@@ -492,16 +501,17 @@ export default function InboxSection() {
   // brief is what was asked for (the morning message leads to #brief)
   const briefId = view?.brief.written ? String(view.brief.written.at) : null;
   const anyWaits = Boolean(view?.waiting.length);
+  const read = Boolean(view);
   useEffect(() => {
-    if (!briefId) return;
+    if (!read) return;
     const narrow = !window.matchMedia("(min-width: 1180px)").matches;
     let said: string | null = null;
     try {
-      said = localStorage.getItem("mc-brief-hidden") === briefId ? "hidden" : localStorage.getItem("mc-brief-shown") === briefId ? "shown" : null;
+      if (briefId) said = localStorage.getItem("mc-brief-hidden") === briefId ? "hidden" : localStorage.getItem("mc-brief-shown") === briefId ? "shown" : null;
     } catch {}
     setOpenBrief(said ? said === "shown" : !(narrow && anyWaits && window.location.hash !== "#brief"));
     // decided once for each brief: an answered card must not fold or unfold what is being read
-  }, [briefId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [briefId, read]); // eslint-disable-line react-hooks/exhaustive-deps
   // rule 270: its points, ticked off by the day or by a tap here; with all of today's done it is one line
   const [tapped, setTapped] = useState<{ at: number; marks: PointMarks }>({ at: 0, marks: {} });
   const [openDone, setOpenDone] = useState(false);
@@ -849,8 +859,10 @@ export default function InboxSection() {
               {`Daedalus ${b.written.looked.error ? "couldn't check" : "checked"} these points at ${new Date(b.written.looked.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${b.written.looked.error ? `: ${b.written.looked.error}` : "; it ticks off what is over."}`}
             </p>
           )}
-          {(briefOpen || !b.written) && <p className="mt-1 text-[14px] leading-relaxed text-ink-dim">{b.line}</p>}
-          {(briefOpen || !b.written) && b.agents && b.agents.lines.length > 0 && (
+          {briefOpen && <p className="mt-1 text-[14px] leading-relaxed text-ink-dim">{b.line}</p>}
+          {/* rule 350: nothing is written yet: what the agents have for today, not once more how many wait */}
+          {!briefOpen && !b.written && <p className="mt-1 line-clamp-2 break-words text-[13px] leading-relaxed text-ink-dim">{b.agents?.lines.length ? b.agents.lines.join(" · ") : b.line}</p>}
+          {briefOpen && b.agents && b.agents.lines.length > 0 && (
             <div className="mt-2 flex flex-col gap-1 border-t border-line pt-2 text-[13px] leading-relaxed text-ink-dim">
               <p className="text-[11px] text-ink-faint">Today from your agents</p>
               {b.agents.lines.map((l, i) => (

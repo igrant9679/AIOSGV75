@@ -174,6 +174,28 @@ export function phoneDetail(r: { sent: number; failed: number; gone: number; tot
   return `to ${r.sent} of ${r.total} device${r.total === 1 ? "" : "s"}${names}${extra ? `; ${extra}` : ""}`;
 }
 
+/**
+ * Rule 350: how one that got through reads in the list: to how many devices, never every one of their names (the whole
+ * record is a tap away). Anything else is said in its own words.
+ */
+export function sentShort(e: { channel: NotifyChannel; ok: boolean; detail: string }): string {
+  if (!e.ok) return e.detail;
+  if (e.channel === "telegram") return "on Telegram";
+  const m = /^to (\d+) of (\d+) devices?/.exec(e.detail);
+  if (!m) return e.detail;
+  const n = m[2] === "1" ? "1 device" : `${m[2]} devices`;
+  return m[1] === m[2] ? `to ${n}` : `to ${m[1]} of ${n}`;
+}
+
+/** What the folded list says about itself. `bad`: some didn't get through. */
+export function toldSays(counts: { phone: number; telegram: number; failed: number } | null, when: string): { text: string; bad?: boolean } {
+  if (!counts) return { text: "Looking…" };
+  const n = counts.phone + counts.telegram;
+  if (!n) return { text: `Nothing ${when}.` };
+  if (!counts.failed) return { text: n === 1 ? `1 alert ${when}, and it got through.` : `${n} alerts ${when}, all got through.` };
+  return { text: counts.failed === n ? `${n === 1 ? "1 alert" : `${n} alerts`} ${when}, and ${n === 1 ? "it didn't get" : "none got"} through.` : `${counts.failed} of ${n} alerts ${when} didn't get through.`, bad: true };
+}
+
 const PHONE_RE = /\b(?:iPhone|iPad|Android)\b/i;
 
 export interface NotifyHealth {

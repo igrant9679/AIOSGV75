@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.52",
+  version: "6.53",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "A shorter Inbox on your phone (1 Jan)",
+    intro: "Sixteen things that waited took fifteen screens of scrolling on a phone; now it is under nine, and the first of them stands on the first screen (rule 350). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "Settings and the alert list are a line each", date: "1 Jan", what: "Notifications on this device says whether this one gets them and how many others do; What you were told says whether everything got through. Press a line to open it. Amber means a ring you count on wouldn't come: then the button that puts it right stands there already." },
+      { name: "Three questions first", date: "1 Jan", what: "A session on Autopilot that keeps many questions for you shows the first three, and Show all has the rest. One at a time still brings them up one after another." },
+      { name: "Fewer buttons on an email", date: "1 Jan", what: "Done, Open and Snooze stay; Add to LevelUp, Make a rule, Tell me next time and Dismiss are behind more, as on the Email page." },
+      { name: "Sessions on Autopilot in a few lines", date: "1 Jan", what: "Each says how far it is and what it wrote last. Press it for what it got done, what to try, Stop and Open." },
+    ],
+  },
   {
     title: "Fleet on one screen (1 Jan)",
     intro: "Fleet was the longest page of all: on a phone you scrolled through more than thirty screens, and nothing said which part was worth opening (rule 349). Built and tested on 1 January, not released yet.",
@@ -2300,6 +2310,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.53: a shorter Inbox on a phone: settings and the alert list folded into a line, three questions first, seldom used buttons behind more (rule 350)." },
   { date: "1 Jan 2027", change: "6.52: Fleet opens with the machines, every other part is one line that says how it stands; no false warnings in Remote actions (rule 349)." },
   { date: "1 Jan 2027", change: "6.51: Standing agents as a list, delete buttons that show on a phone and ask first, the Board one column at a time there (rule 348)." },
   { date: "1 Jan 2027", change: "6.50: The Workbench opens on the project being worked on, and fits a phone (rule 347)." },

@@ -225,6 +225,12 @@ export function pilotSaid(p: Pick<PilotView, "state" | "sofar">, now: number): s
   return s ? `It wrote ${now - s.at < 60_000 ? "just now" : `${span(now - s.at)} ago`}: ${s.text}` : "";
 }
 
+/** Rule 350: a run in two lines, for a list of several: how far it is, and what it wrote last, or why it isn't at work. */
+export function pilotBrief(p: PilotView, now: number): { how: string; text: string } {
+  const at = [p.turns ? `turn ${p.turns}` : "starting", isOn(p) ? `on for ${span(now - p.startedAt)}` : ""].filter(Boolean).join(" · ");
+  return { how: `${p.label} · ${at}`, text: p.rest || p.stuck || p.state === "held" ? pilotNow(p, now) : pilotSaid(p, now) || pilotNow(p, now) };
+}
+
 /** How much it got done: a turn counts for what it committed, the one that runs as well as those that ended. */
 export const pilotDone = (p: Pick<PilotView, "did" | "sofar">): number => p.did.reduce((n, d) => n + (d.made ?? (d.steps?.length || 1)), p.sofar?.steps.length ?? 0);
 

@@ -12,6 +12,8 @@ export interface AgentAction {
   path: string;
   body: Record<string, unknown>;
   said?: string;
+  /** rule 350: seldom pressed: the Inbox's card keeps it behind "more" */
+  rest?: true;
 }
 export interface AgentItem {
   id: string;
@@ -121,9 +123,9 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
         pend.length === 1
           ? [
               { label: "Just this once", style: "primary", method: "POST", path: "/api/mail", body: { action: "decide", id: newest.id, yes: true } },
-              ...(named(newest.from) ? [{ label: "Always for this sender", method: "POST" as const, path: "/api/mail", body: { action: "decide", id: newest.id, yes: true, remember: "always" } }] : []),
+              ...(named(newest.from) ? [{ label: "Always for this sender", rest: true as const, method: "POST" as const, path: "/api/mail", body: { action: "decide", id: newest.id, yes: true, remember: "always" } }] : []),
               { label: "No", method: "POST", path: "/api/mail", body: { action: "decide", id: newest.id, yes: false } },
-              ...(named(newest.from) ? [{ label: "Never for this sender", method: "POST" as const, path: "/api/mail", body: { action: "decide", id: newest.id, yes: false, remember: "never" } }] : []),
+              ...(named(newest.from) ? [{ label: "Never for this sender", rest: true as const, method: "POST" as const, path: "/api/mail", body: { action: "decide", id: newest.id, yes: false, remember: "never" } }] : []),
             ]
           : [],
     });
@@ -156,7 +158,7 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       also: ruleFrom(l[0].id),
       actions: [
         { label: "Done", style: "primary", method: "POST", path: "/api/mail", body: { action: "look-done", ids: l.map((x) => x.id).slice(0, 100) }, said: "Off the list. The email stays in your inbox." },
-        ...(named(l[0].from) ? [{ label: "Tell me next time", method: "POST" as const, path: "/api/mail", body: { action: "look-tell", id: l[0].id } }] : []),
+        ...(named(l[0].from) ? [{ label: "Tell me next time", rest: true as const, method: "POST" as const, path: "/api/mail", body: { action: "look-tell", id: l[0].id } }] : []),
       ],
     });
   // email: important mail (the newest eight)
@@ -174,8 +176,8 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       also: ruleFrom(x.id),
       actions: [
         { label: "Done", style: "primary", method: "POST", path: "/api/mail", body: { action: "important", id: x.id, ...(ids.length > 1 ? { ids } : {}), status: "done" } },
-        ...(f.mail?.levelup && !x.levelup ? [{ label: "Add to LevelUp", method: "POST" as const, path: "/api/mail", body: x.ask ? { action: "to-levelup", what: "followup", id: x.ask.id } : { action: "to-levelup", what: "important", id: x.id } }] : []),
-        { label: "Dismiss", method: "POST", path: "/api/mail", body: { action: "important", id: x.id, ...(ids.length > 1 ? { ids } : {}), status: "dismissed" } },
+        ...(f.mail?.levelup && !x.levelup ? [{ label: "Add to LevelUp", rest: true as const, method: "POST" as const, path: "/api/mail", body: x.ask ? { action: "to-levelup", what: "followup", id: x.ask.id } : { action: "to-levelup", what: "important", id: x.id } }] : []),
+        { label: "Dismiss", rest: true, method: "POST", path: "/api/mail", body: { action: "important", id: x.id, ...(ids.length > 1 ? { ids } : {}), status: "dismissed" } },
       ],
     });
   }
@@ -207,8 +209,8 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       also: ruleFrom(a.id),
       actions: [
         { label: "Done", style: "primary", method: "POST", path: "/api/mail", body: { action: "followup", id: a.id, status: "done" } },
-        ...(f.mail?.levelup && !a.levelup ? [{ label: "Add to LevelUp", method: "POST" as const, path: "/api/mail", body: { action: "to-levelup", what: "followup", id: a.id } }] : []),
-        { label: "Dismiss", method: "POST", path: "/api/mail", body: { action: "followup", id: a.id, status: "dismissed" } },
+        ...(f.mail?.levelup && !a.levelup ? [{ label: "Add to LevelUp", rest: true as const, method: "POST" as const, path: "/api/mail", body: { action: "to-levelup", what: "followup", id: a.id } }] : []),
+        { label: "Dismiss", rest: true, method: "POST", path: "/api/mail", body: { action: "followup", id: a.id, status: "dismissed" } },
       ],
     });
   // watcher: drafts waiting for the owner (an email's Yes is under the whole text; a site message is theirs to send)

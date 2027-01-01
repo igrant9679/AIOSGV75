@@ -727,6 +727,8 @@ export const NO_SURE = "No, I’m sure";
 const LEAVES_IT = /^(?:no|none|neither|nothing|not|leave|keep|stay|wait|later|skip|don['’]t|as (?:it is|they are|before))\b/i;
 /** Does this answer take a second tap? `sure`: the question's; "all": there a no may cost as much as a yes. */
 export const twoTaps = (sure: QuickAnswers["sure"], w: string): boolean => Boolean(sure) && (sure === "all" || !LEAVES_IT.test(w) || (!/^no$/i.test(w) && isCostly(w)));
+/** Rule 350: an answer's button takes a whole row: half of one breaks a long word in two on a phone ("CommunityForce'" / "s"). */
+export const wideWords = (w: string): boolean => w.length > 18 || w.split(/\s+/).some((x) => x.length > 14);
 /** What the second button says, and sends: "Yes" as "Yes, go ahead", any other answer in its own words. */
 export const sureWords = (w: string): string => (/^yes$/i.test(w) ? YES_SURE : /^no$/i.test(w) ? NO_SURE : w);
 export interface QuickAnswers {

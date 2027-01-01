@@ -2,24 +2,48 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
-import type { NotifyView } from "@/lib/notifyLogRules";
+import { sentShort, toldSays, type NotifyEntry, type NotifyView } from "@/lib/notifyLogRules";
+import { FoldCard } from "../InboxParts";
+import FewFirst from "../ui/FewFirst";
 import { ago } from "./common";
 
-const SPANS: [string, string][] = [
-  ["24h", "Last day"],
-  ["7d", "Last 7 days"],
-  ["30d", "Last 30 days"],
+const SPANS: [string, string, string][] = [
+  ["24h", "Last day", "in the last day"],
+  ["7d", "7 days", "in the last 7 days"],
+  ["30d", "30 days", "in the last 30 days"],
 ];
+
+/** One of them: what it said, when, and how far it got. A tap shows all of it: the whole text, who sent it, every device. */
+function Told({ e }: { e: NotifyEntry }) {
+  const [open, setOpen] = useState(false);
+  const well = e.ok || Boolean(e.passed);
+  const day = new Date(e.at).toDateString() === new Date().toDateString();
+  const time = new Date(e.at).toLocaleString([], { ...(day && !open ? {} : { month: "short", day: "numeric" }), hour: "numeric", minute: "2-digit" });
+  return (
+    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full cursor-pointer gap-2 border-t border-line py-2 text-left text-[12px]">
+      <span className="shrink-0" style={{ color: e.ok || e.passed === "home" ? ACCENTS.lime.base : e.passed ? "var(--color-ink-faint)" : ACCENTS.rose.base }} title={e.ok ? "got through" : e.passed ? e.detail : "didn't get through"}>
+        {e.ok ? "✓" : e.passed === "home" ? "→" : e.passed ? "·" : "✕"}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={`block break-words text-ink ${open ? "" : "line-clamp-2"}`}>{e.what || "(no text)"}</span>
+        <span className="block break-words pt-0.5 text-[11px] text-ink-faint">
+          {open ? `${time} (${ago(e.at)} ago) · from ${e.label || e.host}${e.passed ? "" : e.channel === "phone" ? " · phone notification" : " · Telegram"} · ` : `${time} · `}
+          <span style={{ color: well ? undefined : ACCENTS.rose.base }}>{open ? e.detail : sentShort(e)}</span>
+        </span>
+      </span>
+    </button>
+  );
+}
 
 /**
  * What you were told (rule 113): every phone notification and Telegram message the network's machines sent, and
- * whether it got through. The owner's: GET /api/notify-log refuses everyone else.
+ * whether it got through. The owner's: GET /api/notify-log refuses everyone else. Folded (rule 350): one line says it all
+ * got through, which is what is looked for here on most days.
  */
 export function NotifySent() {
   const [span, setSpan] = useState("24h");
   const [view, setView] = useState<NotifyView | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [all, setAll] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -41,55 +65,47 @@ export function NotifySent() {
     return () => clearInterval(id);
   }, [load]);
 
-  const shown = view ? (all ? view.entries : view.entries.slice(0, 12)) : [];
   const stale = view?.machines.filter((m) => !m.self && Date.now() - m.publishedAt > 7 * 3_600_000) ?? [];
+  const when = SPANS.find(([v]) => v === span)![2];
   return (
-    <div className="rounded-2xl border border-line px-4 py-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="flex-1 text-[13px] font-medium text-ink">What you were told</p>
+    <FoldCard title="What you were told" says={err && !view ? { text: err, bad: true } : toldSays(view?.counts ?? null, when)}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="studio-seg flex gap-1">
           {SPANS.map(([v, l]) => (
             <button
               key={v}
               type="button"
-              onClick={() => setSpan(v)}
-              className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] ${span === v ? "bg-[var(--color-panel-2)] text-ink" : "text-ink-faint"}`}
+              aria-pressed={span === v}
+              onClick={() => {
+                setSpan(v);
+                setView(null);
+              }}
+              className={`min-h-[32px] cursor-pointer rounded-md px-2.5 text-[12px] ${span === v ? "bg-[var(--color-panel-2)] text-ink" : "text-ink-faint"}`}
             >
               {l}
             </button>
           ))}
         </div>
+        {view && view.counts.phone > 0 && view.counts.telegram > 0 && (
+          <span className="text-[12px] text-ink-faint">
+            {view.counts.phone} to phones, {view.counts.telegram} on Telegram
+          </span>
+        )}
       </div>
-      <p className="mt-1 text-[12px] leading-relaxed text-ink-dim">
-        Every phone notification and Telegram message your machines sent, which machine sent it, and whether it got through.
-        {view && ` ${view.counts.phone} to phones, ${view.counts.telegram} on Telegram${view.counts.failed ? `, ${view.counts.failed} didn't get through` : ""}.`}
+      <p className="mt-2 text-[12px] leading-relaxed text-ink-dim">
+        {toldSays(view?.counts ?? null, when).text} Every phone notification and Telegram message of your machines is here; a tap shows the whole text, which machine sent it and to which devices.
       </p>
       {err && <p className="mt-2 text-[12px]" style={{ color: ACCENTS.amber.base }}>{err}</p>}
-      {view && !view.entries.length && <p className="mt-2 text-[12px] text-ink-faint">Nothing was sent in this time.</p>}
-      {shown.map((e, i) => (
-        <div key={`${e.host}-${e.at}-${i}`} className="mt-2 flex gap-2 border-t border-line pt-2 text-[12px]">
-          <span className="shrink-0" style={{ color: e.ok || e.passed === "home" ? ACCENTS.lime.base : e.passed ? "var(--color-ink-faint)" : ACCENTS.rose.base }} title={e.ok ? "got through" : e.passed ? e.detail : "didn't get through"}>
-            {e.ok ? "✓" : e.passed === "home" ? "→" : e.passed ? "·" : "✕"}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="break-words text-ink">{e.what || "(no text)"}</p>
-            <p className="mt-0.5 text-[11px] text-ink-faint">
-              {e.passed ? "" : e.channel === "phone" ? "Phone · " : "Telegram · "}from {e.label || e.host} · {new Date(e.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ({ago(e.at)} ago) ·{" "}
-              <span style={{ color: e.ok || e.passed ? undefined : ACCENTS.rose.base }}>{e.detail}</span>
-            </p>
-          </div>
+      {view && view.entries.length > 0 && (
+        <div className="mt-2">
+          <FewFirst key={span} of={view.entries} few={8} draw={(e) => <Told key={`${e.host}-${e.at}-${e.channel}-${e.what.slice(0, 20)}`} e={e} />} />
         </div>
-      ))}
-      {view && view.entries.length > 12 && (
-        <button type="button" className="mt-2 cursor-pointer text-[11px] text-ink-faint underline" onClick={() => setAll(!all)}>
-          {all ? "Show fewer" : `Show all ${view.entries.length}`}
-        </button>
       )}
       {stale.length > 0 && (
         <p className="mt-2 text-[11px] text-ink-faint">
           Not shared for a while (off, or on an older version): {stale.map((m) => `${m.label} ${m.publishedAt ? `${ago(m.publishedAt)} ago` : ""}`.trim()).join(", ")}.
         </p>
       )}
-    </div>
+    </FoldCard>
   );
 }

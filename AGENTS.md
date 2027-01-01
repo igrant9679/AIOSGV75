@@ -202,7 +202,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `fleetAgents.ts` + `fleetAgentRules.ts` (/agents), `connections.ts` + `connectionRules.ts` (/connections, subscriptions; what it says: rule 346),
   `workbenchRules.ts` (which folders are projects, what the Workbench opens on, how its parts stand; rule 347; its layout app/workbench.css),
   `agentListRules.ts` + `components/hub/BuiltinAgents.tsx` (the standing agents as a list), `components/ui/RemoveButton.tsx` (a bin that asks first); rule 348,
-  `fleetSaysRules.ts` + `components/ui/folds.ts` (what each folded part of Fleet says about itself; rule 349),
+  `fleetSaysRules.ts` + `components/ui/folds.ts` (what each folded part of Fleet says about itself; rule 349), `FoldCard` in components/InboxParts.tsx (the Inbox's; rule 350),
   `toolsLibrary.ts` + `toolRules.ts` (/tools), `modules.ts` + `moduleList.ts` (/modules, /levelup); rules 49–53,
   `codeOps.ts` + `codeApi.ts` + `codeChecks.ts` + `sessionLimits.ts` (the Workbench: diff, files, git, undo points, checks,
   limits; rules 80-83), `people.ts` (assistants: names and roles; rule 84), `terminal.ts` (rule 85),
@@ -6108,6 +6108,16 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - A check that writes (can the outputs folder be used?) gives its file a name of its own each time: two looks at once shared one, and the second said
       "The folder can't be used". A page only shows what was found in the last ten minutes (`folderLook`), since the folder is synced.
     Tests: scripts/test-fleet-says.mjs (every part of the page has its line, every link into the page finds its part), scripts/test-remote-log.mjs.
+350. **The Inbox is for answering: what is set up once, or only read now and then, is a line.** (2027-01-01. Sixteen things that waited were 12,800 pixels on
+    a phone, a fifth of it the notification settings and the log of what was sent; now 7,300.)
+    - `FoldCard` (components/InboxParts.tsx): a title and how it stands. `deviceSays` (lib/alertRouteRules.ts): a computer without notifications is no trouble
+      while other devices get them; a phone without them, nobody at all, or a device that fell off the list is amber and stands open (`open`), because the next step is
+      a button inside. `toldSays` / `sentShort` (lib/notifyLogRules.ts): all got through, or how many didn't; the devices' names are a tap away.
+    - A button that is seldom pressed gets `rest: true` where the card is made (lib/agentWaitingRules.ts): the Inbox keeps those behind **more** once there are two. The
+      action itself stays in `actions`, so the Board, Talos and the Claude app panel have it as before. What a card is there for is never `rest`.
+    - An Autopilot card shows three of its kept questions (`ASKS_FIRST`) and **Show all N**; several runs that are on are two lines each (`pilotBrief`) until pressed. An
+      answer with a long word gets a whole row (`wideWords`). A brief that isn't written yet folds on a phone like a written one.
+    Test: scripts/test-inbox-folds.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

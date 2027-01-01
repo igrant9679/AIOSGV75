@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { inWords } from "@/lib/versionWatchRules";
 import { ACCENTS } from "@/lib/accents";
 import type { FullText } from "@/lib/cardRules";
+import { useFold } from "./ui/folds";
 
 /** What the Inbox's cards are made of (components/InboxSection.tsx, components/hub/DraftCard.tsx): sized for a thumb. */
 
@@ -51,6 +52,33 @@ export function FullWords({ words, small }: { words: FullText; small?: boolean }
       </div>
       {(open || !words.quiet) && <p className={`whitespace-pre-wrap break-words leading-relaxed text-ink ${small ? "text-[12px]" : "text-[13px]"} ${long && !open ? "line-clamp-5" : ""}`}>{words.text}</p>}
     </div>
+  );
+}
+
+/**
+ * Rule 350: what is set up once or read now and then: one line that says how it stands, the rest a tap away. It opens by a
+ * link to its `id`, and by itself when `says.open` (its next step is a button inside).
+ */
+export function FoldCard({ id, title, says, children }: { id?: string; title: string; says: { text: string; bad?: boolean; open?: boolean }; children: React.ReactNode }) {
+  const [open, setOpen] = useFold(id);
+  useEffect(() => {
+    if (says.open) setOpen(true);
+  }, [says.open, setOpen]);
+  return (
+    <Card tone={says.bad && !open ? "amber" : undefined}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="-m-4 flex w-[calc(100%+2rem)] cursor-pointer items-center gap-3 p-4 text-left">
+        <span className="min-w-0 flex-1">
+          <span className="block text-[13px] font-medium text-ink">{title}</span>
+          {!open && (
+            <span className="block text-[12px] leading-snug" style={{ color: says.bad ? ACCENTS.amber.base : "var(--color-ink-faint)" }}>
+              {says.text}
+            </span>
+          )}
+        </span>
+        <span aria-hidden className={`shrink-0 text-[15px] text-ink-faint transition-transform ${open ? "rotate-90" : ""}`}>›</span>
+      </button>
+      {open && <div className="mt-4">{children}</div>}
+    </Card>
   );
 }
 

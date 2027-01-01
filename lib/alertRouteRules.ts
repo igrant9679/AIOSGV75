@@ -93,6 +93,25 @@ export function deviceBypassed(mode: AlertsTo, hermes?: string | null): string |
   return null;
 }
 
+export type DeviceIs = ReturnType<typeof deviceState> | "checking" | "unsupported" | "ios-install" | "blocked";
+/**
+ * Rule 350: the Inbox's notification settings in one line, folded: does this device get them, and do others? `others` =
+ * the devices on the list besides this one; `phone` = this is a phone or tablet. `bad` when somebody would wait for a
+ * ring that never comes; `open` when the next step is a button inside.
+ */
+export function deviceSays(o: { state: DeviceIs; others: number; phone: boolean; viewer?: boolean; viaHome?: boolean; bypassed?: boolean; unsure?: boolean }): { text: string; bad?: boolean; open?: boolean } {
+  if (o.viaHome) return { text: "They come to you through your own network." };
+  if (o.state === "checking") return { text: "Looking…" };
+  const rest = o.others === 1 ? "1 other device" : `${o.others} other devices`;
+  if (o.state === "lost") return { text: "This device fell off the list, so nothing reaches it. Switch them on again.", bad: true, open: true };
+  if (o.unsure) return { text: "One device on the list may be your iPad or iPhone: say which it is.", bad: true };
+  if (o.state === "on") return { text: o.bypassed ? "On here, but your alerts go somewhere else." : `On here${o.others ? `, and on ${rest}` : ""}.` };
+  if (o.viewer) return { text: "Off here. Switch them on to get the morning brief." };
+  if (o.others && !o.phone) return { text: `Not on this device. ${o.others === 1 ? "1 other device gets" : `${o.others} other devices get`} them.` };
+  const how = o.state === "blocked" ? "blocked in this browser" : o.state === "ios-install" ? "only from the home screen here" : o.state === "unsupported" ? "not possible in this browser" : "off";
+  return { text: `${o.phone ? "On this phone they are" : "No device gets them yet: here they are"} ${how}.`, bad: true, open: true };
+}
+
 /** A phone notification other than an explicit test is sent unless alerts go to Telegram only. */
 export function pushAllowed(mode: AlertsTo, test: boolean): boolean {
   return test || mode !== "telegram";
