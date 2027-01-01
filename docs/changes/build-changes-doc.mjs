@@ -100,7 +100,7 @@ const SECTIONS = [
   },
   {
     title: "Connections shows which sign-ins need you (1 Jan)",
-    intro: "The page said ready, in green, for three Claude sign-ins that end within three days, and on a phone it showed three of six machines (rule 346). Built and tested on 1 January, not released yet.",
+    intro: "The page said ready, in green, for three Claude sign-ins that end within three days, and on a phone it showed three of six machines (rule 346). Built, tested and put live by Autopilot on 1 January (5a9ed7f).",
     items: [
       { name: "Sign in again, at the top", date: "1 Jan", what: "Every sign-in that has run out or ends soon, each with a button that leads to where it is renewed. They are the same cards as in your Inbox, so the two always agree; the ones you put off are folded below." },
       { name: "Each machine says by when", date: "1 Jan", what: "In the list of sign-ins a machine now says for example \"ends by 4 Jan\" in amber instead of \"ready\". On a phone each tool lists its machines by how they stand, so all of them fit." },
