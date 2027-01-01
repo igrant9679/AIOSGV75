@@ -25,6 +25,7 @@ import { PilotCard } from "./Pilot";
 import { promptAnswered, useShowsPrompt } from "./promptsOnPage";
 import { SnoozeButton, type SnoozeMsg } from "./SnoozeButton";
 import WriteBox, { CameBack } from "@/components/ui/WriteBox";
+import { afterSent } from "@/lib/keptWords";
 import { useWords } from "@/components/ui/useWords";
 
 type Done = (msg: SnoozeMsg) => void;
@@ -130,7 +131,12 @@ function Asked({ item, canAct, owner, onDone, view, onClose, slim }: { item: Boa
   const offer = isOffer(item);
   // an offer whose words are the owner's to send (they delete, pay or write to people): no button, they go in the box first (rule 263)
   const words = owner && offer && !(item.actions ?? []).some((a) => a.path === "/api/hub/sessions") ? new URLSearchParams(item.href?.split("?")[1] ?? "").get("prompt") : null;
-  const [open, setOpen] = useState((!slim && !words) || Boolean(reply));
+  const [open, setOpen] = useState(!slim && !words);
+  // words that were left here come back a moment after the card was drawn: behind a closed box nobody would know of them
+  const wrote = Boolean(reply);
+  useEffect(() => {
+    if (wrote) setOpen(true);
+  }, [wrote]);
   const [answerOnly, setAnswerOnly] = useState(false);
   // rule 250: "…, and keep going". Untouched, it stands as the session was told last
   const [picked, setPicked] = useState<GoingPick | null>(null);
@@ -168,13 +174,14 @@ function Asked({ item, canAct, owner, onDone, view, onClose, slim }: { item: Boa
     setBusy("reply");
     // a word or two ("yes", "the second one") means nothing away from its question: not delivered if the session went on (rule 242)
     // …and "keep going" is a yes to where it stands now, never to what it asks later
-    const said = reply.trim();
+    const sent = reply;
+    const said = sent.trim();
     const full = withGoing(said, going, told);
     const starts = until && !saysNo(said);
     const r = starts ? await pilot(said) : await post("/api/hub/sessions", { action: "reply", key: item.sessionKey, prompt: full, ...(item.at && (said.length <= 40 || full !== said) ? { answers: item.at } : {}), access: answerOnly ? "answer" : "edit", ...(full !== said ? mayRun : {}), fork: false, same: true, whenFree: true });
     setBusy(null);
     if (r.error) return onDone({ text: r.error, bad: true });
-    setReply("");
+    setReply(afterSent(sent));
     onDone({ text: starts ? (r.said ?? "On Autopilot until you stop it.") : full !== said ? sentLine(said.length > 60 ? `${said.slice(0, 59)}…` : said, going, told) : "Sent. The session carries on with your answer." });
   };
   const question = item.kind === "session" && Boolean(item.sessionKey) && !item.windowOnly;

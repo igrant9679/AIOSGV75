@@ -5986,6 +5986,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - On a phone a name and its choice (`.hub-field`) have a line of their own; a row of choices wraps there, it doesn't hide its last ones. The Hub
       offers "Engine" only when a model of the owner's choice answers.
     - scripts/phone-widths.mjs also finds what sticks out of its own card. A flex row's list or field needs `min-width: 0`.
+    - Kept words belong to one thing: a box about a project names its machine and folder (`new:<host>|<folder>`), and the panel has a `key` of the same,
+      or one project's words, files and errors turn up in the next. After sending `setText(afterSent(sent))`, never `setText("")`: the box stays open
+      while another machine takes its seconds. What was sent some other way (a project's first message) is taken away as well.
     Test: scripts/test-kept-words.mjs.
 343. **A session opens on a page of its own, at its newest words.** (2027-01-01, by opening a session from an alert at 390 px. It stood 1,600 px down a page
     called Projects, under eight buttons, in a box that scrolled inside the page; each step had a row of its own, so a turn of 40 steps hid the

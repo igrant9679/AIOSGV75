@@ -39,6 +39,7 @@ import { sessionHref } from "@/lib/sessionAddress";
 import { ConversationView } from "./Conversation";
 import { SESSION_TOOLS, SESSION_TOOL_IDS, isSessionTool, resumeCommand, toolLabel, toolRunsOn, toolShort, type SessionTool } from "@/lib/sessionTools";
 import WriteBox, { CameBack } from "@/components/ui/WriteBox";
+import { afterSent } from "@/lib/keptWords";
 import { useWords } from "@/components/ui/useWords";
 
 /**
@@ -469,14 +470,15 @@ function Composer({
     setBusy(true);
     setErr(null);
     // rule 250: what was picked goes under the message, in the owner's name. Going on by itself takes commands (tests, commits)
-    const said = text.trim();
+    const sent = text;
+    const said = sent.trim();
     const full = then && access === "edit" ? withGoing(said, then, { level: "pc", at: 0 }) : said;
     const runs = level === "auto" || (levelPick === null && level === "edit" && claudeLike && full !== said && then !== "ask");
     const e = await onSend(full, access, fork, held, { permit: level === "plan" ? "plan" : runs ? "auto" : undefined, model: claudeLike && model ? model : undefined, attachments: files.ids.length ? files.ids : undefined, ...(atWork && !later ? { nextStep: true } : {}) });
     setBusy(false);
     if (e) setErr(e);
     else {
-      setText("");
+      setText(afterSent(sent));
       setThen("");
       files.clear();
       setHow(false);
@@ -1079,7 +1081,7 @@ export function NewSessionPanel({
       ))}
       <Composer
         placeholder={`Start a new session in ${project}…`}
-        keep={`new:${project}`}
+        keep={`new:${host}|${folder}`}
         tool={tool}
         toolName={tool === "acp" ? agentLabel : undefined}
         allowEdit={m.level === "edit"}

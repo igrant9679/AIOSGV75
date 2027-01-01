@@ -6,7 +6,7 @@ import path from "node:path";
 import { registerHooks } from "node:module";
 
 registerHooks({ resolve: (s, c, next) => next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c) });
-const { leaveOn, leftAgo, leftOn, sendsNow, slotOf, tidy, WORDS_DAYS, WORDS_MOST } = await import("../lib/keptWords.ts");
+const { afterSent, leaveOn, leftAgo, leftOn, sendsNow, slotOf, tidy, WORDS_DAYS, WORDS_MOST } = await import("../lib/keptWords.ts");
 
 let n = 0;
 const test = (name, fn) => {
@@ -123,6 +123,12 @@ test("Ctrl or Cmd with Enter sends everywhere, a keyboard at a tablet too", () =
 test("Enter that ends a word being put together sends nothing", () => {
   assert.equal(sendsNow({ ...enter, composing: true }, { enter: "send", touch: false }), false);
   assert.equal(sendsNow({ ...enter, ctrlKey: true, composing: true }, { enter: "send", touch: false }), false);
+});
+
+test("what is written on while a message is being sent stays", () => {
+  assert.equal(afterSent("Fix the gate")("Fix the gate"), "");
+  assert.equal(afterSent("Fix the gate")("Fix the gate\nAnd the fence"), "And the fence");
+  assert.equal(afterSent("Fix the gate")("Water the roses"), "Water the roses");
 });
 
 // ─── every box ───
