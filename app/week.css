@@ -13,7 +13,8 @@
 .week-past { position: absolute; inset: 0 auto 0 0; min-width: 2px; border-radius: 999px 0 0 999px; border-right: 2px solid var(--page-accent); background: color-mix(in srgb, var(--page-accent) 14%, transparent); }
 .week-dot { position: absolute; top: 50%; width: 0.8rem; height: 0.8rem; margin: -0.4rem 0 0 -0.4rem; border-radius: 999px; background: currentColor; box-shadow: 0 0 0 2px var(--color-panel); }
 .week-dot[data-next] { box-shadow: 0 0 0 2px var(--color-panel), 0 0 0 4px currentColor; }
-.week-dot[data-done] { background: var(--color-panel); border: 2px solid currentColor; }
+.week-dot[data-went="ran"] { background: var(--color-panel); border: 2px solid currentColor; }
 .week-hourly { position: absolute; left: 0.5rem; right: 0.5rem; top: 50%; height: 2px; margin-top: -1px; opacity: 0.55; }
 .week-words { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0 0.9rem; padding-top: 0.2rem; font-size: 12px; line-height: 1.45; color: var(--color-ink-dim); }
+.week-words i { font-style: normal; font-weight: 600; }
 .week-words b { font-weight: 600; color: var(--color-ink); font-variant-numeric: tabular-nums; }

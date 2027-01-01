@@ -37,6 +37,8 @@ interface Schedule {
   time: string;
   weekday?: number;
   deliver: "vault" | "telegram";
+  running?: { at: number; slot?: number };
+  owed?: { slot: number };
   enabled: boolean;
   nextRun: number;
   lastRun?: number;

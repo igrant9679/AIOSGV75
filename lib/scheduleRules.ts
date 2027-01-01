@@ -110,6 +110,20 @@ export function lastRunText(s: Pick<RunState, "lastRun" | "lastStatus"> & { enab
   return `${said ? `${said.length > max ? `${said.slice(0, max).replace(/\s+\S*$/, "")}…` : said} · ` : ""}${ago}`;
 }
 
+const time = (v: unknown, k: string): number | undefined => {
+  const n = v && typeof v === "object" ? (v as Record<string, unknown>)[k] : undefined;
+  return typeof n === "number" && Number.isFinite(n) ? n : undefined;
+};
+function onItsWay(raw: unknown): { running?: { at: number; slot?: number } } {
+  const at = time(raw, "at");
+  const slot = time(raw, "slot");
+  return at === undefined ? {} : { running: { at, ...(slot === undefined ? {} : { slot }) } };
+}
+function putOffTo(raw: unknown): { owed?: { slot: number } } {
+  const slot = time(raw, "slot");
+  return slot === undefined ? {} : { owed: { slot } };
+}
+
 /** The fields of a schedule another machine may be shown or sent; anything else in an answer is dropped. */
 export function cleanRemoteSchedules(raw: unknown, opts: { full?: boolean } = {}): Record<string, unknown>[] | null {
   const list = raw && typeof raw === "object" && Array.isArray((raw as { schedules?: unknown }).schedules) ? (raw as { schedules: unknown[] }).schedules : null;
@@ -136,6 +150,8 @@ export function cleanRemoteSchedules(raw: unknown, opts: { full?: boolean } = {}
       nextRun: num(s.nextRun) ?? 0,
       ...(num(s.lastRun) !== undefined ? { lastRun: num(s.lastRun) } : {}),
       ...(typeof s.lastStatus === "string" ? { lastStatus: s.lastStatus.slice(0, 200) } : {}),
+      // to look at only: who runs it and what it waits for are that machine's own (a backup's copy never has them)
+      ...(opts.full ? {} : { ...onItsWay(s.running), ...putOffTo(s.owed) }),
     }))
     .filter((s) => s.id);
 }

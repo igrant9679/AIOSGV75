@@ -6031,7 +6031,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       (components/ui/FewFirst.tsx). What is set up once per thing stands behind **Settings** on its card, with one line of how it stands (a stream).
     - An empty stage, band or box is not drawn; a page with nothing at all says so once (`Nothing`, rule 322).
     - Schedule shows **The week ahead** (lib/scheduleWeekRules.ts, components/hub/WeekAhead.tsx): a line for each of seven days, a dot where something runs,
-      counted on from `nextRun` in the reader's own hours. What runs every hour is named once, not as 24 dots.
+      counted on from `nextRun` in the reader's own hours. What runs every hour is named once, not as 24 dots. A run whose time has been says what became
+      of it (`went`: ran, failed, at it, waits), never just a tick because it was tried. Which days are weekdays is judged on its own machine's clock.
+    - What went wrong never stands only inside something folded: a posted update whose emails didn't all go is said at the top of Teams updates.
     Tests: scripts/test-page-openings.mjs (a new page with a long explanation fails there), scripts/test-schedule-week.mjs.
 
 ## Dev cycle (production server auto-starts at login)

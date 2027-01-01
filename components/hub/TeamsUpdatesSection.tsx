@@ -465,14 +465,27 @@ export default function TeamsUpdatesSection() {
   const flags = (v?.flags ?? []).filter((f) => f.kind !== "draft");
   const questions = runs.filter((r) => r.kind === "question" && r.state === "posted").slice(0, 6);
   const [adding, setAdding] = useState(false);
+  // posted, but not everybody had the email: the Register below is folded, and nothing else says it
+  const unsent = runs.filter((r) => r.state === "posted" && r.emailed?.some((e) => !e.ok && Date.now() - e.at < 7 * 86_400_000));
   return (
     <div className="flex flex-col gap-4">
       <HowItWorks fresh={Boolean(v && !v.error && !runs.length && !v.streams?.length)}>
         {`Updates post \u201cWhat\u2019s new\u201d and \u201cHow to use it\u201d to your Teams group chats and to the MeYouSocial forums. On each stream\u2019s day (or when you press Draft now) Daedalus reads what went live since that stream\u2019s last post, and Claude drafts the post from the commits, the write-up and the app\u2019s own help text: every item traces to a commit, with no partner or client names, prices, pay, keys or links (and, on the public forums, nothing private at all). A site stream can also ask members a question you describe. A draft waits here for your Yes; nothing is posted without it. Teams posts use the Microsoft 365 connector when it may send, otherwise Chrome with your Teams sign-in on ${v?.home?.label ?? "the Work home"}; site posts start a topic as the MeYouSocial AI team account. Members\u2019 replies come back here, and to the Community agent. The drafts stay on that machine.`}
       </HowItWorks>
-      {(flags.length > 0 || msg || v?.error) && (
+      {(flags.length > 0 || unsent.length > 0 || msg || v?.error) && (
         <div className="panel flex flex-col gap-2 p-4 text-[13px] text-ink-dim">
           {flags.map((f) => <p key={f.id} className="text-[12px]" style={f.kind === "failed" ? ROSE : AMBER}>{f.title}{f.detail ? `: ${f.detail}` : ""}</p>)}
+          {unsent.map((r) => {
+            const bad = (r.emailed ?? []).filter((e) => !e.ok);
+            return (
+              <div key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
+                <p className="min-w-0 flex-1" style={ROSE}>
+                  {r.streamName}: {byEmail(r) ? "" : "it is posted, but "}{bad.length} of {counted(r.emailed!.length, "email")} didn&apos;t go{bad[0].error ? `: ${bad[0].error}` : "."}
+                </p>
+                <SmallButton disabled={!!busy} onClick={() => void run(`er${r.id}`, { action: "email-retry", id: r.id }, (j) => String(j.said ?? "Sent."))}>Send {bad.length === 1 ? "it" : "them"} again</SmallButton>
+              </div>
+            );
+          })}
           {msg && <p className="text-[12px] text-ink">{msg}</p>}
           {v?.error && <p className="text-[12px]" style={ROSE}>{v.error}</p>}
         </div>
