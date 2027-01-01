@@ -163,7 +163,8 @@ export function handBack(primary: Record<string, unknown>[], backup: Record<stri
       if (mine && typeof b.lastRun === "number" && b.lastRun > ((mine.lastRun as number) ?? 0)) Object.assign(mine, { lastRun: b.lastRun, lastStatus: b.lastStatus });
       continue;
     }
-    const defining = Object.fromEntries(DEFINING.filter((k) => b[k] !== undefined).map((k) => [k, b[k]]));
+    // a text that came shortened is never put over the whole one (rule 359)
+    const defining = Object.fromEntries(DEFINING.filter((k) => b[k] !== undefined && !(k === "prompt" && b.cut)).map((k) => [k, b[k]]));
     if (!mine) {
       const fresh = { ...b };
       out.push(fresh);

@@ -12,7 +12,7 @@ export interface Changeable { title: string; freq: Freq; time: string; weekday?:
 const field = "hub-field min-h-[40px] rounded-lg border border-line bg-panel-2 px-3 text-[13px] text-ink outline-none focus:border-line-bright";
 
 /** Rule 359: a schedule's time, its day, where its result goes and what it does, changed where it stands. */
-export default function ScheduleForm({ s: now, save, close }: { s: Changeable; /** null once it is saved, else why not */ save: (c: ScheduleChange) => Promise<string | null>; close: () => void }) {
+export default function ScheduleForm({ s: now, clock, save, close }: { s: Changeable; /** "New York time", when that isn't the reader's */ clock?: string | null; /** null once it is saved, else why not */ save: (c: ScheduleChange) => Promise<string | null>; close: () => void }) {
   const [s] = useState(now); // as it was when this opened: what somebody else changes meanwhile isn't taken for a change of mine
   const [freq, setFreq] = useState<Freq>(s.freq);
   const [time, setTime] = useState(s.time);
@@ -65,7 +65,7 @@ export default function ScheduleForm({ s: now, save, close }: { s: Changeable; /
           {busy ? "Saving…" : "Save"}
         </button>
         <button type="button" onClick={close} className="min-h-[40px] cursor-pointer rounded-lg border border-line px-4 text-[13px] text-ink-dim hover:bg-white/[0.06]">Cancel</button>
-        <span className="text-[12px] text-ink-faint">{freq !== "hourly" && !time ? "Give it a time." : `${whenWords({ freq, time, weekday })}.`}</span>
+        <span className="text-[12px] text-ink-faint">{freq !== "hourly" && !time ? "Give it a time." : `${whenWords({ freq, time, weekday })}${clock && freq !== "hourly" ? `, ${clock}` : ""}.`}</span>
       </div>
       {err && <p role="alert" className="text-[12px] text-neon-rose">{err}</p>}
     </form>

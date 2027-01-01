@@ -64,6 +64,7 @@ const SECTIONS = [
       { name: "Change, on every card", date: "1 Jan", what: "How often it runs, the day, the time, where its result goes and what it does. The line beside **Save** says in words when it will run. Its name, its agents and its last result stay. It works from any machine and from a phone; the change is made on the machine that runs the schedules." },
       { name: "Deleting asks first", date: "1 Jan", what: "On Missions, one press on the small ✕ deleted a schedule for good. Now a bin there, and on the Schedule page, asks before it deletes." },
       { name: "On, off and at work", date: "1 Jan", what: "A schedule that is switched off has an empty ring, no longer a red dot: red is for what went wrong. One that runs at the moment says since when." },
+      { name: "After an independent check", date: "1 Jan", what: "What you are typing stays when the main machine misses a look or somebody else changes the same schedule. The card then says how the schedule stands now. If you are in another time zone, it says whose clock the times are. A schedule due at 2:30 at night no longer runs an hour late the day after the clocks change." },
     ],
   },
   {

@@ -18,8 +18,8 @@ import WatchersPanel from "./WatchersPanel";
 import { useMission } from "./store";
 import { IconRocket } from "./icons";
 import Link from "next/link";
-import { nextWords, whenWords } from "@/lib/scheduleChangeRules";
-import { lastRunFailed, lastRunText, shownSchedules, type SchedulesAnswer } from "@/lib/scheduleRules";
+import { nextSays, otherClock, whenWords } from "@/lib/scheduleChangeRules";
+import { lastRunFailed, lastRunText, shownAgain, shownSchedules, type SchedulesAnswer, type ShownSchedules } from "@/lib/scheduleRules";
 import RemoveButton from "./ui/RemoveButton";
 
 interface Candidate {
@@ -68,12 +68,17 @@ export default function MissionsSection() {
   // schedules run on the master: on any other machine this is the master's list, and changes go there (rule 91)
   const [schedOn, setSchedOn] = useState<{ host: string; label: string } | null>(null);
   const [schedNote, setSchedNote] = useState<string | null>(null);
+  /** whose time theirs is, when it isn't the reader's own (rule 359) */
+  const [schedClock, setSchedClock] = useState<string | null>(null);
+  const lastShown = useRef<ShownSchedules<Schedule> | null>(null);
 
   const pollSchedules = useCallback(async () => {
     try {
       const res = await fetch("/api/schedules");
       if (res.ok) {
-        const v = shownSchedules((await res.json()) as SchedulesAnswer<Schedule>);
+        const answer = shownSchedules((await res.json()) as SchedulesAnswer<Schedule>);
+        const v = (lastShown.current = lastShown.current ? shownAgain(lastShown.current, answer) : answer);
+        setSchedClock(otherClock(v.zone, Date.now()));
         setSchedules(v.list);
         setSchedOn(v.on);
         setSchedNote(v.note);
@@ -572,8 +577,8 @@ export default function MissionsSection() {
                   <RemoveButton what={`the schedule ${s.title}`} onRemove={() => deleteSchedule(s.id)} size={12} />
                 </div>
                 <p className="mt-1 text-[11px] leading-4 text-ink-dim">
-                  {whenWords(s)}, {s.deliver === "telegram" ? "to Telegram" : "to the vault"}
-                  {s.enabled ? `. Next ${nextWords(s.nextRun, Date.now())}.` : "."}
+                  {whenWords(s)}{schedClock && s.freq !== "hourly" ? ` ${schedClock}` : ""}, {s.deliver === "telegram" ? "to Telegram" : "to the vault"}
+                  {s.enabled ? `. ${nextSays(s.nextRun, Date.now())}${schedClock ? " in your time" : ""}.` : "."}
                 </p>
                 {s.lastStatus && <p className={`mt-0.5 text-[11px] leading-4 [overflow-wrap:anywhere] ${lastRunFailed(s) ? "text-neon-rose" : "text-ink-faint"}`}>{lastRunText(s, Date.now())}</p>}
                 <div className="mt-2 flex items-center gap-2">

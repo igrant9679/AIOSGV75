@@ -85,9 +85,11 @@ export function putOff(o: { kind: OwedKind; now: number; slot: number; since?: n
 export type Step = { do: "run"; slot: number; owed?: OwedRun } | { do: "cut" } | { do: "late" } | { do: "clear"; what: "running" | "owed" };
 /** What is to be done with a schedule at this moment. `me`: this run of the server; `busy`: it is being run right here. */
 export function stepFor(s: OwingSchedule, o: { now: number; me: string; busy: boolean }): Step | null {
-  if (!s.enabled || o.busy) return null;
+  if (o.busy) return null;
   const m = s.running;
   if (m && m.by === o.me && o.now - m.at < MARK_MAX) return null; // Run now, started from the page
+  // switched off: nothing is run, but a mark that a restart left behind would say "at work now" for good
+  if (!s.enabled) return m ? { do: "clear", what: "running" } : null;
   if (s.nextRun <= o.now) return { do: "run", slot: s.nextRun };
   // a backup that was in charge meanwhile did a later one (rule 95): nothing is missing
   if (m) return m.by !== o.me && m.slot && (s.lastRun ?? 0) <= m.at ? { do: "cut" } : { do: "clear", what: "running" };

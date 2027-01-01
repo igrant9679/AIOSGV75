@@ -29,12 +29,16 @@ const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
  * GET → { schedules, home, there? }: this machine's own list; whether it is the one that runs (home.runsHere), and if
  *       not, which machine is (home.master) and that machine's list (there.schedules, or there.error). Pages show
  *       the list that runs: shownSchedules() in lib/scheduleRules.ts (rule 91).
- * GET ?local=1 → { schedules }: this machine's own list and nothing else (what one machine asks another).
+ *       `zone` (and there.zone) says whose clock the times are.
+ * GET ?local=1 → { schedules, zone }: this machine's own list and nothing else (what one machine asks another).
  * PATCH { id, runNow: true } runs it now · { id, enabled } switches it on or off · { id, title } renames it ·
  *       { id, change: { freq?: hourly|daily|weekdays|weekly, time?: "HH:MM", weekday?: 0-6 (Sunday is 0), deliver?: vault|telegram,
- *       prompt? } } changes when it runs, where its result goes or what it does (rule 359) → { ok, nextRun }.
+ *       prompt? } } changes when it runs, where its result goes or what it does (rule 359) → { ok, nextRun, freq, time, weekday? }, as it
+ *       stands now. One of these at a time.
  * POST / PATCH with `host`, DELETE ?host= → carried out on that machine, which must be the master.
  */
+const zone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 export async function GET(request: Request) {
   const sp = new URL(request.url).searchParams;
   if (sp.get("digest") === "1") {
@@ -45,11 +49,11 @@ export async function GET(request: Request) {
   if (sp.get("local") === "1") {
     // rule 95: a backup that was in charge says so, so the primary can take back what changed
     const takeover = await import("@/lib/masterWatch").then((m) => m.takeoverInfo()).catch(() => null);
-    return Response.json(takeover ? { schedules, takeover } : { schedules });
+    return Response.json({ schedules, zone: zone(), ...(takeover ? { takeover } : {}) });
   }
   const home = await scheduleHome().catch(() => ({ runsHere: true, master: null }));
-  if (home.runsHere || !home.master) return Response.json({ schedules, home });
-  return Response.json({ schedules, home, there: await schedulesThere(home.master.host) });
+  if (home.runsHere || !home.master) return Response.json({ schedules, home, zone: zone() });
+  return Response.json({ schedules, home, zone: zone(), there: await schedulesThere(home.master.host) });
 }
 
 /** A change the page made to the master's list: sent there, answered with what the master said. */
@@ -128,6 +132,8 @@ export const POST = tellWhy(async (request: Request) => {
 export const PATCH = tellWhy(async (request: Request) => {
   const body = (await request.json()) as { id?: string; enabled?: boolean; runNow?: boolean; title?: string; change?: unknown; host?: string };
   if (!body.id) return Response.json({ error: "id required" }, { status: 400 });
+  // what was left out of account would have been answered with "ok" all the same
+  if (body.change !== undefined && (body.runNow || body.title !== undefined || body.enabled !== undefined)) return Response.json({ error: "One thing at a time: send the change by itself, and the name, on or off and Run now each in a request of its own." }, { status: 400 });
   const wanted = body.change === undefined ? null : cleanChange(body.change);
   if (wanted && "error" in wanted) return Response.json({ error: wanted.error }, { status: 400 });
   {

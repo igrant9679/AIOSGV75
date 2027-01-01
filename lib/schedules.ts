@@ -5,7 +5,7 @@ import { isLimitError } from "./fallbackPlan";
 import { startMissionAwaited, type MissionStrategy } from "./missions";
 import { isOnlyHere, putOff, stepFor, tookTooLong, tooLateText, waitsText, whyLater, type OwedRun, type RunMark } from "./owedRunRules";
 import { mustRead, readStored, readStoredSync, replaceFileSync } from "./safeWrite";
-import { retimes, type ScheduleChange } from "./scheduleChangeRules";
+import { pointless, retimes, type ScheduleChange, type Timing } from "./scheduleChangeRules";
 import { isAuthExpired } from "./signInRules";
 import { lastTelegramError, sendTelegram } from "./telegram";
 import { recentNotesDigest, todayStamp } from "./vault";
@@ -135,26 +135,13 @@ export function computeNextRun(s: Pick<Schedule, "freq" | "time" | "weekday">, f
     return next.getTime();
   }
   const [hh, mm] = (s.time || "09:00").split(":").map((n) => parseInt(n, 10));
-  const next = new Date(base);
-  next.setHours(hh, mm, 0, 0);
-  if (s.freq === "daily") {
-    if (next.getTime() <= from) next.setDate(next.getDate() + 1);
-    return next.getTime();
-  }
-  if (s.freq === "weekdays") {
-    // Mon–Fri. Roll forward a day at a time rather than computing an offset:
-    // it handles "it's Friday evening" and "it's Saturday" identically and is
-    // obviously correct at a glance.
-    if (next.getTime() <= from) next.setDate(next.getDate() + 1);
-    while (next.getDay() === 0 || next.getDay() === 6) next.setDate(next.getDate() + 1);
-    return next.getTime();
-  }
-  // weekly
-  const wd = s.weekday ?? 1;
-  let delta = (wd - next.getDay() + 7) % 7;
-  if (delta === 0 && next.getTime() <= from) delta = 7;
-  next.setDate(next.getDate() + delta);
-  return next.getTime();
+  // Each day is asked for its own HH:MM. On the night the clocks go forward 2:30 doesn't exist and becomes 3:30; moving that on by a
+  // day kept the 3:30, and the next day's run came an hour late.
+  const on = (days: number) => new Date(base.getFullYear(), base.getMonth(), base.getDate() + days, hh, mm);
+  const fits = (d: Date) => s.freq === "daily" || (s.freq === "weekdays" ? d.getDay() > 0 && d.getDay() < 6 : d.getDay() === (s.weekday ?? 1));
+  let days = 0;
+  while (days < 8 && (!fits(on(days)) || on(days).getTime() <= from)) days++;
+  return on(days).getTime();
 }
 
 export async function listSchedules(): Promise<Schedule[]> {
@@ -199,18 +186,26 @@ export async function renameSchedule(id: string, title: string): Promise<boolean
   return changeOne(id, (s) => void (s.title = t));
 }
 
-/** Rule 359: another time, day, place for its result or text. What it did so far, who runs it and whether it is on stay. Null: there is none of that id. */
-export async function changeSchedule(id: string, c: ScheduleChange): Promise<{ nextRun: number } | null> {
-  let out: { nextRun: number } | null = null;
+/**
+ * Rule 359: another time, day, place for its result or text. What it did so far, who runs it and whether it is on stay. Null: there is none of
+ * that id. It answers with how the schedule stands now: somebody else may have changed another part of it a moment ago.
+ */
+export async function changeSchedule(id: string, c: ScheduleChange): Promise<({ nextRun: number } & Timing) | null> {
+  let out: ({ nextRun: number } & Timing) | null = null;
   changeOne(id, (s) => {
+    const no = pointless(s, c);
+    if (no) throw Object.assign(new Error(no), { status: 400 });
     const other = retimes(s, c);
     Object.assign(s, c);
     if (s.freq === "weekly") s.weekday ??= 1; // as computeNextRun takes it
     if (other) {
       s.nextRun = computeNextRun(s);
-      if (s.owed && s.owed.until > s.nextRun) s.owed.until = s.nextRun; // what still waits never comes after the next one
+      if (s.owed && s.owed.until > s.nextRun) {
+        s.owed.until = s.nextRun; // what still waits never comes after the next one
+        s.lastStatus = waitsText(s.owed, Date.now()); // it says until when
+      }
     }
-    out = { nextRun: s.nextRun };
+    out = { nextRun: s.nextRun, freq: s.freq, time: s.time, ...(s.weekday === undefined ? {} : { weekday: s.weekday }) };
   });
   return out;
 }
