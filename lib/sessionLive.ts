@@ -1,7 +1,9 @@
 import fsp from "fs/promises";
 import os from "os";
 import { readConfig } from "./cluster";
-import { cleanPromptText, findSessionFile, liveClaudeProcesses, readCodexText, sessionsSnapshot, textOf, type SessionStatus, type SessionTool } from "./sessions";
+import { cleanPromptText, findSessionFile, liveClaudeProcesses, readDirect, sessionsSnapshot, textOf, type SessionStatus, type SessionTool } from "./sessions";
+import { codexHead, isStepResult, overCodex } from "./codexFile";
+import type { DirectSession } from "./directRules";
 import { summarize } from "./sessionThread";
 import { stepWords } from "./stepWords";
 import { launchSurface } from "./launchSurface";
@@ -149,51 +151,82 @@ function parseClaude(lines: string[]): Parsed {
   return p;
 }
 
-function parseCodex(text: string): Parsed {
-  let p: Parsed = { calls: [], text: "", tokens: 0 };
-  const byId = new Map<string, Call>();
-  for (const line of text.split("\n")) {
-    if (!line) continue;
-    let o: { type?: string; timestamp?: string; payload?: Record<string, unknown> };
-    try {
-      o = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    const pl = o.payload ?? {};
-    if (o.type === "event_msg" && pl.type === "token_count") {
-      const last = (pl.info as { last_token_usage?: { total_tokens?: number } } | undefined)?.last_token_usage;
-      if (last?.total_tokens) p.tokens += last.total_tokens;
-      continue;
-    }
-    if (o.type !== "response_item") continue;
-    if (pl.type === "message" && pl.role === "user") {
-      if (!cleanPromptText(textOf(pl.content))) continue;
-      p = { since: o.timestamp ? Date.parse(o.timestamp) : undefined, calls: [], text: "", tokens: 0 };
-      byId.clear();
-    } else if (pl.type === "message" && pl.role === "assistant") {
-      const t = textOf(pl.content).trim();
-      if (t) p.text = t;
-    } else if (pl.type === "function_call" || pl.type === "custom_tool_call" || pl.type === "local_shell_call") {
-      let args: unknown = pl.arguments ?? pl.input ?? pl.action;
-      if (typeof args === "string") {
-        try {
-          args = JSON.parse(args);
-        } catch {
-          /* raw */
-        }
-      }
-      const call: Call = { summary: summarize(String(pl.name ?? "shell"), args), words: stepWords(String(pl.name ?? "shell"), args), sig: String(pl.name ?? "shell") + JSON.stringify(args ?? {}).slice(0, 600), done: false, error: false };
-      if (typeof pl.call_id === "string") byId.set(pl.call_id, call);
-      p.calls.push(call);
-    } else if (pl.type === "function_call_output" || pl.type === "custom_tool_call_output" || pl.type === "local_shell_call_output") {
-      const call = typeof pl.call_id === "string" ? byId.get(pl.call_id) : undefined;
-      if (!call) continue;
-      call.done = true;
-      const out = typeof pl.output === "string" ? pl.output : "";
-      call.error = /"exit_code":\s*[1-9]|Script failed|error:/i.test(out.slice(0, 400));
-    }
+interface CodexTurn {
+  p: Parsed;
+  byId: Map<string, Call>;
+  at: number;
+}
+/** The turn under way in a Codex session, read on while it grows (rule 361). */
+function parseCodex(file: string): Promise<Parsed> {
+  return overCodex({
+    name: "codex-live",
+    file,
+    want: ['"type":"response_item"', '"type":"token_count"'],
+    fresh: (): CodexTurn => ({ p: { calls: [], text: "", tokens: 0 }, byId: new Map(), at: 0 }),
+    take: codexLine,
+    lastAt: (t) => t.at,
+    done: (t) => ({ ...t.p, calls: t.p.calls.map((c) => ({ ...c })) }),
+  });
+}
+
+function codexLine(t: CodexTurn, line: string): void {
+  const head = codexHead(line);
+  if (head) t.at = head.ts;
+  if (head && isStepResult(head.of)) {
+    const from = line.slice(0, 1_200);
+    const call = t.byId.get(/"call_id":"([^"]{1,120})"/.exec(from)?.[1] ?? "");
+    if (!call) return;
+    call.done = true;
+    call.error = /\\?"exit_code\\?":\s*[1-9]|Script failed|error:/i.test(from);
+    return;
   }
+  let o: { type?: string; timestamp?: string; payload?: Record<string, unknown> };
+  try {
+    o = JSON.parse(line);
+  } catch {
+    return;
+  }
+  const pl = o.payload ?? {};
+  if (o.type === "event_msg" && pl.type === "token_count") {
+    // without what it read from its cache, as Claude's are counted: with it, one turn of a long session came to millions
+    const last = (pl.info as { last_token_usage?: { input_tokens?: number; cached_input_tokens?: number; output_tokens?: number } } | undefined)?.last_token_usage;
+    if (last) t.p.tokens += Math.max(0, (last.input_tokens ?? 0) - (last.cached_input_tokens ?? 0)) + (last.output_tokens ?? 0);
+    return;
+  }
+  if (o.type !== "response_item") return;
+  if (pl.type === "message" && pl.role === "user") {
+    if (!cleanPromptText(textOf(pl.content))) return;
+    t.p = { since: o.timestamp ? Date.parse(o.timestamp) : undefined, calls: [], text: "", tokens: 0 };
+    t.byId.clear();
+  } else if (pl.type === "message" && pl.role === "assistant") {
+    const said = textOf(pl.content).trim();
+    if (said) t.p.text = said;
+  } else if (pl.type === "function_call" || pl.type === "custom_tool_call" || pl.type === "local_shell_call") {
+    let args: unknown = pl.arguments ?? pl.input ?? pl.action;
+    if (typeof args === "string") {
+      try {
+        args = JSON.parse(args);
+      } catch {
+        /* raw */
+      }
+    }
+    const call = callOf(String(pl.name ?? "shell"), args);
+    if (typeof pl.call_id === "string") t.byId.set(pl.call_id, call);
+    t.p.calls.push(call);
+  }
+}
+const callOf = (name: string, args: unknown): Call => ({ summary: summarize(name, args), words: stepWords(name, args), sig: name + JSON.stringify(args ?? {}).slice(0, 600), done: false, error: false });
+
+/** The same of a conversation another program keeps (Gemini CLI, ZCode). */
+function parseDirect(s: DirectSession): Parsed {
+  const p: Parsed = { calls: [], text: "", tokens: 0 };
+  const from = s.entries.findLastIndex((e) => e.kind === "user");
+  for (const e of s.entries.slice(Math.max(0, from))) {
+    if (e.kind === "user") p.since = e.ts;
+    else if (e.kind === "assistant") p.text = e.text ?? "";
+    else if (e.kind === "tool") p.calls.push({ ...callOf(e.name ?? "tool", e.args), done: e.output !== undefined, error: Boolean(e.failed) });
+  }
+  for (const [at, n] of s.samples) if (at >= (p.since ?? 0)) p.tokens += n;
   return p;
 }
 
@@ -227,13 +260,16 @@ export async function liveSnapshot(): Promise<LiveSession[]> {
   const now = Date.now();
   const out: LiveSession[] = [];
   for (const s of open) {
-    const file = await findSessionFile(s.key);
-    if (!file) continue;
+    const direct = s.tool === "gemini" || s.tool === "zcode" ? await readDirect(s.key).catch(() => null) : null;
+    const file = direct ? undefined : await findSessionFile(s.key);
+    if (!file && !direct) continue;
     try {
-      const { mtimeMs: mtime, size } = await fsp.stat(file);
       const claude = claudeTranscript(s.tool);
-      const p = claude ? parseClaude(await linesFrom(file, Math.max(0, size - TAIL_BYTES), WANT)) : parseCodex(await readCodexText(file));
-      const since = claude ? await sinceOf(file, size, p.since).catch(() => p.since) : p.since;
+      const { mtimeMs, size } = file ? await fsp.stat(file) : { mtimeMs: 0, size: 0 };
+      // rule 361: of a file another program has open, Windows tells an old time; its last line knows better
+      const mtime = claude ? mtimeMs : Math.max(mtimeMs, s.updatedAt);
+      const p = direct ? parseDirect(direct) : claude ? parseClaude(await linesFrom(file!, Math.max(0, size - TAIL_BYTES), WANT)) : await parseCodex(file!);
+      const since = claude ? await sinceOf(file!, size, p.since).catch(() => p.since) : p.since;
       const pending = [...p.calls].reverse().find((c) => !c.done);
       const step =
         s.status === "waiting"

@@ -3,11 +3,13 @@ import os from "os";
 import path from "path";
 import { readConfig } from "./cluster";
 import { vaultInfo } from "./vault";
-import { localSessionFiles, readCodexText, sessionsSnapshot, textOf, type SessionTool } from "./sessions";
+import { localSessionFiles, readDirect, sessionsSnapshot, textOf, type SessionTool } from "./sessions";
+import { codexLines } from "./codexFile";
+import type { DirectSession } from "./directRules";
 import { readRemoteSessions } from "./sessionShare";
 import { PeerUnavailable, peerFetch } from "./peer";
 import { redactSecrets } from "./sessionDigest";
-import { claudeTranscript, toolOfKey } from "./sessionTools";
+import { claudeTranscript, toolOfKey, toolShort } from "./sessionTools";
 import { eachLine } from "./growingFile";
 import { asMessage, type QueuedLine } from "./midTurnRules";
 
@@ -74,9 +76,18 @@ function textsOf(line: string, tool: SessionTool): { role: string; text: string 
     if (o.type !== "response_item" || !p) return out;
     if (p.type === "message") out.push({ role: p.role === "user" ? "You" : "Codex", text: textOf(p.content) });
     else if (typeof p.arguments === "string" || typeof p.input === "string") out.push({ role: `Tool ${String(p.name ?? "")}`.trim(), text: String(p.arguments ?? p.input) });
-    else if (typeof p.output === "string") out.push({ role: "Tool result", text: p.output });
+    else if (p.output) out.push({ role: "Tool result", text: textOf(p.output) }); // words, or parts with pictures between them
   }
   return out;
+}
+
+/** The same of a conversation Gemini CLI or ZCode keeps (rule 361). */
+export function textsOfDirect(s: DirectSession, who = "Reply"): { role: string; text: string }[] {
+  return s.entries.flatMap((e) =>
+    e.kind === "tool"
+      ? [{ role: `Tool ${e.name ?? ""}`.trim(), text: typeof e.args === "string" ? e.args : JSON.stringify(e.args ?? {}) }, ...(e.output ? [{ role: "Tool result", text: e.output }] : [])]
+      : [{ role: e.kind === "user" ? "You" : e.kind === "assistant" ? who : "Note", text: e.text ?? "" }],
+  );
 }
 
 /**
@@ -99,7 +110,13 @@ export async function searchLocal(q: string, limit = 30): Promise<SearchHit[]> {
   const cand = words.length ? tx.candidates(words) : null;
   // indexed sessions that can't match are skipped without opening them
   const order: typeof files = [];
-  for (const f of files) {
+  // ZCode's are in a database: no file to index, and few enough to read (rule 361)
+  const inDb = snap.sessions.filter((s) => s.tool === "zcode").map((s) => ({ file: "", key: s.key, tool: s.tool, updatedAt: s.updatedAt }));
+  for (const f of [...inDb, ...files]) {
+    if (!f.file) {
+      order.push(f);
+      continue;
+    }
     if (!cand) {
       order.push(f);
       continue;
@@ -122,17 +139,32 @@ export async function searchLocal(q: string, limit = 30): Promise<SearchHit[]> {
         if (snippets.length >= PER_SESSION) return;
       }
     };
+    const inDirect = (d: DirectSession) => {
+      for (const t of textsOfDirect(d, toolShort(f.tool))) {
+        const low = t.text.toLowerCase();
+        const word = low.includes(ql) ? ql : words.find((w) => low.includes(w));
+        const sn = word ? snippet(t.text, word) : null;
+        if (sn) snippets.push({ role: t.role, text: sn });
+        if (snippets.length >= PER_SESSION) return;
+      }
+    };
     try {
-      if (claudeTranscript(f.tool)) {
+      if (f.tool === "zcode") {
+        const d = await readDirect(f.key);
+        if (d) inDirect(d);
+      } else if (claudeTranscript(f.tool)) {
         await eachLine(f.file, (line) => {
           consider(line);
           return snippets.length < PER_SESSION;
         });
+      } else if (f.tool === "gemini") {
+        const d = await readDirect(f.key);
+        if (d) inDirect(d);
       } else {
-        for (const line of (await readCodexText(f.file)).split("\n")) {
+        await codexLines(f.file, (line) => {
           consider(line);
-          if (snippets.length >= PER_SESSION) break;
-        }
+          return snippets.length < PER_SESSION;
+        });
       }
     } catch {
       continue;

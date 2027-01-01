@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 361, day: "2027-01-01", title: "Your own Codex, Gemini and ZCode sessions", say: "A session you run directly in Codex, Gemini CLI or ZCode (GLM) is followed like one of Claude Code's: what it is doing, its steps and pictures, a message when it asks you something, and a note in the shared memory. An open Codex window takes your answer from Daedalus.", href: "/sessions" },
   { rule: 347, day: "2027-01-01", title: "The Workbench opens where work goes on", say: "It opens on the project a session works in now, on any machine, with the last five one tap away, and folders that are no projects stand last. Session, Changes and Save & share each say how they stand, and on a phone each fits the screen.", href: "/workbench" },
   { rule: 346, day: "2027-01-01", title: "Connections shows which sign-ins need you", say: "It opens with every sign-in that has run out or ends soon, each with a button to renew it, and a machine whose sign-in ends this week no longer reads as ready. On a phone you see all your machines.", href: "/connections" },
   { rule: 345, day: "2027-01-01", title: "The Hub says what got done", say: "What got done lists what each session finished in the last 24 hours, in its own words, with what is new since you were last here. The Inbox's brief has a line for each session too, and it stays after you stop a session.", href: "/#done" },

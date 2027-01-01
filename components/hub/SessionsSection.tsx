@@ -10,6 +10,7 @@ import { ASK_LABEL, type NextStep } from "@/lib/needsYouRules";
 import { BANDS, WINDOWS, bandOf, inWindow, tuck, type BandId } from "@/lib/sessionBands";
 import { isShort } from "@/lib/workHoursRules";
 import ShortRuns from "./ShortRuns";
+import Followed from "./Followed";
 import { launchSurface } from "@/lib/launchSurface";
 import { useHub, SourcePill, ViaTag, StatusDot, HubError, IndexingNote, ago, fmtTokens, timesTitle } from "./common";
 import { SessionDetail, useSessionJobs } from "./SessionPanel";
@@ -325,6 +326,7 @@ Click to open the thread with this in the reply box (nothing is sent until you p
           </Panel>
         );
       })}
+      {hub && <Followed sessions={hub.sessions} />}
     </div>
   );
 }

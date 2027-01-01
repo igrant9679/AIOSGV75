@@ -32,6 +32,7 @@ import {
 import type { SessionSummary } from "./sessions";
 import type { WorkDays } from "./workHoursRules";
 import { claudeTranscript } from "./sessionTools";
+import { filesChanged } from "./directRules";
 import { isSelfTestJob } from "./selfTestRules";
 import { ownerWords } from "./frontDoorRules";
 import { tidyRow } from "./folderRules";
@@ -319,6 +320,42 @@ async function scanTranscript(file: string, folder?: string): Promise<{ files: s
   return { files, commits: commits.slice(0, 10) };
 }
 
+/** The same of a session of Codex, Gemini CLI or ZCode (rule 361): the files it changed. Commits aren't read there. */
+async function scanDirect(key: string, tool: string, folder?: string): Promise<{ files: string[]; commits: string[] }> {
+  const files: string[] = [];
+  const add = (name: string, input: unknown) => {
+    for (const f of filesChanged(name, input)) {
+      const s = shortFile(f, folder);
+      if (keepFile(f) && files.length < 40 && !files.includes(s)) files.push(s);
+    }
+  };
+  try {
+    const { findSessionFile, readDirect } = await import("./sessions");
+    if (tool === "codex") {
+      const file = await findSessionFile(key);
+      const { codexLines } = await import("./codexFile");
+      if (file)
+        await codexLines(
+          file,
+          (line) => {
+            try {
+              const p = (JSON.parse(line) as { payload?: { name?: string; input?: unknown; arguments?: unknown } }).payload;
+              if (p?.name) add(p.name, p.input ?? p.arguments);
+            } catch {
+              /* its last line is still being written */
+            }
+          },
+          ["*** Update File: ", "*** Add File: "],
+        );
+    } else if (tool === "gemini" || tool === "zcode") {
+      for (const e of (await readDirect(key))?.entries ?? []) if (e.kind === "tool" && !e.failed) add(e.name ?? "", e.args);
+    }
+  } catch {
+    /* unreadable: no files */
+  }
+  return { files, commits: [] };
+}
+
 /** Where a session came from in Mission Control: the jobs on this machine that ran in it. */
 async function linksFor(key: string): Promise<string[]> {
   try {
@@ -434,7 +471,7 @@ async function notesPass(): Promise<void> {
       const { findSessionFile } = await import("./sessions");
       const f = await findSessionFile(next.key).catch(() => undefined);
       if (f) extra = await scanTranscript(f, next.folder);
-    }
+    } else extra = await scanDirect(next.key, next.tool, next.folder);
     const r = await writeNote(next, label, turns, { ...extra, links: await linksFor(next.key) }, settings, "machine");
     if (r.note) {
       await setNote(next.key, next.startedAt, label, r.note);
