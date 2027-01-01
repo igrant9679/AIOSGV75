@@ -50,7 +50,7 @@ export const SETTING_PLACES: SettingPlace[] = [
   p("What machines let each other do", "Answers only, or file edits and setup changes too; updates from other machines.", "Fleet → Sharing", "/fleet#sharing-across-machines", "remote replies permission access", true),
   p("Coding sessions on a machine", "How many run at once, how long a turn may take, whether commands may run.", "Fleet → Coding sessions", "/fleet#coding-sessions-on-this-machine", "limits commands minutes parallel", true),
   p("Permission prompts", "Whether sessions Daedalus starts stop to ask, on each machine.", "Fleet → Session alerts", "/fleet#session-alerts", "bypass allow approve ask read reading look outside folder", true),
-  p("Session notes", "Notes on finished sessions: how many a day, and whether a new session is told about earlier ones.", "Fleet → Session notes", "/fleet#session-notes", "memory summary"),
+  p("Session notes", "Notes on finished sessions: how many a day, and whether a new session is told about earlier ones.", "Fleet → Session notes", "/fleet#session-notes", "memory summary shared brain codex gemini zcode glm hooks"),
   p("Project outputs", "The folder finished work is copied to.", "Fleet → Project outputs", "/fleet#project-outputs", "deliverables sharepoint folder"),
   p("Backups", "The vault to GitHub, and each machine's own sessions and setup.", "Fleet → Vault backup, Machine backup", "/fleet#vault-backup", "restore github copy"),
   p("Wake and power cuts", "Which machines can be woken, and what stops one.", "Fleet → Wake & power cuts", "/fleet#wake-power-cuts", "wake on lan sleep stopped crashed by itself why off quiet"),

@@ -703,6 +703,7 @@ let lastHookCheck = 0;
 export async function maintainHooks(force = false): Promise<void> {
   if (!force && Date.now() - lastHookCheck < 10 * 60_000) return;
   lastHookCheck = Date.now();
+  await import("./startMemory").then((m) => m.keepStartMemory()).catch((e) => console.warn(`[start memory] ${(e as Error).message}`)); // a switch of its own (rule 362)
   const settings = await readAlertSettings();
   const st = await hookStatus();
   if (settings.hooks && (st.claude === "missing" || st.claude === "outdated" || st.codex === "missing" || st.codex === "outdated")) await installHooks();
