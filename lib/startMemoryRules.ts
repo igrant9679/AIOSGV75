@@ -103,18 +103,29 @@ export function withEntry(json: unknown, p: StartProgram, command: string): Json
   const at = (p === "zcode" ? (hooks.events ??= {}) : hooks) as Json;
   // ZCode's hooks are off until its file says otherwise. Hooks of the owner's that don't run now must not begin to because of ours
   if (p === "zcode" && hooks.enabled === undefined && !Object.values(at).some((l) => Array.isArray(l) && l.length)) hooks.enabled = true;
-  ((at.SessionStart ??= []) as Group[]).push(fresh);
+  const list = (at.SessionStart ??= []) as Group[];
+  const left = p === "codex" ? list.findIndex(emptied) : -1;
+  if (left < 0) list.push(fresh);
+  else list[left] = fresh;
   return out;
 }
+/** the place our entry had in Codex's file, kept so that the owner's entries behind it stay where they are */
+const emptied = (g: Group) => g.matcher === "startup|clear" && g.hooks?.length === 0;
 
-/** The file without it; what only held our entry goes too. */
+/**
+ * The file without it; what only held our entry goes too. Codex knows a hook, and its owner's approval of it, by its place: when one of
+ * the owner's stands behind ours, our place stays as an empty one (Codex reads it as nothing; tried), or theirs would be asked for again.
+ */
 export function withoutEntry(json: unknown, p: StartProgram): Json | null {
   if (listOf(json, p) === null) return null;
   const out = structuredClone(json) as Json;
   if (!placeOf(out, p)) return out;
   const hooks = out.hooks as Json;
   const at = (p === "zcode" ? hooks.events : hooks) as Json;
-  const left = (at.SessionStart as Group[]).map((g) => ({ ...g, hooks: (g.hooks ?? []).filter((h) => !ours(h)) })).filter((g) => g.hooks.length);
+  const all = at.SessionStart as Group[];
+  const had = all.map((g) => (g.hooks ?? []).some(ours));
+  const left = all.map((g, i) => (had[i] ? { ...g, hooks: g.hooks!.filter((h) => !ours(h)) } : g)).filter((g, i) => !had[i] || g.hooks!.length || (p === "codex" && i < all.length - 1));
+  while (left.length && emptied(left[left.length - 1])) left.pop();
   if (left.length) at.SessionStart = left;
   else delete at.SessionStart;
   if (p === "zcode" && !Object.keys(at).length) {
