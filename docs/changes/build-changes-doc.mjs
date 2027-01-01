@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.46",
+  version: "6.47",
 };
 
 const SUMMARY = [
@@ -47,6 +47,19 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Pages open with what they have for you (1 Jan)",
+    intro: "Found by opening every page on a phone-sized screen: six pages began with 8 to 18 lines about themselves, and what waited there stood below (rule 344). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "What waits comes first", date: "1 Jan", what: "Meeting prep, Incidents, Site health, Watcher, Client pulse, Teams updates and Tester begin with what is there for you. How the page works is one tap away, under How it works. On a page where nothing is set up yet it stands open." },
+      { name: "Incidents", date: "1 Jan", what: "Open incidents are at the top. Reporting one by hand is a folded panel below them; it opens by itself when an incident is handed over from another network." },
+      { name: "Runs", date: "1 Jan", what: "A run that is at work or waits for your yes stands above the form for the next one. The worker record and how the picks turned out are folded at the end." },
+      { name: "Client pulse", date: "1 Jan", what: "Only an update that still waits to be sent stands open. Updates that went out, and quiet weeks, are a list: a tap opens one." },
+      { name: "Teams & site updates", date: "1 Jan", what: "Each stream is a card of two lines: where it posts, how it drafts and when it last posted, with Draft now beside it. Everything else about it is behind Settings. The rule for where each area's posts go and the register are folded below." },
+      { name: "The week ahead on Schedule", date: "1 Jan", what: "What runs next, and a line for each of the next seven days with a dot at the time each schedule runs, in your own hours. It took the place of four number tiles and a timeline that was hard to read on a phone." },
+      { name: "Smaller ones", date: "1 Jan", what: "Finished runs and Recent checks on Site health begin with the newest few. A schedule's time reads 8:00 AM, as everywhere else. The Manager page shows no empty boxes before its first goal; on a phone the Hub's machine tiles have room for the machine's name." },
+    ],
+  },
   {
     title: "A session has a page of its own (1 Jan)",
     intro: "Found by opening a session from an alert on a phone-sized screen: it stood far down a page called Projects, under eight buttons, and its newest words and the reply box were further down still (rule 343). Built and tested on 1 January, not released yet.",
@@ -2235,6 +2248,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.47: pages open with what they have for you, and Schedule shows the week ahead (rule 344)." },
   { date: "1 Jan 2027", change: "6.46: a session opens on a page of its own, at its newest words (rule 343)." },
   { date: "1 Jan 2027", change: "6.45: unsent words are kept, return on a phone starts a new line, and the Ask card fits a phone (rule 342)." },
   { date: "1 Jan 2027", change: "6.44: long conversations open from a bookmark at their last steps, also after an update (rule 341)." },

@@ -73,7 +73,7 @@ const PAGES: NavItem[] = [
   { href: "/import", label: "Import", sub: "Fold in AI chat history", accent: "cyan", icon: IconImport },
   { href: "/missions", label: "Missions", sub: "Multi-agent tasks", accent: "cyan", icon: IconRocket },
   { href: "/tasks", label: "Tasks", sub: "Operator board", accent: "amber", icon: IconCheck },
-  { href: "/schedule", label: "Schedule", sub: "Cron calendar", accent: "lime", icon: IconClock },
+  { href: "/schedule", label: "Schedule", sub: "What runs by itself", accent: "lime", icon: IconClock },
   { href: "/library", label: "Library", sub: "Agent output docs", accent: "violet", icon: IconBook },
   { href: "/conversations", label: "Conversations", sub: "Search every chat", accent: "cyan", icon: IconSearch },
   { href: "/graph", label: "Graph", sub: "Knowledge map", accent: "magenta", icon: IconGraph },

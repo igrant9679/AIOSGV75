@@ -1,5 +1,6 @@
 "use client";
 
+import HowItWorks from "@/components/ui/HowItWorks";
 import { useCallback, useEffect, useState } from "react";
 import Panel from "../ui/Panel";
 import StatusOrb from "../ui/StatusOrb";
@@ -50,9 +51,9 @@ export default function WakePanel() {
   return (
     <Panel title={off ? `Wake & power cuts · ${off} off` : "Wake & power cuts"}>
       <div className="flex flex-col gap-2 p-4 text-[11px]">
-        <p className="text-ink-faint">
+        <HowItWorks>
           A machine that is off can be woken from here when it is plugged into the router with a cable and Wake-on-LAN is allowed in its BIOS. Each machine records its own network cards while it is on, so one that has never run this version can&apos;t be woken yet. The machines the fleet depends on (the Work home, the primary and the backup) are kept awake while plugged in; change that on each machine here.
-        </p>
+        </HowItWorks>
         {machines.map((m) => (
           <div key={m.host} className="flex flex-col gap-1 rounded-lg border border-line px-3 py-2">
             <div className="flex flex-wrap items-center gap-2">

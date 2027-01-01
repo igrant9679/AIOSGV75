@@ -1,5 +1,6 @@
 "use client";
 
+import HowItWorks from "@/components/ui/HowItWorks";
 import { useState } from "react";
 import { sessionHref } from "@/lib/sessionAddress";
 import type { Batch, LoginMeta, TesterApp } from "@/lib/testerRules";
@@ -57,7 +58,9 @@ export default function TesterSection() {
             </select>
           )}
         </div>
-        <p className="text-[12px] leading-5 text-ink-dim">When an Autopilot run on this machine stops, the tester works through the things it said to test: a Claude session that reads the project and uses a browser of its own (a separate profile, never yours). It can&apos;t change files or run commands. It opens the app&apos;s staging address when you&apos;ve named one below, else the project&apos;s own dev server, else it reads the code. Failures go back to the session with <b>Ask it to fix this</b>. A session that goes on until you stop it is tried meanwhile, a few things at a time, as soon as its app has an address below; what doesn&apos;t work goes to it with its next message.</p>
+        <HowItWorks fresh={Boolean(v && !v.error && !v.runs?.length)}>
+          When an Autopilot run on this machine stops, the tester works through the things it said to test: a Claude session that reads the project and uses a browser of its own (a separate profile, never yours). It can&apos;t change files or run commands. It opens the app&apos;s staging address when you&apos;ve named one below, else the project&apos;s own dev server, else it reads the code. Failures go back to the session with <b>Ask it to fix this</b>. A session that goes on until you stop it is tried meanwhile, a few things at a time, as soon as its app has an address below; what doesn&apos;t work goes to it with its next message.
+        </HowItWorks>
         {v?.error && <p className="text-[12px]" style={ROSE}>{v.error}</p>}
         {msg && <p className="text-[12px] text-ink">{msg}</p>}
         {v?.running && <p className="text-[12px]" style={AMBER}>Testing {v.running.tests.length} thing{v.running.tests.length === 1 ? "" : "s"} in {v.running.folder.split(/[\\/]/).pop()} (started {ago(v.running.at)}).</p>}

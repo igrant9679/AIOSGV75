@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import Panel from "../ui/Panel";
 import EmptyState from "../ui/EmptyState";
+import Nothing from "../ui/Nothing";
+import { agentGlyph } from "@/lib/glyphRules";
 import Markdown from "../Markdown";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import type { OrchStep, Orchestration } from "@/lib/orchestrator";
@@ -170,9 +172,10 @@ export default function BoardSection() {
         </div>
       </div>
 
-      <div className="grid gap-3 overflow-x-auto md:grid-cols-5">
+      {/* no goal yet: five boxes that say "Empty" say nothing; on a phone a stage with nothing in it is left out (rule 344) */}
+      <div className="grid gap-3 overflow-x-auto md:grid-cols-5" hidden={!orchs.length}>
         {LANES.map((lane) => (
-          <div key={lane.id} className="panel flex min-w-[160px] flex-col">
+          <div key={lane.id} className={`panel flex min-w-[160px] flex-col ${lanes[lane.id].length ? "" : "max-md:hidden"}`}>
             <p className="panel-title flex items-center justify-between border-b border-line px-3 py-2" style={{ color: ACCENTS[lane.accent].base }}>
               {lane.label}
               <span className="font-mono text-[10px] text-ink-faint">{lanes[lane.id].length}</span>
@@ -233,13 +236,13 @@ export default function BoardSection() {
       ) : (
         orchs.length === 0 &&
         hub && (
-          <p className="text-center text-[11px] text-ink-faint">
-            No goals yet. The board runs on the same engine as the Orchestrator on the{" "}
+          <Nothing of={agentGlyph("")} seed="no goals" className="text-center text-[13px] text-ink-faint">
+            No goals yet: give the fleet one above, and its steps show here, from planned to done. The board runs on the same engine as the Orchestrator on the{" "}
             <Link href="/tasks" className="underline">
               Tasks
             </Link>{" "}
             page, so goals from either place show up in both.
-          </p>
+          </Nothing>
         )
       )}
     </div>

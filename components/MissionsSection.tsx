@@ -1,5 +1,6 @@
 "use client";
 
+import { timeText } from "@/lib/hourWords";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ACCENTS, type Accent } from "@/lib/accents";
@@ -575,7 +576,7 @@ export default function MissionsSection() {
                 </div>
                 <p className="mt-1.5 font-mono text-[9.5px] leading-4 text-ink-faint">
                   {s.freq.toUpperCase()}
-                  {s.freq !== "hourly" ? ` ${s.time}` : ""}
+                  {s.freq !== "hourly" ? ` ${timeText(s.time)}` : ""}
                   {s.freq === "weekly" ? ` ${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][s.weekday ?? 1]}` : ""}
                   {" · "}
                   {s.deliver === "telegram" ? "→ Telegram" : "→ vault"}

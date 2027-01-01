@@ -3,6 +3,7 @@
 @import "./fleet-work.css";
 @import "./plans.css";
 @import "./session.css";
+@import "./week.css";
 @import "./vivid.css";
 
 /* Theme tokens: dark is the default; [data-theme="light"] overrides. */
@@ -1192,6 +1193,11 @@ main { overflow-wrap: break-word; }
   .hub-wire { grid-template-columns: 1fr !important; gap: 0.75rem !important; }
   .hub-wire-lines { display: none; }
   .hub-wire-col { height: auto !important; display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  /* how it is doing stands under the name: beside it, "OneDrive not syncing" left no room for the name at all (rule 344) */
+  .hub-wire-tile { flex-wrap: wrap; row-gap: 0; }
+  .hub-wire-tile > :nth-child(2) { flex: 1 1 calc(100% - 1rem); }
+  .hub-wire-tile > :nth-child(3) { padding-left: 0.875rem; }
+  .hub-wire-tile > .hub-wire-ok { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 /* A phone held sideways (short and not very wide): wider than the phone rules' 700px, so it gets the menu, but
    the page beside it is phone-sized. The menu narrows, the page's padding shrinks, and the same overflow

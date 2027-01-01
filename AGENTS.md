@@ -116,6 +116,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `longFiles.ts` (bookmarks at the last steps of very long transcripts; rule 341),
   `sessionAddress.ts` + `threadStepsRules.ts` + `components/hub/SessionPage.tsx` + `ThreadEntries.tsx` + `useThread.ts` + `useEnd.ts` (a session's own
   page: its address, its steps folded, its conversation, and how it stays at the newest words; rule 343),
+  `scheduleWeekRules.ts` + `components/hub/WeekAhead.tsx` (the seven days ahead on the Schedule page), `components/ui/HowItWorks.tsx`, `FewFirst.tsx` (rule 344),
   `threadPartsRules.ts` (the session page's conversation: what is folded away is left out, and only its blocks that changed travel; rule 318),
   `runQuiet.ts` + `onPath.ts` + `computerName.ts` (another program is run, or looked for, without the server waiting for it; rule 295),
   `plainStart.ts` (a program that is given someone's words gets them exactly as they are, with no shell in between; rule 314),
@@ -222,7 +223,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   give every new page an entry in `PAGE_HELP`; `components/HelpDrawer.tsx`
   renders it, `/api/help/ask` answers questions from the guide).
 - Operator pages beyond chat: `/tasks` (kanban + Orchestrator panel),
-  `/schedule` (cron calendar), `/library` (vault doc browser), `/graph`
+  `/schedule` (what runs by itself, and the week ahead), `/library` (vault doc browser), `/graph`
   (canvas force-sim knowledge graph — hand-rolled, no graph lib).
 - `components/` — UI: `store.tsx` (global chat/mission state, OS-verb
   harvesting), `Shell.tsx`, `ChatThread.tsx`, `SettingsSection.tsx`,
@@ -6009,6 +6010,17 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       come back over what was made of them, or after they were sent.
     - A question asked through a tool is never cut (`asksByTool`): one cut in the middle can't be read as a question, and was folded away as a step.
     Test: scripts/test-session-page.mjs.
+344. **A page opens with what it has for the owner; how it works is one tap away.** (2027-01-01, by opening every page at 390 px. Meeting prep, Incidents,
+    Site health, Watcher, Teams updates and Tester each began with 8 to 18 lines about themselves; the meetings, the open incidents and the drafts that
+    wait for a Yes stood below. Runs began with the form for the next one, above what was running.)
+    - The explanation goes into `HowItWorks` (components/ui/HowItWorks.tsx). `fresh`: nothing is set up or seen here yet, so it stands open.
+    - Then what waits or runs, then what is there, then what is set up or started once (`FoldPanel`, rule 333).
+    - What is over is a row that opens (Client pulse's earlier updates), and a list of what has been begins with its newest few
+      (components/ui/FewFirst.tsx). What is set up once per thing stands behind **Settings** on its card, with one line of how it stands (a stream).
+    - An empty stage, band or box is not drawn; a page with nothing at all says so once (`Nothing`, rule 322).
+    - Schedule shows **The week ahead** (lib/scheduleWeekRules.ts, components/hub/WeekAhead.tsx): a line for each of seven days, a dot where something runs,
+      counted on from `nextRun` in the reader's own hours. What runs every hour is named once, not as 24 dots.
+    Tests: scripts/test-page-openings.mjs (a new page with a long explanation fails there), scripts/test-schedule-week.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

@@ -1,5 +1,6 @@
 "use client";
 
+import HowItWorks from "@/components/ui/HowItWorks";
 import { counted } from "@/lib/countWords";
 import Link from "next/link";
 import { useState } from "react";
@@ -93,9 +94,6 @@ export default function MeetingsSection() {
   return (
     <div className="flex flex-col gap-4">
       <div className="panel flex flex-col gap-2 p-4 text-[13px] text-ink-dim">
-        <p className="max-w-3xl leading-relaxed">
-          {s?.leadMinutes ?? 60} minutes before a meeting with someone else, Daedalus sends a brief to your phone and Telegram: who they are, where things stand, open items and questions to ask, from your email, past sessions and chats and Work items. After it, a follow-up email is drafted from your notes; only your Send sends it. Reminders, deadlines and private dates in your calendar get no brief, and each entry says why. Calendar and email text is read by Claude with no tools, as data. {v?.home && !v.home.isThis ? `It runs on ${v.home.label}.` : ""}
-        </p>
         <div className="flex flex-wrap items-center gap-2">
           <SmallButton accent={tab === "briefs"} onClick={() => setTab("briefs")}>Meetings &amp; briefs</SmallButton>
           <SmallButton accent={tab === "calendars"} onClick={() => setTab("calendars")}>Calendars &amp; settings</SmallButton>
@@ -106,6 +104,9 @@ export default function MeetingsSection() {
         {v && !v.error && !sources && <p className="text-[12px]" style={AMBER}>No calendar yet: add one under Calendars &amp; settings, or sign in a Microsoft mailbox in <Link className="underline" href="/mail?tab=settings">Email</Link>.</p>}
         {v?.sourceErrors?.map((e) => <p key={e.source} className="text-[12px]" style={ROSE}>{e.source}: {e.error}</p>)}
         {v?.error && <p className="text-[12px]" style={ROSE}>{v.error}</p>}
+        <HowItWorks fresh={Boolean(v && !v.error && !sources)}>
+          {s?.leadMinutes ?? 60} minutes before a meeting with someone else, Daedalus sends a brief to your phone and Telegram: who they are, where things stand, open items and questions to ask, from your email, past sessions and chats and Work items. After it, a follow-up email is drafted from your notes; only your Send sends it. Reminders, deadlines and private dates in your calendar get no brief, and each entry says why. Calendar and email text is read by Claude with no tools, as data. {v?.home && !v.home.isThis ? `It runs on ${v.home.label}.` : ""}
+        </HowItWorks>
       </div>
 
       <StandingWishes of="meeting" />

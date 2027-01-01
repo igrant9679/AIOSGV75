@@ -1,0 +1,19 @@
+/* Rule 344: the week ahead on the Schedule page (components/hub/WeekAhead.tsx). One lane a day, midnight to midnight. */
+.week { --week-name: 4.25rem; }
+.week-days { position: relative; margin-top: 1.25rem; display: flex; flex-direction: column; gap: 0.55rem; }
+.week-hours { position: relative; height: 1rem; margin-left: var(--week-name); font-size: 10.5px; color: var(--color-ink-faint); }
+.week-hours span { position: absolute; white-space: nowrap; }
+.week-hours span:not(:first-child) { transform: translateX(-50%); }
+.week-row { display: grid; grid-template-columns: var(--week-name) minmax(0, 1fr); align-items: center; }
+.week-day { font-size: 12px; white-space: nowrap; }
+.week-lane {
+  position: relative; height: 1.1rem; border-radius: 999px;
+  background: linear-gradient(90deg, transparent calc(25% - 1px), var(--color-line) calc(25% - 1px) 25%, transparent 25% calc(50% - 1px), var(--color-line) calc(50% - 1px) 50%, transparent 50% calc(75% - 1px), var(--color-line) calc(75% - 1px) 75%, transparent 75%), color-mix(in srgb, var(--color-line) 45%, transparent);
+}
+.week-past { position: absolute; inset: 0 auto 0 0; min-width: 2px; border-radius: 999px 0 0 999px; border-right: 2px solid var(--page-accent); background: color-mix(in srgb, var(--page-accent) 14%, transparent); }
+.week-dot { position: absolute; top: 50%; width: 0.8rem; height: 0.8rem; margin: -0.4rem 0 0 -0.4rem; border-radius: 999px; background: currentColor; box-shadow: 0 0 0 2px var(--color-panel); }
+.week-dot[data-next] { box-shadow: 0 0 0 2px var(--color-panel), 0 0 0 4px currentColor; }
+.week-dot[data-done] { background: var(--color-panel); border: 2px solid currentColor; }
+.week-hourly { position: absolute; left: 0.5rem; right: 0.5rem; top: 50%; height: 2px; margin-top: -1px; opacity: 0.55; }
+.week-words { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0 0.9rem; padding-top: 0.2rem; font-size: 12px; line-height: 1.45; color: var(--color-ink-dim); }
+.week-words b { font-weight: 600; color: var(--color-ink); font-variant-numeric: tabular-nums; }

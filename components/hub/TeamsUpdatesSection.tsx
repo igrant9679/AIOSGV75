@@ -1,5 +1,9 @@
 "use client";
 
+import FoldPanel from "@/components/ui/FoldPanel";
+import HowItWorks from "@/components/ui/HowItWorks";
+import { counted } from "@/lib/countWords";
+import { timeText } from "@/lib/hourWords";
 import { useState } from "react";
 import { sessionHref } from "@/lib/sessionAddress";
 import { WhyNot } from "./DraftCard";
@@ -122,8 +126,7 @@ function Routes({ v, busy, run }: { v: View | null; busy: string | null; run: Re
     void run(`ro${area}`, { action: "routes", routes: next }, () => "Saved.");
   };
   return (
-    <div className="panel flex flex-col gap-2 p-4 text-[13px] text-ink-dim">
-      <p className="text-sm font-semibold text-ink">Where each area&apos;s posts go</p>
+    <div className="flex flex-col gap-2 p-4 text-[13px] text-ink-dim">
       <p className="text-[12px] text-ink-faint">A stream belongs to an area (set on its card, or taken from its repository&apos;s area in Work). A stream on the wrong side of this rule can&apos;t be added, drafted or approved.</p>
       <div className="flex flex-wrap gap-x-6 gap-y-2">
         {names.map((a) => (
@@ -355,67 +358,82 @@ function StreamCard({ s, v, busy, run, asked, asking, areas }: { s: Stream; v: V
   const [gist, setGist] = useState("");
   const [editing, setEditing] = useState(false);
   const [drafting, setDrafting] = useState(false);
+  const [set, setSet] = useState(false);
   const site = isSite(s);
+  // how it stands, in a line: the rest is set up once (rule 344)
+  const ticked = (s.email?.people ?? []).filter((p) => p.on).length;
+  const drafts = [s.auto?.on && "when new work lands", s.enabled && `every ${DAYS[s.schedule.weekday]} at ${timeText(s.schedule.time)}`].filter(Boolean).join(" and ") || "only when you ask";
+  const watched = (v?.watches ?? []).some((w) => w.stream === s.id && (w.state === "watching" || w.state === "drafted"));
   return (
     <div className="panel flex flex-col gap-2 p-4 text-[13px] text-ink-dim">
       <div className="flex flex-wrap items-center gap-3">
         <p className="min-w-0 flex-1 text-sm font-semibold text-ink">{s.name}{s.test ? <span className="ml-2 text-[11px] font-normal" style={AMBER}>test</span> : null} <span className="text-[12px] font-normal text-ink-faint">→ {site ? `MeYouSocial forums: ${(s.forums ?? []).join(", ")}` : `Teams chat \u201c${s.chatName}\u201d`}</span></p>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={s.enabled} onChange={(e) => save("en", { enabled: e.target.checked })} />Scheduled drafts on</label>
-        <SmallButton onClick={() => setEditing(!editing)}>{editing ? "Close" : "Change where it posts"}</SmallButton>
         {s.sources.length > 0 && <SmallButton disabled={!!busy || asked} onClick={() => setDrafting(!drafting)}>{asked ? "Drafting soon…" : drafting ? "Close" : "Draft now"}</SmallButton>}
+        <button type="button" aria-expanded={set} onClick={() => (setSet(!set), setEditing(false))} className="small-btn cursor-pointer rounded-md border border-line px-2 py-1 font-mono text-[10px] text-ink-dim transition-colors hover:bg-white/[0.06]">{set ? "Close settings" : site ? "Settings and questions" : "Settings"}</button>
       </div>
+      <p className="text-[12px] text-ink-faint">Drafts {drafts} · last post {s.lastPostAt ? when(s.lastPostAt) : "none yet"}{ticked ? ` · emailed to ${counted(ticked, "person", "people")}` : ""}</p>
+      {s.routeProblem && <p className="text-[12px]" style={ROSE}>{s.routeProblem}: it won&apos;t draft or post until that&apos;s put right.</p>}
       {drafting && !asked && <DraftNow s={s} busy={busy} run={run} done={() => setDrafting(false)} />}
-      {editing && (
+      {!set && watched && <WatchBox s={s} v={v} busy={busy} run={run} />}
+      {!set && asking > 0 && <p className="text-[12px]" style={AMBER}>{counted(asking, "question")} being drafted…</p>}
+      {set && (
         <>
-          <StreamForm s={s} v={v} busy={busy} run={run} done={() => setEditing(false)} />
-          <div><SmallButton disabled={!!busy} onClick={() => { if (confirm(`Remove the stream \u201c${s.name}\u201d? Its past posts stay in the register; nothing is deleted from Teams or the site.`)) void run(`rm${s.id}`, { action: "remove-stream", stream: s.id }, (j) => String(j.said ?? "Removed.")); }}>Remove this stream</SmallButton></div>
+          <div className="flex flex-wrap items-center gap-3 border-t border-line pt-2">
+            <label className="flex items-center gap-2"><input type="checkbox" checked={s.enabled} onChange={(e) => save("en", { enabled: e.target.checked })} />Scheduled drafts on</label>
+            <SmallButton onClick={() => setEditing(!editing)}>{editing ? "Close" : "Change where it posts"}</SmallButton>
+          </div>
+          {editing && (
+            <>
+              <StreamForm s={s} v={v} busy={busy} run={run} done={() => setEditing(false)} />
+              <div><SmallButton disabled={!!busy} onClick={() => { if (confirm(`Remove the stream \u201c${s.name}\u201d? Its past posts stay in the register; nothing is deleted from Teams or the site.`)) void run(`rm${s.id}`, { action: "remove-stream", stream: s.id }, (j) => String(j.said ?? "Removed.")); }}>Remove this stream</SmallButton></div>
+            </>
+          )}
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2">Every
+              <select className={`${agentInput} w-auto`} value={s.schedule.weekday} onChange={(e) => save("wd", { schedule: { weekday: Number(e.target.value) } })}>
+                {DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
+              </select>
+            </label>
+            <label className="flex items-center gap-2">at
+              <input type="time" className={`${agentInput} w-auto`} defaultValue={s.schedule.time} onBlur={(e) => { if (e.target.value && e.target.value !== s.schedule.time) save("tm", { schedule: { time: e.target.value } }); }} />
+            </label>
+            <span className="text-[12px] text-ink-faint">{s.schedule.tz.replace("America/New_York", "Eastern")} · next {s.enabled ? when(s.nextSlot) : "— (off)"} · last post {s.lastPostAt ? when(s.lastPostAt) : "none yet"} · the next run reads from {when(s.since)}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-[12px]">
+            <label className="flex items-center gap-2">Area
+              <select className={`${agentInput} w-auto`} disabled={!!busy} value={s.area ?? ""} onChange={(e) => save("ar", { area: e.target.value })}>
+                <option value="">{s.areaFrom === "repository" && s.areaShown ? `${s.areaShown} (from its repository)` : "not set"}</option>
+                {areas.map((a) => <option key={a} value={a}>{a}</option>)}
+              </select>
+            </label>
+          </div>
+          <p className="text-[12px] text-ink-faint">Reads: {s.sources.length ? s.sources.map(srcText).join(" · ") : "no repository (questions only)"}</p>
+          {site && (
+            <div className="flex flex-wrap items-end gap-2 text-[12px]">
+              <label className="flex min-w-0 flex-1 basis-72 flex-col gap-1">Forums (up to 20, their slugs, comma-separated; each post starts a topic in every one)
+                <input className={`${agentInput} w-full`} defaultValue={(s.forums ?? []).join(", ")} onBlur={(e) => { const v = e.target.value.split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter(Boolean); if (v.length && v.join(",") !== (s.forums ?? []).join(",")) save("fo", { forums: v }); }} />
+              </label>
+              <SmallButton disabled={!!busy} onClick={() => void run(`fl${s.id}`, { action: "forums" }, (j) => { const f = (j.forums ?? []) as { slug: string; title: string }[]; return f.length ? `Forums the AI team may post in: ${f.map((x) => `${x.slug} (${x.title})`).join(", ")}` : String(j.error ?? "The site lists no forums the AI team may post in."); })}>{"Show the site\u2019s forums"}</SmallButton>
+            </div>
+          )}
+          {site && (
+            <div className="flex flex-col gap-1.5 border-t border-line pt-2">
+              <p className="text-[12px] text-ink-faint">Ask members something: say what you want to learn, and Daedalus drafts the question post for your Yes. Their replies are read from the topic, and you can have them summed up.</p>
+              <textarea className={`${agentInput} min-h-16`} placeholder="e.g. Ask the app’s users whether a weekly summary email would help, and what they'd want in it" value={gist} onChange={(e) => setGist(e.target.value)} />
+              <div className="flex flex-wrap items-center gap-2">
+                <SmallButton disabled={!!busy || gist.trim().length < 10} onClick={() => void run(`q${s.id}`, { action: "question", stream: s.id, gist }, (j) => String(j.said ?? "Drafting.")).then((j) => j && setGist(""))}>Draft the question</SmallButton>
+                {asking > 0 && <span className="text-[12px]" style={AMBER}>{asking} question{asking === 1 ? "" : "s"} being drafted…</span>}
+              </div>
+            </div>
+          )}
+          {s.sources.length > 0 && <AutoBox s={s} busy={busy} save={save} />}
+          {s.sources.length > 0 && <WatchBox s={s} v={v} busy={busy} run={run} />}
+          <EmailBox s={s} v={v} busy={busy} save={save} />
+          <label className="flex flex-col gap-1 text-[12px]">Never mention (partners, clients; comma-separated)
+            <input className={`${agentInput} w-full max-w-xl`} defaultValue={s.avoid.join(", ")} onBlur={(e) => { const v = e.target.value.split(",").map((x) => x.trim()).filter(Boolean); if (v.join(",") !== s.avoid.join(",")) save("av", { avoid: v }); }} />
+          </label>
         </>
       )}
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2">Every
-          <select className={`${agentInput} w-auto`} value={s.schedule.weekday} onChange={(e) => save("wd", { schedule: { weekday: Number(e.target.value) } })}>
-            {DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
-          </select>
-        </label>
-        <label className="flex items-center gap-2">at
-          <input type="time" className={`${agentInput} w-auto`} defaultValue={s.schedule.time} onBlur={(e) => { if (e.target.value && e.target.value !== s.schedule.time) save("tm", { schedule: { time: e.target.value } }); }} />
-        </label>
-        <span className="text-[12px] text-ink-faint">{s.schedule.tz.replace("America/New_York", "Eastern")} · next {s.enabled ? when(s.nextSlot) : "— (off)"} · last post {s.lastPostAt ? when(s.lastPostAt) : "none yet"} · the next run reads from {when(s.since)}</span>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 text-[12px]">
-        <label className="flex items-center gap-2">Area
-          <select className={`${agentInput} w-auto`} disabled={!!busy} value={s.area ?? ""} onChange={(e) => save("ar", { area: e.target.value })}>
-            <option value="">{s.areaFrom === "repository" && s.areaShown ? `${s.areaShown} (from its repository)` : "not set"}</option>
-            {areas.map((a) => <option key={a} value={a}>{a}</option>)}
-          </select>
-        </label>
-        {s.routeProblem && <span style={ROSE}>{s.routeProblem}: it won&apos;t draft or post until that&apos;s put right.</span>}
-      </div>
-      <p className="text-[12px] text-ink-faint">Reads: {s.sources.length ? s.sources.map(srcText).join(" · ") : "no repository (questions only)"}</p>
-      {site && (
-        <div className="flex flex-wrap items-end gap-2 text-[12px]">
-          <label className="flex min-w-0 flex-1 basis-72 flex-col gap-1">Forums (up to 20, their slugs, comma-separated; each post starts a topic in every one)
-            <input className={`${agentInput} w-full`} defaultValue={(s.forums ?? []).join(", ")} onBlur={(e) => { const v = e.target.value.split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter(Boolean); if (v.length && v.join(",") !== (s.forums ?? []).join(",")) save("fo", { forums: v }); }} />
-          </label>
-          <SmallButton disabled={!!busy} onClick={() => void run(`fl${s.id}`, { action: "forums" }, (j) => { const f = (j.forums ?? []) as { slug: string; title: string }[]; return f.length ? `Forums the AI team may post in: ${f.map((x) => `${x.slug} (${x.title})`).join(", ")}` : String(j.error ?? "The site lists no forums the AI team may post in."); })}>{"Show the site\u2019s forums"}</SmallButton>
-        </div>
-      )}
-      {site && (
-        <div className="flex flex-col gap-1.5 border-t border-line pt-2">
-          <p className="text-[12px] text-ink-faint">Ask members something: say what you want to learn, and Daedalus drafts the question post for your Yes. Their replies are read from the topic, and you can have them summed up.</p>
-          <textarea className={`${agentInput} min-h-16`} placeholder="e.g. Ask the app’s users whether a weekly summary email would help, and what they'd want in it" value={gist} onChange={(e) => setGist(e.target.value)} />
-          <div className="flex flex-wrap items-center gap-2">
-            <SmallButton disabled={!!busy || gist.trim().length < 10} onClick={() => void run(`q${s.id}`, { action: "question", stream: s.id, gist }, (j) => String(j.said ?? "Drafting.")).then((j) => j && setGist(""))}>Draft the question</SmallButton>
-            {asking > 0 && <span className="text-[12px]" style={AMBER}>{asking} question{asking === 1 ? "" : "s"} being drafted…</span>}
-          </div>
-        </div>
-      )}
-      {s.sources.length > 0 && <AutoBox s={s} busy={busy} save={save} />}
-      {s.sources.length > 0 && <WatchBox s={s} v={v} busy={busy} run={run} />}
-      <EmailBox s={s} v={v} busy={busy} save={save} />
-      <label className="flex flex-col gap-1 text-[12px]">Never mention (partners, clients; comma-separated)
-        <input className={`${agentInput} w-full max-w-xl`} defaultValue={s.avoid.join(", ")} onBlur={(e) => { const v = e.target.value.split(",").map((x) => x.trim()).filter(Boolean); if (v.join(",") !== s.avoid.join(",")) save("av", { avoid: v }); }} />
-      </label>
     </div>
   );
 }
@@ -449,21 +467,21 @@ export default function TeamsUpdatesSection() {
   const [adding, setAdding] = useState(false);
   return (
     <div className="flex flex-col gap-4">
-      <div className="panel flex flex-col gap-2 p-4 text-[13px] text-ink-dim">
-        <p className="max-w-3xl leading-relaxed">
-          {`Updates post \u201cWhat\u2019s new\u201d and \u201cHow to use it\u201d to your Teams group chats and to the MeYouSocial forums. On each stream\u2019s day (or when you press Draft now) Daedalus reads what went live since that stream\u2019s last post, and Claude drafts the post from the commits, the write-up and the app\u2019s own help text: every item traces to a commit, with no partner or client names, prices, pay, keys or links (and, on the public forums, nothing private at all). A site stream can also ask members a question you describe. A draft waits here for your Yes; nothing is posted without it. Teams posts use the Microsoft 365 connector when it may send, otherwise Chrome with your Teams sign-in on ${v?.home?.label ?? "the Work home"}; site posts start a topic as the MeYouSocial AI team account. Members\u2019 replies come back here, and to the Community agent. The drafts stay on that machine.`}
-        </p>
-        {flags.map((f) => <p key={f.id} className="text-[12px]" style={f.kind === "failed" ? ROSE : AMBER}>{f.title}{f.detail ? `: ${f.detail}` : ""}</p>)}
-        {msg && <p className="text-[12px] text-ink">{msg}</p>}
-        {v?.error && <p className="text-[12px]" style={ROSE}>{v.error}</p>}
-      </div>
+      <HowItWorks fresh={Boolean(v && !v.error && !runs.length && !v.streams?.length)}>
+        {`Updates post \u201cWhat\u2019s new\u201d and \u201cHow to use it\u201d to your Teams group chats and to the MeYouSocial forums. On each stream\u2019s day (or when you press Draft now) Daedalus reads what went live since that stream\u2019s last post, and Claude drafts the post from the commits, the write-up and the app\u2019s own help text: every item traces to a commit, with no partner or client names, prices, pay, keys or links (and, on the public forums, nothing private at all). A site stream can also ask members a question you describe. A draft waits here for your Yes; nothing is posted without it. Teams posts use the Microsoft 365 connector when it may send, otherwise Chrome with your Teams sign-in on ${v?.home?.label ?? "the Work home"}; site posts start a topic as the MeYouSocial AI team account. Members\u2019 replies come back here, and to the Community agent. The drafts stay on that machine.`}
+      </HowItWorks>
+      {(flags.length > 0 || msg || v?.error) && (
+        <div className="panel flex flex-col gap-2 p-4 text-[13px] text-ink-dim">
+          {flags.map((f) => <p key={f.id} className="text-[12px]" style={f.kind === "failed" ? ROSE : AMBER}>{f.title}{f.detail ? `: ${f.detail}` : ""}</p>)}
+          {msg && <p className="text-[12px] text-ink">{msg}</p>}
+          {v?.error && <p className="text-[12px]" style={ROSE}>{v.error}</p>}
+        </div>
+      )}
 
       {drafts.length > 0 && <p className="text-sm font-semibold text-ink">Waiting for your Yes</p>}
       {drafts.map((r) => <Approval key={`${r.id}${r.hash}`} r={r} busy={busy} run={run} people={(v?.streams ?? []).find((s) => s.id === r.stream)?.email?.people ?? []} />)}
 
       <StandingWishes of="update question" />
-      <Routes v={v} busy={busy} run={run} />
-
       {questions.length > 0 && <p className="text-sm font-semibold text-ink">Questions for members</p>}
       {questions.map((r) => <Answers key={r.id} r={r} busy={busy} run={run} />)}
 
@@ -475,33 +493,38 @@ export default function TeamsUpdatesSection() {
       {!v?.streams?.length && !adding && <p className="text-[12px] text-ink-faint">No streams yet. Add one: a Teams chat or MeYouSocial forums, and the repositories it reports on.</p>}
       {(v?.streams ?? []).map((s) => <StreamCard key={s.id} s={s} v={v} busy={busy} run={run} asked={!!v?.asked?.includes(s.id) || runs.some((r) => r.stream === s.id && r.state === "drafting" && r.kind !== "question")} asking={(v?.questions ?? []).filter((q) => q.stream === s.id).length + runs.filter((r) => r.stream === s.id && r.state === "drafting" && r.kind === "question").length} areas={v?.areas ?? []} />)}
 
-      <p className="text-sm font-semibold text-ink">Register</p>
-      <div className="panel overflow-x-auto p-0">
-        <table className="w-full text-left text-[12px] text-ink-dim">
-          <thead className="border-b border-line text-ink-faint">
-            <tr><th className="px-3 py-2">Stream</th><th className="px-3 py-2">Scheduled</th><th className="px-3 py-2">Ran</th><th className="px-3 py-2">Result</th><th className="px-3 py-2">Approved by</th><th className="px-3 py-2">Commits</th><th className="px-3 py-2">Post</th><th className="px-3 py-2">Note</th></tr>
-          </thead>
-          <tbody>
-            {!runs.length && <tr><td className="px-3 py-3" colSpan={8}>No runs yet.</td></tr>}
-            {runs.map((r) => (
-              <tr key={r.id} className="border-b border-line/60 align-top">
-                <td className="px-3 py-2 text-ink">{r.streamName}{r.kind === "question" ? <span className="ml-1 text-ink-faint">(question)</span> : null}</td>
-                <td className="px-3 py-2">{r.scheduledFor ? when(r.scheduledFor) : r.by === "session" ? `When \u201c${r.afterSession ?? "a session"}\u201d finished` : r.by === "work" ? "When new work landed" : byEmail(r) ? "Draft now (email only)" : "Draft now"}</td>
-                <td className="px-3 py-2">{when(r.ranAt)}</td>
-                <td className="px-3 py-2" style={r.state === "failed" ? ROSE : r.state === "drafted" || r.state === "approved" || r.state === "posting" ? AMBER : undefined}>{stateText(r)}{r.route && r.route !== "email" ? ` (${r.route === "chrome" ? "Chrome" : r.route === "site" ? "MeYouSocial" : "connector"})` : ""}</td>
-                <td className="px-3 py-2">{r.approvedBy ? `${r.approvedBy}, ${when(r.approvedAt!)}` : r.declinedBy ? `declined by ${r.declinedBy}${r.skipped ? " (its changes won\u2019t come back)" : ""}` : ""}</td>
-                <td className="px-3 py-2" title={[...r.commits.map((c) => `${c.sha.slice(0, 7)} ${c.title}`), ...(r.moreCommits ? [`and ${r.moreCommits} more`] : [])].join("\n")}>{r.kind === "question" ? "" : r.commits.length + (r.moreCommits ?? 0)}</td>
-                <td className="px-3 py-2">{isSite(r) ? (r.posts ?? []).filter((p) => p.url).map((p, i) => <span key={p.forum}>{i ? " · " : ""}<a href={p.url} target="_blank" rel="noopener noreferrer" className="underline">{p.forum}</a></span>) : r.link ? <a href={r.link} target="_blank" rel="noopener noreferrer" className="underline">Open in Teams</a> : r.postedAt ? when(r.postedAt) : ""}{isSite(r) && (r.replyCount ?? 0) > 0 ? ` · ${r.replyCount} repl${r.replyCount === 1 ? "y" : "ies"}` : ""}{r.sessionId ? <> · <a className="underline" href={sessionHref(`claude:${r.sessionId}`)}>poster&apos;s session</a></> : null}{r.emailed?.length ? ` · emailed ${r.emailed.filter((e) => e.ok).length} of ${r.emailed.length}` : ""}{r.emailed?.some((e) => !e.ok) && <span className="ml-2"><SmallButton disabled={!!busy} onClick={() => void run(`er${r.id}`, { action: "email-retry", id: r.id }, (j) => String(j.said ?? "Sent."))}>Send the emails again</SmallButton></span>}</td>
-                <td className="px-3 py-2">
-                  {r.error ?? r.reason ?? r.why ?? ""}
-                  {r.state === "failed" && r.approvedAt && <span className="ml-2"><SmallButton disabled={!!busy} onClick={() => void run(`rt${r.id}`, { action: "retry", id: r.id }, (j) => String(j.said ?? "Trying again."))}>Try again</SmallButton></span>}
-                  {r.state === "failed" && !r.approvedAt && runs.find((x) => x.stream === r.stream)?.id === r.id && <span className="ml-2"><SmallButton disabled={!!busy} onClick={() => void run(`rd${r.id}`, { action: "redraft", id: r.id }, (j) => String(j.said ?? "Drafting again."))}>Draft it again</SmallButton></span>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <FoldPanel title="Where each area's posts go" says="Teams chats or forums">
+        <Routes v={v} busy={busy} run={run} />
+      </FoldPanel>
+
+      <FoldPanel title="Register" says={runs.length ? `${counted(runs.length, "draft")}, and what became of ${runs.length === 1 ? "it" : "them"}` : "nothing yet"}>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-[12px] text-ink-dim">
+            <thead className="border-b border-line text-ink-faint">
+              <tr><th className="px-3 py-2">Stream</th><th className="px-3 py-2">Scheduled</th><th className="px-3 py-2">Ran</th><th className="px-3 py-2">Result</th><th className="px-3 py-2">Approved by</th><th className="px-3 py-2">Commits</th><th className="px-3 py-2">Post</th><th className="px-3 py-2">Note</th></tr>
+            </thead>
+            <tbody>
+              {!runs.length && <tr><td className="px-3 py-3" colSpan={8}>No runs yet.</td></tr>}
+              {runs.map((r) => (
+                <tr key={r.id} className="border-b border-line/60 align-top">
+                  <td className="px-3 py-2 text-ink">{r.streamName}{r.kind === "question" ? <span className="ml-1 text-ink-faint">(question)</span> : null}</td>
+                  <td className="px-3 py-2">{r.scheduledFor ? when(r.scheduledFor) : r.by === "session" ? `When \u201c${r.afterSession ?? "a session"}\u201d finished` : r.by === "work" ? "When new work landed" : byEmail(r) ? "Draft now (email only)" : "Draft now"}</td>
+                  <td className="px-3 py-2">{when(r.ranAt)}</td>
+                  <td className="px-3 py-2" style={r.state === "failed" ? ROSE : r.state === "drafted" || r.state === "approved" || r.state === "posting" ? AMBER : undefined}>{stateText(r)}{r.route && r.route !== "email" ? ` (${r.route === "chrome" ? "Chrome" : r.route === "site" ? "MeYouSocial" : "connector"})` : ""}</td>
+                  <td className="px-3 py-2">{r.approvedBy ? `${r.approvedBy}, ${when(r.approvedAt!)}` : r.declinedBy ? `declined by ${r.declinedBy}${r.skipped ? " (its changes won\u2019t come back)" : ""}` : ""}</td>
+                  <td className="px-3 py-2" title={[...r.commits.map((c) => `${c.sha.slice(0, 7)} ${c.title}`), ...(r.moreCommits ? [`and ${r.moreCommits} more`] : [])].join("\n")}>{r.kind === "question" ? "" : r.commits.length + (r.moreCommits ?? 0)}</td>
+                  <td className="px-3 py-2">{isSite(r) ? (r.posts ?? []).filter((p) => p.url).map((p, i) => <span key={p.forum}>{i ? " · " : ""}<a href={p.url} target="_blank" rel="noopener noreferrer" className="underline">{p.forum}</a></span>) : r.link ? <a href={r.link} target="_blank" rel="noopener noreferrer" className="underline">Open in Teams</a> : r.postedAt ? when(r.postedAt) : ""}{isSite(r) && (r.replyCount ?? 0) > 0 ? ` · ${r.replyCount} repl${r.replyCount === 1 ? "y" : "ies"}` : ""}{r.sessionId ? <> · <a className="underline" href={sessionHref(`claude:${r.sessionId}`)}>poster&apos;s session</a></> : null}{r.emailed?.length ? ` · emailed ${r.emailed.filter((e) => e.ok).length} of ${r.emailed.length}` : ""}{r.emailed?.some((e) => !e.ok) && <span className="ml-2"><SmallButton disabled={!!busy} onClick={() => void run(`er${r.id}`, { action: "email-retry", id: r.id }, (j) => String(j.said ?? "Sent."))}>Send the emails again</SmallButton></span>}</td>
+                  <td className="px-3 py-2">
+                    {r.error ?? r.reason ?? r.why ?? ""}
+                    {r.state === "failed" && r.approvedAt && <span className="ml-2"><SmallButton disabled={!!busy} onClick={() => void run(`rt${r.id}`, { action: "retry", id: r.id }, (j) => String(j.said ?? "Trying again."))}>Try again</SmallButton></span>}
+                    {r.state === "failed" && !r.approvedAt && runs.find((x) => x.stream === r.stream)?.id === r.id && <span className="ml-2"><SmallButton disabled={!!busy} onClick={() => void run(`rd${r.id}`, { action: "redraft", id: r.id }, (j) => String(j.said ?? "Drafting again."))}>Draft it again</SmallButton></span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </FoldPanel>
     </div>
   );
 }

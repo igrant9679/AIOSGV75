@@ -1,5 +1,7 @@
 "use client";
 
+import HowItWorks from "@/components/ui/HowItWorks";
+import FoldPanel from "@/components/ui/FoldPanel";
 import { counted } from "@/lib/countWords";
 import { useEffect, useState } from "react";
 import { causeAndFix, namedApp, placeKey, readHandoff, withApp } from "@/lib/incidentRules";
@@ -305,12 +307,9 @@ export default function IncidentsSection() {
     );
   };
 
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="panel flex flex-col gap-2 p-4 text-[13px] text-ink-dim">
-        <p className="max-w-3xl leading-relaxed">
-          An app&apos;s failure, followed to the end. Alerts come from your mail (an app&apos;s own &quot;is failing&quot; notices and monitoring services), from site health and from GitHub issues labelled as bugs; repeats join one incident. For an app on your project map, Autopilot fixes it on its own branch on the machine with the project (by itself only for alerts from the app&apos;s own senders; a tap otherwise), you ship it as a pull request, Daedalus notices the merge, watches for the failure coming back, and drafts a note to the people it hit for you to send. An app that lives in another network is handed over there. {v?.home && !v.home.isThis ? `It runs on ${v.home.label}.` : ""}
-        </p>
+  const byHand = (
+    <FoldPanel key={String(handed)} title="Report one by hand" says="paste the alert's text" start={handed}>
+      <div className="flex flex-col gap-2 p-4 text-[13px] text-ink-dim">
         {handed && <p style={AMBER}>Handed over from another network: check the alert below and press Save.</p>}
         <textarea className={`${agentInput} min-h-[90px]`} value={paste.text} placeholder="Paste an alert (the email's text) to report it by hand" onChange={(e) => setPaste({ ...paste, text: e.target.value })} />
         <div className="flex flex-wrap items-center gap-2">
@@ -326,9 +325,19 @@ export default function IncidentsSection() {
           </SmallButton>
           {msg && <span className="text-[12px] text-ink">{msg}</span>}
         </div>
-        {v?.error && <p className="text-[12px]" style={ROSE}>{v.error}</p>}
       </div>
+    </FoldPanel>
+  );
 
+  return (
+    <div className="flex flex-col gap-4">
+      <HowItWorks fresh={Boolean(v && !v.error && !live.length && !done.length)}>
+        An app&apos;s failure, followed to the end. Alerts come from your mail (an app&apos;s own &quot;is failing&quot; notices and monitoring services), from site health and from GitHub issues labelled as bugs; repeats join one incident. For an app on your project map, Autopilot fixes it on its own branch on the machine with the project (by itself only for alerts from the app&apos;s own senders; a tap otherwise), you ship it as a pull request, Daedalus notices the merge, watches for the failure coming back, and drafts a note to the people it hit for you to send. An app that lives in another network is handed over there. {v?.home && !v.home.isThis ? `It runs on ${v.home.label}.` : ""}
+      </HowItWorks>
+      {msg && <p role="status" className="text-[13px] text-ink">{msg}</p>}
+      {v?.error && <p className="text-[12px]" style={ROSE}>{v.error}</p>}
+
+      {handed && byHand}
       {!v && <p className="text-[13px] text-ink-faint">Looking…</p>}
       {live.length ? live.map(card) : v && !v.error && <Nothing of={{ icon: "check", hue: "violet" }} seed="no incidents" className="text-[13px] text-ink-faint">No open incidents.</Nothing>}
       {done.length > 0 && (
@@ -337,6 +346,8 @@ export default function IncidentsSection() {
           {showClosed && done.map(card)}
         </div>
       )}
+
+      {!handed && byHand}
 
       <div className="panel flex flex-col gap-2 p-4 text-[13px] text-ink-dim">
         <div className="flex flex-wrap items-center gap-2">

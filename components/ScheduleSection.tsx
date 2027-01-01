@@ -1,9 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import Link from "next/link";
+import { timeText } from "@/lib/hourWords";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { counted } from "@/lib/countWords";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import Panel from "./ui/Panel";
-import NumberTicker from "./ui/NumberTicker";
+import Nothing from "./ui/Nothing";
+import WeekAhead from "./hub/WeekAhead";
 import StatusOrb from "./ui/StatusOrb";
 import RingGauge from "./ui/RingGauge";
 import { lastRunFailed, lastRunText, runWaits, shownSchedules, type SchedulesAnswer, type ShownSchedules } from "@/lib/scheduleRules";
@@ -19,7 +23,7 @@ const FREQ_MS: Record<"hourly" | "daily" | "weekdays" | "weekly", number> = {
 };
 
 /**
- * Visual cron calendar over schedules + watchers (create/edit lives on /missions). Shows the schedules that RUN:
+ * What runs by itself, and when: the week ahead, then each schedule and watcher (create/edit lives on /missions). Shows the schedules that RUN:
  * this machine's when it is the master, otherwise the master's, read from it, and changes go there (rule 91).
  */
 
@@ -63,6 +67,7 @@ export default function ScheduleSection() {
   /** looking at the schedules stored on this machine, which don't run while it isn't the master */
   const [storedView, setStoredView] = useState(false);
   const [err, setErr] = useState("");
+  const [loaded, setLoaded] = useState(false);
   const [watchers, setWatchers] = useState<Watcher[]>([]);
   const [now, setNow] = useState(0); // 0 until the page is in a browser: it was drawn on the day it was built (rule 337)
   const here = storedView && view.stored.length > 0;
@@ -72,7 +77,10 @@ export default function ScheduleSection() {
   const load = useCallback(async () => {
     try {
       const [s, w] = await Promise.all([fetch("/api/schedules"), fetch("/api/watchers")]);
-      if (s.ok) setView(shownSchedules((await s.json()) as SchedulesAnswer<Schedule>));
+      if (s.ok) {
+        setView(shownSchedules((await s.json()) as SchedulesAnswer<Schedule>));
+        setLoaded(true);
+      }
       if (w.ok) setWatchers(((await w.json()) as { watchers: Watcher[] }).watchers ?? []);
     } catch {
       /* ignore */
@@ -112,31 +120,12 @@ export default function ScheduleSection() {
     if (t) await patch(renaming.id, { title: t });
   };
 
-  const enabled = schedules.filter((s) => s.enabled);
-  const next = useMemo(() => {
-    if (here) return null; // stored here, not running: there is no next run
-    const due = enabled.filter((s) => s.nextRun > 0);
-    return due.length ? due.reduce((a, b) => (a.nextRun < b.nextRun ? a : b)) : null;
-  }, [enabled, here]);
-
   const groups: { key: Schedule["freq"]; label: string; sub: string }[] = [
     { key: "hourly", label: "Hourly", sub: "every hour on the tick" },
     { key: "daily", label: "Daily · runs every day", sub: "fixed daily automation" },
     { key: "weekdays", label: "Weekdays · Mon–Fri", sub: "skips the weekend" },
     { key: "weekly", label: "Weekly", sub: "one day per week" },
   ];
-
-  /** Which schedules fire on a given calendar day (0..6 days from today). */
-  const firesOn = (s: Schedule, dayOffset: number): boolean => {
-    if (!s.enabled) return false;
-    if (s.freq === "hourly" || s.freq === "daily") return true;
-    if (s.freq === "weekdays") {
-      const wd = new Date(now + dayOffset * 86_400_000).getDay();
-      return wd !== 0 && wd !== 6;
-    }
-    const d = new Date(now + dayOffset * 86_400_000);
-    return d.getDay() === (s.weekday ?? 0);
-  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -164,66 +153,17 @@ export default function ScheduleSection() {
           )}
         </div>
       )}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <div style={accentVar("cyan")}>
-          <Panel title="Total Jobs">
-            <div className="p-4" style={{ background: `radial-gradient(150px 80px at 100% 0%, ${ACCENTS.cyan.soft}, transparent 70%)` }}>
-              <span style={{ color: ACCENTS.cyan.base }}>
-                <NumberTicker value={schedules.length + watchers.length} className="text-3xl font-bold" />
-              </span>
-              <p className="pt-1 font-mono text-[10px] tracking-[0.14em] text-ink-faint">
-                {schedules.length} SCHEDULES · {watchers.length} WATCHERS
-              </p>
-            </div>
-          </Panel>
-        </div>
-        <div style={accentVar("lime")}>
-          <Panel title="Enabled" delay={0.04}>
-            <div className="p-4" style={{ background: `radial-gradient(150px 80px at 100% 0%, ${ACCENTS.lime.soft}, transparent 70%)` }}>
-              <span style={{ color: ACCENTS.lime.base }}>
-                <NumberTicker value={enabled.length + watchers.filter((w) => w.enabled).length} className="text-3xl font-bold" />
-              </span>
-              <p className="pt-1 font-mono text-[10px] tracking-[0.14em] text-ink-faint">LIVE AUTOMATIONS</p>
-            </div>
-          </Panel>
-        </div>
-        <div style={accentVar("magenta")}>
-          <Panel title="Deliveries" delay={0.08}>
-            <div className="p-4" style={{ background: `radial-gradient(150px 80px at 100% 0%, ${ACCENTS.magenta.soft}, transparent 70%)` }}>
-              <span style={{ color: ACCENTS.magenta.base }}>
-                <NumberTicker value={enabled.filter((s) => s.deliver === "telegram").length} className="text-3xl font-bold" />
-              </span>
-              <p className="pt-1 font-mono text-[10px] tracking-[0.14em] text-ink-faint">TO TELEGRAM · REST TO VAULT</p>
-            </div>
-          </Panel>
-        </div>
-        <div style={accentVar("violet")}>
-          <Panel title="Next Run" delay={0.12}>
-            <div
-              className="flex items-center gap-3 p-4"
-              style={{ background: `radial-gradient(150px 80px at 100% 0%, ${ACCENTS.violet.soft}, transparent 70%)` }}
-            >
-              {next && (
-                <RingGauge
-                  value={FREQ_MS[next.freq] - Math.max(0, next.nextRun - now)}
-                  total={FREQ_MS[next.freq]}
-                  color={ACCENTS.violet.base}
-                  size={56}
-                  label={rel(next.nextRun, now).replace("in ", "")}
-                />
-              )}
-              <div className="min-w-0">
-                <p className="text-2xl font-bold" style={{ color: ACCENTS.violet.base }}>
-                  {next ? rel(next.nextRun, now) : "—"}
-                </p>
-                <p className="truncate pt-1 font-mono text-[10px] tracking-[0.14em] text-ink-faint">
-                  {here ? "NOT RUNNING ON THIS MACHINE" : next ? next.title.toUpperCase() : "NOTHING SCHEDULED"}
-                </p>
-              </div>
-            </div>
-          </Panel>
-        </div>
-      </div>
+      {/* rule 344: when something runs next, and the week, instead of four tiles that counted the schedules */}
+      {now > 0 && loaded && !here && schedules.length > 0 && (
+        <Panel title="The week ahead" right={<span className="font-mono text-[10px] text-ink-faint">{counted(schedules.filter((s) => s.enabled).length, "schedule")} on</span>}>
+          <WeekAhead list={schedules} now={now} accentOf={(s) => FREQ_ACCENT[s.freq]} span={(s) => FREQ_MS[s.freq]} rel={rel} />
+        </Panel>
+      )}
+      {loaded && !schedules.length && !view.note && (
+        <Nothing of={{ icon: "clock", hue: "cyan" }} seed="no schedules" className="text-center text-[13px] text-ink-faint">
+          Nothing runs by itself yet. Set one up on <Link href="/missions" className="underline">Missions</Link>, with “On a schedule”.
+        </Nothing>
+      )}
 
       {groups.map((g, gi) => {
         const list = schedules.filter((s) => s.freq === g.key);
@@ -235,7 +175,7 @@ export default function ScheduleSection() {
             title={`${g.label}`}
             right={
               <span className="rounded-full px-2 py-0.5 font-mono text-[10px] font-bold" style={{ background: gc.soft, color: gc.base }}>
-                {list.length} {list.length === 1 ? "JOB" : "JOBS"}
+                {list.length}
               </span>
             }
             delay={0.14 + gi * 0.05}
@@ -255,7 +195,7 @@ export default function ScheduleSection() {
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-mono text-[11px]" style={{ color: c.base }}>
-                        {s.freq === "hourly" ? "*:00" : s.freq === "weekly" ? `${WEEKDAYS[s.weekday ?? 0]} ${s.time}` : s.freq === "weekdays" ? `M–F ${s.time}` : s.time}
+                        {s.freq === "hourly" ? "on the hour" : s.freq === "weekly" ? `${WEEKDAYS[s.weekday ?? 0]} ${timeText(s.time)}` : s.freq === "weekdays" ? `M–F ${timeText(s.time)}` : timeText(s.time)}
                       </span>
                       <span className="flex items-center gap-2">
                         {s.enabled && !here && (
@@ -349,60 +289,11 @@ export default function ScheduleSection() {
         </Panel>
       )}
 
-      <Panel title="Cron Timeline · next 7 days" delay={0.34}>
-        <div className="flex flex-col gap-2 p-4">
-          {Array.from({ length: now ? 7 : 0 }, (_, i) => {
-            const d = new Date(now + i * 86_400_000);
-            const todays = enabled.filter((s) => firesOn(s, i));
-            const dayPct = ((d.getHours() * 60 + d.getMinutes()) / 1440) * 100;
-            return (
-              <div
-                key={i}
-                className={`flex flex-col gap-1 rounded-lg px-2 py-1.5 ${i === 0 ? "border border-line" : ""}`}
-                style={i === 0 ? { background: `radial-gradient(300px 60px at 0% 0%, ${ACCENTS.lime.soft}, transparent 80%)` } : undefined}
-              >
-                <div className="flex items-center gap-3">
-                  <span className="w-24 shrink-0 font-mono text-[11px] text-ink-faint">
-                    {i === 0 ? <span style={{ color: ACCENTS.lime.base }}>today</span> : WEEKDAYS[d.getDay()]}{" "}
-                    <span className="text-ink-dim">{d.getDate()}</span>
-                  </span>
-                  <span className="flex flex-1 flex-wrap items-center gap-1.5">
-                    {todays.length === 0 && <span className="text-[11px] text-ink-faint">—</span>}
-                    {todays.map((s) => {
-                      const c = ACCENTS[FREQ_ACCENT[s.freq]];
-                      return (
-                        <span
-                          key={s.id}
-                          title={`${s.title} · ${s.freq === "hourly" ? "hourly" : s.time}`}
-                          className="rounded-full px-2 py-0.5 font-mono text-[10px]"
-                          style={{ background: c.soft, color: c.base }}
-                        >
-                          {s.freq === "hourly" ? "24×" : s.time} {s.title.length > 22 ? s.title.slice(0, 22) + "…" : s.title}
-                        </span>
-                      );
-                    })}
-                  </span>
-                </div>
-                {i === 0 && (
-                  <div className="relative ml-24 h-1 overflow-hidden rounded-full" style={{ background: "var(--color-line)" }} aria-label="time of day">
-                    <div
-                      className="absolute inset-y-0 left-0 rounded-full"
-                      style={{ width: `${dayPct}%`, background: `linear-gradient(90deg, ${ACCENTS.lime.gradFrom}, ${ACCENTS.lime.base})` }}
-                    />
-                    <div
-                      className="absolute top-1/2 h-2.5 w-2.5 -translate-y-1/2 rounded-full"
-                      style={{ left: `calc(${dayPct}% - 5px)`, background: ACCENTS.lime.base, boxShadow: `0 0 8px ${ACCENTS.lime.glow}` }}
-                    />
-                  </div>
-                )}
-              </div>
-            );
-          })}
-          <p className="pt-2 text-[11px] leading-5 text-ink-faint">
-            Create or edit schedules from the <span className="font-mono">Missions</span>{" "}page launcher (&quot;On a schedule&quot;); watchers from the Watchers panel there.
-          </p>
-        </div>
-      </Panel>
+      {schedules.length > 0 && (
+        <p className="text-[12px] leading-5 text-ink-faint">
+          A new schedule, or another time for one: <Link href="/missions" className="underline">Missions</Link>, with “On a schedule”. Watchers are set up there too.
+        </p>
+      )}
     </div>
   );
 }

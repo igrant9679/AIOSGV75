@@ -1,5 +1,7 @@
 "use client";
 
+import FewFirst from "@/components/ui/FewFirst";
+import HowItWorks from "@/components/ui/HowItWorks";
 import { counted } from "@/lib/countWords";
 import { useState } from "react";
 import Link from "next/link";
@@ -32,9 +34,6 @@ export default function SiteHealthSection() {
   return (
     <div className="flex flex-col gap-4">
       <div className="panel flex flex-col gap-2 p-4 text-[13px] text-ink-dim">
-        <p className="max-w-3xl leading-relaxed">
-          Daedalus reads your websites on a schedule (daily by default): pages that are down or slow, broken links and images, the security certificate&apos;s expiry, insecure content, WordPress and plugin updates, and whether each form&apos;s address answers. It never submits a form (that would send you mail). New problems go to your phone and Telegram. {v?.home && !v.home.isThis ? `It runs on ${v.home.label}.` : ""}
-        </p>
         <div className="flex flex-wrap items-center gap-2">
           <SmallButton disabled={!!busy || !sites.length} onClick={() => void run("all", { action: "check", id: "all" }, (j) => `${j.queued} queued: one site at a time.`)}>
             Check all now
@@ -44,6 +43,9 @@ export default function SiteHealthSection() {
           {msg && <span className="text-[12px] text-ink">{msg}</span>}
         </div>
         {v?.error && <p className="text-[12px]" style={ROSE}>{v.error}</p>}
+        <HowItWorks fresh={Boolean(v && !v.error && !sites.length)}>
+          Daedalus reads your websites on a schedule (daily by default): pages that are down or slow, broken links and images, the security certificate&apos;s expiry, insecure content, WordPress and plugin updates, and whether each form&apos;s address answers. It never submits a form (that would send you mail). New problems go to your phone and Telegram. {v?.home && !v.home.isThis ? `It runs on ${v.home.label}.` : ""}
+        </HowItWorks>
       </div>
 
       {edit && (
@@ -133,11 +135,16 @@ export default function SiteHealthSection() {
       {!!v?.history?.length && (
         <div className="panel flex flex-col p-0">
           <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Recent checks</p>
-          {v.history.slice(0, 30).map((h, n) => (
-            <p key={`${h.id}${h.at}${n}`} className="border-b border-line px-4 py-1.5 text-[12px] text-ink-dim last:border-b-0">
-              <span className="text-ink-faint">{when(h.at)}</span> · {sites.find((s) => s.id === h.id)?.name ?? "removed site"}: {h.headline}
-            </p>
-          ))}
+          <FewFirst
+            of={v.history.slice(0, 30)}
+            few={6}
+            className="px-4 py-1.5"
+            draw={(h, n) => (
+              <p key={`${h.id}${h.at}${n}`} className="border-b border-line px-4 py-1.5 text-[12px] text-ink-dim last:border-b-0">
+                <span className="text-ink-faint">{when(h.at)}</span> · {sites.find((s) => s.id === h.id)?.name ?? "removed site"}: {h.headline}
+              </p>
+            )}
+          />
         </div>
       )}
     </div>

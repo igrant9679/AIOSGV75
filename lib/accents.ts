@@ -111,7 +111,7 @@ export const ROUTE_META: Record<string, { title: string; tagline: string }> = {
   "/conversations": { title: "Conversations", tagline: "Search every chat" },
   "/missions": { title: "Missions", tagline: "Multi-agent operations" },
   "/tasks": { title: "Tasks", tagline: "Operator board" },
-  "/schedule": { title: "Schedule", tagline: "Cron calendar" },
+  "/schedule": { title: "Schedule", tagline: "What runs by itself, and when" },
   "/library": { title: "Library", tagline: "Agent output docs" },
   "/graph": { title: "Graph", tagline: "Knowledge map" },
   "/arena": { title: "Arena", tagline: "Model battles" },

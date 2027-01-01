@@ -77,6 +77,8 @@ const runCheck = ({ name, file, extra = [] }) =>
 
 /** Every check, a few at a time; what failed, in the order of the list. */
 async function checks() {
+  // a build of a later branch leaves its pages' types here, and the type check reads them: on 1 January 2027 a release stopped over a page it didn't have
+  for (const d of [".next/types", ".next/dev/types"]) fs.rmSync(path.join(root, d), { recursive: true, force: true });
   const list = [
     { name: "types (tsc --noEmit)", file: path.join(root, "node_modules", "typescript", "bin", "tsc"), extra: ["--noEmit"] },
     { name: "check-jsx-space", file: path.join(root, "scripts", "check-jsx-space.mjs") },

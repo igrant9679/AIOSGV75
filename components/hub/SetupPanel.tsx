@@ -1,5 +1,6 @@
 "use client";
 
+import HowItWorks from "@/components/ui/HowItWorks";
 import { counted } from "@/lib/countWords";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -808,12 +809,12 @@ export default function SetupPanel() {
             ))}
           </div>
         )}
-        <p className="text-[10px] leading-4 text-ink-faint">
+        <HowItWorks>
           Each machine shares names and versions only, every 15 minutes (never an MCP server&apos;s settings or keys). A machine on an older version
           isn&apos;t listed until it is updated. Copying a skill sends its folder directly over the LAN, and the receiving machine must allow
           &quot;Answers + file edits&quot;. Turning off one of your own MCP servers keeps its settings on that machine, so turning it back on restores it
           exactly; a server that comes with a plugin is turned off with its plugin.
-        </p>
+        </HowItWorks>
       </div>
     </Panel>
   );

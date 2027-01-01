@@ -1,5 +1,6 @@
 "use client";
 
+import HowItWorks from "@/components/ui/HowItWorks";
 import { useCallback, useEffect, useState } from "react";
 import Panel from "../ui/Panel";
 import { SmallButton } from "./SessionPanel";
@@ -41,9 +42,9 @@ export default function SessionNotesPanel() {
   return (
     <Panel title="Session notes">
       <div className="flex flex-col gap-3 p-4 text-[12px] text-ink-dim">
-        <p className="max-w-3xl leading-relaxed">
+        <HowItWorks>
           Every machine keeps a complete list of its sessions in the vault, kept even after a session is deleted, and writes a short note of each one once it has been quiet for {s.idleMinutes} minutes: what was asked, what was done, what is still open, files and commits. Notes are written by Claude with no tools, at most {s.perDay}{" "}a day per machine; the master also notes a switched-off machine&apos;s sessions from its backup. Ask the Hub about past work, or to continue a session.
-        </p>
+        </HowItWorks>
         <div className="flex flex-wrap items-center gap-2">
           <SmallButton disabled={busy} onClick={() => void save({ enabled: !s.enabled })}>
             {s.enabled ? "Notes on: switch off" : "Notes off: switch on"}

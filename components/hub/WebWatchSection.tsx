@@ -1,5 +1,6 @@
 "use client";
 
+import HowItWorks from "@/components/ui/HowItWorks";
 import { counted } from "@/lib/countWords";
 import { useCallback, useEffect, useState } from "react";
 import { readAnswer } from "@/lib/apiAnswer";
@@ -81,15 +82,15 @@ export default function WebWatchSection() {
   return (
     <div className="flex flex-col gap-4">
       <div className="panel flex flex-col gap-2 p-4 text-[13px] text-ink-dim">
-        <p className="max-w-3xl leading-relaxed">
-          Name a page and say, in your own words, what you want to know (&quot;a new lot under $500&quot;, &quot;the closing date moves&quot;). It is read every few minutes; when it changes in a way that matters you get a phone notification and a Telegram message. A watch can also draft an email or message for that moment: it waits for your <b>Send</b>, unless you set that watch to send by itself. Bids, payments and robot checks are never done for you.
-          {v?.home && !v.home.isThis ? ` Watches run on ${v.home.label}.` : ""}
-        </p>
         <div className="flex flex-wrap items-center gap-2">
           <SmallButton onClick={() => setForm({ ...EMPTY })}>+ Watch a page</SmallButton>
           {msg && <span className="text-[12px] text-ink">{msg}</span>}
         </div>
         {v?.error && <p className="text-[12px]" style={{ color: "var(--ac-rose)" }}>{v.error}</p>}
+        <HowItWorks fresh={Boolean(v && !v.error && !v.watches.length)}>
+          Name a page and say, in your own words, what you want to know (&quot;a new lot under $500&quot;, &quot;the closing date moves&quot;). It is read every few minutes; when it changes in a way that matters you get a phone notification and a Telegram message. A watch can also draft an email or message for that moment: it waits for your <b>Send</b>, unless you set that watch to send by itself. Bids, payments and robot checks are never done for you.
+          {v?.home && !v.home.isThis ? ` Watches run on ${v.home.label}.` : ""}
+        </HowItWorks>
       </div>
 
       {form && (

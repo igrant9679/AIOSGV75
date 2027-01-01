@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Panel from "../ui/Panel";
-import EmptyState from "../ui/EmptyState";
+import FoldPanel from "../ui/FoldPanel";
+import FewFirst from "../ui/FewFirst";
+import HowItWorks from "@/components/ui/HowItWorks";
 import Markdown from "../Markdown";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import type { Run, RunStatus, RunTask, Tier } from "@/lib/runs";
@@ -473,6 +475,16 @@ export default function RunsSection() {
   return (
     <div className="flex flex-col gap-4">
       <HubError error={hubError} />
+      {/* what runs or waits for your yes comes before the form for the next one (rule 344) */}
+      {active.length > 0 && (
+        <Panel title={`In progress · ${active.length}`}>
+          <div className="flex flex-col gap-2.5 p-4">
+            {active.map((r) => (
+              <RunCard key={r.id} run={r} host={host} reload={load} />
+            ))}
+          </div>
+        </Panel>
+      )}
       <Panel title="Start a run">
         <div className="flex flex-col gap-2.5 p-4">
           <WriteBox
@@ -498,7 +510,7 @@ export default function RunsSection() {
                 ))}
               </select>
             </label>
-            <span className="panel-title pl-2 pr-1">Planner</span>
+            <span className="pl-2 font-mono text-[10px] text-ink-faint">Planner</span>
             <Chip active={planner === "auto"} onClick={() => setPlanner("auto")} title="Planning is hard-tier work, so Auto gives it to Claude">
               Auto
             </Chip>
@@ -569,14 +581,26 @@ export default function RunsSection() {
           {allowEdit && chosen && chosen.folder !== "~" && chosen.host !== hub?.host && (
             <p className="text-[10.5px] leading-4 text-ink-faint">Checks run only when a run works on the machine that started it, so this run will be reviewed but not checked. Start it from {chosen.hostLabel} to use that folder&apos;s checks.</p>
           )}
-          <p className="text-[10.5px] leading-4 text-ink-faint">
-            Each task goes to the cheapest worker that fits: small text-only work to this machine's local model if it has one, other routine work to Hermes on a free model, standard work to Codex, hard work to Claude. A task that fails twice at one tier is retried one tier up. With &quot;Spread over my computers&quot; on, answer-only tasks can run on your other computers when this one is busy; a computer that doesn&apos;t pick a task up within a few minutes is skipped, at no cost to the task. Tasks that edit files can be required to pass the folder&apos;s checks, which this machine runs itself; everything else is reviewed by a second model reading the output.
-          </p>
+          <HowItWorks>Each task goes to the cheapest worker that fits: small text-only work to this machine's local model if it has one, other routine work to Hermes on a free model, standard work to Codex, hard work to Claude. A task that fails twice at one tier is retried one tier up. With &quot;Spread over my computers&quot; on, answer-only tasks can run on your other computers when this one is busy; a computer that doesn&apos;t pick a task up within a few minutes is skipped, at no cost to the task. Tasks that edit files can be required to pass the folder&apos;s checks, which this machine runs itself; everything else is reviewed by a second model reading the output.</HowItWorks>
         </div>
       </Panel>
 
+      {error && (
+        <p className="rounded-xl border border-line px-4 py-2 font-mono text-[11px]" style={{ color: ACCENTS.rose.base }}>
+          Couldn&apos;t load runs: {error}
+        </p>
+      )}
+
+      {finished.length > 0 && (
+        <Panel title={`Finished · ${finished.length}`}>
+          <div className="flex flex-col gap-2.5 p-4">
+            <FewFirst of={finished.slice(0, 20)} few={5} draw={(r) => <RunCard key={r.id} run={r} host={host} reload={load} />} />
+          </div>
+        </Panel>
+      )}
+
       {record.some((r) => r.tries >= 2) && (
-        <Panel title="Worker record">
+        <FoldPanel title="Worker record" says="how often each AI's work passed review">
           <div className="flex flex-col gap-1.5 p-4">
             <p className="text-[10.5px] leading-4 text-ink-faint">How often each worker&apos;s attempts passed review in recent runs, by tier. Planners see this too, and give harder tiers to work a cheap worker keeps failing. What went wrong in each run is kept in the vault under Agentic OS/Runs/Lessons and handed to the next plan for the same project.</p>
             <div className="flex flex-wrap gap-2">
@@ -595,35 +619,10 @@ export default function RunsSection() {
                 })}
             </div>
           </div>
-        </Panel>
+        </FoldPanel>
       )}
 
       <PickTrack runPicks={picks} />
-
-      {error && (
-        <p className="rounded-xl border border-line px-4 py-2 font-mono text-[11px]" style={{ color: ACCENTS.rose.base }}>
-          Couldn&apos;t load runs: {error}
-        </p>
-      )}
-
-      <Panel title={`In progress${active.length ? ` · ${active.length}` : ""}`}>
-        <div className="flex flex-col gap-2.5 p-4">
-          {runs && active.length === 0 && <EmptyState compact accent="violet" title="No runs in progress" hint="Describe a project above. You approve the plan before any worker starts." />}
-          {active.map((r) => (
-            <RunCard key={r.id} run={r} host={host} reload={load} />
-          ))}
-        </div>
-      </Panel>
-
-      {finished.length > 0 && (
-        <Panel title={`Finished · ${finished.length}`}>
-          <div className="flex flex-col gap-2.5 p-4">
-            {finished.slice(0, 20).map((r) => (
-              <RunCard key={r.id} run={r} host={host} reload={load} />
-            ))}
-          </div>
-        </Panel>
-      )}
     </div>
   );
 }

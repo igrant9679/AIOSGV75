@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Panel from "../ui/Panel";
+import FoldPanel from "../ui/FoldPanel";
+import HowItWorks from "@/components/ui/HowItWorks";
 import { ACCENTS } from "@/lib/accents";
 import { pickStats, pickSummary, type PickOutcome, type PickRecord } from "@/lib/pickTrackRules";
 import { Chip, ago } from "./common";
@@ -52,11 +53,8 @@ export default function PickTrack({ runPicks }: { runPicks: PickRecord[] }) {
   const recent = all.filter((r) => r.at >= since).slice(0, 12);
 
   return (
-    <Panel title="How the picks turned out">
+    <FoldPanel title="How the picks turned out" says={pickSummary(stats)}>
       <div className="flex flex-col gap-2 p-4 text-[12px]">
-        <p className="text-[10.5px] leading-4 text-ink-faint">
-          Each worker and model chosen by Work&apos;s Smart assign or by a run&apos;s picker, and how its own attempt went: done on the first try, needed another worker, or failed. Picks your own routing rules decided aren&apos;t counted; a Work task you gave to someone else counts as changed.
-        </p>
         <div className="flex flex-wrap items-center gap-1.5">
           {PERIODS.map((p) => (
             <Chip key={p.days} active={days === p.days} onClick={() => setDays(p.days)}>
@@ -111,7 +109,8 @@ export default function PickTrack({ runPicks }: { runPicks: PickRecord[] }) {
             ))}
           </div>
         )}
+        <HowItWorks>Each worker and model chosen by Work&apos;s Smart assign or by a run&apos;s picker, and how its own attempt went: done on the first try, needed another worker, or failed. Picks your own routing rules decided aren&apos;t counted; a Work task you gave to someone else counts as changed.</HowItWorks>
       </div>
-    </Panel>
+    </FoldPanel>
   );
 }

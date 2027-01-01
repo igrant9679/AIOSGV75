@@ -1,5 +1,6 @@
 "use client";
 
+import HowItWorks from "@/components/ui/HowItWorks";
 import { useCallback, useEffect, useState } from "react";
 import { counted } from "@/lib/countWords";
 import Panel from "./ui/Panel";
@@ -94,11 +95,11 @@ export default function EnvironmentsSection() {
       {/* set up once: open only while there is no other network yet */}
       <FoldPanel key={v && v.envs.length < 2 ? "first" : "more"} title="Add or look after a network" start={!!v && v.envs.length < 2} says="its key, its alerts, how often it reports">
         <div className="flex flex-col gap-3 p-4 text-[12px] text-ink-dim">
-          <p className="max-w-3xl leading-relaxed">
+          <HowItWorks>
             A network you manage from here runs its own copy of the app with its own vault, data and settings. Its machines connect to your web front with a key made below, so you can open its
             full interface from any browser; they still decide what they allow. Nothing of theirs is copied here except a summary for this page and the alerts that reached nobody there, which
             are sent to you.
-          </p>
+          </HowItWorks>
           <label className="flex flex-wrap items-center gap-2">
             A summary is collected every
             <select className={field} value={v?.everyHours ?? 6} onChange={(e) => void post("every", { action: "every", hours: Number(e.target.value) }, () => "Saved.")} aria-label="How often a summary is collected">
