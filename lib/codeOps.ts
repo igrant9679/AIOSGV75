@@ -3,7 +3,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { cleanEnv } from "./runners";
-import { pictureType } from "./fileLinkRules";
+import { mediaOf, textOf, type Media } from "./clipRules";
 import { inside, isProjectFolder, samePath } from "./projectFolders";
 
 /**
@@ -427,25 +427,87 @@ export async function codeTree(folderIn: unknown, dir: unknown): Promise<{ dir: 
   return { dir: path.relative(folder, abs).replace(/\\/g, "/"), entries, ...(all.length > 1500 ? { more: true } : {}) };
 }
 
-/** One text file (the first 400 KB) or a picture (up to 4 MB). A file that looks like a key store is not shown. */
-export async function codeFile(folderIn: unknown, rel: unknown): Promise<{ path: string; text?: string; size: number; binary?: boolean; image?: string; bigPicture?: boolean; truncated?: boolean; hidden?: string }> {
-  const folder = await resolveFolder(folderIn);
+/** Why a file is never shown or handed out, by its name: it looks like a key store. */
+function hiddenFile(base: string): string | undefined {
+  if (/^\.env(\..*)?$/.test(base) && !/\.(example|sample|template)$/.test(base)) return "This looks like a file of keys and passwords, so it isn't shown here. Open it on the machine itself.";
+  if (/\.(pem|key|pfx|p12|keystore|jks)$/.test(base) || /^(id_rsa|id_ed25519|credentials\.json|auth\.json)$/.test(base)) return "This looks like a key or sign-in file, so it isn't shown here.";
+  return undefined;
+}
+/** A file of the project, found and checked. `at`: when it was last changed. */
+async function fileIn(folderIn: unknown, rel: unknown, known?: string): Promise<{ abs: string; path: string; size: number; at: number; hidden?: string }> {
+  const folder = known ?? (await resolveFolder(folderIn));
   const abs = await insidePath(folder, rel);
   const st = await fsp.stat(abs).catch(() => null);
   if (!st?.isFile()) throw new Error("That file isn't in the project any more.");
-  const p = path.relative(folder, abs).replace(/\\/g, "/");
-  const base = path.basename(abs).toLowerCase();
-  if (/^\.env(\..*)?$/.test(base) && !/\.(example|sample|template)$/.test(base)) return { path: p, size: st.size, hidden: "This looks like a file of keys and passwords, so it isn't shown here. Open it on the machine itself." };
-  if (/\.(pem|key|pfx|p12|keystore|jks)$/.test(base) || /^(id_rsa|id_ed25519|credentials\.json|auth\.json)$/.test(base)) return { path: p, size: st.size, hidden: "This looks like a key or sign-in file, so it isn't shown here." };
+  // a link inside the project may carry another name than the file it leads to
+  const real = await fsp.realpath(abs).catch(() => abs);
+  const hidden = hiddenFile(path.basename(abs).toLowerCase()) ?? hiddenFile(path.basename(real).toLowerCase());
+  return { abs, path: path.relative(folder, abs).replace(/\\/g, "/"), size: st.size, at: Math.floor(st.mtimeMs), ...(hidden ? { hidden } : {}) };
+}
+
+/**
+ * One text file (the first 400 KB) or a picture (up to 4 MB). A file that looks like a key store is not shown. `at` says that this machine hands
+ * the file out as it is (rule 366: /api/code/raw), `media` what a browser can do with it.
+ */
+export async function codeFile(folderIn: unknown, rel: unknown): Promise<{ path: string; text?: string; size: number; at?: number; media?: Media; binary?: boolean; image?: string; bigPicture?: boolean; truncated?: boolean; hidden?: string }> {
+  const { abs, path: p, size, at, hidden } = await fileIn(folderIn, rel);
+  if (hidden) return { path: p, size, hidden };
+  const own = { path: p, size, at };
   const fh = await fsp.open(abs, "r");
   try {
-    const buf = Buffer.alloc(Math.min(st.size, MAX_FILE));
+    const buf = Buffer.alloc(Math.min(size, MAX_FILE));
     await fh.read(buf, 0, buf.length, 0);
-    const picture = pictureType(buf);
-    if (picture && st.size > MAX_PICTURE) return { path: p, size: st.size, binary: true, bigPicture: true };
-    if (picture) return { path: p, size: st.size, image: `data:${picture};base64,${(st.size > MAX_FILE ? await fsp.readFile(abs) : buf).toString("base64")}` };
-    if (buf.subarray(0, 8000).includes(0)) return { path: p, size: st.size, binary: true };
-    return { path: p, size: st.size, text: buf.toString("utf8"), ...(st.size > MAX_FILE ? { truncated: true } : {}) };
+    const media = mediaOf(buf);
+    if (media?.kind === "picture" && size <= MAX_PICTURE) return { ...own, image: `data:${media.type};base64,${(size > MAX_FILE ? await fsp.readFile(abs) : buf).toString("base64")}` };
+    if (media) return { ...own, media, binary: true, ...(media.kind === "picture" ? { bigPicture: true } : {}) };
+    const text = textOf(buf);
+    if (text === null) return { ...own, binary: true };
+    return { ...own, text, ...(size > MAX_FILE ? { truncated: true } : {}) };
+  } finally {
+    await fh.close();
+  }
+}
+
+/** The most that is read of a file at once for whoever plays, shows or saves it. */
+export const MAX_PIECE = 1024 * 1024;
+export interface Piece {
+  path: string;
+  size: number;
+  at: number;
+  media: Media | null;
+  from: number;
+  /** base64 */
+  data: string;
+}
+/** A clip is asked for in hundreds of pieces, and whether a folder is one of this machine's projects takes a look at every session. */
+const lately = new Map<string, { folder: string; until: number }>();
+async function folderLately(folderIn: unknown): Promise<string> {
+  const key = String(folderIn ?? "");
+  const had = lately.get(key);
+  if (had && had.until > Date.now()) return had.folder;
+  const folder = await resolveFolder(folderIn);
+  if (lately.size > 50) lately.clear();
+  lately.set(key, { folder, until: Date.now() + 60_000 });
+  return folder;
+}
+/** Rule 366: a piece of any file of the project as it is, never of one that looks like a key store. */
+export async function codePiece(folderIn: unknown, rel: unknown, fromIn: unknown, lengthIn: unknown): Promise<Piece> {
+  const f = await fileIn(folderIn, rel, await folderLately(folderIn));
+  if (f.hidden) throw Object.assign(new Error(f.hidden), { status: 403 });
+  const from = Math.min(f.size, Math.max(0, Math.floor(Number(fromIn)) || 0));
+  const length = Math.min(f.size - from, MAX_PIECE, Math.max(0, Math.floor(Number(lengthIn)) || 0));
+  const fh = await fsp.open(f.abs, "r");
+  try {
+    const head = Buffer.alloc(Math.min(f.size, 300));
+    await fh.read(head, 0, head.length, 0);
+    const data = Buffer.alloc(length);
+    let got = 0;
+    while (got < length) {
+      const { bytesRead } = await fh.read(data, got, length - got, from + got);
+      if (!bytesRead) break;
+      got += bytesRead;
+    }
+    return { path: f.path, size: f.size, at: f.at, media: mediaOf(head), from, data: data.subarray(0, got).toString("base64") };
   } finally {
     await fh.close();
   }

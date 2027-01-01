@@ -633,7 +633,7 @@ async function routes(): Promise<Record<string, Handler>> {
       const api = await import("./codeApi");
       const op = q.get("op") ?? "";
       if (!api.isReadOp(op)) throw Object.assign(new Error("unknown op"), { status: 400 });
-      return api.codeRead(op, { folder: q.get("folder"), path: q.get("path") ?? undefined, base: q.get("base") ?? undefined, run: q.get("run") ?? undefined }, true);
+      return api.codeRead(op, { folder: q.get("folder"), path: q.get("path") ?? undefined, base: q.get("base") ?? undefined, run: q.get("run") ?? undefined, from: q.get("from") ?? undefined, length: q.get("length") ?? undefined }, true);
     },
     "POST /peer/code": async (_q, body, from) => {
       const s = await gate();

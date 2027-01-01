@@ -35,7 +35,25 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // in place of the app
 const big = JSON.stringify({ list: Array.from({ length: 9_000 }, (_, i) => ({ id: i, title: `Session ${i} é ✓`, state: "idle" })) });
+// rule 366: a clip of 40 MB, handed out in the part that is asked for; `given`: how much of it the relay has taken
+const CLIP = 40 * 1024 * 1024;
+const clip = crypto.randomBytes(1024 * 1024);
+let given = 0;
 const app = http.createServer((q, r) => {
+  if (q.url === "/api/clip" || q.url === "/api/clip-breaks") {
+    const m = /^bytes=(\d+)-(\d*)$/.exec(q.headers.range ?? "");
+    const [from, to] = m ? [Number(m[1]), m[2] ? Number(m[2]) : CLIP - 1] : [0, CLIP - 1];
+    r.writeHead(m ? 206 : 200, { "content-type": "video/mp4", "accept-ranges": "bytes", "content-length": to - from + 1, ...(m ? { "content-range": `bytes ${from}-${to}/${CLIP}` } : {}) });
+    let at = from;
+    const more = () => {
+      if (q.url === "/api/clip-breaks" && at > 2_000_000) return void r.destroy();
+      if (at > to) return void r.end();
+      const part = clip.subarray(at % clip.length, Math.min(clip.length, (at % clip.length) + to - at + 1));
+      at += part.length;
+      r.write(part, () => ((given += part.length), setImmediate(more)));
+    };
+    return more();
+  }
   if (q.url === "/api/big") return void r.writeHead(200, { "content-type": "application/json" }).end(big);
   if (q.url === "/api/none") return void r.writeHead(500, { "content-type": "application/json" }).end();
   if (q.url === "/api/words") return void r.writeHead(200, { "content-type": "text/plain" }).end("just words");
@@ -109,5 +127,44 @@ assert.throws(() => zlib.gunzipSync(broke.body), "and never looks complete");
 assert.ok(wf.frontLinked(), "the connection stands");
 assert.equal(zlib.gunzipSync((await get("/api/big", "gzip")).body).toString("utf8"), big);
 console.log("ok  an answer that breaks off ends there, and the next one is whole");
+
+// rule 366: a clip in parts, and no faster than it is watched
+const part = (p, range) =>
+  new Promise((ok) => http.get(`http://127.0.0.1:${PORT}${p}`, { headers: { cookie, "accept-encoding": "gzip", ...(range ? { range } : {}) } }, (r) => ok(r)));
+const taken = async (r) => {
+  const parts = [];
+  try {
+    for await (const d of r) parts.push(d);
+    return Buffer.concat(parts);
+  } catch {
+    return null;
+  }
+};
+const two = await part("/api/clip", "bytes=0-1");
+assert.deepEqual([two.statusCode, two.headers["content-range"], two.headers["content-length"], two.headers["accept-ranges"], two.headers["content-encoding"]], [206, `bytes 0-1/${CLIP}`, "2", "bytes", undefined], "what an iPhone asks first");
+assert.ok((await taken(two)).equals(clip.subarray(0, 2)));
+const mid = await part("/api/clip", "bytes=1048570-3145739");
+assert.ok((await taken(mid)).equals(Buffer.concat([clip.subarray(-6), clip, clip, clip.subarray(0, 12)])));
+given = 0;
+const whole = await part("/api/clip");
+assert.deepEqual([whole.statusCode, whole.headers["content-length"]], [200, String(CLIP)]);
+await sleep(1_500);
+const paused = given;
+await sleep(1_500);
+assert.ok(given === paused && given < CLIP / 2, `${Math.round(given / 1048576)} of 40 MB left the machine while nobody took any`);
+const all = await taken(whole);
+assert.equal(all.length, CLIP);
+for (let i = 0; i < 40; i++) assert.ok(all.subarray(i * clip.length, (i + 1) * clip.length).equals(clip), `megabyte ${i}`);
+given = 0;
+const left = await part("/api/clip");
+left.destroy();
+await sleep(800);
+const gone = given;
+await sleep(800);
+assert.ok(given === gone && given < CLIP / 2, "nobody there any more: nothing more is read");
+assert.equal(await taken(await part("/api/clip-breaks")), null, "a clip that breaks off is not taken for a whole one");
+assert.ok(wf.frontLinked());
+assert.equal((await get("/api/words")).body.toString(), "just words");
+console.log(`ok  a clip in parts, whole, paused after ${Math.round(paused / 1048576)} of 40 MB, and broken off`);
 console.log("front relay: all tests pass");
 process.exit(0);

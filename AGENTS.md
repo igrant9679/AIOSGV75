@@ -127,6 +127,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   directly in Codex, Gemini CLI and ZCode; rule 361), `startMemory.ts` + `startMemoryRules.ts` (the line in those programs' settings that gives a new session the shared memory; rule 362),
   `plainAlertRules.ts` (what an alert says on a phone: no raw signs, cut at a word; rule 363),
   `fileLinkRules.ts` + `components/ui/FileLinks.tsx` (a file named in a session's words opens in the Workbench, at its line; rule 364),
+  `clipRules.ts` + `rawFile.ts` + app/api/code/raw + components/workbench/MediaView.tsx (a clip, a sound, a PDF or a big picture played and shown
+  there, and any file downloaded; rule 366),
   `threadPartsRules.ts` (the session page's conversation: what is folded away is left out, and only its blocks that changed travel; rule 318),
   `runQuiet.ts` + `onPath.ts` + `computerName.ts` (another program is run, or looked for, without the server waiting for it; rule 295),
   `plainStart.ts` (a program that is given someone's words gets them exactly as they are, with no shell in between; rule 314),
@@ -6427,6 +6429,24 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Where nothing can be told (a lone `cd`, a `case`) the old words stay (`bareCommand`). The exact call is still one press or one
       hover away, and a permission request still shows the command itself (rule 284).
     Tests: scripts/test-step-words.mjs. Before changing these words, compare old and new on real steps of Codex (`/api/hub/sessions?thread=`).
+366. **What a session made is played, shown and downloaded where the owner is.** (2027-01-01. Rule 364 opened a named file in the Workbench, and for a
+    clip, a sound, a PDF, a Word file or a picture over 4 MB it only said on which machine it lies. That machine is seldom the one in front of the owner.)
+    - GET /api/code/raw (lib/rawFile.ts) hands out the file itself, from this machine or the one that has it. A browser plays a clip in parts
+      (`Range`), and an iPhone plays none unless it gets exactly the part it asks for, "bytes=0-1" first (`partAsked`, lib/clipRules.ts, pure).
+    - Read in pieces of 1 MB (read op `piece`, `codePiece`), each only when the browser takes it: a big clip never stands in memory, and a file that
+      changed in between breaks off. A machine on an older version doesn't know the op and says so; `at` in `codeFile`'s answer means it does.
+    - Only what the first bytes prove (`mediaOf`) is shown in the browser. All else goes out as a download with `nosniff`, never under its own type: a
+      project's HTML or SVG must not run as a page of Daedalus. Files of keys are refused (`hiddenFile`, also through a link with another name).
+    - Through the web front: both ends pass `range` on, and `content-range`, `accept-ranges`, `content-length` back. The front says `hold` when a browser
+      doesn't keep up and `go` when it does (HOLD_OVER), or a paused clip would pile up on its host. An answer in parts that breaks off is cut, never ended.
+    - Whoever reads Daedalus for the owner (Talos, the connector) is refused there: it would take a whole clip as words. `op=file` is for them.
+    - A PDF is shown in place on a wide page, from a blob because the front forbids its pages inside others; a phone opens it by itself.
+    - A text in UTF-16 (what PowerShell's `>` writes) is read as text (`textOf`); it used to count as no text at all.
+    - A picture in the words themselves (`![the door](C:\work\shop\door.png)`, as Codex writes them) is shown there and opens in the Workbench; it
+      was an empty frame (`Picture` in components/Markdown.tsx). One that is gone, or on an older machine, is a plain link to its file.
+    - A picture with a WEB address is a link, never loaded by itself: these words are often made from other people's emails, issues and pages, and a
+      picture that loads tells its server whatever was put into its address. Only the owner's own article (`webPictures`, ContentSection) shows them.
+    Tests: scripts/test-clips.mjs, and a clip through the real front in scripts/test-front-relay.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

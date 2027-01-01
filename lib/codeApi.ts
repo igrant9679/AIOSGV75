@@ -6,7 +6,7 @@ import * as ops from "./codeOps";
  * it. `codeRead` / `codeWrite` run on THIS machine; `codeCall` sends a request to the machine named, over the
  * LAN link (GET /peer/code for reads, POST /peer/code for changes: edit access there, logged on both ends).
  */
-export const READ_OPS = ["status", "diff", "tree", "file", "pr-status", "checks", "copies", "autopilot", "autopilot-tests"] as const;
+export const READ_OPS = ["status", "diff", "tree", "file", "piece", "pr-status", "checks", "copies", "autopilot", "autopilot-tests"] as const;
 export const WRITE_OPS = ["branch", "commit", "push", "pull", "pr", "checkpoint", "restore", "discard", "check-run", "copy-new", "copy-merge", "copy-sync", "copy-remove", "autopilot-start", "autopilot-stop", "autopilot-tell", "autopilot-test"] as const;
 export type ReadOp = (typeof READ_OPS)[number];
 export type WriteOp = (typeof WRITE_OPS)[number];
@@ -18,6 +18,9 @@ export interface CodeQuery {
   path?: unknown;
   base?: unknown;
   run?: unknown;
+  /** rule 366: where a piece of a file begins, and how long it is */
+  from?: unknown;
+  length?: unknown;
 }
 
 export async function codeRead(op: ReadOp, q: CodeQuery, remote = false): Promise<unknown> {
@@ -33,6 +36,8 @@ export async function codeRead(op: ReadOp, q: CodeQuery, remote = false): Promis
       return ops.codeTree(q.folder, q.path);
     case "file":
       return ops.codeFile(q.folder, q.path);
+    case "piece":
+      return ops.codePiece(q.folder, q.path, q.from, q.length);
     case "pr-status":
       return ops.codePrStatus(q.folder);
     case "copies":
@@ -157,7 +162,7 @@ export async function codeCall(host: unknown, op: string, b: CodeBody): Promise<
   if (isReadOp(op)) {
     if (here) return codeRead(op, b);
     const { peerFetch } = await import("./peer");
-    const q = new URLSearchParams({ op, folder: String(b.folder ?? ""), ...(typeof b.path === "string" ? { path: b.path } : {}), ...(typeof b.base === "string" ? { base: b.base } : {}), ...(typeof b.run === "string" ? { run: b.run } : {}) });
+    const q = new URLSearchParams({ op, folder: String(b.folder ?? ""), ...(typeof b.path === "string" ? { path: b.path } : {}), ...(typeof b.base === "string" ? { base: b.base } : {}), ...(typeof b.run === "string" ? { run: b.run } : {}), ...(op === "piece" ? { from: String(b.from ?? 0), length: String(b.length ?? 0) } : {}) });
     return askPeer(host as string, () => peerFetch(host as string, `/peer/code?${q}`, { timeoutMs: 45_000, force: true }));
   }
   if (!isWriteOp(op)) throw new Error("unknown action");

@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 366, day: "2027-01-02", title: "Play, view or download what a session made", say: "Press a clip, a sound or a PDF a session names and it plays or opens in the Workbench, from your phone too, whichever machine it lies on. Every file there has Download, so a Word file or a zip is one press away.", href: "/workbench" },
   { rule: 365, day: "2027-01-02", title: "Codex's steps in plain words", say: "What a Codex session is doing now reads “Reading beds.md and 2 more” or “Running sourdough.py” instead of a long line of PowerShell. The exact command is still there when you open the step.", href: "/sessions" },
   { rule: 364, day: "2027-01-02", title: "Press a file a session names, and read it", say: "When a session writes that it changed a file, its name is now a link: it opens in the Workbench at the very line, from a phone too, and a picture is shown. In the Workbench itself it opens beside the conversation.", href: "/workbench" },
   { rule: 363, day: "2027-01-02", title: "Alerts that read like a sentence", say: "No raw signs, no words cut in half, and an email's alert says which of your rules or which website it is about. A rule that tells you too much? Stop telling me about these, behind more on the email, ends it for that sender.", href: "/mail" },

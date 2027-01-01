@@ -2,13 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
+import { rawHref, type Media } from "@/lib/clipRules";
 import { foldersOf, type FileSpot } from "@/lib/fileLinkRules";
+import { ofNet } from "@/lib/pageNet";
 import { codeGet, type Place, type TreeEntry } from "./api";
+import { MediaView } from "./MediaView";
 
 /**
  * The project's files, to read (rule 80): a folder tree opened one level at a time and a plain viewer. Reading
  * only: changes are the session's job, so every change has a diff and an undo point. A file named in the session's words or in the page's
- * address is opened at its line (rule 364).
+ * address is opened at its line (rule 364). Clips, sounds, PDFs and pictures are played and shown, and every file can be downloaded (rule 366).
  */
 /** `n` counts up: the same file pressed again is shown again */
 export type WantedFile = FileSpot & { n: number };
@@ -20,6 +23,9 @@ interface FileBody {
   path: string;
   text?: string;
   size: number;
+  /** when it was last changed; none from a machine that can't hand files out yet */
+  at?: number;
+  media?: Media;
   binary?: boolean;
   image?: string;
   bigPicture?: boolean;
@@ -185,6 +191,7 @@ export function FilesView({ place, changed, refreshKey, want, onShow }: { place:
   };
 
   const lines = file?.text?.split(/\r?\n/) ?? [];
+  const address = (save: boolean) => (file?.at === undefined ? "" : ofNet(rawHref({ host: place.local ? undefined : place.host, folder: place.folder, path: file.path, at: file.at, save })));
   const back = (
     // a phone shows the list or the file, never one under the other
     <button type="button" onClick={() => pick(null)} className="min-h-[2.1rem] shrink-0 cursor-pointer rounded-md border border-line px-2.5 text-[12px] text-ink-dim hover:text-ink md:hidden">
@@ -211,6 +218,11 @@ export function FilesView({ place, changed, refreshKey, want, onShow }: { place:
               {back}
               <span title={file.path} className="min-w-0 flex-1 truncate font-mono text-[11px] text-ink">{file.path}</span>
               <span className="shrink-0 font-mono text-[10px] text-ink-faint">{kb(file.size)}</span>
+              {file.at !== undefined && !file.hidden && (
+                <a href={address(true)} download={file.path.split("/").pop()} className="shrink-0 rounded-md border border-line px-2 py-1 text-[11px] text-ink-dim hover:text-ink max-md:px-2.5 max-md:py-2 max-md:text-[12px]">
+                  Download
+                </a>
+              )}
             </div>
             {lit && file.text !== undefined && lit.from > lines.length && (
               <p className="border-b border-line px-3 py-1.5 text-[11px] text-ink-dim">
@@ -224,9 +236,17 @@ export function FilesView({ place, changed, refreshKey, want, onShow }: { place:
                 <img src={file.image} alt={file.path} className="mx-auto block max-w-full rounded-md" />
               </div>
             )}
+            {file.media && file.at !== undefined && <MediaView key={`${file.path}|${file.at}`} media={file.media} src={address(false)} name={file.path} size={file.size} />}
             {file.binary && (
               <p className="px-3 py-4 text-xs leading-5 text-ink-dim">
-                {file.bigPicture ? "This picture is over 4 MB, too big to be shown here." : "This file is neither text nor a picture, so it can't be shown here."} It lies on {place.label}:{" "}
+                {file.at === undefined
+                  ? file.bigPicture
+                    ? "This picture is over 4 MB, too big to be shown here. "
+                    : "This file is neither text nor a picture, so it can't be shown here. "
+                  : file.media
+                    ? ""
+                    : "A browser can't show this kind of file. Download it to open it with its own program. "}
+                It lies on {place.label}:{" "}
                 <span className="select-all break-all font-mono text-[11px] text-ink">{[place.folder.replace(/[\\/]+$/, ""), ...file.path.split("/")].join(place.folder.includes("\\") ? "\\" : "/")}</span>
               </p>
             )}

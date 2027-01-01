@@ -282,6 +282,7 @@ function session(c: FrontConfig): Promise<string> {
     if (!WS) return resolve("this machine's Node is too old for the web front (22 or newer)");
     const ws = new WS(`${c.url!.replace(/^http/, "ws")}/_front/relay`);
     const live = new Map<string, AbortController>();
+    const held = new Set<string>();
     let served = 0;
     let done = false;
     const send = (f: Frame) => {
@@ -344,8 +345,10 @@ function session(c: FrontConfig): Promise<string> {
       }
       if (m.t === "req") {
         served++;
-        void relay(c, m, send, live).catch(() => {});
+        void relay(c, m, send, live, { held, waiting: () => ws.bufferedAmount }).catch(() => {});
       } else if (m.t === "abort" && typeof m.id === "string") live.get(m.id)?.abort();
+      else if (m.t === "hold" && typeof m.id === "string") held.add(m.id);
+      else if (m.t === "go" && typeof m.id === "string") held.delete(m.id);
       else if (m.t === "eres" && typeof m.id === "string") {
         // the answer to one of our envFetch requests, in pieces
         const w = mine.waits.get(m.id);
@@ -415,7 +418,7 @@ function session(c: FrontConfig): Promise<string> {
 }
 
 /** Carry out one request from the front against this machine's own server, and stream the answer back. */
-async function relay(c: FrontConfig, m: Frame, send: (f: Frame) => void, live: Map<string, AbortController>): Promise<void> {
+async function relay(c: FrontConfig, m: Frame, send: (f: Frame) => void, live: Map<string, AbortController>, line: { /** answers the browser can't take more of just now */ held: Set<string>; /** bytes that still wait to leave this machine */ waiting: () => number }): Promise<void> {
   const id = String(m.id ?? "");
   const method = String(m.method ?? "GET").toUpperCase();
   const rawPath = String(m.path ?? "");
@@ -468,12 +471,19 @@ async function relay(c: FrontConfig, m: Frame, send: (f: Frame) => void, live: M
   try {
     const target = new URL(rawPath, `http://127.0.0.1:${process.env.PORT || 3000}`);
     if (target.hostname !== "127.0.0.1") return refuse(400, "bad address");
-    const r = await fetch(target, { method, headers: { ...(ctype ? { "content-type": ctype } : {}), accept: typeof m.accept === "string" ? m.accept : "*/*", "x-mc-web-front": "1", ...(viaConnector ? { "x-mc-connector": "1", "x-mc-origin": "talos" } : {}), ...(who ? { "x-mc-person": who.id } : {}), ...(typeof m.authAt === "number" && !who && !envIdOfKey(c.key) ? { "x-mc-front-auth-at": String(Math.floor(m.authAt)) } : {}) }, body: changing ? body : undefined, signal: ctl.signal });
+    const r = await fetch(target, { method, headers: { ...(ctype ? { "content-type": ctype } : {}), accept: typeof m.accept === "string" ? m.accept : "*/*", ...(typeof m.range === "string" && method === "GET" && /^bytes=[\d-]{2,40}$/.test(m.range) ? { range: m.range } : {}), "x-mc-web-front": "1", ...(viaConnector ? { "x-mc-connector": "1", "x-mc-origin": "talos" } : {}), ...(who ? { "x-mc-person": who.id } : {}), ...(typeof m.authAt === "number" && !who && !envIdOfKey(c.key) ? { "x-mc-front-auth-at": String(Math.floor(m.authAt)) } : {}) }, body: changing ? body : undefined, signal: ctl.signal });
     const headers: Record<string, string> = {};
     for (const h of ["content-type", "cache-control", "content-disposition"]) {
       const v = r.headers.get(h);
       if (v) headers[h] = v;
     }
+    // rule 366: a clip or another file is asked for in parts, and is sent no faster than the browser takes it
+    const inParts = r.headers.get("accept-ranges") === "bytes" && !r.headers.get("content-encoding");
+    if (inParts)
+      for (const h of ["accept-ranges", "content-range", "content-length"]) {
+        const v = r.headers.get(h);
+        if (v) headers[h] = v;
+      }
     const pass = (value: Uint8Array) => {
       for (let i = 0; i < value.length; i += 200_000) send({ t: "chunk", id, data: Buffer.from(value.subarray(i, i + 200_000)).toString("base64") });
     };
@@ -490,6 +500,7 @@ async function relay(c: FrontConfig, m: Frame, send: (f: Frame) => void, live: M
     } else if (r.body) {
       const reader = r.body.getReader();
       for (;;) {
+        while (inParts && !ctl.signal.aborted && (line.held.has(id) || line.waiting() > 4_000_000)) await new Promise((ok) => setTimeout(ok, 40));
         const { done, value } = await reader.read();
         if (done) break;
         pass(value);
@@ -500,6 +511,7 @@ async function relay(c: FrontConfig, m: Frame, send: (f: Frame) => void, live: M
     if (!ctl.signal.aborted) send({ t: "err", id, message: (e as Error).message.slice(0, 200) });
   } finally {
     live.delete(id);
+    line.held.delete(id);
   }
 }
 

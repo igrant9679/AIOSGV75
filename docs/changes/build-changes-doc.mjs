@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 1 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 January 2027",
-  version: "6.68",
+  version: "6.69",
 };
 
 const SUMMARY = [
@@ -47,6 +47,19 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Play, view or download what a session made (1 Jan)",
+    intro: "For a clip, a sound, a PDF or a Word file the Workbench only said on which machine it lies (rule 366). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "Clips and sounds play", date: "1 Jan", what: "Pressing a clip or a sound under **Files**, or its name in a session's words, plays it there: MP4, MOV, WebM, MP3, WAV, M4A, OGG and FLAC, as far as your browser can. You can jump in it, and nothing but its beginning is loaded until you press play." },
+      { name: "PDFs and big pictures", date: "1 Jan", what: "A PDF is shown in place on a computer; a phone opens it by itself. Pictures over 4 MB, which were refused, are shown too." },
+      { name: "Download", date: "1 Jan", what: "Every file there can be saved to the device you are on, whichever of your machines it lies on and also through the web front. Files that look like keys or sign-ins are still never shown or handed out." },
+      { name: "Pictures in a session's words", date: "1 Jan", what: "Codex often ends with a picture of what it made, and Daedalus showed an empty frame. The picture now stands there, and pressing it opens it in the Workbench." },
+      { name: "Pictures from the web wait for a press", date: "1 Jan", what: "A picture with a web address in an assistant's words used to load by itself. Such words can come from someone else's email or page, and loading tells that website you read them. It is now a link. Your own articles under Content still show their pictures." },
+      { name: "It waits for you", date: "1 Jan", what: "A long clip is sent only as fast as it is watched. In the test a paused clip of 40 MB stopped after 8." },
+      { name: "Repaired: PowerShell's own logs", date: "1 Jan", what: "A text that Windows PowerShell saves (in UTF-16) was said to be no text. It is now read like any other, and a PDF is no longer shown as a page of signs." },
+    ],
+  },
   {
     title: "Codex's steps in plain words (1 Jan)",
     intro: "Codex describes none of its commands, so nearly a third of its steps stood in Daedalus as raw PowerShell (rule 365). Built and tested on 1 January, not released yet.",
@@ -2466,6 +2479,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.69: clips, sounds, PDFs and big pictures play and show in the Workbench, and any file there can be downloaded (rule 366)." },
   { date: "1 Jan 2027", change: "6.68: Codex's steps in plain words instead of raw PowerShell (rule 365)." },
   { date: "1 Jan 2027", change: "6.67: a file a session names opens in the Workbench, at its line (rule 364)." },
   { date: "1 Jan 2027", change: "6.66: alerts read like sentences, say what they are about, and one tap ends the ones a rule of yours causes (rule 363)." },

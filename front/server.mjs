@@ -223,6 +223,8 @@ function tellPasskeys(list) {
   }
 }
 
+/** rule 366: how much of a clip may wait here for its browser before the machine is asked to hold on */
+const HOLD_OVER = 1_500_000;
 const wss = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 * 1024 });
 wss.on("connection", (ws) => {
   let me = null;
@@ -361,6 +363,11 @@ wss.on("connection", (ws) => {
       const headers = { "x-mc-machine": encodeURIComponent(me.label) };
       for (const h of ["content-type", "cache-control", "content-disposition"]) if (m.headers && typeof m.headers[h] === "string") headers[h] = m.headers[h];
       if (!headers["cache-control"]) headers["cache-control"] = "no-store";
+      // rule 366: a clip or another file, in the part the browser asked for; its length is known, so a player can jump in it
+      if (m.headers && m.headers["accept-ranges"] === "bytes") {
+        p.parts = true;
+        for (const h of ["accept-ranges", "content-range", "content-length"]) if (typeof m.headers[h] === "string") headers[h] = m.headers[h];
+      }
       // Rule 258: lists and threads are text of up to a megabyte and shrink to about a tenth; the host sends what it is given.
       // Rule 266: a machine that was told `gz` packs them itself, so they leave its house small too; passed on as they are.
       if (p.gzip && m.headers && m.headers["content-encoding"] === "gzip") {
@@ -375,13 +382,26 @@ wss.on("connection", (ws) => {
       }
       p.res.writeHead(Number(m.status) || 502, headers);
       p.started = true;
-    } else if (m.t === "chunk" && p.started) (p.zip ?? p.res).write(Buffer.from(String(m.data || ""), "base64"));
+    } else if (m.t === "chunk" && p.started) {
+      (p.zip ?? p.res).write(Buffer.from(String(m.data || ""), "base64"));
+      // whoever pauses a clip takes no more of it: the machine waits too, or all of it would pile up here
+      if (p.parts && !p.held && p.res.writableLength > HOLD_OVER) {
+        p.held = true;
+        const tell = (t) => ws.readyState === 1 && ws.send(JSON.stringify({ t, id: m.id }));
+        tell("hold");
+        p.res.once("drain", () => {
+          p.held = false;
+          tell("go");
+        });
+      }
+    }
     else if (m.t === "end") {
       (p.zip ?? p.res).end();
       pending.delete(m.id);
     } else if (m.t === "err") {
       clearTimeout(p.timer);
       if (!p.started) json(p.res, 502, { error: `${me.label} couldn't answer: ${String(m.message || "").slice(0, 200)}` });
+      else if (p.parts) p.res.destroy(); // a part that broke off: the browser must not take it for all of it
       else (p.zip ?? p.res).end();
       pending.delete(m.id);
     }
@@ -410,6 +430,7 @@ wss.on("connection", (ws) => {
         void p.again();
         continue;
       } else if (!p.started) json(p.res, 502, { error: `${me.label} went away before answering. Try again.` });
+      else if (p.parts) p.res.destroy();
       else (p.zip ?? p.res).end();
       pending.delete(id);
     }
@@ -516,7 +537,7 @@ async function relay(req, res, url) {
         if (to.ws.readyState === 1) to.ws.send(JSON.stringify({ t: "abort", id }));
       }
     });
-    to.ws.send(JSON.stringify({ t: "req", id, method: req.method, path: url.pathname + url.search, ctype: req.headers["content-type"] || "", accept: req.headers.accept || "", ...(p.gzip ? { gz: 1 } : {}), body: body && body.length ? body.toString("base64") : "", ...(person ? { person } : {}), ...(sess?.authAt ? { authAt: sess.authAt } : {}) }));
+    to.ws.send(JSON.stringify({ t: "req", id, method: req.method, path: url.pathname + url.search, ctype: req.headers["content-type"] || "", accept: req.headers.accept || "", ...(req.headers.range ? { range: String(req.headers.range) } : {}), ...(p.gzip ? { gz: 1 } : {}), body: body && body.length ? body.toString("base64") : "", ...(person ? { person } : {}), ...(sess?.authAt ? { authAt: sess.authAt } : {}) }));
   };
   send(m);
 }

@@ -358,7 +358,7 @@ export default function ContentSection() {
                     <details className="rounded-lg border border-line bg-white/[0.01] px-3 py-2">
                       <summary className="cursor-pointer font-mono text-[10px] tracking-[0.14em] text-ink-faint">ARTICLE BODY</summary>
                       <div className="mt-2 max-h-96 overflow-y-auto pr-1">
-                        <Markdown>{item.bodyMarkdown}</Markdown>
+                        <Markdown webPictures>{item.bodyMarkdown}</Markdown>
                       </div>
                     </details>
 

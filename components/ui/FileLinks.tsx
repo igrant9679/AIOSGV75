@@ -2,7 +2,9 @@
 
 import { createContext, useContext, useMemo } from "react";
 import type { HubSnapshot } from "@/lib/activity";
+import { namesPicture, rawHref } from "@/lib/clipRules";
 import { fileAt, fileHref, lineWords, type FileAt } from "@/lib/fileLinkRules";
+import { ofNet } from "@/lib/pageNet";
 
 /**
  * Rule 364: whose words these are, for the files they name. Around a session's conversation (or a run's result) it says which folder on which
@@ -12,6 +14,8 @@ export interface FileLink {
   href: string;
   /** what pointing at it says */
   title: string;
+  /** a picture: where the browser gets it from (rule 366) */
+  picture?: string;
   /** in the Workbench itself it opens beside the conversation */
   open?: () => void;
 }
@@ -35,7 +39,7 @@ export function useFilesOf(hub: HubSnapshot | null, s: { host: string; cwd: stri
     return (href) => {
       const a = fileAt(href, { host, cwd, folder, places });
       if (!a) return null;
-      return { href: fileHref(a, key ? { key, cwd } : undefined), title: `Open ${a.file}${a.line ? `, line ${lineWords(a)},` : ""} in the Workbench${label ? ` (${label})` : ""}`, ...(onFile ? { open: () => onFile(a) } : {}) };
+      return { href: fileHref(a, key ? { key, cwd } : undefined), title: `Open ${a.file}${a.line ? `, line ${lineWords(a)},` : ""} in the Workbench${label ? ` (${label})` : ""}`, ...(namesPicture(a.file) ? { picture: ofNet(rawHref({ host, folder: a.folder, path: a.file })) } : {}), ...(onFile ? { open: () => onFile(a) } : {}) };
     };
   }, [closed, folders, host, cwd, folder, key, label, onFile]);
 }
