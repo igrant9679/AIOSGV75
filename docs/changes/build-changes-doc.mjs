@@ -36,7 +36,7 @@ const META = {
   title: "Mission Control: what changed this week",
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "31 December 2026",
+  updated: "1 January 2027",
   version: "6.64",
 };
 
