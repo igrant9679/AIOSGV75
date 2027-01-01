@@ -79,7 +79,7 @@ import path from "node:path";
 const x = await import("../lib/settingsIndex.ts");
 const root = path.join(import.meta.dirname, "..");
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : /\.tsx$/.test(e.name) ? [path.join(d, e.name)] : []));
-const ids = new Set(walk(path.join(root, "components")).flatMap((f) => [...fs.readFileSync(f, "utf8").matchAll(/<Panel\b[^>]*?\btitle=(?:"([^"]+)"|\{(?:[^`"}]*)[`"]([^`"$]+))/gs)].map((m) => x.panelId(m[1] ?? m[2]))));
+const ids = new Set(walk(path.join(root, "components")).flatMap((f) => [...fs.readFileSync(f, "utf8").matchAll(/<(?:Fold)?Panel\b[^>]*?\btitle=(?:"([^"]+)"|\{(?:[^`"}]*)[`"]([^`"$]+))/gs)].map((m) => x.panelId(m[1] ?? m[2]))));
 const tsx = walk(path.join(root, "components")).map((f) => fs.readFileSync(f, "utf8"));
 for (const t of tsx) for (const m of t.matchAll(/<Anchor\b[^>]*?\bid="([^"]+)"/g)) ids.add(m[1]);
 // a tab named in an address (/mail?tab=rules, rule 296) is one a page has

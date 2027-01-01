@@ -36,9 +36,10 @@ async function write(s: SpendStore): Promise<void> {
 
 async function compute() {
   const { spendData } = await import("./mailAgent");
+  const { dayOf } = await import("./mailRules");
   const [d, st] = await Promise.all([spendData(), read()]);
   const subs = findSubscriptions(d.payments);
-  const dues = d.dues.map((f) => ({ id: f.id, at: f.at, text: f.text, amount: f.amount, by: f.by, from: f.from, status: f.status }));
+  const dues = d.dues.map((f) => ({ id: f.id, at: f.at, text: f.text, amount: f.amount, by: dayOf(f.by, f.at) ?? f.by, from: f.from, status: f.status }));
   const flags = flagsFor(subs, dues, d.domains, st.marks);
   return { d, st, subs, flags, months: monthlyTotals(d.payments, 12), perMonth: subscriptionTotals(subs, st.marks) };
 }

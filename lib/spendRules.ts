@@ -187,6 +187,26 @@ export interface Flag {
   text: string;
   sub?: string;
   at?: number;
+  /** since when it is worth saying: a date that is still to come can't tell how long something has waited */
+  since?: number;
+}
+
+/**
+ * The day a bill is due, as the reader's own day: its noon. "2027-01-04" alone is midnight in London, which is still the 3rd
+ * in New York: every bill was announced a day early there. Anything with a time in it keeps its own day.
+ */
+export function dueDay(by: string | undefined): number | null {
+  if (!by) return null;
+  const bare = /^(\d{4})-(\d{2})-(\d{2})$/.exec(by.trim());
+  if (bare) return new Date(+bare[1], +bare[2] - 1, +bare[3], 12).getTime();
+  const at = Date.parse(by);
+  return Number.isFinite(at) ? new Date(at).setHours(12, 0, 0, 0) : null;
+}
+const longDay = (at: number): string => new Date(at).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+/** "is due tomorrow (Friday, January 1)". */
+export function dueWords(at: number, now: number): string {
+  const days = Math.round((new Date(at).setHours(12, 0, 0, 0) - new Date(now).setHours(12, 0, 0, 0)) / DAY);
+  return days === 0 ? "is due today" : days === 1 ? `is due tomorrow (${longDay(at)})` : days < 0 ? `was due ${longDay(at)}` : `is due ${longDay(at)}`;
 }
 
 /**
@@ -198,7 +218,7 @@ export function flagsFor(subs: Subscription[], dues: DueIn[], domains: Record<st
   const money = (s: Subscription) => (s.amount ? `${s.amount.currency} ${s.amount.value.toFixed(2)}` : "");
   for (const s of subs) {
     if (s.next && s.next > now - 3 * DAY && s.next - now < (s.cadence === "yearly" ? 21 : 4) * DAY && s.next - now > -3 * DAY)
-      out.push({ key: `renew:${s.key}:${new Date(s.next).toISOString().slice(0, 10)}`, kind: "renews-soon", sub: s.key, at: s.next, text: `${s.name} renews about ${new Date(s.next).toDateString()}${money(s) ? ` (${money(s)})` : ""}${marks[s.key] === "cancel" ? ": you marked it to cancel" : ""}.` });
+      out.push({ key: `renew:${s.key}:${new Date(s.next).toISOString().slice(0, 10)}`, kind: "renews-soon", sub: s.key, at: s.next, since: Math.max(s.last, s.next - (s.cadence === "yearly" ? 21 : 4) * DAY), text: `${s.name} renews about ${longDay(s.next)}${money(s) ? ` (${money(s)})` : ""}${marks[s.key] === "cancel" ? ": you marked it to cancel" : ""}.` });
     if (s.priceUp) out.push({ key: `price:${s.key}:${s.priceUp.to}`, kind: "price-up", sub: s.key, text: `${s.name} went up from ${s.priceUp.from.toFixed(2)} to ${s.priceUp.to.toFixed(2)}${s.amount ? ` ${s.amount.currency}` : ""}.` });
     const other = domains[s.domain]?.other ?? 0;
     if (marks[s.key] !== "keep" && s.count >= 2 && now - s.last < 60 * DAY && now - other > 90 * DAY)
@@ -206,8 +226,8 @@ export function flagsFor(subs: Subscription[], dues: DueIn[], domains: Record<st
   }
   for (const d of dues) {
     if (d.status !== "open" || !d.by) continue;
-    const by = Date.parse(d.by);
-    if (Number.isFinite(by) && by - now < 7 * DAY && by - now > -2 * DAY) out.push({ key: `due:${d.id}`, kind: "due", at: by, text: `${d.text}${d.amount ? ` (${d.amount})` : ""} is due ${new Date(by).toDateString()}.` });
+    const by = dueDay(d.by);
+    if (by !== null && by - now < 7 * DAY && by - now > -2 * DAY) out.push({ key: `due:${d.id}`, kind: "due", at: by, since: Math.max(d.at, by - 7 * DAY), text: `${d.text}${d.amount ? ` (${d.amount})` : ""} ${dueWords(by, now)}.` });
   }
   return out;
 }

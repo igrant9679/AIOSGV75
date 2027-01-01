@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { OPEN_PART } from "@/components/ui/FoldPanel";
 import { isPart, longEnough, partAt, partsOf, sameParts, type Part } from "@/lib/pageJumpRules";
 
 /**
@@ -61,6 +62,7 @@ export default function PageJump() {
   const go = (id: string) => {
     const el = document.getElementById(id);
     if (!el) return;
+    window.dispatchEvent(new CustomEvent(OPEN_PART, { detail: id })); // a folded part opens (rule 333)
     const calm = ["none", "reduced"].includes(document.documentElement.dataset.motion ?? "") || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     el.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
     window.history.replaceState(null, "", `#${id}`);

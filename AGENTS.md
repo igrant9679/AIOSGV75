@@ -128,7 +128,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `midTurnRules.ts` (words for a session at work, and what the owner typed while it worked; rules 293, 294),
   `planUseRules.ts` + `planUse.ts` (how much of the Claude plan is used, in percent; rule 277),
   `snoozeRules.ts` + `snooze.ts` + `components/hub/SnoozeButton.tsx` (Inbox items put off until later; rule 275),
-  `cpuLookRules.ts` + `cpuLook.ts` (who uses the processor, exactly; rule 272), `testServerRules.ts` + `memoryWatch.ts` + `stopServer.ts` (projects' test
+  `cpuLookRules.ts` + `cpuLook.ts` (who uses the processor, exactly; rule 272), `workBoardRules.ts` (Work's sections and numbers; rule 333), `testServerRules.ts` + `memoryWatch.ts` + `stopServer.ts` (projects' test
   servers that hold a machine's memory; rule 332), `giveWayRules.ts` + `giveWay.ts` (coding sessions run below normal priority; rule 273),
   `keepGoingRules.ts` ("Yes, and keep going": the owner's words that let a session take its next steps by itself, and how they
   are recognised again; rule 250),
@@ -5873,6 +5873,19 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       told, or from 93%. It rings only from 93%. **Stop that test server** = POST /api/hub/sessions {action:"stop-server"}, the owner's alone, never by
       itself (rule 118): lib/stopServer.ts lists the programs again and stops only the same one (number and start).
     Tests: scripts/test-test-servers.mjs.
+333. **A page opens with what it is for.** (2026-12-31, every page looked at on a phone: Work showed two and a half screens of settings before its first
+    task, gave an empty "Inbox · 0" half the width on a computer, and every card was a paragraph. Flow drew three rows of dashes for each idle machine.
+    Half of the Sessions list was the daily self-test.)
+    - Work (`board`, lib/workBoardRules.ts, pure): sections in the order To review, In progress, New, To do; an empty one isn't drawn, one line names them
+      all; the first 12 cards, the rest a press away; a card is clamped until **more**. Done is folded. `counts` are the numbers on the filters and add up.
+    - What is set up once stands BELOW, folded: components/ui/FoldPanel.tsx. It opens by its address (/work#levelup, #assigning-and-starting,
+      #project-outputs) and from "On this page", and asks for what is in it only then. A new setting of Work goes in there.
+    - What a press did is said at the foot of the window (`.work-said`), because the card may be far from the top.
+    - Flow: machines with nothing to show stand together (`quietLanes`). Sessions: three or more short runs of programs in a time band stand behind one
+      line (`tuck` with `isShort`), never one that runs, waits or is open, and never while somebody searches.
+    - A day without a time is the READER'S day (`dueDay`, lib/spendRules.ts): `Date.parse("2027-01-04")` is midnight in London, so in New York every bill
+      was announced a day early. And a card's `at` is since when it waits, never the moment to come (`since` on a spend flag).
+    Tests: scripts/test-work-board.mjs, scripts/test-spend.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

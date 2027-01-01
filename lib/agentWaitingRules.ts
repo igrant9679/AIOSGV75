@@ -59,7 +59,7 @@ export interface AgentFacts {
   };
   watch?: { id: string; at: number; watchName: string; summary: string; draft: { kind: "email" | "message"; to: string; subject?: string } }[];
   meetings?: { key: string; title: string; end: number; to: string; subject: string; text: string }[];
-  spend?: { key: string; kind: string; text: string; at?: number }[];
+  spend?: { key: string; kind: string; text: string; at?: number; since?: number }[];
   sites?: { id: string; name: string; at: number; high: number; medium: number; first: string; cert?: string }[];
   pulse?: { id: string; client: string; at: number; subject: string; to?: string }[];
   /** rule 185: Teams and site updates waiting on the owner (lib/teamsUpdatesRules.ts flagsFrom + replyFlags) */
@@ -226,7 +226,7 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
   // spend: what it is warning about now (renewals, price rises, bills due, unused)
   for (const s of f.spend ?? []) {
     const id = `agent:spend:${s.key}`;
-    push({ id, kindLabel: s.kind === "due" ? "Bill due" : s.kind === "renews-soon" ? "Renewal soon" : s.kind === "price-up" ? "Price went up" : "Still using it?", title: s.text.slice(0, 160), at: s.at, href: "/spend", actions: [board(id)] });
+    push({ id, kindLabel: s.kind === "due" ? "Bill due" : s.kind === "renews-soon" ? "Renewal soon" : s.kind === "price-up" ? "Price went up" : "Still using it?", title: s.text.slice(0, 160), at: s.since ?? s.at, href: "/spend", actions: [board(id)] });
   }
   // site health: a site with serious problems now
   for (const s of f.sites ?? []) {

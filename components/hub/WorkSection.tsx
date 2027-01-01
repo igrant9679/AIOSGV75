@@ -1,15 +1,18 @@
 "use client";
 
 import Product from "@/components/Product";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import AccountPin from "./AccountPin";
 import OutputsPanel from "./OutputsPanel";
 import { FrontNote } from "../FrontFlag";
 import Panel from "../ui/Panel";
+import FoldPanel from "../ui/FoldPanel";
 import Markdown from "../Markdown";
-import { ACCENTS, type Accent } from "@/lib/accents";
+import { ACCENTS } from "@/lib/accents";
+import { counted } from "@/lib/countWords";
 import type { Assignee, FleetBot, Place, RepoTask, TaskStatus, WorkSettings } from "@/lib/repoTasks";
-import { isLive, isOptional, ownersShare, splitStep } from "@/lib/workStepRules";
+import { isLive, splitStep } from "@/lib/workStepRules";
+import { FIRST, MOST, awaitsYes, board, counts, emptyLine, firstOf, isWho, wideOnes, type Who } from "@/lib/workBoardRules";
 import { WorkRouting } from "./WorkRouting";
 import { Chip, ago } from "./common";
 import { SmallButton } from "./SessionPanel";
@@ -39,12 +42,13 @@ interface View {
   error?: string;
 }
 
-const COLUMNS: { status: TaskStatus; label: string; accent: Accent; hint: string }[] = [
-  { status: "inbox", label: "Inbox", accent: "cyan", hint: "new from your repositories, not assigned yet" },
-  { status: "todo", label: "To do", accent: "violet", hint: "assigned, not started" },
-  { status: "doing", label: "In progress", accent: "amber", hint: "an AI in the fleet is on it" },
-  { status: "review", label: "Review", accent: "magenta", hint: "finished by the fleet: check the result" },
-  { status: "done", label: "Done", accent: "lime", hint: "" },
+/** A project's own list runs through these in order. */
+const COLUMNS: { status: TaskStatus; label: string }[] = [
+  { status: "review", label: "To review" },
+  { status: "doing", label: "In progress" },
+  { status: "inbox", label: "New" },
+  { status: "todo", label: "To do" },
+  { status: "done", label: "Done" },
 ];
 const PRIORITY_COLOR: Record<number, string> = { 1: ACCENTS.rose.base, 2: ACCENTS.amber.base, 3: ACCENTS.cyan.base };
 
@@ -67,7 +71,8 @@ const assigneeValue = (a: Assignee, places: Place[]): string => {
 
 /**
  * /work: the tasks your repositories mention (lib/repoTasks.ts), assigned to you or to the fleet,
- * started from here and followed until they're done.
+ * started from here and followed until they're done. The tasks come first (rule 333): how they are assigned and
+ * started, LevelUp and Project outputs stand folded below them.
  */
 export default function WorkSection() {
   const [view, setView] = useState<View | null>(null);
@@ -75,14 +80,13 @@ export default function WorkSection() {
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const [mode, setMode] = useState<"board" | "projects">("board");
   const [repo, setRepo] = useState("");
-  const [who, setWho] = useState<"" | "me" | "fleet" | "none">("");
+  const [who, setWho] = useState<Who>("");
   const [source, setSource] = useState("");
   const [q, setQ] = useState("");
   const [showClosed, setShowClosed] = useState(false);
   const [area, setArea] = useState("");
   const [showArchive, setShowArchive] = useState(false);
-  /** a column's "delete all" waiting for its second click */
-  const [askDelete, setAskDelete] = useState<string | null>(null);
+  const [filters, setFilters] = useState(false);
 
   const look = useParts<View>("/api/work", "Work");
   const load = useCallback(() => {
@@ -98,6 +102,12 @@ export default function WorkSection() {
     const t = setInterval(load, doing ? 5_000 : 30_000);
     return () => clearInterval(t);
   }, [load, doing]);
+  // what a press did stands at the foot of the window, wherever on the page it was pressed; good news leaves by itself
+  useEffect(() => {
+    if (!msg || msg.bad) return;
+    const t = setTimeout(() => setMsg(null), 12_000);
+    return () => clearTimeout(t);
+  }, [msg]);
 
   const act = async (name: string, body: object, done: (r: Record<string, unknown>) => string) => {
     setBusy(name);
@@ -108,7 +118,7 @@ export default function WorkSection() {
     load();
   };
 
-  const tasks = view?.tasks ?? [];
+  const tasks = useMemo(() => view?.tasks ?? [], [view]);
   const repos = useMemo(() => [...new Set(tasks.map((t) => t.repo))].sort(), [tasks]);
   const repoAreas = view?.levelup?.repoAreas;
   const areaOf = useCallback((t: RepoTask) => (t.area ?? repoAreas?.[t.repo] ?? "").replace(/ · .*$/, ""), [repoAreas]);
@@ -119,140 +129,67 @@ export default function WorkSection() {
     return [...m.values()];
   }, [view]);
   const placesFor = (t: RepoTask) => (t.origin ? allPlaces : (view?.places[t.repo.toLowerCase()] ?? []));
-  const shown = tasks.filter((t) => {
+  const within = tasks.filter((t) => {
     if (!showClosed && t.status === "dismissed") return false;
     if (repo && t.repo !== repo) return false;
-    if (who === "me" && t.assignee.kind !== "me") return false;
-    if (who === "fleet" && t.assignee.kind !== "machine" && t.assignee.kind !== "teammate") return false;
-    if (who === "none" && t.assignee.kind !== "none") return false;
     if (source && t.source.kind !== source) return false;
     if (area && areaOf(t) !== area) return false;
-    if (q && !`${t.full ?? t.title} ${t.repo} ${t.source.label} ${t.notes ?? ""}`.toLowerCase().includes(q.toLowerCase())) return false;
+    if (q && !`${t.full ?? t.title} ${t.repo} ${t.source.label} ${t.notes ?? ""}`.toLowerCase().includes(q.trim().toLowerCase())) return false;
     return true;
   });
-  // a step that left its document doesn't count while it waits to close (rule 231)
-  const open = tasks.filter(isLive);
-  const count = (f: (t: RepoTask) => boolean) => open.filter(f).length;
-  const mine = ownersShare(tasks);
+  const shown = within.filter((t) => isWho(t, who));
+  const all = counts(tasks);
+  // the numbers on "yours", "the fleet's"… are of what the other filters leave
+  const n = counts(within);
+  const { lanes, empty, done, dismissed } = board(shown);
+  const wide = wideOnes(lanes);
+  const narrowed = Boolean(repo || who || source || area || q);
+  const clear = () => {
+    setRepo("");
+    setWho("");
+    setSource("");
+    setArea("");
+    setQ("");
+  };
+  const set = [source, area, showClosed, showArchive].filter(Boolean).length;
+  const card = (t: RepoTask) => <TaskCard key={t.id} t={t} places={placesFor(t)} act={act} busy={busy} area={areaOf(t)} />;
+  const smart = view?.smartLast;
+  const smartNow = smart && (smart.done ? Date.now() - smart.done < 2 * 3_600_000 : Date.now() - smart.at < 24 * 3_600_000) ? smart : null;
+  const askedOf = view?.settings.picker ? `Hermes · ${view.settings.picker.bot}` : "Claude";
+  const select = "min-w-0 rounded-md border border-line bg-transparent px-1.5 py-1 font-mono text-[10px] text-ink";
 
   return (
     <div className="flex flex-col gap-4">
-      <Panel title="Work" right={<span className="font-mono text-[10px] text-ink-faint">{view ? `${open.length} open across ${new Set(open.map((t) => t.repo)).size} ${new Set(open.map((t) => t.repo)).size === 1 ? "project" : "projects"}` : "reading the list…"}</span>}>
-        <div className="flex flex-col gap-3 p-4">
-          <p className="text-[11px] leading-4 text-ink-faint">
-            Every task your repositories mention (to-do lists, next steps, “waiting on you” sections, open issues) plus what GitHub says needs you, in one place. Assign each to yourself, a Team teammate, or a machine and tool in the fleet that has the project&apos;s folder, or let <Product />{" "}assign them. <b>Start</b> hands a task to its AI and follows it here.
-          </p>
-          <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-ink-dim">
-            {view ? (
-            <>
-            <span>
-              yours <b className="text-ink">{mine.now.length}</b>
-            </span>
-            {mine.later.length > 0 && (
-              <span title="Their own document calls these optional: they are never counted as yours to do">
-                when you like <b className="text-ink">{mine.later.length}</b>
-              </span>
-            )}
-            <span>
-              fleet <b className="text-ink">{count((t) => t.assignee.kind === "machine" || t.assignee.kind === "teammate")}</b>
-            </span>
-            <span>
-              unassigned <b className="text-ink">{count((t) => t.assignee.kind === "none")}</b>
-            </span>
-            <span>
-              in progress <b className="text-ink">{count((t) => t.status === "doing")}</b>
-            </span>
-            <span>
-              to review <b style={{ color: ACCENTS.magenta.base }}>{count((t) => t.status === "review")}</b>
-            </span>
-            </>
-            ) : null}
-            <span className="flex-1" />
-            {view?.sourcesAt ? <span className="text-ink-faint">sources read {ago(view.sourcesAt)} ago</span> : null}
-            <SmallButton onClick={() => void act("sync", { action: "sync" }, (r) => `Read the documents and GitHub: ${[`${r.added} new`, r.reworded ? `${r.reworded} reworded` : "", `${r.closed} closed`, r.back ? `${r.back} open again` : "", r.gone ? `${r.gone} just left their document (they close by themselves if they stay away)` : ""].filter(Boolean).join(", ")}.`)} disabled={!!busy} title="Read the documents and GitHub again now. It also happens every three hours and when you open this page">
-              {busy === "sync" ? "Reading…" : "Read the sources now"}
-            </SmallButton>
-            <SmallButton onClick={() => void act("auto", { action: "auto-assign" }, (r) => `Assigned ${r.me} to you and ${r.ai} to the fleet${r.nobody ? `; ${r.nobody} have nowhere to go (no machine has that repository)` : ""}.`)} disabled={!!busy} title="Mission Control assigns every unassigned task by rules">
-              {busy === "auto" ? "Assigning…" : "Assign for me"}
-            </SmallButton>
-            <SmallButton onClick={() => void act("smart", { action: "smart-assign" }, (r) => (r.error ? `${(r.picker as string) || "Claude"} couldn't help: ${r.error}` : r.started ? `${r.picker} is looking at the tasks (it can take a few minutes); its picks appear on each task, and the result shows here.` : `${(r.picker as string) || "Claude"} looked at ${r.asked} tasks and changed ${r.changed} assignments.`))} disabled={!!busy} title="Ask Claude (no tools) who should do the unclear ones, how hard they are and whether files must change">
-              {busy === "smart" ? `Asking ${view?.settings.picker ? `Hermes · ${view.settings.picker.bot}` : "Claude"}…` : "Smart assign"}
-            </SmallButton>
-            <SmallButton accent onClick={() => void act("all", { action: "start-all" }, (r) => `Started ${r.started}.${(r.failed as string[])?.length ? ` Couldn't start: ${(r.failed as string[]).join("; ")}` : ""}`)} disabled={!!busy} title="Start every task assigned to a machine or teammate that isn't started yet">
-              {busy === "all" ? "Starting…" : "Start all assigned"}
-            </SmallButton>
-          </div>
-          {view?.smartLast && Date.now() - view.smartLast.at < 24 * 3_600_000 && (
-            <div className="text-[10px] text-ink-faint">
-              {view.smartLast.done
-                ? view.smartLast.error
-                  ? `Last Smart assign (${view.smartLast.picker ?? "Claude"}, ${new Date(view.smartLast.done).toLocaleTimeString()}): couldn't finish: ${view.smartLast.error}`
-                  : `Last Smart assign (${view.smartLast.picker ?? "Claude"}, ${new Date(view.smartLast.done).toLocaleTimeString()}): looked at ${view.smartLast.asked ?? 0} tasks, changed ${view.smartLast.changed ?? 0}.`
-                : `Smart assign is running (${view.smartLast.picker ?? "Claude"}, since ${new Date(view.smartLast.at).toLocaleTimeString()})…`}
-            </div>
-          )}
-          {view && (
-            <div className="flex flex-wrap items-center gap-3 font-mono text-[10px] text-ink-dim">
-              <label className="flex cursor-pointer items-center gap-1">
-                <input type="checkbox" checked={view.settings.autoAssign} onChange={(e) => void act("set", { action: "settings", autoAssign: e.target.checked }, () => "Saved.")} /> assign new tasks automatically after each GitHub report
-              </label>
-              <label className="flex cursor-pointer items-center gap-1" title="Starts one assigned task at a time (two at most running), never while the fleet is paused. Answer-only unless a task is set to allow edits.">
-                <input type="checkbox" checked={view.settings.autoStart} onChange={(e) => void act("set", { action: "settings", autoStart: e.target.checked }, () => "Saved.")} /> start assigned tasks automatically
-              </label>
-              <label className="flex min-w-0 max-w-full items-center gap-1" title="Work's coding jobs (GitHub tasks and LevelUp hand-offs with a repository) go to this Hermes Bot on any machine that has it and the project's folder. Where none has the folder, the usual rules pick Claude Code or Codex.">
-                <span className="shrink-0">coding jobs go to</span>
-                <select
-                  className="min-w-0 max-w-full flex-1 rounded border border-line bg-transparent px-1 py-0.5 text-[10px] text-ink"
-                  value={view.settings.coder?.bot ?? ""}
-                  onChange={(e) => {
-                    const bot = e.target.value;
-                    const b = view.bots?.find((x) => x.name === bot);
-                    void act("set", { action: "settings", coder: bot ? { tool: "hermes", bot } : null }, () => (bot ? `Saved. Coding jobs now go to Hermes · ${bot}${b ? ` (on ${b.machines.join(", ")})` : ""} where that machine has the project's folder. Press Auto assign to move tasks already assigned by Daedalus.` : "Saved. Coding jobs are assigned by the usual rules again."));
-                  }}
-                >
-                  <option value="">Claude Code / Codex (usual rules)</option>
-                  {(view.bots ?? []).map((b) => (
-                    <option key={b.name} value={b.name}>
-                      {`Hermes · ${b.name}${b.model ? ` (${b.model})` : ""} on ${b.machines.join(", ")}`}
-                    </option>
-                  ))}
-                  {view.settings.coder && !(view.bots ?? []).some((b) => b.name === view.settings.coder!.bot) && <option value={view.settings.coder.bot}>{`Hermes · ${view.settings.coder.bot} (on no machine right now)`}</option>}
-                </select>
-              </label>
-              {(() => {
-                // rule 72: the chosen Bot's Google AI Ultra sign-in on each machine (7 days, renewed in Settings: rule 222)
-                const ins = view.bots?.find((b) => b.name === view.settings.coder?.bot)?.signIns;
-                if (!ins?.length) return null;
-                const word = (x: { state: string; left: string }) => (x.state === "expired" ? "sign-in ran out: sign in again" : x.state === "out" ? "not signed in" : x.state === "soon" ? `sign in again soon (${x.left || "under 2 days"} left)` : x.state === "unknown" ? "not checked yet" : `signed in${x.left ? `, ${x.left} left` : ""}`);
-                return (
-                  <span className="text-[10px] text-ink-faint" title="Google's sign-in lasts 7 days and isn't renewed by itself. Renew it in Settings → Models & settings: Sign in again. A machine whose sign-in ran out gets no coding jobs until then.">
-                    {ins.map((x, i) => (
-                      <span key={x.machine} className={x.state === "expired" || x.state === "out" ? "text-neon-rose" : x.state === "soon" ? "text-neon-amber" : undefined}>
-                        {`${i ? " · " : "Google sign-in: "}${x.machine} ${word(x)}`}
-                      </span>
-                    ))}
-                  </span>
-                );
-              })()}
-              <WorkRouting settings={view.settings} bots={view.bots ?? []} places={view.places} areas={[...new Set([...(view.levelup?.areas.names ?? []), ...areas])].sort()} act={act} busy={busy} />
-              <AccountPin label="Keep Work on" value={view.settings.accounts} onChange={(accounts) => void act("set", { action: "settings", accounts }, () => "Saved. Automatic assigning now uses only machines on that account, and a task assigned to another one won't start.")} />
-            </div>
-          )}
-          <HomeBar home={view?.home ?? null} act={act} busy={busy} />
-          {msg && (
-            <p className="text-[11px]" style={{ color: msg.bad ? ACCENTS.rose.base : ACCENTS.lime.base }}>
-              {msg.text}
+      <Panel
+        title="Work"
+        right={
+          <span className="font-mono text-[10px] text-ink-faint">
+            {view ? `${all.open ? `${all.open} open in ${counted(all.projects, "project")}` : "nothing open"}${all.optional ? ` · ${all.optional} when you like` : ""}` : "reading the list…"}
+          </span>
+        }
+      >
+        <div className="flex flex-col gap-2.5 p-4">
+          {view?.home?.unreachable && (
+            <p className="text-[11px]" style={{ color: ACCENTS.rose.base }}>
+              Work lives on {view.home.label}, which can&apos;t be reached right now.
             </p>
           )}
           <div className="flex flex-wrap items-center gap-1.5">
-            <Chip active={mode === "board"} onClick={() => setMode("board")}>
-              board
-            </Chip>
-            <Chip active={mode === "projects"} onClick={() => setMode("projects")}>
-              by project
-            </Chip>
-            <span className="w-2" />
-            <select value={repo} onChange={(e) => setRepo(e.target.value)} aria-label="Project" className="rounded-md border border-line bg-transparent px-1.5 py-1 font-mono text-[10px] text-ink">
+            {(
+              [
+                ["", "everyone", n.open],
+                ["me", "yours", n.me],
+                ["fleet", "the fleet's", n.fleet],
+                ["none", "nobody's yet", n.none],
+              ] as const
+            ).map(([w, label, count]) => (
+              <Chip key={w || "all"} active={who === w} onClick={() => setWho(w)}>
+                {label} {view ? <b>{count}</b> : null}
+              </Chip>
+            ))}
+            <span className="hidden flex-1 sm:block" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="search tasks" aria-label="Search tasks" className="min-w-[150px] flex-1 rounded-md border border-line bg-transparent px-2 py-1 font-mono text-[10px] text-ink outline-none sm:max-w-[240px]" />
+            <select value={repo} onChange={(e) => setRepo(e.target.value)} aria-label="Project" className={`${select} max-w-[190px]`}>
               <option value="" style={{ background: "var(--color-panel)" }}>every project</option>
               {repos.map((r) => (
                 <option key={r} value={r} style={{ background: "var(--color-panel)" }}>
@@ -260,110 +197,273 @@ export default function WorkSection() {
                 </option>
               ))}
             </select>
-            {(["", "me", "fleet", "none"] as const).map((w) => (
-              <Chip key={w || "all"} active={who === w} onClick={() => setWho(w)}>
-                {w === "" ? "anyone" : w === "me" ? "mine" : w === "fleet" ? "the fleet's" : "unassigned"}
-              </Chip>
-            ))}
-            {(["", "doc", "issue", "github", "levelup"] as const).map((s) => (
-              <Chip key={s || "any"} active={source === s} onClick={() => setSource(s)}>
-                {s === "" ? "any source" : s === "doc" ? "documents" : s === "issue" ? "issues" : s === "github" ? "GitHub signals" : "LevelUp"}
-              </Chip>
-            ))}
-            {areas.length > 0 && (
-              <select value={area} onChange={(e) => setArea(e.target.value)} aria-label="Area" className="rounded-md border border-line bg-transparent px-1.5 py-1 font-mono text-[10px] text-ink">
-                <option value="" style={{ background: "var(--color-panel)" }}>every area</option>
-                {areas.map((a) => (
-                  <option key={a} value={a} style={{ background: "var(--color-panel)" }}>
-                    {a}
-                  </option>
-                ))}
-              </select>
+            <Chip active={mode === "projects"} onClick={() => setMode(mode === "projects" ? "board" : "projects")} title="One row per project instead of one list">
+              by project
+            </Chip>
+            <button type="button" onClick={() => setFilters(!filters)} aria-expanded={filters} className="cursor-pointer rounded-md border border-line px-2 py-1 font-mono text-[10px] text-ink-dim transition-colors hover:bg-white/[0.06]">
+              more filters{set ? ` · ${set}` : ""} {filters ? "▴" : "▾"}
+            </button>
+          </div>
+          {filters && (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-line px-2.5 py-2">
+              {(["", "doc", "issue", "github", "levelup"] as const).map((s) => (
+                <Chip key={s || "any"} active={source === s} onClick={() => setSource(s)}>
+                  {s === "" ? "any source" : s === "doc" ? "documents" : s === "issue" ? "issues" : s === "github" ? "GitHub signals" : "LevelUp"}
+                </Chip>
+              ))}
+              {areas.length > 0 && (
+                <select value={area} onChange={(e) => setArea(e.target.value)} aria-label="Area" className={select}>
+                  <option value="" style={{ background: "var(--color-panel)" }}>every area</option>
+                  {areas.map((a) => (
+                    <option key={a} value={a} style={{ background: "var(--color-panel)" }}>
+                      {a}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <label className="flex cursor-pointer items-center gap-1 font-mono text-[10px] text-ink-dim">
+                <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> show dismissed
+              </label>
+              <label className="flex cursor-pointer items-center gap-1 font-mono text-[10px] text-ink-dim">
+                <input type="checkbox" checked={showArchive} onChange={(e) => setShowArchive(e.target.checked)} /> archive
+              </label>
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-ink-faint">
+            {all.ready > 0 && (
+              <SmallButton accent onClick={() => void act("all", { action: "start-all" }, (r) => `Started ${r.started}.${(r.failed as string[])?.length ? ` Couldn't start: ${(r.failed as string[]).join("; ")}` : ""}`)} disabled={!!busy} title="Start every task assigned to a machine or teammate that isn't started yet">
+                {busy === "all" ? "Starting…" : `Start all assigned (${all.ready})`}
+              </SmallButton>
             )}
-            <label className="flex cursor-pointer items-center gap-1 font-mono text-[10px] text-ink-dim">
-              <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> show dismissed
-            </label>
-            <label className="flex cursor-pointer items-center gap-1 font-mono text-[10px] text-ink-dim">
-              <input type="checkbox" checked={showArchive} onChange={(e) => setShowArchive(e.target.checked)} /> archive
-            </label>
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="search tasks" aria-label="Search tasks" className="ml-auto rounded-md border border-line bg-transparent px-2 py-1 font-mono text-[10px] text-ink outline-none" />
+            {all.none > 0 && <AssignButtons act={act} busy={busy} asked={askedOf} />}
+            <SmallButton onClick={() => void act("sync", { action: "sync" }, (r) => `Read the documents and GitHub: ${[`${r.added} new`, r.reworded ? `${r.reworded} reworded` : "", `${r.closed} closed`, r.back ? `${r.back} open again` : "", r.gone ? `${r.gone} just left their document (they close by themselves if they stay away)` : ""].filter(Boolean).join(", ")}.`)} disabled={!!busy} title="Read the documents and GitHub again now. It also happens every three hours and when you open this page">
+              {busy === "sync" ? "Reading…" : "Read the sources now"}
+            </SmallButton>
+            {view?.sourcesAt ? <span>read {ago(view.sourcesAt)} ago</span> : null}
+            {smartNow && <span className="basis-full">{smartText(smartNow)}</span>}
           </div>
           {view && !tasks.length && <p className="text-[12px] text-ink-faint">No tasks yet. Make a GitHub report (GitHub → Refresh); its tasks come in here, or press Read the sources now.</p>}
         </div>
       </Panel>
 
       {showArchive && <ArchivePanel act={act} busy={busy} />}
-      {view?.levelup && <LevelupPanel lu={view.levelup} places={view.places} act={act} busy={busy} note={msg} />}
-      <OutputsPanel />
 
       {view && mode === "board" && (
-        <div className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-5">
-          {[...COLUMNS, ...(showClosed ? [{ status: "dismissed" as TaskStatus, label: "Dismissed", accent: "cyan" as Accent, hint: "" }] : [])].map((c) => {
-            const list = shown.filter((t) => t.status === c.status).sort((a, b) => a.priority - b.priority || b.updatedAt - a.updatedAt);
-            return (
-              <Panel key={c.status} title={`${c.label} · ${list.filter((t) => !aside(t)).length}`}>
-                <div className="flex max-h-[75vh] flex-col gap-2 overflow-y-auto p-3">
-                  {c.hint && <p className="font-mono text-[9px] text-ink-faint">{c.hint}</p>}
-                  {(c.status === "dismissed" || c.status === "done") && list.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-ink-dim">
-                      <SmallButton disabled={!!busy} onClick={() => void act(`arch-${c.status}`, { action: "archive", ids: list.map((t) => t.id) }, (r) => `Archived ${r.archived ?? 0}. Tick "archive" to see or restore them.`)} title="Out of Work into the archive; restore any time">
-                        Archive all {list.length}
-                      </SmallButton>
-                      {askDelete === c.status ? (
-                        <>
-                          <span>Delete {list.length} for good?</span>
-                          <SmallButton disabled={!!busy} onClick={() => { setAskDelete(null); void act(`del-${c.status}`, { action: "delete", ids: list.map((t) => t.id) }, (r) => `Deleted ${r.deleted ?? 0} for good.`); }}>
-                            Yes, delete
-                          </SmallButton>
-                          <SmallButton onClick={() => setAskDelete(null)}>No</SmallButton>
-                        </>
-                      ) : (
-                        <SmallButton onClick={() => setAskDelete(c.status)} title="Removed for good; a GitHub sync never brings them back">
-                          Delete all…
-                        </SmallButton>
-                      )}
-                      {(repo || who || source || area || q) && <span>(the ones shown)</span>}
-                    </div>
-                  )}
-                  {list.filter((t) => !aside(t)).slice(0, 150).map((t) => (
-                    <TaskCard key={t.id} t={t} places={placesFor(t)} act={act} busy={busy} area={areaOf(t)} />
+        <>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {lanes.map((l, i) => (
+            <Panel key={l.status} title={`${l.label} · ${l.main.length}`} className={wide[i] ? "lg:col-span-2" : ""}>
+              <div className="flex flex-col gap-2 p-3">
+                {l.hint && <p className="font-mono text-[9px] text-ink-faint">{l.hint}</p>}
+                <Cards list={l.main} card={card} all={!!q.trim()} half={!wide[i]} />
+                {(
+                  [
+                    ["when you like", "their document calls these optional", l.later],
+                    ["left their document", "done or removed there; each closes by itself if it stays away, unless you press Keep", l.left],
+                  ] as const
+                )
+                  .filter(([, , list]) => list.length > 0)
+                  .map(([label, why, list]) => (
+                    <details key={label} className="rounded-lg border border-line px-2.5 py-2">
+                      <summary className="cursor-pointer font-mono text-[10px] text-ink-dim">
+                        {label} · {list.length} <span className="text-ink-faint">({why})</span>
+                      </summary>
+                      <div className="mt-2">
+                        <Cards list={list} card={card} all={!!q.trim()} />
+                      </div>
+                    </details>
                   ))}
-                  {(
-                    [
-                      ["when you like", "their document calls these optional", list.filter((t) => aside(t) && isLive(t))],
-                      ["left their document", "done or removed there; each closes by itself if it stays away, unless you press Keep", list.filter((t) => aside(t) && !isLive(t))],
-                    ] as const
-                  )
-                    .filter(([, , l]) => l.length > 0)
-                    .map(([label, why, l]) => (
-                      <details key={label} className="rounded-lg border border-line px-2.5 py-2">
-                        <summary className="cursor-pointer font-mono text-[10px] text-ink-dim">
-                          {label} · {l.length} <span className="text-ink-faint">({why})</span>
-                        </summary>
-                        <div className="mt-2 flex flex-col gap-2">
-                          {l.slice(0, 150).map((t) => (
-                            <TaskCard key={t.id} t={t} places={placesFor(t)} act={act} busy={busy} area={areaOf(t)} />
-                          ))}
-                        </div>
-                      </details>
-                    ))}
-                  {list.length > 150 && <p className="font-mono text-[10px] text-ink-faint">+ {list.length - 150} more: narrow it with the filters</p>}
-                </div>
-              </Panel>
-            );
-          })}
-        </div>
+              </div>
+            </Panel>
+          ))}
+          </div>
+          {tasks.length > 0 && empty.length > 0 && (
+            <p className="flex flex-wrap items-center gap-2 px-1 font-mono text-[10px] text-ink-faint">
+              {narrowed && !lanes.length ? "Nothing open matches what you chose above." : `${emptyLine(empty)}${narrowed ? " (of what you chose above)" : ""}`}
+              {narrowed && <SmallButton onClick={clear}>Show everything</SmallButton>}
+            </p>
+          )}
+          {done.length > 0 && <PutAway title="Done" list={done} card={card} act={act} busy={busy} narrowed={narrowed} open={!!q.trim()} />}
+          {dismissed.length > 0 && <PutAway title="Dismissed" list={dismissed} card={card} act={act} busy={busy} narrowed={narrowed} open />}
+        </>
       )}
 
       {view && mode === "projects" && <ByProject tasks={shown} places={view.places} allPlaces={allPlaces} act={act} busy={busy} />}
+
+      {view && (
+        <FoldPanel title="Assigning and starting" says={[view.settings.autoAssign ? "assigns by itself" : "assigns when you ask", view.settings.autoStart ? "starts by itself" : "you start them"].join(" · ")}>
+          <Settings view={view} areas={areas} act={act} busy={busy} asked={askedOf} />
+        </FoldPanel>
+      )}
+      {view?.levelup && (
+        <FoldPanel key={view.levelup.connected ? "on" : "off"} title="LevelUp" always says={<LevelupState lu={view.levelup} />}>
+          <LevelupPanel lu={view.levelup} places={view.places} act={act} busy={busy} note={msg} />
+        </FoldPanel>
+      )}
+      <FoldPanel title="Project outputs" says="one folder for what the fleet makes">
+        <OutputsPanel bare />
+      </FoldPanel>
+
+      {msg && (
+        <div role="status" className="work-said sticky z-20 flex items-start gap-3 rounded-xl border px-3.5 py-2.5 text-[12px] shadow-xl" style={{ borderColor: msg.bad ? ACCENTS.rose.border : ACCENTS.lime.border, background: "var(--color-panel)" }}>
+          <span className="min-w-0 flex-1" style={{ color: msg.bad ? ACCENTS.rose.base : "var(--color-ink)" }}>
+            {msg.text}
+          </span>
+          <button type="button" onClick={() => setMsg(null)} aria-label="Close this message" className="cursor-pointer text-ink-faint hover:text-ink">
+            ✕
+          </button>
+        </div>
+      )}
     </div>
   );
 }
 
-/** Kept out of the way in To do and Inbox: optional ones, and ones whose document dropped them (rule 231). */
-const aside = (t: RepoTask) => ["inbox", "todo"].includes(t.status) && (isOptional(t) || !isLive(t));
+const smartText = (s: NonNullable<View["smartLast"]>): string => {
+  const by = s.picker ?? "Claude";
+  if (!s.done) return `Smart assign is running (${by}, since ${new Date(s.at).toLocaleTimeString()})…`;
+  const head = `Last Smart assign (${by}, ${new Date(s.done).toLocaleTimeString()}):`;
+  return s.error ? `${head} couldn't finish: ${s.error}` : `${head} looked at ${s.asked ?? 0} tasks, changed ${s.changed ?? 0}.`;
+};
+
+/** A section's cards: the first of them, and the rest a press away. */
+function Cards({ list, card, all, half }: { list: RepoTask[]; card: (t: RepoTask) => ReactNode; all: boolean; half?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const { shown, more } = firstOf(list, open || all);
+  return (
+    <>
+      <div className={`grid grid-cols-1 gap-2 ${half ? "" : "lg:grid-cols-2 2xl:grid-cols-3"}`}>{shown.map(card)}</div>
+      {more > 0 && (
+        <button type="button" onClick={() => setOpen(true)} className="cursor-pointer rounded-lg border border-line px-3 py-2 text-[11px] text-ink-dim transition-colors hover:bg-white/[0.06]">
+          Show the other {more}
+        </button>
+      )}
+      {open && list.length > FIRST + 1 && !all && (
+        <button type="button" onClick={() => setOpen(false)} className="cursor-pointer self-start font-mono text-[10px] text-ink-faint underline">
+          show only the first {FIRST}
+        </button>
+      )}
+      {list.length > MOST && (open || all) && <p className="font-mono text-[10px] text-ink-faint">+ {list.length - MOST} more: narrow it with the filters</p>}
+    </>
+  );
+}
+
+/** Done and dismissed ones: one line until it is opened, with what can be done to all of them at once. */
+function PutAway({ title, list, card, act, busy, narrowed, open }: { title: string; list: RepoTask[]; card: (t: RepoTask) => ReactNode; act: Act; busy: string | null; narrowed: boolean; open: boolean }) {
+  const [ask, setAsk] = useState(false);
+  const key = title.toLowerCase();
+  const ids = list.map((t) => t.id);
+  return (
+    <FoldPanel key={open ? "open" : "shut"} title={`${title} · ${list.length}`} start={open} says={title === "Done" ? `last one ${ago(list[0].updatedAt)} ago` : undefined}>
+      <div className="flex flex-col gap-2 p-3">
+        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-ink-dim">
+          <SmallButton disabled={!!busy} onClick={() => void act(`arch-${key}`, { action: "archive", ids }, (r) => `Archived ${r.archived ?? 0}. More filters → archive shows and restores them.`)} title="Out of Work into the archive; restore any time">
+            Archive all {list.length}
+          </SmallButton>
+          {ask ? (
+            <>
+              <span>Delete {list.length} for good?</span>
+              <SmallButton
+                disabled={!!busy}
+                onClick={() => {
+                  setAsk(false);
+                  void act(`del-${key}`, { action: "delete", ids }, (r) => `Deleted ${r.deleted ?? 0} for good.`);
+                }}
+              >
+                Yes, delete
+              </SmallButton>
+              <SmallButton onClick={() => setAsk(false)}>No</SmallButton>
+            </>
+          ) : (
+            <SmallButton onClick={() => setAsk(true)} title="Removed for good; a GitHub sync never brings them back">
+              Delete all…
+            </SmallButton>
+          )}
+          {narrowed && <span>(the ones you chose above)</span>}
+        </div>
+        <Cards list={list} card={card} all={false} />
+      </div>
+    </FoldPanel>
+  );
+}
 
 type Act = (name: string, body: object, done: (r: Record<string, unknown>) => string) => Promise<void>;
+
+function AssignButtons({ act, busy, asked }: { act: Act; busy: string | null; asked: string }) {
+  return (
+    <>
+      <SmallButton onClick={() => void act("auto", { action: "auto-assign" }, (r) => `Assigned ${r.me} to you and ${r.ai} to the fleet${r.nobody ? `; ${r.nobody} have nowhere to go (no machine has that repository)` : ""}.`)} disabled={!!busy} title="Daedalus assigns every unassigned task by rules">
+        {busy === "auto" ? "Assigning…" : "Assign for me"}
+      </SmallButton>
+      <SmallButton
+        onClick={() => void act("smart", { action: "smart-assign" }, (r) => (r.error ? `${(r.picker as string) || "Claude"} couldn't help: ${r.error}` : r.started ? `${r.picker} is looking at the tasks (it can take a few minutes); its picks appear on each task, and the result shows here.` : `${(r.picker as string) || "Claude"} looked at ${r.asked} tasks and changed ${r.changed} assignments.`))}
+        disabled={!!busy}
+        title={`Ask ${asked} (no tools) who should do the unclear ones, how hard they are and whether files must change`}
+      >
+        {busy === "smart" ? `Asking ${asked}…` : "Smart assign"}
+      </SmallButton>
+    </>
+  );
+}
+
+/** How Work assigns and starts tasks, and where it lives: set once, below the tasks. */
+function Settings({ view, areas, act, busy, asked }: { view: View; areas: string[]; act: Act; busy: string | null; asked: string }) {
+  return (
+    <div className="flex flex-col gap-3 p-4 font-mono text-[10px] text-ink-dim">
+      <p className="max-w-3xl font-sans text-[11px] leading-4 text-ink-faint">
+        Every task your repositories mention (to-do lists, next steps, “waiting on you” sections, open issues) plus what GitHub says needs you, in one place. Assign each to yourself, a Team teammate, or a machine and tool in the fleet that has the project&apos;s folder, or let <Product />{" "}assign them. <b>Start</b> hands a task to its AI and follows it here.
+      </p>
+      <label className="flex cursor-pointer items-center gap-1.5">
+        <input type="checkbox" checked={view.settings.autoAssign} onChange={(e) => void act("set", { action: "settings", autoAssign: e.target.checked }, () => "Saved.")} /> assign new tasks automatically after each GitHub report
+      </label>
+      <label className="flex cursor-pointer items-center gap-1.5" title="Starts one assigned task at a time (two at most running), never while the fleet is paused. Answer-only unless a task is set to allow edits.">
+        <input type="checkbox" checked={view.settings.autoStart} onChange={(e) => void act("set", { action: "settings", autoStart: e.target.checked }, () => "Saved.")} /> start assigned tasks automatically
+      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <AssignButtons act={act} busy={busy} asked={asked} />
+        <span className="text-ink-faint">Again for every open task you didn&apos;t assign yourself: by rules, or by asking {asked}.</span>
+      </div>
+      {view.smartLast && <p className="text-ink-faint">{smartText(view.smartLast)}</p>}
+      <label className="flex min-w-0 max-w-full items-center gap-1" title="Work's coding jobs (GitHub tasks and LevelUp hand-offs with a repository) go to this Hermes Bot on any machine that has it and the project's folder. Where none has the folder, the usual rules pick Claude Code or Codex.">
+        <span className="shrink-0">coding jobs go to</span>
+        <select
+          className="min-w-0 max-w-full flex-1 rounded border border-line bg-transparent px-1 py-0.5 text-[10px] text-ink sm:flex-none"
+          value={view.settings.coder?.bot ?? ""}
+          onChange={(e) => {
+            const bot = e.target.value;
+            const b = view.bots?.find((x) => x.name === bot);
+            void act("set", { action: "settings", coder: bot ? { tool: "hermes", bot } : null }, () => (bot ? `Saved. Coding jobs now go to Hermes · ${bot}${b ? ` (on ${b.machines.join(", ")})` : ""} where that machine has the project's folder. Press Assign for me to move tasks already assigned by Daedalus.` : "Saved. Coding jobs are assigned by the usual rules again."));
+          }}
+        >
+          <option value="">Claude Code / Codex (usual rules)</option>
+          {(view.bots ?? []).map((b) => (
+            <option key={b.name} value={b.name}>
+              {`Hermes · ${b.name}${b.model ? ` (${b.model})` : ""} on ${b.machines.join(", ")}`}
+            </option>
+          ))}
+          {view.settings.coder && !(view.bots ?? []).some((b) => b.name === view.settings.coder!.bot) && <option value={view.settings.coder.bot}>{`Hermes · ${view.settings.coder.bot} (on no machine right now)`}</option>}
+        </select>
+      </label>
+      {(() => {
+        // rule 72: the chosen Bot's Google AI Ultra sign-in on each machine (7 days, renewed in Settings: rule 222)
+        const ins = view.bots?.find((b) => b.name === view.settings.coder?.bot)?.signIns;
+        if (!ins?.length) return null;
+        const word = (x: { state: string; left: string }) => (x.state === "expired" ? "sign-in ran out: sign in again" : x.state === "out" ? "not signed in" : x.state === "soon" ? `sign in again soon (${x.left || "under 2 days"} left)` : x.state === "unknown" ? "not checked yet" : `signed in${x.left ? `, ${x.left} left` : ""}`);
+        return (
+          <span className="text-[10px] text-ink-faint" title="Google's sign-in lasts 7 days and isn't renewed by itself. Renew it in Settings → Models & settings: Sign in again. A machine whose sign-in ran out gets no coding jobs until then.">
+            {ins.map((x, i) => (
+              <span key={x.machine} className={x.state === "expired" || x.state === "out" ? "text-neon-rose" : x.state === "soon" ? "text-neon-amber" : undefined}>
+                {`${i ? " · " : "Google sign-in: "}${x.machine} ${word(x)}`}
+              </span>
+            ))}
+          </span>
+        );
+      })()}
+      <WorkRouting settings={view.settings} bots={view.bots ?? []} places={view.places} areas={[...new Set([...(view.levelup?.areas.names ?? []), ...areas])].sort()} act={act} busy={busy} />
+      <AccountPin label="Keep Work on" value={view.settings.accounts} onChange={(accounts) => void act("set", { action: "settings", accounts }, () => "Saved. Automatic assigning now uses only machines on that account, and a task assigned to another one won't start.")} />
+      <HomeBar home={view.home ?? null} act={act} busy={busy} />
+    </div>
+  );
+}
 
 /** The archive: dismissed and done tasks put away. Restore brings one back into Work; Delete removes it for good. */
 function ArchivePanel({ act, busy }: { act: Act; busy: string | null }) {
@@ -427,13 +527,14 @@ function ByProject({ tasks, places, allPlaces, act, busy }: { tasks: RepoTask[];
       <div className="flex flex-col gap-2 p-4">
         {groups.map(({ repo, list }) => {
           const o = list.filter(isLive);
+          const c = counts(list);
           const where = places[repo.toLowerCase()] ?? [];
           return (
             <div key={repo} className="rounded-xl border border-line">
               <button type="button" onClick={() => setOpen(open === repo ? null : repo)} className="flex w-full cursor-pointer flex-wrap items-center gap-3 px-3 py-2 text-left">
                 <span className="text-[13px] font-semibold text-ink">{repo}</span>
                 <span className="font-mono text-[10px] text-ink-dim">
-                  {o.length} open · yours {ownersShare(o).now.length} · fleet {o.filter((t) => t.assignee.kind === "machine" || t.assignee.kind === "teammate").length} · in progress {o.filter((t) => t.status === "doing").length} · review {o.filter((t) => t.status === "review").length} · done {list.filter((t) => t.status === "done").length}
+                  {c.open} open{c.optional ? ` · ${c.optional} when you like` : ""} · yours {c.me} · fleet {c.fleet} · in progress {o.filter((t) => t.status === "doing").length} · review {o.filter((t) => t.status === "review").length} · done {list.filter((t) => t.status === "done").length}
                 </span>
                 <span className="flex-1" />
                 <span className="font-mono text-[10px] text-ink-faint">{where.length ? `in the fleet: ${[...new Set(where.map((p) => p.hostLabel))].join(", ")}` : "no machine has its folder"}</span>
@@ -457,7 +558,7 @@ function ByProject({ tasks, places, allPlaces, act, busy }: { tasks: RepoTask[];
 
 function TaskCard({ t, places, act, busy, showStatus, area }: { t: RepoTask; places: Place[]; act: Act; busy: string | null; showStatus?: boolean; area?: string }) {
   const lu = t.origin?.kind === "levelup";
-  const waiting = lu && t.approval !== "approved" && ["inbox", "todo"].includes(t.status);
+  const waiting = awaitsYes(t);
   const [more, setMore] = useState(false);
   const [notes, setNotes] = useState(t.notes ?? "");
   const [askDel, setAskDel] = useState(false);
@@ -478,24 +579,29 @@ function TaskCard({ t, places, act, busy, showStatus, area }: { t: RepoTask; pla
   // a document's row is a name, a tag, and why and how; anything else is all name
   const step = t.source.kind === "doc" ? splitStep(t.full ?? t.title) : { name: t.title };
   return (
-    <div className="flex flex-col gap-1.5 rounded-lg border border-line p-2.5">
+    <div className={`flex min-w-0 flex-col gap-1.5 rounded-lg border border-line p-2.5 ${more ? "col-span-full" : ""}`}>
       <div className="flex items-start gap-2">
         <span className="mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: PRIORITY_COLOR[t.priority] }} title={t.priority === 1 ? "do soon" : t.priority === 2 ? "this week" : "when you can"} />
-        <p className="min-w-0 flex-1 text-[12px] leading-5 text-ink">
+        <div className="min-w-0 flex-1 text-[12px] leading-5 text-ink">
+          {/* the whole text is a press away: a board of paragraphs can't be looked over */}
+          <p className={more ? undefined : "line-clamp-2"}>
           <span className={step.detail ? "font-semibold" : undefined}>{step.name}</span>
           {step.tag && (
             <span className="ml-1.5 rounded border border-line px-1 py-px font-mono text-[9px]" style={{ color: step.tag === "decision" ? ACCENTS.magenta.base : ACCENTS.cyan.base }}>
               {step.tag === "decision" ? "your decision" : "optional"}
             </span>
           )}
-          {step.detail?.split(" — ").map((d, i) => (
-            <span key={i} className="mt-0.5 block text-[11px] leading-4 text-ink-dim">
-              {d}
-            </span>
-          ))}
-        </p>
+          </p>
+          {step.detail && !more && <p className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-ink-dim">{step.detail}</p>}
+          {more &&
+            step.detail?.split(" — ").map((d, i) => (
+              <p key={i} className="mt-0.5 text-[11px] leading-4 text-ink-dim">
+                {d}
+              </p>
+            ))}
+        </div>
       </div>
-      <p className="font-mono text-[10px] leading-4 text-ink-faint">
+      <p className={`font-mono text-[10px] leading-4 text-ink-faint ${more ? "" : "truncate"}`}>
         {area && <span style={{ color: ACCENTS.cyan.base }}>{t.area ?? area} · </span>}
         {!lu && (
           <>
@@ -527,8 +633,8 @@ function TaskCard({ t, places, act, busy, showStatus, area }: { t: RepoTask; pla
           </SmallButton>
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-1.5">
-        <select value={value} onChange={(e) => setAssignee(e.target.value)} disabled={t.status === "doing"} aria-label="Who does it" className="max-w-[230px] rounded-md border border-line bg-transparent px-1.5 py-0.5 font-mono text-[10px] text-ink">
+      <div className="mt-auto flex flex-wrap items-center gap-1.5">
+        <select value={value} onChange={(e) => setAssignee(e.target.value)} disabled={t.status === "doing"} aria-label="Who does it" className="min-w-0 max-w-[136px] rounded-md sm:max-w-[230px] border border-line bg-transparent px-1.5 py-0.5 font-mono text-[10px] text-ink">
           <option value="none" style={{ background: "var(--color-panel)" }}>Nobody yet</option>
           <option value="me" style={{ background: "var(--color-panel)" }}>You</option>
           {value === "custom" && <option value="custom" style={{ background: "var(--color-panel)" }}>{assigneeText(t.assignee)}</option>}
@@ -546,7 +652,7 @@ function TaskCard({ t, places, act, busy, showStatus, area }: { t: RepoTask; pla
             </option>
           </select>
         )}
-        {t.assignedBy && t.assignedBy !== "you" && <span className="font-mono text-[9px] text-ink-faint" title={t.assignReason}>{t.assignedBy === "smart" ? "Claude's pick" : "auto"}</span>}
+        {t.assignedBy && t.assignedBy !== "you" && <span className="hidden font-mono text-[9px] text-ink-faint sm:inline" title={t.assignReason}>{t.assignedBy === "smart" ? "Claude's pick" : "auto"}</span>}
         <span className="flex-1" />
         {fleet && !lu && ["inbox", "todo", "review"].includes(t.status) && (
           <SmallButton accent onClick={() => void act(`st-${t.id}`, { action: "start", id: t.id }, () => `Started with ${assigneeText(t.assignee)}.`)} disabled={busy === `st-${t.id}`} title={`Send it to ${assigneeText(t.assignee)} with its context`}>
@@ -554,8 +660,8 @@ function TaskCard({ t, places, act, busy, showStatus, area }: { t: RepoTask; pla
           </SmallButton>
         )}
         {t.status === "doing" && (
-          <span className="flex items-center gap-1 font-mono text-[10px]" style={{ color: ACCENTS.amber.base }}>
-            <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full" style={{ background: ACCENTS.amber.base }} /> {assigneeText(t.assignee)} on it{t.job ? ` · ${ago(t.job.startedAt)}` : ""}
+          <span className="flex items-center gap-1 font-mono text-[10px]" title={assigneeText(t.assignee)} style={{ color: ACCENTS.amber.base }}>
+            <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full" style={{ background: ACCENTS.amber.base }} /> on it{t.job ? ` · ${ago(t.job.startedAt)}` : ""}
           </span>
         )}
         {!isLive(t) && t.status !== "done" && t.status !== "dismissed" && (
@@ -593,7 +699,7 @@ function TaskCard({ t, places, act, busy, showStatus, area }: { t: RepoTask; pla
             )}
           </>
         )}
-        <button type="button" onClick={() => setMore(!more)} className="cursor-pointer font-mono text-[10px] text-ink-faint underline">
+        <button type="button" onClick={() => setMore(!more)} aria-expanded={more} className="cursor-pointer font-mono text-[10px] text-ink-faint underline">
           {more ? "less" : "more"}
         </button>
       </div>
@@ -647,7 +753,7 @@ type FolderPlace = { host: string; hostLabel: string; folder: string; tool: stri
 function LevelupPanel({ lu, places, act, busy, note }: { lu: LuView; places: Record<string, Place[]>; act: Act; busy: string | null; note?: { text: string; bad?: boolean } | null }) {
   const [url, setUrl] = useState(lu.url ?? "https://levelupnow.tools");
   const [key, setKey] = useState("");
-  const [open, setOpen] = useState(!lu.connected);
+  const [open, setOpen] = useState(false);
   const [clients, setClients] = useState(lu.areas.clients.join(", "));
   const st = lu.status;
   const machines = useMemo(() => {
@@ -658,7 +764,6 @@ function LevelupPanel({ lu, places, act, busy, note }: { lu: LuView; places: Rec
   const folderValue = (f?: FolderPlace) => (f ? (machines.find((p) => p.host === f.host && p.folder === f.folder && (p.tool ?? "") === f.tool && (p.agent ?? "") === (f.agent ?? ""))?.key ?? "custom") : "");
   const repos = Object.keys(lu.repoAreas).sort();
   return (
-    <Panel title="LevelUp" right={<span className="font-mono text-[10px]" style={{ color: lu.connected ? (st?.ok === false ? ACCENTS.rose.base : ACCENTS.lime.base) : "var(--color-ink-faint)" }}>{lu.connected ? (st?.ok === false ? "can't reach LevelUp" : "connected") : "not connected"}</span>}>
       <div className="flex flex-col gap-3 p-4">
         <p className="text-[11px] leading-4 text-ink-faint">
           Hand tasks and projects to the fleet from LevelUp, your planning app. <Product />{" "}checks LevelUp every minute (it never accepts connections), proposes who does each one and where, and starts it only after you approve, in LevelUp or here. What is waiting on you here is listed in LevelUp&apos;s Fleet panel.
@@ -765,8 +870,13 @@ function LevelupPanel({ lu, places, act, busy, note }: { lu: LuView; places: Rec
           </div>
         )}
       </div>
-    </Panel>
   );
+}
+
+function LevelupState({ lu }: { lu: LuView }) {
+  const st = lu.status;
+  const bad = lu.connected && st?.ok === false;
+  return <span style={{ color: !lu.connected ? undefined : bad ? ACCENTS.rose.base : ACCENTS.lime.base }}>{!lu.connected ? "not connected" : bad ? "can't reach LevelUp" : st?.open ? `connected · ${counted(st.open, "open hand-off")}` : "connected"}</span>;
 }
 
 /** Where Work lives (rule 48), and moving it to another machine. */

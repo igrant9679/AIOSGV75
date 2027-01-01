@@ -63,6 +63,28 @@ t("flags: renewal soon, price up, only receipts, due; keep silences quiet", () =
   const kept = R.flagsFor(subs, [], { "netflix.com": { other: NOW - DAY } }, { netflix: "keep" }, NOW);
   assert.ok(!kept.some((x) => x.kind === "only-receipts"));
 });
+t("a bill is due on its own day, wherever the reader lives (rule 333)", () => {
+  const was = process.env.TZ;
+  try {
+    for (const tz of ["America/New_York", "America/Los_Angeles", "UTC", "Asia/Tokyo"]) {
+      process.env.TZ = tz;
+      const now = new Date(2026, 11, 31, 23, 30).getTime(); // late on the 31st, there
+      const day = (by) => R.flagsFor([], [{ id: "d", at: now - 3 * DAY, text: "Water bill", amount: "$40", by, from: "x", status: "open" }], {}, {}, now)[0];
+      assert.equal(day("2027-01-04").text, "Water bill ($40) is due Monday, January 4.", tz);
+      assert.equal(new Date(day("2027-01-04").at).getDate(), 4, tz);
+      assert.equal(day("2026-12-31").text, "Water bill ($40) is due today.", tz);
+      assert.equal(day("2027-01-01").text, "Water bill ($40) is due tomorrow (Friday, January 1).", tz);
+      assert.equal(day("2026-12-30").text, "Water bill ($40) was due Wednesday, December 30.", tz);
+      assert.equal(day("2026-12-20"), undefined, "long past");
+      assert.equal(day("2027-02-20"), undefined, "far off");
+      assert.equal(day("soon"), undefined);
+      assert.ok(day("2027-01-04").since <= now, "how long it has waited is never in the future");
+    }
+  } finally {
+    if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was;
+  }
+});
 t("monthly total leaves out what's marked to cancel", () => {
   const subs = R.findSubscriptions([pay("Netflix", 30, "$10"), pay("Netflix", 0, "$10"), pay("Spotify", 30, "$5"), pay("Spotify", 0, "$5")]);
   assert.deepEqual(R.subscriptionTotals(subs), { USD: 15 });

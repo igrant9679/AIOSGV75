@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { quietLanes } from "@/lib/flowRules";
 import type { FlowGroup, FlowLane, FlowRequest, FlowStage, FlowView } from "@/lib/flowRules";
 import { RequestTrail, STAGE_COLOR } from "./RequestTrail";
 
@@ -48,19 +49,19 @@ function Lane({ l, sel, onPick }: { l: FlowLane; sel: string | null; onPick: (id
             {l.label}
           </p>
           <p className="font-mono text-[10px] text-ink-faint">
-            {l.online ? (typeof l.cpu === "number" ? `CPU ${Math.round(l.cpu)}%` : "online") : "off"}
-            {typeof l.mem === "number" ? ` · mem ${Math.round(l.mem)}%` : ""}
+            {machineState(l)}
           </p>
         </div>
-        <div className="flex flex-wrap gap-1">
+        {/* on a phone a part with nothing in it isn't named at all */}
+        <div className={`flex-wrap gap-1 ${l.queue.length ? "flex" : "hidden md:flex"}`}>
           <span className="w-full font-mono text-[9px] uppercase tracking-wider text-ink-faint md:hidden">Line</span>
           {l.queue.length ? l.queue.map((r) => <Chip key={r.id} r={r} sel={sel === r.id} onPick={onPick} />) : empty}
         </div>
-        <div className="flex flex-col gap-1">
+        <div className={`flex-col gap-1 ${l.running.length ? "flex" : "hidden md:flex"}`}>
           <span className="font-mono text-[9px] uppercase tracking-wider text-ink-faint md:hidden">Running</span>
           {l.running.length ? l.running.map((r) => <Chip key={r.id} r={r} sel={sel === r.id} onPick={onPick} wide />) : <span className="font-mono text-[10px] text-ink-faint">idle</span>}
         </div>
-        <div className="flex flex-wrap gap-1">
+        <div className={`flex-wrap gap-1 ${l.recent.length ? "flex" : "hidden md:flex"}`}>
           <span className="w-full font-mono text-[9px] uppercase tracking-wider text-ink-faint md:hidden">Results</span>
           {l.recent.length ? l.recent.map((r) => <Chip key={r.id} r={r} sel={sel === r.id} onPick={onPick} />) : empty}
         </div>
@@ -70,6 +71,23 @@ function Lane({ l, sel, onPick }: { l: FlowLane; sel: string | null; onPick: (id
           <RequestTrail r={open} />
         </div>
       )}
+    </div>
+  );
+}
+
+const machineState = (l: FlowLane): string => `${l.online ? (typeof l.cpu === "number" ? `CPU ${Math.round(l.cpu)}%` : "online") : "off"}${typeof l.mem === "number" ? ` · mem ${Math.round(l.mem)}%` : ""}`;
+
+/** The machines that have nothing to show, together (rule 333). */
+function Quiet({ lanes, all }: { lanes: FlowLane[]; all: boolean }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 py-2.5">
+      <span className="basis-full font-mono text-[10px] text-ink-faint">{all ? "Nothing waits or runs on any machine, and nothing finished in the last 24 hours." : "Nothing waiting, running or finished in the last 24 hours on:"}</span>
+      {lanes.map((l) => (
+        <span key={l.host} className="flex items-center gap-1.5 text-[12px] text-ink-dim">
+          <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: l.online ? "var(--ac-lime)" : "var(--color-ink-faint)" }} />
+          {l.label} <span className="font-mono text-[10px] text-ink-faint">{machineState(l)}</span>
+        </span>
+      ))}
     </div>
   );
 }
@@ -173,6 +191,7 @@ export default function FlowSection() {
     return [...m.entries()].sort((a, b) => b[1].total - a[1].total);
   }, [v]);
   const maxSource = Math.max(1, ...bySource.map(([, e]) => e.total));
+  const { busy, quiet } = quietLanes(v?.lanes ?? []);
   const unroutedOpen = v?.unrouted.find((r) => r.id === sel);
 
   return (
@@ -241,16 +260,17 @@ export default function FlowSection() {
       )}
 
       <div className="panel px-4 py-2">
-        <div className="hidden grid-cols-[130px_minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1fr)] gap-2 border-b border-line pb-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-faint md:grid">
+        <div className={`hidden grid-cols-[130px_minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1fr)] gap-2 border-b border-line pb-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-faint ${busy.length ? "md:grid" : ""}`}>
           <span>Machine</span>
           <span>Line (in order)</span>
           <span>Running now</span>
           <span>Last results (24 h)</span>
         </div>
         {!v && !error && <p className="py-4 font-mono text-[11px] text-ink-faint">Asking every machine for its line…</p>}
-        {v?.lanes.map((l) => (
+        {busy.map((l) => (
           <Lane key={l.host} l={l} sel={sel} onPick={pick} />
         ))}
+        {quiet.length > 0 && <Quiet lanes={quiet} all={!busy.length} />}
       </div>
     </div>
   );

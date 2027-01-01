@@ -1225,6 +1225,10 @@ main { overflow-wrap: break-word; }
 /* a card or notice pinned to the bottom sits above the phone tab bar, not over it */
 @media (max-width: 767px) { .above-phone-tabs { bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px)) !important; } }
 
+/* rule 333: what a press on Work did, at the foot of the window wherever on the page it was pressed */
+.work-said { bottom: 1rem; }
+@media (max-width: 767px) { .work-said { bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px)); } }
+
 /* rule 312: the questions of AIs float over the page: one at a time where a second would cover it (a phone, also sideways) */
 .prompt-cards { max-height: calc(100dvh - 7rem); overflow-y: auto; }
 .prompt-roomy { display: none; }

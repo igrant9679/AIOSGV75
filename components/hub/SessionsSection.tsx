@@ -7,7 +7,8 @@ import type { SessionSummary } from "@/lib/sessions";
 import type { LiveSession } from "@/lib/sessionLive";
 import type { EventsView, NeedsItem, SessionEvent } from "@/lib/sessionEvents";
 import { ASK_LABEL, type NextStep } from "@/lib/needsYouRules";
-import { BANDS, WINDOWS, bandOf, inWindow, type BandId } from "@/lib/sessionBands";
+import { BANDS, WINDOWS, bandOf, inWindow, tuck, type BandId } from "@/lib/sessionBands";
+import { isShort } from "@/lib/workHoursRules";
 import { launchSurface } from "@/lib/launchSurface";
 import { PREFILL_MAX } from "@/lib/cardRules";
 import { useHub, SourcePill, ViaTag, StatusDot, HubError, IndexingNote, ago, fmtTokens, timesTitle } from "./common";
@@ -61,6 +62,8 @@ export default function SessionsSection() {
   const [q, setQ] = useState("");
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<BandId>>(new Set());
+  /** the bands whose short runs are shown (rule 333) */
+  const [shortOpen, setShortOpen] = useState<Set<BandId>>(new Set());
   const [live, setLive] = useState<LiveSession[]>([]);
   const [needs, setNeeds] = useState<NeedsItem[]>([]);
   const [suggestions, setSuggestions] = useState<SessionEvent[]>([]);
@@ -248,6 +251,8 @@ export default function SessionsSection() {
         const list = shown.filter((r) => r.band === b.id);
         if (!list.length) return null;
         const closed = collapsed.has(b.id);
+        // who looks for something finds it: nothing stands behind a line then
+        const { shown: rowsNow, short } = tuck(list, (r) => isShort(r.s), (r) => !!q.trim() || shortOpen.has(b.id) || r.needsYou || r.running || r.s.key === openKey);
         const accent = b.id === "needs" ? "var(--ac-amber)" : b.id === "running" ? "var(--ac-lime)" : undefined;
         return (
           <Panel
@@ -261,7 +266,7 @@ export default function SessionsSection() {
           >
             {!closed && (
               <div className="flex flex-col px-4 py-2">
-                {list.map((r) => {
+                {rowsNow.map((r) => {
                   const s = r.s;
                   const open = openKey === s.key;
                   const inIndex = (hub?.sessions ?? []).some((x) => x.key === s.key && x.host === s.host);
@@ -321,7 +326,10 @@ Click to open the thread with this in the reply box (nothing is sent until you p
                             </button>
                           )}
                         </span>
-                        <ViaTag via={launchSurface(s.origin)} />
+                        {/* a phone's line belongs to the title */}
+                        <span className="hidden shrink-0 sm:inline-flex">
+                          <ViaTag via={launchSurface(s.origin)} />
+                        </span>
                         <SourcePill source={s.tool} />
                       </div>
                       {open &&
@@ -333,6 +341,18 @@ Click to open the thread with this in the reply box (nothing is sent until you p
                     </div>
                   );
                 })}
+                {short.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShortOpen((o) => new Set([...o, b.id]))}
+                    title="One question without a project, asked by Daedalus or another program: the daily self-test, an email being sorted, a note being written."
+                    className="-mx-2 flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-left font-mono text-[10px] text-ink-faint transition-colors hover:bg-white/[0.03]"
+                  >
+                    <span className="w-3 shrink-0 text-[11px]">▸</span>
+                    <span className="min-w-0 flex-1 truncate">{short.length} short runs by programs, like the self-test</span>
+                    <span className="shrink-0 text-ink-dim underline">Show</span>
+                  </button>
+                )}
               </div>
             )}
           </Panel>

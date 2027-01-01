@@ -147,6 +147,15 @@ export interface FlowLane extends FlowMachine {
   recent: FlowRequest[];
 }
 
+/**
+ * Rule 333: machines with nothing in their line, nothing running and nothing finished in the last day stand together in one
+ * place. Each had a whole block of dashes on a phone, and the ones at work were somewhere between them.
+ */
+export function quietLanes<T extends Pick<FlowLane, "queue" | "running" | "recent">>(lanes: T[]): { busy: T[]; quiet: T[] } {
+  const has = (l: T) => l.queue.length + l.running.length + l.recent.length > 0;
+  return { busy: lanes.filter(has), quiet: lanes.filter((l) => !has(l)) };
+}
+
 export interface FlowView {
   at: number;
   lanes: FlowLane[];

@@ -24,9 +24,9 @@ export const SETTING_PLACES: SettingPlace[] = [
   p("Left to set up", "What Daedalus still needs from you, why, and where to do it.", "Settings → Left to set up", "/settings#left-to-set-up", "remaining todo missing setup checklist start"),
   p("Project homes", "The machine and folders each project or app lives on. Work, Incidents, the Hub and Hermes send its work there.", "Projects → Project homes", "/projects?homes=1", "folder path repository machine pin app where runs"),
   p("New project", "Make a project folder, empty or a copy of a GitHub repository, on the machine you pick.", "Projects → New project", "/projects", "create folder clone"),
-  p("Who does Work's coding jobs", "The coding Bot, who picks for Smart assign, and your rules by repository, area or word.", "Work → Coding jobs", "/work", "assign rules route coder picker repository"),
-  p("Which login Work uses", "Keep Work's jobs on one Claude or ChatGPT account.", "Work", "/work", "account subscription"),
-  p("Where Work lives", "The one machine that keeps the task list and hands out shared keys.", "Work → move Work to…", "/work", "primary home legion7", true),
+  p("Who does Work's coding jobs", "The coding Bot, who picks for Smart assign, and your rules by repository, area or word.", "Work → Assigning and starting", "/work#assigning-and-starting", "assign rules route coder picker repository"),
+  p("Which login Work uses", "Keep Work's jobs on one Claude or ChatGPT account.", "Work → Assigning and starting", "/work#assigning-and-starting", "account subscription"),
+  p("Where Work lives", "The one machine that keeps the task list and hands out shared keys.", "Work → Assigning and starting → move Work to…", "/work#assigning-and-starting", "primary home legion7", true),
   p("Alerts go to", "Important alerts on your phone, Telegram, the Hermes app or email, and quiet hours.", "Inbox → Notifications on this device", "/inbox#notifications", "notification push telegram phone hermes email quiet"),
   p("While you are at a session, its question rings", "At once, or after 5 or 10 minutes, so your phone stays quiet when you answer at the PC.", "Inbox → Notifications on this device", "/inbox#notifications", "alert notification wait minutes ring phone question session quiet"),
   p("Add your phone", "Scan a code to get notifications on a phone.", "Inbox → Notifications on this device", "/inbox#notifications", "qr push iphone android"),
@@ -81,6 +81,7 @@ export function findSettings(q: string, list: SettingPlace[] = SETTING_PLACES): 
   return list
     .map((s) => ({ s, t: `${s.label} ${s.where} ${s.what} ${s.words ?? ""}`.toLowerCase(), l: s.label.toLowerCase() }))
     .filter((x) => words.every((w) => x.t.includes(w)))
-    .sort((a, b) => Number(words.some((w) => b.l.includes(w))) - Number(words.some((w) => a.l.includes(w))))
+    // the one whose own name has most of the words comes first
+    .sort((a, b) => words.filter((w) => b.l.includes(w)).length - words.filter((w) => a.l.includes(w)).length)
     .map((x) => x.s);
 }

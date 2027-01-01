@@ -587,9 +587,9 @@ export default function HubSection() {
         </div>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           {route === "chat" && (
-            <span className="flex items-center gap-2">
+            <span className="flex min-w-0 max-w-full items-center gap-2">
               <span className="text-[12px] text-ink-faint">Engine</span>
-              <select value={engine} onChange={(e) => setEngine(e.target.value)} aria-label="Engine" className="h-8 rounded-lg border border-line bg-transparent px-2 text-[12px] text-ink">
+              <select value={engine} onChange={(e) => setEngine(e.target.value)} aria-label="Engine" className="h-8 min-w-0 max-w-full rounded-lg border border-line bg-transparent px-2 text-[12px] text-ink">
                 {chatEngines.map((e) => (
                   <option key={e.v} value={e.v} disabled={e.off} style={{ background: "var(--color-panel)" }}>
                     {e.off ? `${e.l} (not ready)` : e.l}

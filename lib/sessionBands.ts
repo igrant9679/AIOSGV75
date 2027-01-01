@@ -52,6 +52,20 @@ export function bandOf(s: BandInput, now = Date.now()): BandId {
   return "older";
 }
 
+/** Fewer short runs than this stay in the list: a line about them is as long as they are. */
+export const TUCK_FROM = 3;
+/**
+ * Rule 333: short runs that programs start (the daily self-test, an email being sorted, a note being written) stand behind one
+ * line in their time band. They were half of the list of a quiet day and three quarters of a week's. `keep` stays in sight
+ * whatever it is: it runs, waits for the owner, or is open.
+ */
+export function tuck<T>(rows: T[], short: (r: T) => boolean, keep: (r: T) => boolean): { shown: T[]; short: T[] } {
+  const away = rows.filter((r) => short(r) && !keep(r));
+  if (away.length < TUCK_FROM) return { shown: rows, short: [] };
+  const gone = new Set(away);
+  return { shown: rows.filter((r) => !gone.has(r)), short: away };
+}
+
 /** Inside the chosen window? Running and needs-you sessions are always shown. */
 export function inWindow(s: BandInput, windowMs: number, now = Date.now()): boolean {
   if (s.needsYou || s.running) return true;

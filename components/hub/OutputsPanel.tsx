@@ -11,7 +11,8 @@ import { ago } from "./common";
 type View = { backfill?: { running: boolean; startedAt: number; finishedAt?: number; copied: number; files: number; error?: string } | null; config: { enabled: boolean; rel: string; limits: { files: number; fileMB: number; totalMB: number } } | null; here: string | null; check: { ok: boolean; detail: string } | null; recent: { at: number; title: string; folder: string; files: number }[]; error?: string };
 const field = "rounded-md border border-line bg-transparent px-2 py-1 font-mono text-[11px] text-ink outline-none";
 
-export default function OutputsPanel() {
+/** `bare`: what stands inside a part that already has its title (Work, rule 333). */
+export default function OutputsPanel({ bare }: { bare?: boolean } = {}) {
   const [v, setV] = useState<View | null>(null);
   const [folder, setFolder] = useState("");
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
@@ -33,8 +34,7 @@ export default function OutputsPanel() {
     }
     setBusy(false);
   };
-  return (
-    <Panel title="Project outputs">
+  const inside = (
       <div className="flex flex-col gap-3 p-4 text-[12px] text-ink-dim">
         <p className="max-w-3xl leading-relaxed">
           One folder for everything the fleet makes for you. When a Work task, a LevelUp hand-off, an agent or a Hub agent job finishes, the machine that did it copies the answer and the files it wrote into this folder, in a folder per client or project. Pick a folder in your synced SharePoint library: every machine writes into its own copy and SharePoint brings it to the others.
@@ -114,6 +114,6 @@ export default function OutputsPanel() {
         ) : null}
         {msg && <div className={`font-mono text-[11px] ${msg.bad ? "text-neon-rose" : "text-ink"}`}>{msg.text}</div>}
       </div>
-    </Panel>
   );
+  return bare ? inside : <Panel title="Project outputs">{inside}</Panel>;
 }
