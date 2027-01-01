@@ -69,7 +69,7 @@ const SECTIONS = [
   },
   {
     title: "A build that passes again clears its failure notice (1 Jan)",
-    intro: "GitHub emails you when a build fails and never when the next one passes. Three such notices stood in your Inbox, and all three builds had passed again within 12 to 33 minutes (rule 338). Built and tested on 1 January, not released yet.",
+    intro: "GitHub emails you when a build fails and never when the next one passes. Three such notices stood in your Inbox, and all three builds had passed again within 12 to 33 minutes (rule 338). Built, tested and put live by Autopilot on 1 January (89ced81).",
     items: [
       { name: "The notice leaves by itself", date: "1 Jan", what: "Daedalus asks GitHub about each open notice. When the same build has passed since, or its pull request was merged or closed, the notice leaves your **Inbox** and the Email page. For three days it stands under **Over by itself**, with a link to GitHub and **Open it again**." },
       { name: "What still fails says so", date: "1 Jan", what: "A build that hasn't passed since says that in its row and on its card, and **See what failed** opens it on GitHub." },
