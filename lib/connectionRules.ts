@@ -7,7 +7,7 @@
  */
 import { counted } from "./countWords";
 import { providerName } from "./hermesModelRules";
-import { endWords } from "./signInRules";
+import { dayWords, endWords } from "./signInRules";
 import { waitGroup } from "./waitGroups";
 
 interface CardLike {
@@ -21,6 +21,7 @@ interface CardLike {
   href?: string;
   hrefLabel?: string;
   ends?: number;
+  endsFirst?: boolean;
   snooze?: { until: number };
 }
 /** A sign-in the owner has to do again. */
@@ -29,8 +30,12 @@ export interface Renewal {
   title: string;
   detail?: string;
   href?: string;
+  /** what its button says in the Inbox: it does the same here */
+  label?: string;
   /** when it ends, while it still works */
   ends?: number;
+  /** that is the first moment it may end, not the last */
+  endsFirst?: boolean;
   /** put off until then, in the Inbox */
   until?: number;
 }
@@ -38,15 +43,16 @@ export interface Renewal {
 export function renewalsOf(items: CardLike[]): Renewal[] {
   return (items ?? [])
     .filter((i) => (i.state === "waiting" || i.state === "snoozed") && waitGroup(i) === "signins")
-    .map((i) => ({ id: i.id, title: i.title, ...(i.detail ? { detail: i.detail } : {}), ...(i.href ? { href: i.href } : {}), ...(i.ends ? { ends: i.ends } : {}), ...(i.state === "snoozed" && i.snooze ? { until: i.snooze.until } : {}) }))
+    .map((i) => ({ id: i.id, title: i.title, ...(i.detail ? { detail: i.detail } : {}), ...(i.href ? { href: i.href, label: i.hrefLabel ?? "Open" } : {}), ...(i.ends ? { ends: i.ends, ...(i.endsFirst ? { endsFirst: true } : {}) } : {}), ...(i.state === "snoozed" && i.snooze ? { until: i.snooze.until } : {}) }))
     .sort((a, b) => (a.until ?? 0) - (b.until ?? 0) || (a.ends ?? 0) - (b.ends ?? 0) || a.title.localeCompare(b.title));
 }
 
 /** Which machine's sign-in a card is about, by its id (lib/board.ts). Another network's are not on this page's table. */
-export function cardOf(id: string): { tool: string; host: string; bot?: string } | null {
-  const m = id.match(/^fleet:(signin|codex|ultra):([^:]+):([^:]*)/);
+export function cardOf(id: string): { tool: string; host: string; bot?: string; soon?: boolean } | null {
+  const m = id.match(/^fleet:(signin|codex|ultra):([^:]+):([^:]*)(?::([^:]*))?/);
   if (!m) return null;
-  return { tool: m[1] === "signin" ? "claude" : m[1] === "codex" ? "codex" : "hermes", host: m[2].toLowerCase(), ...(m[1] === "ultra" ? { bot: m[3] } : {}) };
+  const soon = (m[1] === "signin" ? m[3] : m[1] === "ultra" ? m[4] : "") === "soon"; // it still works
+  return { tool: m[1] === "signin" ? "claude" : m[1] === "codex" ? "codex" : "hermes", host: m[2].toLowerCase(), ...(m[1] === "ultra" ? { bot: m[3] } : {}), ...(soon ? { soon } : {}) };
 }
 
 export interface Cell {
@@ -59,26 +65,30 @@ export interface Cell {
   resetsAt?: string;
   note?: string;
   signedOut?: boolean;
-  /** its "Sign in again" card: when it ends (none = it has), and the Hermes Bot it is about */
-  renew?: { ends?: number; bot?: string };
+  /** its "Sign in again" card: `soon` = it still works, and when it ends; the Hermes Bot it is about */
+  renew?: { soon?: boolean; ends?: number; endsFirst?: boolean; bot?: string };
 }
 /** Puts the cards on the machines they are about. */
-export function withRenewals<T extends { tool: string; machines: Cell[] }>(signins: T[], cards: Pick<Renewal, "id" | "ends">[]): T[] {
-  const by = new Map<string, { ends?: number; bot?: string }>();
+export function withRenewals<T extends { tool: string; machines: Cell[] }>(signins: T[], cards: Pick<Renewal, "id" | "ends" | "endsFirst">[]): T[] {
+  const by = new Map<string, NonNullable<Cell["renew"]>>();
+  const when = (r: NonNullable<Cell["renew"]>) => (r.soon ? (r.ends ?? 1) : 0);
   for (const c of cards) {
     const of = cardOf(c.id);
     if (!of) continue;
     const k = `${of.tool}:${of.host}`, was = by.get(k);
-    const now = { ...(c.ends ? { ends: c.ends } : {}), ...(of.bot ? { bot: of.bot } : {}) };
-    if (!was || (now.ends ?? 0) < (was.ends ?? 0)) by.set(k, now); // the more pressing one of a machine with two
+    const now = { ...(of.soon ? { soon: true, ...(c.ends ? { ends: c.ends } : {}), ...(c.ends && c.endsFirst ? { endsFirst: true } : {}) } : {}), ...(of.bot ? { bot: of.bot } : {}) };
+    if (!was || when(now) < when(was)) by.set(k, now); // the more pressing one of a machine with two
   }
   return signins.map((t) => ({ ...t, machines: t.machines.map((m) => { const renew = by.get(`${t.tool}:${String(m.host ?? "").toLowerCase()}`); return renew ? { ...m, renew } : m; }) }));
 }
 
+/** "by 4 Jan", "from 6 Jan on" (the first day it may), "any day now": it works until the machine itself says it doesn't. */
+export const endsSay = (r: { ends?: number; endsFirst?: boolean }, now: number): string => (r.endsFirst && r.ends && r.ends > now ? `from ${dayWords(r.ends)} on` : endWords({ endsAt: r.ends }, now));
+
 /** green, amber (needs somebody, or rests), nothing there */
 export type Mark = "ok" | "wait" | "none";
 export function cellSay(c: Cell, now: number): { mark: Mark; say: string } {
-  if (c.renew) return { mark: "wait", say: `${c.renew.bot ? `${c.renew.bot} ` : ""}${c.renew.ends && c.renew.ends > now ? `ends ${endWords({ endsAt: c.renew.ends }, now)}` : "needs a sign-in"}` };
+  if (c.renew) return { mark: "wait", say: `${c.renew.bot ? `${c.renew.bot} ` : ""}${c.renew.soon ? `ends ${endsSay(c.renew, now)}` : "needs a sign-in"}` };
   if (c.signedOut) return { mark: "wait", say: "signed out" };
   if (c.status === "not_set_up") return { mark: "none", say: "not signed in" };
   if (c.status === "limited") return { mark: "wait", say: "at its limit" };

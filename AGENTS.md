@@ -6056,6 +6056,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - lib/connectionRules.ts (pure) says it all. Whether a sign-in needs the owner is not worked out a second time: GET /api/connections takes the Board's
       own "Sign in again" cards (`renewals`: Claude, Codex, a Hermes Bot; those put off too, folded) and puts each on its machine in the table by the
       card's id (`cardOf`; the test makes the ids with the functions that make the cards). A card the owner closed is closed here too.
+      The list at hand is shown at once (up to half an hour old, as in the Inbox) and asked for again while a newer one is made; with none yet the page says
+      it is still checking, never nothing. A card whose id says "soon" is a sign-in that works: "ends by 4 Jan", "ends from 6 Jan on" when `ends` is the first
+      day it may (`endsFirst`), "any day now" after that; "needs a sign-in" is only for one that doesn't. The button has the card's own words.
     - How much of a plan is used belongs to the login, not to a machine: it stands under Accounts only. Five machines on one login showed five figures, 26 to 40%.
     - On a phone a tool's machines stand by how they are (`byState`); the table is for a desk. A shared key is one line that names only the machines where
       it isn't the same (`keySay`). Without a subscription there is one line, not two empty boxes.

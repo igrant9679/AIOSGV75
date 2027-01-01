@@ -114,6 +114,8 @@ export interface BoardItem {
   same?: string[];
   /** what it warns of happens then: a snooze is over before it */
   ends?: number;
+  /** `ends` is the first moment it may be, not the last (rule 346) */
+  endsFirst?: boolean;
   /** rule 301: on the page only, one at a time: this is one question of a card that holds several */
   part?: AskPart;
   /** rule 299: it has to be answered by then; `soon`: within a day; `remind`: the phone is told once more, once for each `at` */
