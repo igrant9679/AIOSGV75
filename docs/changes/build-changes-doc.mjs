@@ -69,10 +69,16 @@ const SECTIONS = [
   },
   {
     title: "New Codex, Gemini and ZCode sessions know what was done (1 Jan)",
-    intro: "You asked whether following these programs also builds on the shared memory. Their sessions go into it since rule 361; now a new one can start from it too (rule 362). Built and tested on 1 January, not released yet.",
+    intro: "You asked whether following these programs also builds on the shared memory. Their sessions go into it since rule 361; now a new one can start from it too (rule 362). Built, tested and put live by Autopilot on 1 January (14efc4d).",
     items: [
       { name: "Told at the start", date: "1 Jan", what: "A new session in Codex, Gemini CLI or ZCode gets a short text on what earlier sessions did in that project, whichever program they ran in. Claude Code's sessions have had this since rule 139." },
       { name: "Your switch", date: "1 Jan", what: "Off until you press it: Fleet → Session notes. It puts one line into each program's own settings file on every machine of the network, and takes it out again when you switch it off. Your own entries there stay as they are." },
+      { name: "Repaired: Codex's own marks", date: "1 Jan", what: "Codex's app writes lines such as ::browser-complete{title=…} for its own cards, and Daedalus showed them as they are. They now read “Done in the browser: …”, and ones that say nothing to a person are left out. A step in which it looks at a picture says so." },
+      { name: "Repaired: what a session is doing", date: "1 Jan", what: "Addresses and folder names in the plain words of a step were cut in the wrong places (“approute.ts” for app/…/route.ts, “https:/health”). They read right now, and making a picture is called that." },
+      { name: "Repaired: links to files", date: "1 Jan", what: "A file named in a session's answer looked like a link, but pressing it only opened the same page again. It is plain text now, with its full place when you point at it. Opening the file from there is the next step." },
+      { name: "Repaired: when a turn is over", date: "1 Jan", what: "An independent second look at the last two steps found cases that went wrong. A turn that ended with an error, such as a plan that is used up, was told as stopped; it waits for you now. A question Codex asked while it worked on is told when its turn ends, and one that ZCode asks is told at once. Gemini CLI saying “I will run the build now” is no longer taken for its end, and nothing is told twice after a restart." },
+      { name: "Repaired: whose session it is", date: "1 Jan", what: "Helpers that Codex starts for itself don't stand in the list any more, and a session copied from another is one of its own. One that a script began and you opened in a window is followed like yours." },
+      { name: "Said plainly", date: "1 Jan", what: "When one of these programs asks for your permission before a step, only its own window shows it: none of them writes that down. The Sessions page says so under What is followed." },
       { name: "Codex asks you first", date: "1 Jan", what: "Codex runs a new hook only after you have approved it, once on each machine. Daedalus never does that for you; Settings → Left to set up names the machines where it waits." },
     ],
   },
