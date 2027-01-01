@@ -182,9 +182,32 @@ const hasWord = (text: string, w: string) => {
   return !/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after);
 };
 
-/** Rule 334: a service that writes "[Resolved] shop is down" says that it is over: no new incident, whatever the rest names. */
-export const saysOver = (subject: string, text: string): boolean =>
-  /^\s*(?:(?:re|fwd?):\s*)?[[(]?(?:resolved|recovered|recovery|solved|closed)(?: alert| notice)? ?[\]):–-]/i.test(subject.slice(0, 200)) || /^\s*(?:this |the |your )?(?:incident|alert|issue|problem|outage)(?: #?\d{1,12})? (?:has been |was |is now |is |now )?(?:resolved|cleared)\b/i.test((text ?? "").slice(0, 200));
+/** "… Went Down Incident Resolved", "the shop is back up": said further on, after the same first words as the alarm had */
+const ENDED =
+  /\b(?:incident|alert|alarm|issue|problem|outage)(?: #?\d{1,12})? (?:(?:has been|has|was|is now|is|now) )?(?:automatically )?(?:resolved|cleared|recovered)\b|\bmarked (?:as )?resolved\b|\bis (?:now )?(?:back up|back online|back to normal|up again|online again|working again|reachable again)\b|\b(?:site|website|service|server|monitor|app|it) has recovered\b/gi;
+/** monitors write it in capitals: "Monitor is UP: shop". "It is up to you" is something else */
+const UP = /\bis (?:now )?UP\b(?! (?:to|for|by|\d))|^\s*\[UP\]/;
+/** the subject begins with it: "[Resolved] shop is down" */
+const STARTS = /^\s*(?:(?:re|fwd?):\s*)?[[(]?(?:resolved|recovered|recovery|solved|closed)(?: alert| notice)? ?[\]):–-]/i;
+/** or the text does, and without a verb: "Incident #7 resolved after 4 minutes" */
+const SAYS_FIRST = /^\s*(?:this |the |your )?(?:incident|alert|issue|problem|outage)(?: #?\d{1,12})? (?:has been |was |is now |is |now )?(?:resolved|cleared)\b/i;
+/** what makes it a promise, a question or advice: "we will tell you when the incident is resolved" */
+const NOT_SAID = /\b(?:until|till|once|when|whenever|if|unless|before|whether|not|never|as soon as|will|would|should|could|can|cannot|may|might|please|how|every|each)\b|n['’]t\b/i;
+/** and what says that it goes on all the same */
+const GOES_ON = /\b(?:but|however|failed again|down again|started again|unresolved|re-?opened|new incident|what went wrong|regression|regressed)\b|\bstill (?:down|failing|open|not|ongoing|unreachable)\b|\b(?:come|came|coming) back\b(?! (?:up|online|to normal))/i;
+
+/**
+ * Rule 334: a service that writes "[Resolved] shop is down" says that it is over: no new incident, whatever the rest
+ * names. Rule 354: also when it says so further on, for a monitor sends its all-clear under the alarm's own subject and
+ * begins it with the alarm's own words.
+ */
+export const saysOver = (subject: string, text: string): boolean => STARTS.test(subject.slice(0, 200)) || endsIt(subject, text);
+function endsIt(subject: string, text: string): boolean {
+  const head = subject.slice(0, 200), rest = (text ?? "").slice(0, 600);
+  if (GOES_ON.test(`${head}\n${rest}`)) return false;
+  if (UP.test(head) || SAYS_FIRST.test(rest)) return true;
+  return [head, ...rest.split(/[.!?]\s|[\r\n]+/)].some((s) => [...s.matchAll(ENDED)].some((m) => !NOT_SAID.test(s.slice(Math.max(0, m.index - 80), m.index))));
+}
 
 /** Is this message worth reading in full as a possible alert? (Cheap: sender, subject and the preview.) */
 export function looksLikeAlert(m: { from: string; subject: string; snippet: string }, apps: App[]): boolean {

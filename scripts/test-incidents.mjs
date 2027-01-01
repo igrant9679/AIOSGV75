@@ -52,10 +52,32 @@ t("reads other shapes: counts, affected lists, a bare stack line", () => {
   assert.equal(R.parseAlert("Your weekly newsletter", "Ten tips for a better garden."), null);
   assert.equal(R.parseAlert("Monitor is DOWN: api.example.com", "The monitor failed its check.").title, "Monitor is DOWN: api.example.com");
 });
+// rule 354: the same subject and the same first words as the alarm, and what says that it is over comes after them
+const OVER_LATER = [
+  ["garden.example Went Down Incident #1055 - critical", "Went Down Incident Resolved garden.example critical Incident has been resolved after 15 minutes Started 6:02, error timeout"],
+  ["garden.example Went Down", "garden.example failed its check at 6:02.\nIt is back up since 6:17."],
+  ["Monitor is UP: Garden shop", "The monitor was down for 4 minutes: error timeout"],
+  ["[UP] garden.example", "It was down for 4 minutes"],
+  ["Garden shop failed to answer", "The service has recovered."],
+  ["garden.example is down", "Alert #7 was automatically resolved. Error: timeout"],
+  ["garden.example is down", "We told you when it broke. The outage is now resolved."],
+];
+const NOT_OVER = [
+  ["garden.example is down", "Error: timeout. You get another email once the incident has been resolved."],
+  ["garden.example is down", "Error: timeout. Close this if the issue is resolved."],
+  ["garden.example is down", "The incident was resolved at 6:17 but failed again at 6:20."],
+  ["garden.example is down", "Incident #4 was resolved. A new incident has started: error timeout"],
+  ["garden.example is down", "Error: timeout. The alert isn't marked resolved by anyone."],
+  ["garden.example is down", "Whether it is back up is checked every minute. Error: timeout"],
+  ["garden.example is down", "It is up to you to restart it. Error: timeout"],
+  ["Your price is UP 20%: garden shop failed", ""],
+  ["Garden shop is failing for people", "The last issue was resolved on Monday. What went wrong: TypeError"],
+  ["Regression: garden shop failed", "An issue you marked as resolved has come back. Error: timeout"],
+];
 t("rule 334: an email that says it is over opens no incident; one that only speaks of it does", () => {
   const at = (subject, snippet) => R.looksLikeAlert({ from: "alerts@betterstack.com", subject, snippet }, []);
-  for (const [s, x] of [["[Resolved] garden.example is down", "Error: timeout"], ["Recovered: garden shop is down", ""], ["Re: (Closed) Build failed", ""], ["garden.example is down", "This incident has been resolved. Error: timeout"], ["garden.example is down", "Incident #1055 resolved after 4 minutes, was down"]]) assert.ok(!at(s, x), s + " | " + x);
-  for (const [s, x] of [["garden.example is down", "Error: timeout. We will tell you when the incident is resolved."], ["garden.example is down", "This incident is not resolved yet."], ["Closed form is down", "The incident goes on"], ["garden.example is down", "The issue was closed too early and failed again"]]) assert.ok(at(s, x), s + " | " + x);
+  for (const [s, x] of [["[Resolved] garden.example is down", "Error: timeout"], ["Recovered: garden shop is down", ""], ["Re: (Closed) Build failed", ""], ["garden.example is down", "This incident has been resolved. Error: timeout"], ["garden.example is down", "Incident #1055 resolved after 4 minutes, was down"]].concat(OVER_LATER)) assert.ok(!at(s, x), s + " | " + x);
+  for (const [s, x] of [["garden.example is down", "Error: timeout. We will tell you when the incident is resolved."], ["garden.example is down", "This incident is not resolved yet."], ["Closed form is down", "The incident goes on"], ["garden.example is down", "The issue was closed too early and failed again"]].concat(NOT_OVER)) assert.ok(at(s, x), s + " | " + x);
 });
 t("looksLikeAlert: the app's senders, monitors, the notice's shape; not marketing", () => {
   const apps = [app()];

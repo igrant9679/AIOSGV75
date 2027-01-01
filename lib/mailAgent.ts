@@ -56,7 +56,7 @@ import {
   type MoneyRow,
 } from "./mailRules";
 import { howMany } from "./mailHabitRules";
-import { byMatter, byRule, settled, spanWords, type OverMark } from "./mailMatterRules";
+import { alarmOf, byMatter, byRule, heardOver, looksOver, ownAllClear, saidOver, settled, spanWords, TOGETHER, type OverMark } from "./mailMatterRules";
 import { buildNotice, keptSubject } from "./buildNoticeRules";
 import { paysItself } from "./spendRules";
 import { byPath, type FolderBox } from "./mailFolderRules";
@@ -242,6 +242,8 @@ export interface Important {
 export type Solved = {
   /** since when it is over */
   at: number;
+  /** rule 354: an all-clear by itself: when the alarm it belongs to had come */
+  since?: number;
   /** when that was found out: a machine that was off for days finds out later, and the lists show it from then on */
   seen?: number;
   says: string;
@@ -931,7 +933,7 @@ async function readPart(p: Pass, a: MailAccount, since: number): Promise<{ until
         const m = batch.find((x) => x.ref === v.ref)!;
         take(m);
         noteSpend(st, a, m, v);
-        if (!o.ledgerOnly) await handle(p, a, conn.imap, m, v); // a look-back for the ledger moves, asks and lists nothing
+        if (!o.ledgerOnly) await handle(p, a, conn.imap, m, heardOver(v, m)); // a look-back for the ledger moves, asks and lists nothing
       }
       // no answer at all: Claude, not the mail. It is tried at the next passes, and given up on after the third.
       const tries = (st.tries ??= {});
@@ -1024,12 +1026,23 @@ function noteLook(p: Pass, a: MailAccount, m: Msg, kind: LookKind, why: string):
  * after a whole mailbox was read, so it doesn't matter which of the two was handled first.
  */
 function settleOver(st: State): void {
+  // rule 354: what an earlier version listed as an alarm although it says that it is over; it rang then, so nothing is told now
+  for (const x of st.important ?? [])
+    if (looksOver(x) && !(st.overs ?? []).some((o) => sameMail(o, x))) (st.overs ??= []).unshift({ id: `o-${crypto.randomBytes(4).toString("hex")}`, at: x.at, account: x.account, from: x.from, subject: x.subject, messageId: x.messageId, says: x.says!, ...(x.toldAt === undefined ? {} : { toldAt: 0 }) });
   const over = settled([...(st.important ?? []), ...(st.looks ?? [])], st.overs ?? []);
   for (const { x, by } of over) {
     Object.assign(x, { status: "over", over: { at: by.at, seen: Date.now(), says: by.says, by: by.id } satisfies Solved });
     const own = by.amount ? undefined : (st.important ?? []).find((y) => y.status === "open" && !y.kept && sameMail(y, by));
     if (own) own.status = "done";
     if (wantsAllClear(x) || (own && own.toldAt === undefined)) by.was ??= { subject: x.subject, from: x.from, at: x.at };
+  }
+  // rule 354: and one that settled nothing, because the owner had put the alarm away already, is no alarm of its own
+  for (const x of [...(st.important ?? [])].sort((a, b) => a.at - b.at)) {
+    const by = ownAllClear(x, st.overs ?? []);
+    if (!by) continue;
+    const alarm = alarmOf(by, [...(st.important ?? []), ...(st.looks ?? [])], st.overs ?? []);
+    Object.assign(x, { status: "over", over: { at: x.at, seen: Date.now(), says: by.says, by: by.id, ...(alarm ? { since: alarm.at } : {}) } satisfies Solved });
+    if (x.toldAt === undefined && !saidOver(by, alarm?.at ?? x.at - TOGETHER, st.overs ?? [])) by.was ??= alarm ? { subject: alarm.subject, from: alarm.from, at: alarm.at } : { subject: x.subject, from: x.from, at: x.at };
   }
 }
 
@@ -1860,7 +1873,7 @@ async function tellOver(st: State, s: MailSettings): Promise<boolean> {
   const t = await readTalosSettings().catch(() => null);
   if (t && inQuiet(new Date(), t.quietFrom, t.quietTo)) return old.length > 0;
   const line = (x: OverMark) => `${who(x.was!.from)}: ${x.was!.subject.slice(0, 90)}${x.says ? ` (${x.says.slice(0, 120)})` : ""}`;
-  const title = tell.length > 1 ? `${tell.length} problems are over` : tell[0].amount ? "The payment went through" : `Solved after ${spanWords(tell[0].at - tell[0].was!.at)}`;
+  const title = tell.length > 1 ? `${tell.length} problems are over` : tell[0].amount ? "The payment went through" : tell[0].at > tell[0].was!.at ? `Solved after ${spanWords(tell[0].at - tell[0].was!.at)}` : "Solved";
   await import("./push").then((m) => m.sendPush({ title, body: line(tell[0]).slice(0, 280) + (tell.length > 1 ? ` (and ${tell.length - 1} more)` : ""), tag: "mail-over", url: "/mail" })).catch(() => {});
   await import("./telegram").then((m) => m.sendTelegram([`✅ ${title}`, ...tell.slice(0, 8).map((x) => `- ${line(x)}`)].join("\n"), { pushed: true })).catch(() => {});
   for (const x of tell) x.toldAt = Date.now();
@@ -2249,7 +2262,7 @@ export async function mailView() {
       return { ...x, ...(went.get(x.ref) ? { went: went.get(x.ref) } : {}), ...(a ? { ask: { id: a.id, text: a.text, by: a.by } } : {}) };
     }),
     /** rule 334: for three days, what a later email settled by itself */
-    over: over.slice(0, 30).map(({ x }) => ({ id: x.id, at: x.at, account: x.account, from: x.from, subject: x.subject, overAt: x.over!.at, says: x.over!.says, ...(x.over!.url ? { url: x.over!.url } : {}) })),
+    over: over.slice(0, 30).map(({ x }) => ({ id: x.id, at: x.at, account: x.account, from: x.from, subject: x.subject, overAt: x.over!.at, says: x.over!.says, ...(x.over!.since ? { since: x.over!.since } : {}), ...(x.over!.url ? { url: x.over!.url } : {}) })),
     looks: (st.looks ?? []).filter((x) => x.status === "open").slice(0, 100).map((x) => ({ id: x.id, at: x.at, account: x.account, from: x.from, subject: x.subject, kind: x.kind, why: x.why, ...(x.build ? { build: x.build } : {}) })),
     troubles: mailTroubles(accounts),
     /** rule 330: for three days, what was put right in a mailbox whose senders couldn't be read */

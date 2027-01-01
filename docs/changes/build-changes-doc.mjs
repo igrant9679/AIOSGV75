@@ -34,10 +34,10 @@ const { Document, Packer, Paragraph, TextRun, HeadingLevel, Table, TableRow, Tab
 
 const META = {
   title: "Mission Control: what changed this week",
-  period: "24 November to 30 December 2026",
+  period: "24 November 2026 to 1 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "31 December 2026",
-  version: "6.56",
+  updated: "1 January 2027",
+  version: "6.57",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "“It works again” is no alarm (1 Jan)",
+    intro: "On 1 January your phone rang at 7:06 because a website “Went Down”. It had been back since 6:17, and the email it rang for was the one that said so: the monitoring service sends both under the same subject (rule 354). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "The email's own words count", date: "1 Jan", what: "When an automated email says that the incident is resolved or the site is back up, it is never listed or rung about as a problem, whatever its subject says. “You are told once it is resolved” is not taken for it: in doubt it stays an alarm." },
+      { name: "Also when you were quicker", date: "1 Jan", what: "If you had pressed **Done** on the alarm, the later all-clear had nothing left to settle and became a new card. Now your phone says “Solved after 15 min”, once, and the email stands under Email → Today → **Over by itself** for three days." },
+      { name: "Incidents too", date: "1 Jan", what: "The page that opens an incident for an app's failure alert read only the first words of an email, so an all-clear that began with the alarm's words could have opened a new one." },
+    ],
+  },
   {
     title: "Command says what is wrong, and where (1 Jan)",
     intro: "Command is the page that answers whether everything is well. On a phone it was ten screens tall: the open sessions stood there twice, and answers from six days ago in full. What was wrong on your other machines was only a number (rule 353). Built and tested on 1 January, not released yet.",
@@ -2341,6 +2350,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.57: an email that says something works again is never listed or rung about as an alarm, also when the alarm was put away before (rule 354)." },
   { date: "1 Jan 2027", change: "6.56: Command shows each thing once, and what is wrong on each other machine with its fix; the self-test names the machine that failed (rule 353)." },
   { date: "1 Jan 2027", change: "6.55: Settings opens with a search field and one line per part that says how it stands; forms open when wanted (rule 352)." },
   { date: "1 Jan 2027", change: "6.54: GitHub, Conversations and Timeline show a screenful at a time; repositories as rows, readable titles, sessions that open from Timeline (rule 351)." },

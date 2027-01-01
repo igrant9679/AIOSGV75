@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 354, day: "2027-01-01", title: "“It works again” no longer rings as an alarm", say: "A monitoring service writes under the same subject when a website is back, so your phone could still say that it went down. Now it says “Solved after 15 min”, and the email stands under Over by itself, also when you had pressed Done on the alarm.", href: "/mail" },
   { rule: 353, day: "2027-01-01", title: "Command tells what is wrong on which machine", say: "Press a machine under Health to read what is wrong there and how to put it right; before, it was only a number. Each open session stands there once, and your plans, the Team and the pause are a line each that opens.", href: "/command" },
   { rule: 352, day: "2027-01-01", title: "Settings on two screens, with a search on top", say: "Type a word at the top and go to any setting of the app. Each part of Settings is one line that says how it stands, in amber when something needs you there, such as a sign-in that ran out; press it to open it.", href: "/settings" },
   { rule: 351, day: "2027-01-01", title: "GitHub, Conversations and Timeline fit a phone", say: "Each list starts with the newest or most urgent few and says how many more there are. On GitHub every repository is one row that opens, those that need attention first. Conversations has readable titles and your machines' own names, and a session on Timeline opens when you press it.", href: "/github" },

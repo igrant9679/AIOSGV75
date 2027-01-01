@@ -147,15 +147,15 @@ export function MailLooks({ list, busy, run, name, makeRule }: Common & { list: 
   );
 }
 
-export type OverRow = { id: string; at: number; account: string; from: string; subject: string; overAt: number; says: string; /** rule 338: where GitHub shows it */ url?: string };
-/** Rule 334: what a later email settled, and (rule 338) a failed build that has passed since. Nothing to do here; each leaves after three days. */
+export type OverRow = { id: string; at: number; account: string; from: string; subject: string; overAt: number; says: string; /** rule 354: when the alarm had come, for an all-clear by itself */ since?: number; /** rule 338: where GitHub shows it */ url?: string };
+/** Rule 334: what a later email settled, the all-clear itself when the alarm was gone already (rule 354), and (rule 338) a failed build that has passed since. Nothing to do here; each leaves after three days. */
 export function MailOver({ list, busy, run, name }: Omit<Common, "makeRule"> & { list: OverRow[] }) {
   if (!list.length) return null;
   return (
     <div className="panel flex flex-col p-0">
       <div className="border-b border-line px-4 py-2.5">
         <p className="text-sm font-semibold text-ink">Over by itself</p>
-        <p className="text-[12px] text-ink-faint">A later email said so, or GitHub did for a build that passes again, so these left your lists. Each goes from here after three days.</p>
+        <p className="text-[12px] text-ink-faint">An email said so, or GitHub did for a build that passes again, so these left your lists. Each goes from here after three days.</p>
       </div>
       <FirstFew
         list={list}
@@ -163,7 +163,7 @@ export function MailOver({ list, busy, run, name }: Omit<Common, "makeRule"> & {
         row={(x) => (
           <MailRow
             key={x.id}
-            meta={`${when(x.overAt)}, after ${spanWords(x.overAt - x.at)} · ${addr(x.from)} · ${name(x.account)}`}
+            meta={`${when(x.overAt)}${(x.since ?? x.at) < x.overAt ? `, after ${spanWords(x.overAt - (x.since ?? x.at))}` : ""} · ${addr(x.from)} · ${name(x.account)}`}
             main={
               <SmallButton disabled={busy === `no${x.id}`} title="Back on its list, until you press Done" onClick={() => void run(`no${x.id}`, { action: "not-over", id: x.id }, said)}>
                 Open it again

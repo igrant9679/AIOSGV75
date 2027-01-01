@@ -436,5 +436,55 @@ const tick = async () => {
   assert.match(report, /Important:\n- Home: alerts@lookout\.example: "garden\.example Went Down Incident #1056 - critical": The website doesn't answer/);
 }
 
+// 11. rule 354: an all-clear is never an alarm, whoever was quicker and whatever the sorter made of it
+{
+  const phone = (told) => told.filter((t) => t[0] === "phone").map((t) => t.slice(1));
+  const open = async () => (await agent.mailView()).important.filter((x) => !x.subject.includes("#1056")).map((x) => x.subject);
+  const overs = async (n) => (await agent.mailView()).over.filter((x) => x.subject.includes(`#${n}`));
+  const sorter = W.answers;
+
+  // the owner pressed Done on the alarm before it was over
+  put("INBOX", email(LOOKOUT, downs(1060), 3, { id: "e1", text: "garden.example is down" }));
+  assert.equal(phone(await tick())[0][0], "Important email · Home");
+  await agent.setImportant((await agent.mailView()).important.filter((x) => x.subject === downs(1060)).flatMap((x) => x.ids), "done");
+  put("INBOX", email(LOOKOUT, downs(1060), 2, { id: "e2", text: "garden.example is back" }));
+  assert.deepEqual(phone(await tick()), [["Solved after 1 h", `Lookout: ${downs(1060)} (The website is back up)`]]);
+  assert.deepEqual(await open(), []);
+  let o = await overs(1060);
+  assert.deepEqual(o.map((x) => [x.says, x.overAt - x.at, x.overAt - x.since]), [["The website is back up", 0, 3_600_000]]);
+  // the service says it a second time: listed, not rung about
+  put("INBOX", email(LOOKOUT, downs(1060), 1.9, { id: "e3", text: "garden.example is back" }));
+  assert.deepEqual(phone(await tick()), []);
+  assert.deepEqual([await open(), (await overs(1060)).length], [[], 2]);
+  // it isn't over, says the owner: then it stays
+  await agent.notOver(o[0].id);
+  await tick();
+  assert.deepEqual(await open(), [downs(1060)]);
+  await agent.setImportant([o[0].id], "done");
+
+  // the sorter takes it for the alarm again: the email's own words count
+  W.answers = (p) => ({ mail: [...p.matchAll(/<mail ref="(h:\d+)">/g)].map(([, ref]) => ({ ref, kind: "notice", sure: 0.9, summary: "garden.example went down", failed: true, over: true, why: "The website is down" })) });
+  put("INBOX", email(LOOKOUT, downs(1061), 1.5, { id: "f1", text: "Went Down. garden.example doesn't answer. You get an email once the incident has been resolved." }));
+  assert.equal(phone(await tick())[0][0], "Important email · Home");
+  put("INBOX", email(LOOKOUT, downs(1061), 1.25, { id: "f2", text: "Went Down Incident Resolved\r\nIncident has been resolved after 15 minutes" }));
+  assert.deepEqual(phone(await tick()).map((t) => t[0]), ["Solved after 15 min"]);
+  assert.deepEqual([await open(), (await overs(1061)).length], [[], 1]);
+  // and one whose alarm nobody ever saw
+  put("INBOX", email(LOOKOUT, downs(1062), 1, { id: "g1", text: "Went Down Incident Resolved\r\nIncident has been resolved after 2 minutes" }));
+  assert.deepEqual(phone(await tick()).map((t) => t[0]), ["Solved"]);
+  o = await overs(1062);
+  assert.deepEqual([await open(), o.length, o[0].since], [[], 1, undefined]);
+
+  // one that an earlier version listed, and rang about: it leaves the list without a word
+  const st = state();
+  st.important.unshift({ id: "i-old", at: now - 3_600_000, account: "h", ref: "h:900", from: LOOKOUT, subject: downs(1063), why: "your rule: Notifications", says: "garden.example is back up: incident #1063 is marked resolved.", status: "open", messageId: "<old@mail.example>", toldAt: now - 1_800_000 });
+  st.important.unshift({ id: "i-down", at: now - 7_200_000, account: "h", ref: "h:901", from: LOOKOUT, subject: downs(1064), why: "your rule: Notifications", says: "garden.example is down.", status: "open", messageId: "<down@mail.example>", toldAt: now - 1_800_000 });
+  save("mail-agent-state.json", st);
+  for (const u of [900, 901]) W.boxes["[Gmail]/Trash"].set(u, { ...email(LOOKOUT, u === 900 ? downs(1063) : downs(1064), 1, { id: u === 900 ? "old" : "down" }), seen: true });
+  assert.deepEqual(phone(await tick()), []);
+  assert.deepEqual([await open(), (await overs(1063)).map((x) => x.says)], [[downs(1064)], ["garden.example is back up: incident #1063 is marked resolved."]]);
+  W.answers = sorter;
+}
+
 console.log("gmail order: ok");
 process.exit(0);

@@ -4,7 +4,7 @@ import { registerHooks } from "node:module";
 // Rule 334: one matter, one card; what is over takes its card away.
 // Run: node --experimental-transform-types scripts/test-mail-matter.mjs
 registerHooks({ resolve: (s, c, next) => next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c) });
-const { matterOf, sameMatter, byMatter, settles, settled, spanWords, byRule } = await import("../lib/mailMatterRules.ts");
+const { matterOf, sameMatter, byMatter, settles, settled, spanWords, byRule, heardOver, ownAllClear, looksOver, alarmOf, saidOver } = await import("../lib/mailMatterRules.ts");
 
 const H = 3_600_000, D = 24 * H, now = Date.parse("2026-12-31T12:00:00Z");
 let n = 0;
@@ -86,4 +86,41 @@ const over = (from, subject, hoursAgo, o = {}) => ({ ...mail(from, subject, hour
 // 6. words
 assert.deepEqual([20_000, 12 * 60_000, 61 * 60_000, 47 * H, 50 * H, 5 * D].map(spanWords), ["1 min", "12 min", "1 h", "47 h", "2 days", "5 days"]);
 assert.ok(byRule("your rule: Notifications") && !byRule("Your plan ends: your rule: x"));
+// 6. rule 354: what the sorter took for the alarm again, though the email says that it is over
+{
+  const SAYS = { subject: "garden.example Went Down Incident #1059 - critical", snippet: "Went Down Incident Resolved garden.example Incident has been resolved after 15 minutes" };
+  const v = (o) => ({ ref: "h:1", kind: "notice", folder: "", sure: 0.9, summary: "s", ...o });
+  const r = heardOver(v({ failed: true, important: true, why: "It is down" }), SAYS);
+  assert.deepEqual([r.over, r.failed, r.important, r.why, r.summary], [true, undefined, undefined, undefined, "s"]);
+  assert.equal(heardOver(v({}), SAYS).over, true);
+  assert.equal(heardOver(v({ kind: "work", failed: true }), SAYS).over, true);
+  // still down, or only spoken of; somebody who writes themselves; what asks, bills or warns of a sign-in
+  for (const m of [{ ...SAYS, snippet: "garden.example is down" }, { ...SAYS, snippet: "You are told when the incident has been resolved" }]) assert.equal(heardOver(v({ failed: true }), m).over, undefined, m.snippet);
+  for (const o of [{ kind: "work" }, { kind: "personal" }, { kind: "asked", asked: { who: "Nina", what: "look" } }, { kind: "due", failed: true, due: { what: "x" } }, { kind: "paid", paid: {} }, { kind: "security" }, { cold: true }, { kind: "junk", junk: true }]) {
+    const given = v(o);
+    assert.equal(heardOver(given, SAYS), given, JSON.stringify(o));
+  }
+}
+
+// 7. rule 354: an all-clear that a rule listed as news is no alarm of its own, and which alarm it belongs to
+{
+  const S = (n) => `garden.example Went Down Incident #${n} - critical`;
+  const down = mail(WATCH, S(1059), 2, { status: "done", why: "your rule: Lookout" }), again = mail(WATCH, S(1059), 1.5, { status: "done", why: "your rule: Lookout" });
+  const clear = mail(WATCH, S(1059), 1, { why: "your rule: Lookout", says: "garden.example is back up: incident #1059 is marked resolved." });
+  const mark = { ...clear, id: "o-1", status: undefined, why: undefined }, all = [clear, again, down, mail(WATCH, S(1058), 1.2)];
+  assert.equal(ownAllClear(clear, [mark]), mark);
+  assert.equal(ownAllClear(down, [mark]), undefined);
+  for (const o of [{ status: "done" }, { kept: now }, { why: "Nina waits for you" }]) assert.equal(ownAllClear({ ...clear, ...o }, [mark]), undefined, JSON.stringify(o));
+  assert.equal(ownAllClear(clear, [{ ...mark, amount: "$5" }]), undefined, "a receipt is no all-clear");
+  assert.ok(looksOver(clear));
+  for (const o of [{ says: "garden.example is down" }, { says: undefined }, { status: "done" }, { kept: now }, { why: "Nina waits for you" }]) assert.ok(!looksOver({ ...clear, ...o }), JSON.stringify(o));
+  assert.equal(alarmOf(mark, all, [mark]), again, "the newest before it");
+  assert.equal(alarmOf(mark, all, [mark, { ...again, id: "o-0", says: "" }]), down, "not another all-clear");
+  assert.equal(alarmOf(mark, [clear], [mark]), undefined);
+  assert.equal(alarmOf(mark, [{ ...down, at: now - 31 * D }], [mark]), undefined, "another time");
+  const first = { ...mark, id: "o-0", at: mark.at - 60_000, messageId: "<first@x.example>", was: { subject: S(1059), from: WATCH, at: down.at } };
+  assert.ok(saidOver(mark, down.at, [mark, first]), "said twice, heard once");
+  assert.ok(!saidOver(mark, down.at, [mark, { ...first, was: undefined }]) && !saidOver(mark, down.at, [mark, { ...first, subject: S(1058) }]) && !saidOver(mark, down.at, [mark, { ...first, at: down.at - H }]) && !saidOver(first, down.at, [first]));
+}
+
 console.log("one matter, one card: ok");

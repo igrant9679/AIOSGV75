@@ -94,7 +94,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `rollout.ts` + `rolloutRules.ts` (rule 128: Update all as a staged rollout, the biggest machine first),
   `buildNoticeRules.ts` + `buildNotices.ts` (has a failed build passed since; rule 338), components/useKeptLook.ts (the look stays when a page is drawn again; rule 337), components/hub/ShortRuns.tsx (the line that says how many small runs a list leaves out; rule 336), `workHoursRules.ts` (in which hours each session was at work, and what the fleet did: days, machines, projects, hours; rule 331; the page part is
   `components/FleetWork.tsx`),
-  components/hub/MailRow.tsx (a row of the Email page; rule 335), `mailMatterRules.ts` (which emails are about one matter, and what settles what; rule 334),
+  components/hub/MailRow.tsx (a row of the Email page; rule 335), `mailMatterRules.ts` (which emails are about one matter, and what settles what; rule 334; an all-clear is no alarm, rule 354),
   `mailNameRules.ts` (emails whose sender couldn't be read, and how their rows get it back; rule 330),
   `mailFilterRules.ts` (the owner's own rules for their mail: sender, recipient, subject, words; rule 243; what stays, what is listed and what is told: `mailRules.ts`, rule 244),
   `mailIdeas.ts` + `mailIdeaRules.ts` (what a mail rule could be: whole rules, words for its fields, folders to make; rule 328; the form is
@@ -6162,6 +6162,18 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       `.machine-colours` carry --m1..--m8), up to eight; a chart measures its width when it is drawn (`useWidth`), so it works in a part that opens later.
     - A tile that leads to a place on the same page (`href="#…"`) is the browser's own link: one of Next's fires no `hashchange`, and the part stays shut.
     Test: scripts/test-command-page.mjs.
+
+354. **An all-clear is never an alarm.** (2027-01-01: at 7:06 the phone rang with "Important email: … Went Down" for a website that had been back since 6:17. The
+    monitor sends its all-clear under the alarm's own subject and repeats its words, and a rule of the owner's has all of its mail told.)
+    - What the email itself says counts when the sorter took it for the alarm again (`heardOver` in lib/mailMatterRules.ts, before `handle`): only for a
+      program's message (kind notice, or called failed), never for what a person writes, asks, bills, or a sign-in notice.
+    - `saysOver` (lib/incidentRules.ts) finds it in the first 600 characters, no longer only at their start, so incidents are spared the same way. A
+      promise ("once the incident has been resolved"), advice or "but failed again" is not one: in doubt it stays an alarm.
+    - `settleOver` takes the all-clear itself off the list also when it settles nothing, for instance because the owner had pressed Done on the alarm:
+      status `over`, `over.since` = when the alarm had come (`alarmOf`), and the phone hears "Solved after 15 min", or "Solved" when no alarm is
+      known. A service that says it twice is heard once (`saidOver`). Only for news a rule has told (`byRule`): a person on the important list still rings.
+    - One that an earlier version listed as an alarm leaves by the line it was given (`looksOver`), without a sound.
+    Tests: scripts/test-mail-matter.mjs (6, 7), scripts/test-gmail-order.mjs (11, the real agent), scripts/test-incidents.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

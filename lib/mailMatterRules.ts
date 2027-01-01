@@ -1,4 +1,5 @@
-import { addressOf, sameMail, type MailMark } from "./mailRules";
+import { saysOver } from "./incidentRules";
+import { addressOf, sameMail, type MailMark, type MailVerdict } from "./mailRules";
 import { parseAmount } from "./spendRules";
 
 /**
@@ -95,6 +96,32 @@ export interface Watched extends MailMark {
   kept?: number;
   over?: { at: number; says: string; by: string };
 }
+
+/**
+ * Rule 354: an all-clear comes under the alarm's own subject and repeats its words, so the sorter sometimes reads it as
+ * the alarm again. What the email itself says counts then. Only for a program's message: a person who writes that a
+ * problem is solved may want something all the same.
+ */
+export function heardOver(v: MailVerdict, m: { subject: string; snippet: string }): MailVerdict {
+  if (v.over || v.cold || v.junk || v.asked || v.due || v.paid || v.kind === "security" || !(v.failed || v.kind === "notice") || !saysOver(m.subject, m.snippet)) return v;
+  return { ...v, over: true, failed: undefined, important: undefined, why: undefined };
+}
+
+/** Rule 354: news that only stands on the list because a rule of the owner's has every one of these told, and that says itself that it is over. */
+export function ownAllClear<T extends Watched>(x: T, marks: OverMark[]): OverMark | undefined {
+  return x.status === "open" && !x.kept && byRule(x.why) ? marks.find((o) => !o.amount && sameMail(o, x)) : undefined;
+}
+/** The same one, listed as an alarm by a version that didn't know: told by the line it was given. */
+export const looksOver = (x: Watched) => x.status === "open" && !x.kept && byRule(x.why) && !!x.says && saysOver("", x.says);
+
+/** The alarm an all-clear belongs to, whatever became of it since: the newest earlier email about the matter that is no all-clear itself. */
+export function alarmOf<T extends Watched>(o: OverMark, list: T[], marks: OverMark[]): T | undefined {
+  return list
+    .filter((x) => x.at < o.at && o.at - x.at <= 30 * DAY && !sameMail(o, x) && sameMatter(o, x) && !marks.some((m) => !m.amount && sameMail(m, x)))
+    .sort((a, b) => b.at - a.at)[0];
+}
+/** Was it told before that this one is over? A service that says it twice is heard once. */
+export const saidOver = (o: OverMark, since: number, marks: OverMark[]) => marks.some((m) => m.id !== o.id && !!m.was && m.at >= since && m.at <= o.at && sameMatter(m, o));
 
 /** Which open ones are over, and by which email: the first that settles each. */
 export function settled<T extends Watched>(open: T[], marks: OverMark[]): { x: T; by: OverMark }[] {
