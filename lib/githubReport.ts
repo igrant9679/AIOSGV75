@@ -5,7 +5,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { GitHubError, ghAccounts, ghAccountsKept, ghToken, graphql, rest } from "./github";
-import { docScore, docxText, extractWaiting } from "./githubDocs";
+import { docScore, docxText, extractWaiting, isOptional } from "./githubDocs";
 import { runClaudeText } from "./runners";
 import type { SyncCount } from "./workStepRules";
 import { replaceFileSync } from "./safeWrite";
@@ -38,6 +38,8 @@ export interface Waiting {
   /** 1 = do soon, 2 = this week, 3 = when you can */
   priority: 1 | 2 | 3;
   title: string;
+  /** all of it, when `title` had to be cut (an item of a status document) */
+  full?: string;
   detail?: string;
   url?: string;
   since?: string;
@@ -359,7 +361,9 @@ const MAX_TEXT = 80_000;
 
 /** The documents' steps as "waiting on you" lines of their repository. */
 function docWaiting(docs: DocInfo[]): Waiting[] {
-  return docs.flatMap((d) => [...d.waiting.filter((w) => w.direct).slice(0, 12), ...d.waiting.filter((w) => !w.direct).slice(0, 5)].map((w) => ({ kind: "doc" as const, priority: (w.direct ? 2 : 3) as 2 | 3, title: w.text, detail: `${d.path} · ${w.section}${d.updatedAt ? ` · updated ${d.updatedAt.slice(0, 10)}` : ""}`, url: d.url, since: d.updatedAt })));
+  // what the document calls optional comes after what it asks for, and has time
+  const now = (w: DocInfo["waiting"][number]) => w.direct && !isOptional(w.text);
+  return docs.flatMap((d) => [...d.waiting.filter((w) => w.direct).sort((a, b) => Number(now(b)) - Number(now(a))).slice(0, 12), ...d.waiting.filter((w) => !w.direct).slice(0, 5)].map((w) => ({ kind: "doc" as const, priority: (now(w) ? 2 : 3) as 2 | 3, title: w.text, ...(w.full ? { full: w.full } : {}), detail: `${d.path} · ${w.section}${d.updatedAt ? ` · updated ${d.updatedAt.slice(0, 10)}` : ""}`, url: d.url, since: d.updatedAt })));
 }
 
 /**

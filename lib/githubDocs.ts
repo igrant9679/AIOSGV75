@@ -127,6 +127,9 @@ export interface WaitingItem {
   direct: boolean;
 }
 
+/** The document itself calls it optional: a cell of its table row says so, or it begins with the word. Such an item has time (rule 351). */
+export const isOptional = (text: string): boolean => /^\W{0,2}optional\b/i.test(text) || text.split(" — ").slice(1).some((cell) => /^optional$/i.test(cell.trim()));
+
 /**
  * The items under "Waiting on you" / "For you to do" / "Next steps" style sections: bullets, numbered
  * items, unchecked boxes and table rows (not the header row, not rows marked done). A bold line

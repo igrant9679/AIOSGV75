@@ -1,11 +1,14 @@
 "use client";
 
 import { counted } from "@/lib/countWords";
+import { shortDay } from "@/lib/spendRules";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useProductName } from "./useNetSettings";
 import { motion } from "framer-motion";
 import Panel from "./ui/Panel";
 import EmptyState from "./ui/EmptyState";
+import FewFirst from "./ui/FewFirst";
+import PhoneFold from "./ui/PhoneFold";
 import Avatar from "./Avatar";
 import Markdown from "./Markdown";
 import { IconBook, IconSpark, IconPulse } from "./icons";
@@ -39,6 +42,8 @@ interface Payload {
   total: number;
   group: string;
   vaultOk: boolean;
+  /** computer name → the name you gave the machine */
+  labels?: Record<string, string>;
 }
 interface Analytics {
   totals: { exchanges: number; sessions: number; words: number; agents: number; machines: number; days: number; firstDate: string; lastDate: string };
@@ -53,6 +58,19 @@ interface Analytics {
 const inputCls =
   "w-full rounded-lg border border-line bg-panel-2 px-3 py-2.5 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-line-bright";
 const labelCls = "mb-1 block font-mono text-[10px] tracking-[0.14em] text-ink-faint";
+
+/** What came from an export of ChatGPT or Claude.ai is kept under the agent "History". */
+const agentName = (a: string): string => (a === "History" ? "Imported" : a);
+
+/** "Mon, Jan 4" this year, "Dec 18, 2026" before it. Only for what an answer brought: it asks which year it is. */
+const dayWords = (d: string): string => {
+  const at = new Date(`${d}T12:00:00`);
+  return Number.isNaN(at.getTime()) || at.getFullYear() === new Date().getFullYear() ? shortDay(d) : at.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+};
+
+/** The first results; the rest comes a page at a time (rule 351). */
+const FEW = 15;
+const STEP = 30;
 
 function relTime(date: string, time: string): string {
   const t = Date.parse(`${date}T${time}`);
@@ -145,6 +163,7 @@ export default function ConversationsSection() {
   }, [view, analytics]);
 
   const results = data?.results ?? [];
+  const machineName = (h: string) => data?.labels?.[h] ?? h;
   const totalLabel = useMemo(() => {
     if (!data) return "";
     const shown = results.length;
@@ -193,10 +212,12 @@ export default function ConversationsSection() {
 
       {view === "search" ? (
         <>
-          <Panel title="Search Conversations" right={<span className="font-mono text-[10px] text-ink-faint">across every agent · all machines</span>}>
+          <Panel title="Search Conversations" right={<span className="font-mono text-[10px] text-ink-faint">every agent, every machine</span>}>
             <div className="flex flex-col gap-3 p-5">
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search topics or keywords…  e.g. rust ownership, marketing plan" className={inputCls} autoFocus />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search topics or keywords" aria-label="Search every conversation" className={inputCls} />
 
+              <PhoneFold title="Filters" says={[agent && agentName(agent), host && machineName(host), group === "session" ? "by session" : ""].filter(Boolean).join(" · ") || "every agent and machine"}>
+              <div className="flex flex-col gap-3">
               {/* group toggle + summary model */}
               <div className="flex flex-wrap items-center gap-3">
                 <div className="flex items-center gap-1 rounded-lg border border-line p-1">
@@ -204,7 +225,7 @@ export default function ConversationsSection() {
                   <button className={seg(group === "session")} onClick={() => setGroup("session")}>Sessions</button>
                 </div>
                 <label className="flex items-center gap-2 font-mono text-[10px] tracking-[0.1em] text-ink-faint">
-                  SUMMARIES BY
+                  Summaries by
                   <select
                     value={summaryAgent}
                     onChange={(e) => pickSummaryAgent(e.target.value)}
@@ -221,28 +242,30 @@ export default function ConversationsSection() {
                 <div className="flex flex-col gap-2">
                   {data.facets.agents.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className={labelCls + " mb-0 mr-1"}>AGENT</span>
+                      <span className={labelCls + " mb-0 mr-1"}>Agent</span>
                       <button className={chip(agent === "")} onClick={() => setAgent("")}>all</button>
                       {data.facets.agents.map((f) => (
                         <button key={f.key} className={chip(agent === f.key)} onClick={() => setAgent(agent === f.key ? "" : f.key)}>
-                          {f.key} <span className="text-ink-faint">{f.count}</span>
+                          {agentName(f.key)} <span className="text-ink-faint">{f.count}</span>
                         </button>
                       ))}
                     </div>
                   )}
                   {data.facets.hosts.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className={labelCls + " mb-0 mr-1"}>MACHINE</span>
+                      <span className={labelCls + " mb-0 mr-1"}>Machine</span>
                       <button className={chip(host === "")} onClick={() => setHost("")}>all</button>
-                      {data.facets.hosts.map((f) => (
+                      {data.facets.hosts.filter((f) => f.key !== "imported" || host === "imported").map((f) => (
                         <button key={f.key} className={chip(host === f.key)} onClick={() => setHost(host === f.key ? "" : f.key)}>
-                          🖥 {f.key} <span className="text-ink-faint">{f.count}</span>
+                          {machineName(f.key)} <span className="text-ink-faint">{f.count}</span>
                         </button>
                       ))}
                     </div>
                   )}
                 </div>
               )}
+              </div>
+              </PhoneFold>
             </div>
           </Panel>
 
@@ -269,7 +292,8 @@ export default function ConversationsSection() {
                   hint={q.trim() ? `Nothing matches “${q}” — try fewer or different words.` : "Chat with any agent and the exchange is saved and searchable here."}
                 />
               )}
-              {results.map((r) => {
+              {!data && <p className="py-4 text-[12px] text-ink-faint">Looking…</p>}
+              <FewFirst key={`${q.trim()}|${agent}|${host}|${group}`} of={results} few={FEW} step={STEP} draw={(r) => {
                 const isOpen = open === r.id;
                 const obsidian = `obsidian://open?vault=${encodeURIComponent(VAULT_NAME)}&file=${encodeURIComponent(r.file)}`;
                 const busy = summing.includes(r.id);
@@ -280,41 +304,34 @@ export default function ConversationsSection() {
                       <div className="min-w-0 flex-1">
                         <p className="flex min-w-0 items-center gap-2">
                           <span className="truncate text-sm font-semibold text-ink">{highlight(r.title, q)}</span>
-                          {r.kind === "history" && (
-                            <span
-                              className="shrink-0 rounded bg-neon-violet/15 px-1.5 py-px font-mono text-[8.5px] tracking-[0.1em] text-neon-violet"
-                              title={`A topic distilled from your imported ChatGPT/Claude history — not a live ${product} chat.`}
-                            >
-                              IMPORTED
-                            </span>
-                          )}
                         </p>
                         {r.summary ? (
                           <p className="mt-0.5 line-clamp-1 text-[11px] italic leading-4 text-neon-violet">✦ {r.summary}</p>
                         ) : null}
                         <p className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-ink-dim">{highlight(r.snippet, q)}</p>
-                        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[9px] text-ink-faint">
-                          <span className={`font-semibold ${r.kind === "history" ? "text-neon-violet" : "text-neon-cyan"}`}>{r.agent}</span>
+                        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] text-ink-faint">
+                          {r.kind !== "history" && <span className="font-semibold text-neon-cyan">{r.agent}</span>}
                           {r.kind === "history" ? (
-                            <span>distilled {r.date}</span>
+                            <span title={`A topic distilled from your imported ChatGPT/Claude history, not a live ${product} chat.`}>imported {dayWords(r.date)}</span>
                           ) : (
                             <>
-                              <span>{r.date}{group === "session" && r.exchangeCount > 1 ? ` · ${r.time}–${r.lastTime}` : ` · ${r.time}`}</span>
+                              <span>{dayWords(r.date)}{group === "session" && r.exchangeCount > 1 ? ` · ${r.time}–${r.lastTime}` : ` · ${r.time}`}</span>
                               <span className="text-ink-dim">{relTime(r.date, r.lastTime)}</span>
-                              <span className={r.host ? "text-ink-dim" : ""}>🖥 {r.host || "unknown"}</span>
+                              {r.host && <span className="text-ink-dim">{machineName(r.host)}</span>}
                             </>
                           )}
                           {group === "session" && <span className="text-neon-cyan/80">{r.exchangeCount} exchange{r.exchangeCount === 1 ? "" : "s"}</span>}
                           {r.kind === "chat" && r.turns > 1 && <span>{r.turns} turns</span>}
                           <span>{counted(r.wordCount, "word")}</span>
                           {r.tags?.slice(0, 4).map((t) => (
-                            <span key={t} className="rounded bg-white/[0.06] px-1 py-px text-ink-dim">#{t}</span>
+                            <span key={t} className="rounded bg-white/[0.06] px-1 py-px text-ink-dim max-sm:hidden">#{t}</span>
                           ))}
                         </p>
                       </div>
                     </button>
                     {isOpen && (
                       <div className="border-t border-line p-4">
+                        {!!r.tags?.length && <p className="pb-2 text-[11px] text-ink-faint sm:hidden">{r.tags.slice(0, 4).map((t) => `#${t}`).join("  ")}</p>}
                         <div className="max-h-[28rem] overflow-y-auto pr-1">
                           <Markdown>{r.body}</Markdown>
                         </div>
@@ -327,18 +344,23 @@ export default function ConversationsSection() {
                               <IconSpark width={13} height={13} /> {busy ? "summarizing…" : "AI summary"}
                             </button>
                           )}
-                          <span className="font-mono text-[10px] text-ink-faint">{r.file}</span>
+                          <span className="min-w-0 break-all text-[11px] text-ink-faint">{r.file}</span>
                         </div>
                       </div>
                     )}
                   </div>
                 );
-              })}
+              }} />
+              {data && data.total > results.length && (
+                <p className="pt-1 text-[11.5px] text-ink-faint">
+                  {q.trim() ? `The best ${results.length} of ${data.total.toLocaleString()} are listed here. More words find fewer.` : `${results.length} of ${data.total.toLocaleString()} are listed here. Search to find the others.`}
+                </p>
+              )}
             </div>
           </Panel>
         </>
       ) : (
-        <AnalyticsView analytics={analytics} onTopic={(term) => { setView("search"); setQ(term); }} />
+        <AnalyticsView analytics={analytics} machineName={machineName} onTopic={(term) => { setView("search"); setQ(term); }} />
       )}
     </div>
   );
@@ -360,7 +382,7 @@ function Bars({ data, max, accent }: { data: { key: string; count: number; extra
   );
 }
 
-function AnalyticsView({ analytics, onTopic }: { analytics: Analytics | null; onTopic: (t: string) => void }) {
+function AnalyticsView({ analytics, machineName, onTopic }: { analytics: Analytics | null; machineName: (h: string) => string; onTopic: (t: string) => void }) {
   if (!analytics) return <Panel title="Analytics"><p className="p-8 text-center text-xs text-ink-faint">Crunching your conversation history…</p></Panel>;
   if (!analytics.vaultOk) return <Panel title="Analytics"><p className="p-8 text-center text-xs text-neon-rose">Vault not reachable.</p></Panel>;
   const { totals, byAgent, byMachine, byDay, topKeywords, records } = analytics;
@@ -420,13 +442,13 @@ function AnalyticsView({ analytics, onTopic }: { analytics: Analytics | null; on
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="By Agent" delay={0.1}>
           <div className="p-5">
-            <Bars data={byAgent.map((a) => ({ key: a.key, count: a.count, extra: `${a.words}w` }))} max={maxAgent} accent="var(--ac-cyan)" />
+            <Bars data={byAgent.map((a) => ({ key: agentName(a.key), count: a.count, extra: `${a.words}w` }))} max={maxAgent} accent="var(--ac-cyan)" />
           </div>
         </Panel>
         <Panel title="By Machine" delay={0.12}>
           <div className="p-5">
             {byMachine.length ? (
-              <Bars data={byMachine} max={Math.max(1, ...byMachine.map((m) => m.count))} accent="var(--ac-violet)" />
+              <Bars data={byMachine.map((m) => ({ ...m, key: machineName(m.key) }))} max={Math.max(1, ...byMachine.map((m) => m.count))} accent="var(--ac-violet)" />
             ) : (
               <p className="py-4 text-center text-xs text-ink-faint">No machine data.</p>
             )}

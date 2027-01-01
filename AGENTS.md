@@ -203,6 +203,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `workbenchRules.ts` (which folders are projects, what the Workbench opens on, how its parts stand; rule 347; its layout app/workbench.css),
   `agentListRules.ts` + `components/hub/BuiltinAgents.tsx` (the standing agents as a list), `components/ui/RemoveButton.tsx` (a bin that asks first); rule 348,
   `fleetSaysRules.ts` + `components/ui/folds.ts` (what each folded part of Fleet says about itself; rule 349), `FoldCard` in components/InboxParts.tsx (the Inbox's; rule 350),
+  `githubViewRules.ts` (the order, names and words of the GitHub page), `components/ui/PhoneFold.tsx`, `FewFirst`'s `step` (long lists; rule 351),
   `toolsLibrary.ts` + `toolRules.ts` (/tools), `modules.ts` + `moduleList.ts` (/modules, /levelup); rules 49–53,
   `codeOps.ts` + `codeApi.ts` + `codeChecks.ts` + `sessionLimits.ts` (the Workbench: diff, files, git, undo points, checks,
   limits; rules 80-83), `people.ts` (assistants: names and roles; rule 84), `terminal.ts` (rule 85),
@@ -6118,6 +6119,18 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - An Autopilot card shows three of its kept questions (`ASKS_FIRST`) and **Show all N**; several runs that are on are two lines each (`pilotBrief`) until pressed. An
       answer with a long word gets a whole row (`wideWords`). A brief that isn't written yet folds on a phone like a written one.
     Test: scripts/test-inbox-folds.mjs.
+351. **A list shows a screenful, newest or most urgent first, and says how many there are.** (2027-01-01. On a phone GitHub was 26,500 pixels tall,
+    Conversations 24,000 and Timeline 17,900, because each drew everything it had; now 4,300, 2,300 and 3,100.)
+    - `FewFirst` (components/ui/FewFirst.tsx) with `step` adds so many at each press ("Show 30 more of 135"). A number that only counts what is shown is
+      wrong: say the whole number beside it. `PhoneFold` (components/ui/PhoneFold.tsx): what a phone keeps in one line that opens, and a wide screen shows.
+    - GitHub: lib/githubViewRules.ts (pure) orders the repositories (needs attention, active, quiet; a group's name carries its count, not a badge a row),
+      names them without the account unless two share a name, and turns GitHub's event names into words. `splitWaiting` shortens what a status document says
+      to its first sentence; nothing is lost, the rest opens. What a document itself calls optional has time (`isOptional`, lib/githubDocs.ts).
+    - Conversations: one agent is one filter however its name was written; a machine goes by the name the owner gave it (`labels`); own chats come before
+      imported topics until something is searched; a title or snippet has no list marks, stars or [[links]] in it (`topicTitle`, `plainText`).
+    - Timeline: a session's row leads to its page. A session that was never asked anything (no message of anybody's, no name from the owner, not running) is
+      a short run like a program's (`neverAsked` in `isShort`, rule 336).
+    Test: scripts/test-long-lists.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

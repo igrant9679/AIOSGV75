@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 351, day: "2027-01-01", title: "GitHub, Conversations and Timeline fit a phone", say: "Each list starts with the newest or most urgent few and says how many more there are. On GitHub every repository is one row that opens, those that need attention first. Conversations has readable titles and your machines' own names, and a session on Timeline opens when you press it.", href: "/github" },
   { rule: 350, day: "2027-01-01", title: "A shorter Inbox on your phone", say: "What waits on you starts on the first screen. Notification settings and the list of alerts you were sent are one line each that says how they stand; a session's card shows three of its questions first, and an email's seldom used buttons are behind more.", href: "/inbox" },
   { rule: 349, day: "2027-01-01", title: "Fleet on one screen, each part in a line", say: "Your machines come first. Versions, accounts, backups and everything else stand below as one line each that says how it is, in amber when it needs you; press one to open it. What you do on the Email and Work pages is no longer counted as a request nobody sent.", href: "/fleet" },
   { rule: 348, day: "2027-01-01", title: "Your agents as a list, and bins that ask first", say: "Each standing agent is a row that says how it stands and what it waits for, those that need you first. On a phone the Board shows one column at a time, and the small bin of a goal, a task or a chat can be seen there and asks before it deletes.", href: "/agents" },

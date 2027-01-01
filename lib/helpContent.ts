@@ -403,7 +403,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
   "/timeline": {
     what: "Every AI action from every tool and computer, newest first.",
     useFor: ["\"What did my AIs do today?\"", "Finding a session by when it happened", "Seeing background runs (schedules, Mission Control's own agents)"],
-    tips: ["Filter by tool, computer, project and where it was started; search box at the top.", "The Sort menu changes the order; your choice is remembered."],
+    tips: ["Press a session's row to open it.", "Filter by tool, computer, project and where it was started; on a phone press **Filters** first.", "The Sort menu changes the order; your choice is remembered."],
     guide: ["second-brain"],
   },
   "/projects": {
@@ -450,7 +450,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     useFor: ["Seeing what happened across all your projects this week", "Finding reviews, failing checks, issues and to-dos that need you", "Reading each project's own status documents' “waiting on you” items in one list"],
     steps: [
       { title: "First time", items: ["In a normal PowerShell window (not one inside the Claude app) run `gh auth login --hostname github.com --git-protocol https --web` and approve in the browser.", "Run it again signed in to the browser as your other account.", "Come back here and press **Refresh**: a few minutes later the report appears."] },
-      { title: "Read it", items: ["**This period in your repositories**: the overview and your priorities.", "**Waiting on you**: everything that needs you, most urgent first; filter by kind.", "**Repositories**: one card each with its report; **details** shows commits, pull requests, issues and its status documents.", "**Your activity**: what your accounts did on GitHub."] },
+      { title: "Read it", items: ["**This period in your repositories**: the overview and your priorities.", "**Waiting on you**: everything that needs you, most urgent first; filter by kind, and press an item to read all of it.", "**Repositories**: one row each, those that need attention first; press it for its report. **details** shows commits, pull requests, issues and its status documents.", "**Your activity**: what your accounts did on GitHub."] },
     ],
     tips: ["Choose 7, 14 or 30 days and press Refresh.", "It refreshes by itself once a day on a computer where the GitHub CLI is signed in.", "The reports are written by Claude with every tool switched off; private repository details stay on this computer."],
     guide: ["github-dashboard"],
@@ -543,7 +543,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
   "/conversations": {
     what: "Search every chat you've had with every agent, on every computer.",
     useFor: ["\"What did Claude say about X last month?\"", "Seeing what you talk about most (Analytics tab)"],
-    tips: ["Filter with the agent and machine chips; *AI summary* writes a one-line summary of a result.", "Imported history shows with a violet IMPORTED badge."],
+    tips: ["Filter with the agent and machine chips; *AI summary* writes a one-line summary of a result.", "Your own chats come first; the topics from your ChatGPT and Claude exports have the chip **Imported**.", "Fifteen are shown at first. To find an old one, search instead of scrolling."],
     guide: ["conversations"],
   },
   "/missions": {

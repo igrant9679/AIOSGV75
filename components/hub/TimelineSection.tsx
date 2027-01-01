@@ -9,8 +9,20 @@ import { useSort } from "./SortControl";
 import { ACTIVITY_SORTS } from "./sorts";
 import { LAUNCH_SURFACE_META, LAUNCH_SURFACE_ORDER, type LaunchSurface } from "@/lib/launchSurface";
 import ShortRuns from "./ShortRuns";
+import FewFirst from "../ui/FewFirst";
+import PhoneFold from "../ui/PhoneFold";
+import { counted } from "@/lib/countWords";
+import { sessionHref } from "@/lib/sessionAddress";
+import { SESSION_KEY_RE } from "@/lib/sessionTools";
 import { useHub, SourcePill, StatusDot, ViaTag, HubError, IndexingNote, Chip, SOURCE_META, ago, clockTime, dayLabel, stamp, timesTitle } from "./common";
 
+
+/** A day's worth and a bit: the rest comes a page at a time (rule 351). */
+const FEW = 40;
+const STEP = 60;
+
+/** Where a row leads: its own page, else the session's (rule 343). */
+const hrefOf = (i: ActivityItem): string | undefined => i.href ?? (SESSION_KEY_RE.test(i.id) ? sessionHref(i.id) : undefined);
 
 /** Timeline — one stream of every AI action, filterable by tool, machine and project. */
 export default function TimelineSection() {
@@ -60,23 +72,26 @@ export default function TimelineSection() {
   const sort = useSort<ActivityItem>("timeline", ACTIVITY_SORTS);
   const timeOf = (i: ActivityItem) => (sort.option.time ? Number(sort.option.get(i)) || 0 : 0);
 
-  const groups = useMemo(() => {
-    const sorted = sort.apply(filtered).slice(0, 300);
-    // Time sorts keep the day headings (by that time); other sorts are one flat list.
-    if (!sort.option.time) return [{ day: `Sorted by ${sort.option.label.toLowerCase()}`, items: sorted }];
-    const out: { day: string; items: typeof filtered }[] = [];
-    for (const i of sorted) {
-      const t = Number(sort.option.get(i)) || 0;
-      const day = t ? dayLabel(t) : "No date";
-      if (out.at(-1)?.day !== day) out.push({ day, items: [] });
-      out.at(-1)!.items.push(i);
-    }
-    return out;
+  const sorted = useMemo(
+    () => sort.apply(filtered),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filtered, sort.option.id, sort.dir]);
+    [filtered, sort.option.id, sort.dir],
+  );
+  // Time sorts keep the day headings (by that time); other sorts are one flat list.
+  const headingOf = (i: ActivityItem) => (sort.option.time ? (timeOf(i) ? dayLabel(timeOf(i)) : "No date") : `Sorted by ${sort.option.label.toLowerCase()}`);
+
+  const labels = useMemo(() => new Map([...(hub?.machines ?? []).map((m) => [m.host, m.label || m.host] as const), ...(hub?.label ? [[hub.host, hub.label] as const] : [])]), [hub]);
+  const machineName = (h: string) => labels.get(h) ?? h;
+  const chosen = [
+    source === "all" ? "" : SOURCE_META[source].label,
+    host === "all" ? "" : host === "__retired" ? "Retired" : machineName(host),
+    via === "all" ? "" : LAUNCH_SURFACE_META[via].label,
+    project === "all" ? "" : project,
+  ].filter(Boolean);
 
   const waiting = (hub?.items ?? []).filter((i) => i.status === "waiting" || i.status === "running");
   const today = items.filter((i) => dayLabel(i.ts) === "Today");
+  const todaysProjects = new Set(today.map((i) => i.project).filter(Boolean)).size;
 
   return (
     <div className="flex flex-col gap-4">
@@ -86,10 +101,12 @@ export default function TimelineSection() {
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search all activity — titles, projects, agents"
+          placeholder="Search titles, projects and agents"
           aria-label="Search all activity"
           className="w-full rounded-lg border border-line bg-transparent px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-line-bright"
         />
+        <PhoneFold title="Filters" says={chosen.length ? chosen.join(" · ") : "every tool, machine and project"}>
+        <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="panel-title pr-1">Tool</span>
           <Chip active={source === "all"} onClick={() => setSource("all")}>All</Chip>
@@ -99,7 +116,7 @@ export default function TimelineSection() {
           <span className="panel-title pl-3 pr-1">Machine</span>
           <Chip active={host === "all"} onClick={() => setHost("all")}>All</Chip>
           {facets.hosts.map((h) => (
-            <Chip key={h} active={host === h} onClick={() => setHost(h)}>{h}</Chip>
+            <Chip key={h} active={host === h} onClick={() => setHost(h)}>{machineName(h)}</Chip>
           ))}
           {(hub?.items ?? []).some((i) => i.retired) && (
             <Chip active={host === "__retired"} onClick={() => setHost("__retired")} title="History from decommissioned machines">
@@ -127,81 +144,105 @@ export default function TimelineSection() {
             ))}
           </div>
         )}
+        </div>
+        </PhoneFold>
         {!q.trim() && <ShortRuns n={ownCount} open={showOwn} onToggle={() => setShowOwn((v) => !v)} className="-mx-1" />}
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Panel title={`Activity · ${filtered.length}`} right={sort.control}>
-          <div className="flex flex-col p-4">
+          <div className="flex flex-col p-4 pt-3">
+            {!hub && !error && <p className="text-[12px] text-ink-faint">Looking…</p>}
+            {today.length > 0 && (
+              <p className="text-[12px] text-ink-faint">
+                Today: {counted(today.length, "action")} with {counted(new Set(today.map((i) => i.source)).size, "tool")}
+                {todaysProjects ? `, on ${counted(todaysProjects, "project")}` : ""}
+              </p>
+            )}
             {hub && filtered.length === 0 && <EmptyState accent="cyan" title="No matches" hint="Try clearing a filter or the search box." />}
-            {groups.map((g) => (
-              <div key={g.day} className="pb-2">
-                <p className="panel-title pb-1 pt-2">{g.day}</p>
-                {g.items.map((i) => {
-                  const row = (
-                    <span className="flex items-center gap-3 border-b border-line py-2" title={i.startedAt ? timesTitle({ startedAt: i.startedAt, updatedAt: i.ts, lastOpenedAt: i.lastOpenedAt }) : undefined}>
-                      <span className="w-12 shrink-0 font-mono text-[10px] text-ink-faint">
-                        {sort.option.time ? (timeOf(i) ? clockTime(timeOf(i)) : "—") : new Date(i.ts).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
-                      </span>
-                      <SourcePill source={i.source} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-xs font-semibold text-ink">{i.title}</span>
-                        <span className="block truncate font-mono text-[10px] text-ink-faint">
-                          {[
-                            i.agent,
-                            i.project,
-                            i.host,
-                            i.detail,
-                            i.startedAt && i.startedAt < i.ts - 60_000 ? `started ${stamp(i.startedAt)}` : undefined,
-                            i.lastOpenedAt ? `opened ${ago(i.lastOpenedAt)} ago` : undefined,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </span>
-                      </span>
-                      <ViaTag via={i.via} />
-                      <StatusDot status={i.status} />
+            <FewFirst
+              key={`${source}|${host}|${project}|${via}|${q.trim()}|${sort.option.id}|${sort.dir}`}
+              of={sorted}
+              few={FEW}
+              step={STEP}
+              className="self-start pt-2"
+              draw={(i, n) => {
+                const heading = headingOf(i);
+                const first = n === 0 || headingOf(sorted[n - 1]) !== heading;
+                const href = hrefOf(i);
+                const row = (
+                  <span className="flex items-center gap-3 border-b border-line py-2" title={i.startedAt ? timesTitle({ startedAt: i.startedAt, updatedAt: i.ts, lastOpenedAt: i.lastOpenedAt }) : undefined}>
+                    <span className="w-10 shrink-0 text-[11px] tabular-nums text-ink-faint">
+                      {sort.option.time ? (timeOf(i) ? clockTime(timeOf(i)) : "—") : new Date(i.ts).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                     </span>
-                  );
-                  return i.href ? (
-                    <Link key={i.id} href={i.href} className="block transition-colors hover:bg-white/[0.03]">
-                      {row}
-                    </Link>
-                  ) : (
-                    <div key={i.id}>{row}</div>
-                  );
-                })}
-              </div>
-            ))}
+                    <SourcePill source={i.source} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12.5px] font-semibold text-ink">{i.title}</span>
+                      <span className="block truncate text-[11px] text-ink-faint">
+                        {[
+                          i.project,
+                          machineName(i.host),
+                          i.detail,
+                          i.startedAt && i.startedAt < i.ts - 60_000 ? `started ${stamp(i.startedAt)}` : undefined,
+                          i.lastOpenedAt ? `opened ${ago(i.lastOpenedAt)} ago` : undefined,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </span>
+                    <ViaTag via={i.via} />
+                    <StatusDot status={i.status} />
+                  </span>
+                );
+                return (
+                  <div key={i.id}>
+                    {first && <p className={`panel-title pb-1 ${n ? "pt-4" : "pt-2"}`}>{heading}</p>}
+                    {href ? (
+                      <Link href={href} className="block transition-colors hover:bg-white/[0.03]">
+                        {row}
+                      </Link>
+                    ) : (
+                      row
+                    )}
+                  </div>
+                );
+              }}
+            />
           </div>
         </Panel>
 
-        <div className="flex flex-col gap-4">
-          <Panel title="Open right now">
-            <div className="flex flex-col p-4">
+        {/* what runs or waits comes first on a phone: under the list nobody saw it */}
+        <div className="flex flex-col gap-4 max-xl:order-first">
+          <Panel title="Open right now" right={waiting.length ? <span className="text-[11px] text-ink-faint">{waiting.length}</span> : undefined}>
+            <div className="flex flex-col px-4 py-3">
+              {!hub && !error && <p className="text-[12px] text-ink-faint">Looking…</p>}
               {hub && waiting.length === 0 && <EmptyState accent="lime" title="Nothing open" compact />}
-              {waiting.slice(0, 8).map((i) => (
-                <div key={i.id} className="flex items-center gap-2 border-b border-line py-1.5 last:border-b-0">
-                  <StatusDot status={i.status} />
-                  <span className="min-w-0 flex-1 truncate text-xs text-ink">{i.title}</span>
-                  <ViaTag via={i.via} />
-                  <span className="font-mono text-[10px] text-ink-faint">{ago(i.ts)}</span>
-                </div>
-              ))}
-            </div>
-          </Panel>
-          <Panel title="Today">
-            <div className="grid grid-cols-3 gap-2 p-4 text-center">
-              {[
-                ["Actions", today.length],
-                ["Tools", new Set(today.map((i) => i.source)).size],
-                ["Projects", new Set(today.map((i) => i.project).filter(Boolean)).size],
-              ].map(([k, v]) => (
-                <div key={k as string} className="rounded-xl border border-line py-2">
-                  <p className="font-mono text-xl font-bold text-ink">{v}</p>
-                  <p className="panel-title">{k}</p>
-                </div>
-              ))}
+              <FewFirst
+                of={waiting}
+                few={5}
+                draw={(i) => {
+                  const href = hrefOf(i);
+                  const row = (
+                    <span className="flex min-h-[36px] items-center gap-2 py-1">
+                      <StatusDot status={i.status} />
+                      <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">{i.title}</span>
+                      <ViaTag via={i.via} />
+                      <span className="text-[11px] tabular-nums text-ink-faint">{ago(i.ts)}</span>
+                    </span>
+                  );
+                  return (
+                    <div key={i.id} className="border-b border-line last:border-b-0">
+                      {href ? (
+                        <Link href={href} className="block transition-colors hover:bg-white/[0.03]">
+                          {row}
+                        </Link>
+                      ) : (
+                        row
+                      )}
+                    </div>
+                  );
+                }}
+              />
             </div>
           </Panel>
         </div>

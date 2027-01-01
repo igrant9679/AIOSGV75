@@ -136,11 +136,6 @@ async function parseHistoryFile(file: string): Promise<Exchange[]> {
   let cur: { title: string; body: string[] } | null = null;
   let n = 0;
 
-  // Every note ends with an identically-titled "Durable facts about the owner"
-  // section, so 187 notes would yield 187 results with the same title. Suffix
-  // it with the note's run stamp to keep them tellable apart in a result list.
-  const stamp = file.replace(/^Imported History\s*/i, "").replace(/\.md$/i, "").trim();
-
   const flush = () => {
     if (!cur) return;
     // "Sources" is a bibliography, not knowledge — skip it.
@@ -151,7 +146,7 @@ async function parseHistoryFile(file: string): Promise<Exchange[]> {
     const text = cur.body.join("\n").trim();
     if (text) {
       const bullets = (text.match(/^\s*[-*]\s/gm) || []).length;
-      const title = /^durable facts/i.test(cur.title) ? `${cur.title} · ${stamp}` : cur.title;
+      const title = topicTitle(cur.title, text);
       out.push({
         id: `h:${file}#${n++}`,
         kind: "history",
@@ -200,15 +195,35 @@ export async function listExchanges(): Promise<Exchange[]> {
   return all.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
 }
 
+/**
+ * An imported topic's title without the note's own links ("— related: [[…]]"). Every note ends with the same "Durable facts about the owner":
+ * 187 results of one title, so such a one is named by its first fact.
+ */
+export function topicTitle(title: string, text: string): string {
+  const words = (s: string) => s.replace(/\[\[(?:[^|\]]*\|)?([^\]]+)\]\]/g, "$1").replace(/\*\*|`/g, "").replace(/\s+/g, " ").trim();
+  if (/^durable facts/i.test(title)) {
+    const fact = words((text.match(/^\s*[-*]\s+(.+)$/m)?.[1] ?? "").split(/(?<=[a-z)])[.;:]\s/)[0]).replace(/[.:]$/, "");
+    const cut = fact.length > 70 ? `${fact.slice(0, 70).replace(/\s+\S*$/, "")}…` : fact;
+    return cut ? `About you: ${cut}` : "About you";
+  }
+  return words(title.replace(/\s+[—–-]\s+(?:(?:related|see also)\b.*|\[\[[^\]]*\]\])$/i, "")) || words(title);
+}
+
 function facetsOf(items: Exchange[]): ConvoFacets {
+  // "Deepseek" and "deepseek" are one agent: older chats wrote the id, newer ones the name
   const tally = (key: (e: Exchange) => string) => {
-    const m = new Map<string, number>();
+    const m = new Map<string, { key: string; count: number }>();
     for (const e of items) {
       const k = key(e);
       if (!k) continue;
-      m.set(k, (m.get(k) ?? 0) + 1);
+      const one = m.get(k.toLowerCase());
+      if (one) {
+        one.count++;
+        if (/[A-Z]/.test(k) && !/[A-Z]/.test(one.key)) one.key = k; // the name rather than the id
+      }
+      else m.set(k.toLowerCase(), { key: k, count: 1 });
     }
-    return [...m.entries()].map(([key, count]) => ({ key, count })).sort((a, b) => b.count - a.count);
+    return [...m.values()].sort((a, b) => b.count - a.count);
   };
   return { agents: tally((e) => e.agent), hosts: tally((e) => e.host || "unknown"), dates: tally((e) => e.date) };
 }
@@ -218,7 +233,7 @@ function plainText(body: string): string {
   return body
     .split(/\r?\n/)
     .filter((l) => !/^#{1,6}\s/.test(l) && !/^---+$/.test(l) && !/^>\s/.test(l))
-    .map((l) => l.replace(/^\*\*[^*]+:\*\*\s*/, ""))
+    .map((l) => l.replace(/^\*\*[^*]+:\*\*\s*/, "").replace(/^\s*[-*•]\s+/, "").replace(/\*\*|`/g, "").replace(/\[\[(?:[^|\]]*\|)?([^\]]+)\]\]/g, "$1"))
     .join(" ")
     .replace(/\s+/g, " ")
     .trim();
@@ -323,8 +338,9 @@ export async function searchConversations(opts: {
   const exchanges = await listExchanges();
   const facets = facetsOf(exchanges); // facets over everything so counts are stable
   let ex = exchanges;
-  if (opts.agent) ex = ex.filter((e) => e.agent === opts.agent);
-  if (opts.host) ex = ex.filter((e) => (e.host || "unknown") === opts.host);
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  if (opts.agent) ex = ex.filter((e) => same(e.agent, opts.agent!));
+  if (opts.host) ex = ex.filter((e) => same(e.host || "unknown", opts.host!));
   if (opts.date) ex = ex.filter((e) => e.date === opts.date);
 
   const group = opts.group === "session" ? "session" : "exchange";
@@ -335,7 +351,8 @@ export async function searchConversations(opts: {
   if (terms.length === 0) {
     items = items
       .map((it) => ({ ...it, snippet: snippet(plainText(it.body), []) }))
-      .sort((a, b) => (b.date + b.lastTime).localeCompare(a.date + a.lastTime));
+      // your own chats first: an imported topic's date is the day it was written down, not when it was talked about
+      .sort((a, b) => Number(a.kind === "history") - Number(b.kind === "history") || (b.date + b.lastTime).localeCompare(a.date + a.lastTime));
   } else {
     const scored: SearchItem[] = [];
     for (const it of items) {
@@ -439,8 +456,8 @@ export async function conversationAnalytics(): Promise<ConvoAnalytics> {
 
   const facets = facetsOf(exchanges);
   const byAgentWords = new Map<string, number>();
-  for (const e of exchanges) byAgentWords.set(e.agent, (byAgentWords.get(e.agent) ?? 0) + e.wordCount);
-  const byAgent = facets.agents.map((a) => ({ key: a.key, count: a.count, words: byAgentWords.get(a.key) ?? 0 }));
+  for (const e of exchanges) byAgentWords.set(e.agent.toLowerCase(), (byAgentWords.get(e.agent.toLowerCase()) ?? 0) + e.wordCount);
+  const byAgent = facets.agents.map((a) => ({ key: a.key, count: a.count, words: byAgentWords.get(a.key.toLowerCase()) ?? 0 }));
 
   const byDayMap = new Map<string, number>();
   for (const e of exchanges) byDayMap.set(e.date, (byDayMap.get(e.date) ?? 0) + 1);

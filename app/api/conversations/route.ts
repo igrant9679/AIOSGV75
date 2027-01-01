@@ -1,11 +1,18 @@
 import { searchConversations, conversationsAvailable, summarizeIds } from "@/lib/conversations";
+import { clusterStatus, readRetired } from "@/lib/cluster";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
+/** computer name → the name the owner gave it, also of machines that are gone */
+async function machineLabels(): Promise<Record<string, string>> {
+  const [status, retired] = await Promise.all([clusterStatus().catch(() => null), readRetired().catch(() => ({}))]);
+  return Object.fromEntries([...Object.entries(retired).map(([h, r]) => [h, r.label || h]), ...(status?.nodes ?? []).map((n) => [n.host, n.label || n.host])]);
+}
+
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const [results, vaultOk] = await Promise.all([
+  const [results, vaultOk, labels] = await Promise.all([
     searchConversations({
       q: url.searchParams.get("q") ?? "",
       agent: url.searchParams.get("agent") ?? undefined,
@@ -14,8 +21,9 @@ export async function GET(request: Request) {
       group: url.searchParams.get("group") === "session" ? "session" : "exchange",
     }),
     conversationsAvailable(),
+    machineLabels(),
   ]);
-  return Response.json({ ...results, vaultOk });
+  return Response.json({ ...results, vaultOk, labels });
 }
 
 /** POST { ids, group, agent } — generate + cache one-line AI summaries. */

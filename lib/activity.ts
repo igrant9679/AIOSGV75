@@ -1,7 +1,7 @@
 import { sessionsSnapshot, type SessionSummary, type SubscriptionMeter } from "./sessions";
 import { launchSurface, type LaunchSurface } from "./launchSurface";
 import { mergeRemoteSessions, type RemoteMachine } from "./sessionShare";
-import { isRetired, readRetired } from "./cluster";
+import { isRetired, readConfig, readRetired } from "./cluster";
 import { listMissions } from "./missions";
 import { listOrchestrations, type Orchestration } from "./orchestrator";
 import { collectAttention, type AttentionItem } from "./attention";
@@ -57,6 +57,8 @@ export interface MemoryFact {
 
 export interface HubSnapshot {
   host: string;
+  /** the name the owner gave this machine; the others' stand in `machines` */
+  label?: string;
   generatedAt: number;
   items: ActivityItem[];
   sessions: SessionSummary[];
@@ -203,6 +205,7 @@ export async function hubSnapshot(): Promise<HubSnapshot> {
   items.sort((a, b) => b.ts - a.ts);
   return {
     host,
+    label: (await soft(readConfig(), null))?.label || host,
     generatedAt: Date.now(),
     items: newestOf(items, (i) => !!i.own, 500, 100),
     sessions: merged.sessions,

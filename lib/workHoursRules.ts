@@ -103,13 +103,21 @@ export const isVaultErrand = (s: { origin?: string; userTurns: number }, dir: st
   return !!dir && s.userTurns <= 1 && byProgram(s.origin) && flat(dir) === flat(vault);
 };
 
+type Shortish = Pick<WorkRow, "userTurns" | "origin" | "project"> & { cwd?: string; folder?: string; projectSource?: string; titleSource?: string; status?: string; indexing?: boolean };
+
+/**
+ * Nobody ever asked anything in it: an app's own side run, a window that was opened and closed, a chat a program only wrote its alerts into. Twenty
+ * of them stood on the Timeline as "Untitled session" (rule 351). Not one that is on right now, isn't read yet, or that the owner gave a name.
+ */
+export const neverAsked = (r: Shortish): boolean => r.userTurns === 0 && r.titleSource !== "user" && !r.indexing && r.status !== "running" && r.status !== "waiting";
+
 /**
  * One question without a project, asked by a program: mail being sorted, a note being written, a question in the Hub.
  * Three out of four rows of a week are such runs. Their time and prompts count; as sessions they'd hide the real ones.
  * A helper's own sessions are as well, however long they ran (rule 336). What the owner named or sorted never is.
  */
-export const isShort = (r: Pick<WorkRow, "userTurns" | "origin" | "project"> & { cwd?: string; folder?: string; projectSource?: string }): boolean =>
-  r.projectSource !== "user" && (isHelperFolder(r.cwd) || isHelperFolder(r.folder) || (r.userTurns <= 1 && (!r.project || r.project === "Unsorted") && byProgram(r.origin)));
+export const isShort = (r: Shortish): boolean =>
+  r.projectSource !== "user" && (isHelperFolder(r.cwd) || isHelperFolder(r.folder) || neverAsked(r) || (r.userTurns <= 1 && (!r.project || r.project === "Unsorted") && byProgram(r.origin)));
 
 export interface Spot {
   day: string;

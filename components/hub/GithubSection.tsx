@@ -1,7 +1,7 @@
 "use client";
 
 import { counted } from "@/lib/countWords";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import Panel from "../ui/Panel";
 import GlowTile from "../ui/GlowTile";
 import Markdown from "../Markdown";
@@ -10,6 +10,10 @@ import type { GithubProgress, GithubReport, RepoReport, Waiting, WaitingKind } f
 import { Chip, ago } from "./common";
 import { MiniBars } from "./Charts";
 import { SmallButton } from "./SessionPanel";
+import FewFirst from "../ui/FewFirst";
+import HowItWorks from "../ui/HowItWorks";
+import PhoneFold from "../ui/PhoneFold";
+import { STATE_WORDS, eventWords, groupOf, orderRepos, repoLine, repoNames, repoState, splitWaiting, waitingPlace } from "@/lib/githubViewRules";
 
 interface View {
   report: GithubReport | null;
@@ -80,17 +84,9 @@ export default function GithubSection() {
     <div className="flex flex-col gap-4">
       <Panel title="GitHub" right={rep ? <span className="font-mono text-[10px] text-ink-faint">updated {ago(ts(rep.generatedAt))} ago · last {rep.days} days</span> : undefined}>
         <div className="flex flex-col gap-3 p-4">
-          <div className="flex flex-wrap items-center gap-2 font-mono text-[10px]">
-            <span className="text-ink-faint">Accounts:</span>
-            {view?.signin.accounts.map((a) => (
-              <span key={a.login} className="rounded-md border px-2 py-0.5" style={{ borderColor: ACCENTS.lime.border, color: ACCENTS.lime.base }}>
-                ✓ {a.login}
-                {rep?.accounts.find((x) => x.login === a.login)?.repos !== undefined ? ` · ${counted(rep?.accounts.find((x) => x.login === a.login)?.repos ?? 0, "repository", "repositories")}` : ""}
-              </span>
-            ))}
+          <div className="flex flex-wrap items-center gap-2 text-[11px]">
             {view && !signedIn && <span style={{ color: ACCENTS.amber.base }}>not signed in: public repositories only</span>}
-            <span className="flex-1" />
-            <span className="text-ink-faint">Period:</span>
+            <span className="text-ink-faint">The last</span>
             {[7, 14, 30].map((d) => (
               <Chip key={d} active={days === d} onClick={() => setDays(d)}>
                 {d} days
@@ -120,16 +116,17 @@ export default function GithubSection() {
             </div>
           )}
           {!rep && view && !running && <p className="text-[11px] text-ink-faint">No report yet. Press Refresh to make the first one{signedIn ? "" : " (public repositories only until you sign in)"}.</p>}
-          {rep && (
-            <p className="text-[10px] leading-4 text-ink-faint">
-              {rep.repos.length} repositories ({rep.repos.filter((r) => r.private).length} private, {rep.repos.filter((r) => !r.private).length} public) · {rep.repos.filter((r) => r.summary).length} with a written report · collected in {Math.round(rep.tookMs / 1000)}s · reports written by Claude with no tools (it only reads the data shown here) · stored on this machine only
-              {rep.errors.length ? ` · ${rep.errors.length} problem${rep.errors.length === 1 ? "" : "s"} (see the end of the page)` : ""}
-            </p>
-          )}
+          {!view && !err && <p className="text-[12px] text-ink-faint">Looking…</p>}
         </div>
       </Panel>
 
       {rep && <Report rep={rep} />}
+      {rep && (
+        <p className="px-1 text-[11.5px] leading-5 text-ink-faint">
+          {counted(rep.repos.length, "repository", "repositories")} ({rep.repos.filter((r) => r.private).length} private, {rep.repos.filter((r) => !r.private).length} public)
+          {rep.accounts.length ? ` of ${rep.accounts.map((a) => `${a.login} (${a.ok ? a.repos : "couldn't be read"})`).join(" and ")}` : ""}, {rep.repos.filter((r) => r.summary).length} with a written report. Collected in {Math.round(rep.tookMs / 1000)} s and stored on this machine only. The reports are written by Claude with no tools: it only reads what is shown here.
+        </p>
+      )}
     </div>
   );
 }
@@ -155,6 +152,7 @@ function Report({ rep }: { rep: GithubReport }) {
     for (const w of rep.elsewhere) list.push({ ...w, repo: "elsewhere" });
     return list.sort((a, b) => a.priority - b.priority || ts(b.since) - ts(a.since));
   }, [rep]);
+  const names = useMemo(() => repoNames(rep.repos), [rep]);
   const active = rep.repos.filter((r) => r.commits.total > 0 || (r.activityCount ?? 0) > 0);
   // without a sign-in the repositories' own figures are unknown, not zero
   const unknown = rep.anonymous;
@@ -182,30 +180,36 @@ function Report({ rep }: { rep: GithubReport }) {
       {rep.overall ? (
         <Panel title="This period in your repositories">
           <div className="flex flex-col gap-3 p-5">
-            <p className="text-lg font-semibold leading-7 text-ink">{rep.overall.headline}</p>
-            <div className="text-sm leading-6 text-ink-dim">
-              <Markdown>{rep.overall.narrative}</Markdown>
-            </div>
+            <p className="text-base font-semibold leading-6 text-ink sm:text-lg sm:leading-7">{rep.overall.headline}</p>
             {rep.overall.priorities.length > 0 && (
               <div className="flex flex-col gap-1.5">
                 <p className="panel-title">Priorities</p>
                 <ol className="flex flex-col gap-1.5">
-                  {rep.overall.priorities.map((p, i) => (
-                    <li key={i} className="flex gap-2 text-[13px] leading-5">
-                      <span className="font-mono text-[11px] text-ink-faint">{i + 1}.</span>
-                      <span>
-                        <span className="font-mono text-[11px]" style={{ color: ACCENTS.violet.base }}>
-                          {p.repo}
-                        </span>{" "}
-                        <b className="text-ink">{p.action}</b> <span className="text-ink-dim">— {p.why}</span>
-                      </span>
-                    </li>
-                  ))}
+                  <FewFirst
+                    of={rep.overall.priorities}
+                    few={5}
+                    draw={(p, i) => (
+                      <li key={i} className="flex gap-2 text-[13px] leading-5">
+                        <span className="text-[11px] tabular-nums text-ink-faint">{i + 1}.</span>
+                        <span className="min-w-0">
+                          <span className="text-[11.5px]" style={{ color: ACCENTS.violet.base }}>
+                            {names.get(p.repo) ?? p.repo}
+                          </span>{" "}
+                          <b className="text-ink">{p.action}</b> <span className="text-ink-dim">— {p.why}</span>
+                        </span>
+                      </li>
+                    )}
+                  />
                 </ol>
               </div>
             )}
-            {rep.overall.quiet && <p className="text-[12px] italic text-ink-faint">{rep.overall.quiet}</p>}
-            <p className="font-mono text-[9px] text-ink-faint">written by {rep.overall.model} from the per-repository reports</p>
+            <PhoneFold title="What happened" says="the whole report">
+              <div className="text-sm leading-6 text-ink-dim">
+                <Markdown>{rep.overall.narrative}</Markdown>
+              </div>
+              {rep.overall.quiet && <p className="pt-2 text-[12px] italic text-ink-faint">{rep.overall.quiet}</p>}
+              <p className="pt-2 text-[11px] text-ink-faint">Written by {rep.overall.model} from the reports of each repository.</p>
+            </PhoneFold>
           </div>
         </Panel>
       ) : rep.overallError ? (
@@ -231,9 +235,9 @@ function Report({ rep }: { rep: GithubReport }) {
         </GlowTile>
       </div>
 
-      <WaitingPanel items={allWaiting} />
-      <RepoGrid rep={rep} />
-      <ActivityPanel rep={rep} />
+      <WaitingPanel items={allWaiting} names={names} />
+      <RepoGrid rep={rep} names={names} />
+      <ActivityPanel rep={rep} names={names} />
 
       {rep.errors.length > 0 && (
         <Panel title="Problems while collecting">
@@ -248,100 +252,146 @@ function Report({ rep }: { rep: GithubReport }) {
   );
 }
 
-function WaitingPanel({ items }: { items: (Waiting & { repo: string })[] }) {
+/** How many of a group stand there before the rest is asked for: all that is urgent, a handful of this week's, three of what has time. */
+const WAIT_FEW: Record<1 | 2 | 3, number> = { 1: 12, 2: 6, 3: 3 };
+const WAIT_STEP = 15;
+
+function WaitingPanel({ items, names }: { items: (Waiting & { repo: string })[]; names: Map<string, string> }) {
   const [kind, setKind] = useState<string>("");
-  const [more, setMore] = useState(false);
   const kinds = [...new Set(items.map((w) => w.kind))];
   const shown = items.filter((w) => !kind || w.kind === kind);
   return (
-    <Panel title="Waiting on you" right={<span className="font-mono text-[10px] text-ink-faint">{counted(items.length, "item")} across every repository</span>}>
+    <Panel title="Waiting on you" right={<span className="text-[11px] text-ink-faint">{counted(items.length, "item")}</span>}>
       <div className="flex flex-col gap-3 p-4">
-        <p className="text-[11px] leading-4 text-ink-faint">
-          From GitHub itself (reviews asked of you, your pull requests that need something, issues assigned to you or waiting for your reply, failing checks, security alerts) and from the “waiting on you”, “for you to do” and “next steps” sections of each repository&apos;s status documents.
-        </p>
-        <div className="flex flex-wrap gap-1.5">
-          <Chip active={!kind} onClick={() => setKind("")}>
-            all
-          </Chip>
-          {kinds.map((k) => (
-            <Chip key={k} active={kind === k} onClick={() => setKind(k)}>
-              {KIND_LABEL[k]} ({items.filter((w) => w.kind === k).length})
+        {kinds.length > 1 && (
+          <div className="flex flex-wrap gap-1.5">
+            <Chip active={!kind} onClick={() => setKind("")}>
+              all
             </Chip>
-          ))}
-        </div>
-        {shown.length === 0 && <p className="text-[12px] text-ink-faint">Nothing waiting on you.</p>}
+            {kinds.map((k) => (
+              <Chip key={k} active={kind === k} onClick={() => setKind(k)}>
+                {KIND_LABEL[k]} ({items.filter((w) => w.kind === k).length})
+              </Chip>
+            ))}
+          </div>
+        )}
+        {shown.length === 0 && <p className="text-[12px] text-ink-faint">Nothing is waiting on you.</p>}
         {([1, 2, 3] as const).map((p) => {
           const group = shown.filter((w) => w.priority === p);
           if (!group.length) return null;
-          const list = more ? group : group.slice(0, p === 1 ? 50 : 12);
           return (
             <div key={p} className="flex flex-col gap-1">
-              <p className="font-mono text-[10px] font-semibold" style={{ color: ACCENTS[PRIORITY[p].accent].base }}>
+              <p className="text-[11.5px] font-semibold" style={{ color: ACCENTS[PRIORITY[p].accent].base }}>
                 {PRIORITY[p].label} · {group.length}
               </p>
-              {list.map((w, i) => (
-                <div key={`${w.repo}-${i}`} className="flex items-start gap-2 rounded-lg border border-line px-2.5 py-1.5">
-                  <span className="mt-1 inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: ACCENTS[PRIORITY[p].accent].base }} />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[12px] leading-5 text-ink">
-                      {w.url ? (
-                        <a href={w.url} target="_blank" rel="noreferrer" className="hover:underline">
-                          {w.title}
-                        </a>
-                      ) : (
-                        w.title
-                      )}
-                    </p>
-                    <p className="font-mono text-[10px] text-ink-faint">
-                      <span style={{ color: ACCENTS.violet.base }}>{w.repo}</span> · {KIND_LABEL[w.kind]}
-                      {w.detail ? ` · ${w.detail}` : ""}
-                      {w.since ? ` · ${ago(ts(w.since))} ago` : ""}
-                    </p>
-                  </div>
-                </div>
-              ))}
-              {!more && group.length > list.length && (
-                <button type="button" onClick={() => setMore(true)} className="cursor-pointer self-start font-mono text-[10px] text-ink-faint underline">
-                  show all {group.length}
-                </button>
-              )}
+              <FewFirst key={kind} of={group} few={WAIT_FEW[p]} step={WAIT_STEP} draw={(w, i) => <WaitRow key={`${w.repo}-${i}`} w={w} name={names.get(w.repo) ?? w.repo} />} />
             </div>
           );
         })}
+        <HowItWorks>
+          <p>
+            From GitHub itself: reviews asked of you, your pull requests that need something, issues assigned to you or waiting for your reply, failing checks and security alerts. And from the “waiting on you”, “for you to do” and “next steps” parts of each repository&apos;s status documents; what such a document calls optional stands under When you can.
+          </p>
+        </HowItWorks>
       </div>
     </Panel>
   );
 }
 
-type RepoFilter = "all" | "attention" | "active" | "quiet" | "private" | "archived";
+/** One thing that waits, in two lines. What a status document says about it opens; what GitHub says leads there. */
+function WaitRow({ w, name }: { w: Waiting; name: string }) {
+  const [open, setOpen] = useState(false);
+  const doc = w.kind === "doc";
+  const { line, rest } = splitWaiting(doc ? (w.full ?? w.title) : w.title);
+  const dot = <span className="mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: ACCENTS[PRIORITY[w.priority].accent].base }} />;
+  const text = (
+    <span className="min-w-0 flex-1">
+      <span className={`block text-[12.5px] leading-5 text-ink ${open ? "" : "line-clamp-2"}`}>{doc ? line : w.title}</span>
+      <span className="block truncate text-[11px] text-ink-faint">
+        <span style={{ color: ACCENTS.violet.base }}>{name}</span>
+        {` · ${KIND_LABEL[w.kind]}`}
+        {!doc && w.detail ? ` · ${w.detail}` : ""}
+        {w.since ? ` · ${ago(ts(w.since))} ago` : ""}
+      </span>
+    </span>
+  );
+  const row = "flex w-full items-start gap-2 px-2.5 py-2 text-left transition-colors hover:bg-white/[0.03]";
+  if (!doc && w.url)
+    return (
+      <a href={w.url} target="_blank" rel="noreferrer" className={`${row} rounded-lg border border-line`}>
+        {dot}
+        {text}
+      </a>
+    );
+  return (
+    <div className="rounded-lg border border-line">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className={`${row} cursor-pointer`}>
+        {dot}
+        {text}
+        <span aria-hidden className={`pt-0.5 text-ink-faint transition-transform ${open ? "rotate-90" : ""}`}>›</span>
+      </button>
+      {open && (
+        <div className="flex flex-col gap-1.5 px-2.5 pb-2.5 pl-[26px] text-[12px] leading-5 text-ink-dim">
+          {rest && <p className="break-words">{rest}</p>}
+          <p className="break-words text-[11px] text-ink-faint">
+            {waitingPlace(w)}
+            {w.url && (
+              <>
+                {" "}
+                <a href={w.url} target="_blank" rel="noreferrer" className="whitespace-nowrap underline hover:text-ink">
+                  Open the document
+                </a>
+              </>
+            )}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
 
-function RepoGrid({ rep }: { rep: GithubReport }) {
+type RepoFilter = "all" | "attention" | "active" | "quiet" | "private" | "archived";
+const FILTER_LABEL: Record<RepoFilter, string> = { all: "All", attention: "Needs attention", active: "Active", quiet: "Quiet", private: "Private", archived: "Archived" };
+
+const REPO_FEW = 8;
+
+function RepoGrid({ rep, names }: { rep: GithubReport; names: Map<string, string> }) {
   const [filter, setFilter] = useState<RepoFilter>("all");
   const [q, setQ] = useState("");
-  const status = (r: RepoReport) => r.summary?.status ?? (r.waiting.some((w) => w.priority === 1) ? "attention" : r.commits.total || r.activityCount ? "active" : "quiet");
-  const list = rep.repos.filter((r) => {
-    if (q && !`${r.id} ${r.description ?? ""} ${r.language ?? ""}`.toLowerCase().includes(q.toLowerCase())) return false;
-    if (filter === "private") return r.private;
-    if (filter === "archived") return r.archived;
-    if (filter !== "all") return status(r) === filter && !r.archived;
-    return true;
-  });
-  const count = (f: RepoFilter) => rep.repos.filter((r) => (f === "private" ? r.private : f === "archived" ? r.archived : f === "all" ? true : status(r) === f && !r.archived)).length;
+  const fits = (r: RepoReport, f: RepoFilter) => (f === "private" ? r.private : f === "archived" ? r.archived : f === "all" ? true : repoState(r) === f && !r.archived);
+  const repos = useMemo(() => orderRepos(rep.repos), [rep]);
+  const needle = q.trim().toLowerCase();
+  const list = repos.filter((r) => fits(r, filter) && (!needle || `${r.id} ${r.description ?? ""} ${r.summary?.about ?? ""} ${r.language ?? ""}`.toLowerCase().includes(needle)));
+  const count = (f: RepoFilter) => repos.filter((r) => fits(r, f)).length;
   return (
-    <Panel title="Repositories" right={<span className="font-mono text-[10px] text-ink-faint">{list.length} shown</span>}>
+    <Panel title="Repositories" right={<span className="text-[11px] text-ink-faint">{list.length === repos.length ? repos.length : `${list.length} of ${repos.length}`}</span>}>
       <div className="flex flex-col gap-3 p-4">
         <div className="flex flex-wrap items-center gap-1.5">
-          {(["all", "attention", "active", "quiet", "private", "archived"] as RepoFilter[]).map((f) => (
-            <Chip key={f} active={filter === f} onClick={() => setFilter(f)}>
-              {f} ({count(f)})
-            </Chip>
-          ))}
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="find a repository" aria-label="Find a repository" className="ml-auto rounded-md border border-line bg-transparent px-2 py-1 font-mono text-[10px] text-ink outline-none" />
+          {(["all", "attention", "active", "quiet", "private", "archived"] as RepoFilter[])
+            .filter((f) => f === "all" || f === filter || count(f) > 0)
+            .map((f) => (
+              <Chip key={f} active={filter === f} onClick={() => setFilter(f)}>
+                {FILTER_LABEL[f]} ({count(f)})
+              </Chip>
+            ))}
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a repository" aria-label="Find a repository" className="ml-auto rounded-md border border-line bg-transparent px-2 py-1 text-[12px] text-ink outline-none max-sm:w-full" />
         </div>
-        <div className="grid gap-3 lg:grid-cols-2">
-          {list.map((r) => (
-            <RepoCard key={r.id} r={r} days={rep.days} status={status(r)} />
-          ))}
+        {list.length === 0 && <p className="text-[12px] text-ink-faint">{needle ? `No repository matches “${q.trim()}”.` : "No repository here."}</p>}
+        <div className="grid items-start gap-2 lg:grid-cols-2">
+          <FewFirst key={`${filter}|${needle}`} of={list} few={REPO_FEW} className="self-start lg:col-span-2" draw={(r, i) => {
+              const group = groupOf(r);
+              const first = i === 0 || groupOf(list[i - 1]) !== group;
+              return (
+                <Fragment key={r.id}>
+                  {first && (
+                    <p className={`text-[11.5px] font-semibold lg:col-span-2 ${i ? "pt-2" : ""}`} style={{ color: group === "archived" ? undefined : ACCENTS[STATUS[group]].base }}>
+                      {STATE_WORDS[group]} · {list.filter((x) => groupOf(x) === group).length}
+                    </p>
+                  )}
+                  <RepoCard r={r} days={rep.days} status={repoState(r)} name={names.get(r.id) ?? r.id} />
+                </Fragment>
+              );
+            }} />
         </div>
       </div>
     </Panel>
@@ -356,24 +406,40 @@ function Badge({ children, accent }: { children: string; accent?: Accent }) {
   );
 }
 
-function RepoCard({ r, days, status }: { r: RepoReport; days: number; status: string }) {
+/** A repository in two lines: its name, how it stands, and its figures. The written report and everything behind it open. */
+function RepoCard({ r, days, status, name }: { r: RepoReport; days: number; status: string; name: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="min-w-0 rounded-xl border border-line" style={{ borderLeft: `3px solid ${ACCENTS[STATUS[status] ?? "cyan"].base}` }}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex w-full cursor-pointer items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-white/[0.03]">
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13px] font-semibold text-ink">{name}</span>
+          <span className="line-clamp-2 text-[11.5px] leading-4 text-ink-faint">{repoLine(r, days)}</span>
+        </span>
+        <span className="shrink-0 whitespace-nowrap pt-0.5 text-[11px] tabular-nums text-ink-faint" title={r.pushedAt ? "last pushed" : undefined}>
+          {r.pushedAt ? `${ago(ts(r.pushedAt))} ago` : ""}
+        </span>
+        <span aria-hidden className={`text-ink-faint transition-transform ${open ? "rotate-90" : ""}`}>›</span>
+      </button>
+      {open && <RepoBody r={r} days={days} />}
+    </div>
+  );
+}
+
+function RepoBody({ r, days }: { r: RepoReport; days: number }) {
   const [open, setOpen] = useState(false);
   const ciAccent: Accent | undefined = r.ci === "SUCCESS" ? "lime" : r.ci === "FAILURE" || r.ci === "ERROR" ? "rose" : r.ci ? "amber" : undefined;
   const waitingText = r.summary?.waiting.length ? r.summary.waiting : r.waiting.map((w) => w.title);
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-line p-3" style={{ borderLeft: `3px solid ${ACCENTS[STATUS[status] ?? "cyan"].base}` }}>
+    <div className="flex flex-col gap-2 border-t border-line p-3">
       <div className="flex flex-wrap items-center gap-1.5">
-        <a href={r.url} target="_blank" rel="noreferrer" className="text-[13px] font-semibold text-ink hover:underline">
+        <a href={r.url} target="_blank" rel="noreferrer" className="break-all text-[12px] text-ink underline">
           {r.id}
         </a>
-        <Badge accent={STATUS[status]}>{status}</Badge>
         {r.private && <Badge>private</Badge>}
         {r.fork && <Badge>fork</Badge>}
-        {r.archived && <Badge>archived</Badge>}
         {r.relation !== "owner" && <Badge>{r.relation}</Badge>}
-        {r.language && <span className="font-mono text-[10px] text-ink-faint">{r.language}</span>}
-        <span className="flex-1" />
-        <span className="font-mono text-[10px] text-ink-faint">{r.pushedAt ? `pushed ${ago(ts(r.pushedAt))} ago` : ""}</span>
+        {r.language && <span className="text-[11px] text-ink-faint">{r.language}</span>}
       </div>
       {r.summary?.about ? <p className="text-[11px] italic text-ink-faint">{r.summary.about}</p> : r.description ? <p className="text-[11px] text-ink-faint">{r.description}</p> : null}
       {r.summary ? (
@@ -387,11 +453,15 @@ function RepoCard({ r, days, status }: { r: RepoReport; days: number; status: st
             Waiting on you
           </p>
           <ul className="mt-0.5 flex flex-col gap-0.5">
-            {waitingText.slice(0, 6).map((w, i) => (
-              <li key={i} className="text-[11.5px] leading-4 text-ink-dim">
-                · {w}
-              </li>
-            ))}
+            <FewFirst
+              of={waitingText}
+              few={6}
+              draw={(w, i) => (
+                <li key={i} className="text-[11.5px] leading-4 text-ink-dim">
+                  · {w}
+                </li>
+              )}
+            />
           </ul>
         </div>
       )}
@@ -532,51 +602,52 @@ function RepoDetails({ r }: { r: RepoReport }) {
   );
 }
 
-function ActivityPanel({ rep }: { rep: GithubReport }) {
+function ActivityPanel({ rep, names }: { rep: GithubReport; names: Map<string, string> }) {
   const [acct, setAcct] = useState("");
-  const [more, setMore] = useState(false);
   const accounts = [...new Set(rep.activity.map((a) => a.account))];
   const list = rep.activity.filter((a) => !acct || a.account === acct);
-  const byType = list.reduce<Record<string, number>>((m, a) => ((m[a.type] = (m[a.type] ?? 0) + 1), m), {});
   return (
-    <Panel title="Your activity" right={<span className="font-mono text-[10px] text-ink-faint">{counted(list.length, "event")} in {rep.days} days</span>}>
+    <Panel title="Your activity" right={<span className="text-[11px] text-ink-faint">{counted(list.length, "event")} in {rep.days} days</span>}>
       <div className="flex flex-col gap-3 p-4">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Chip active={!acct} onClick={() => setAcct("")}>
-            both accounts
-          </Chip>
-          {accounts.map((a) => (
-            <Chip key={a} active={acct === a} onClick={() => setAcct(a)}>
-              {a}
+        {accounts.length > 1 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Chip active={!acct} onClick={() => setAcct("")}>
+              {accounts.length === 2 ? "both accounts" : "all accounts"}
             </Chip>
-          ))}
-          <span className="font-mono text-[10px] text-ink-faint">
-            {Object.entries(byType)
-              .sort((a, b) => b[1] - a[1])
-              .map(([t, n]) => `${t} ${n}`)
-              .join(" · ")}
-          </span>
-        </div>
-        {list.length === 0 && <p className="text-[12px] text-ink-faint">No activity recorded by GitHub in this period.</p>}
-        <div className="flex flex-col">
-          {(more ? list : list.slice(0, 40)).map((a, i) => (
-            <div key={i} className="flex items-baseline gap-3 border-b border-line py-1 last:border-b-0">
-              <span className="w-12 shrink-0 font-mono text-[10px] text-ink-faint">{ago(ts(a.at))}</span>
-              <span className="w-44 shrink-0 truncate font-mono text-[10px]" style={{ color: ACCENTS.violet.base }}>
-                {a.repo}
-              </span>
-              <span className="min-w-0 flex-1 truncate text-[11.5px] text-ink-dim">
-                {accounts.length > 1 && <span className="font-mono text-[10px] text-ink-faint">{a.account} </span>}
-                {a.text}
-              </span>
-            </div>
-          ))}
-        </div>
-        {!more && list.length > 40 && (
-          <button type="button" onClick={() => setMore(true)} className="cursor-pointer self-start font-mono text-[10px] text-ink-faint underline">
-            show all {list.length}
-          </button>
+            {accounts.map((a) => (
+              <Chip key={a} active={acct === a} onClick={() => setAcct(a)}>
+                {a}
+              </Chip>
+            ))}
+          </div>
         )}
+        {list.length === 0 ? (
+          <p className="text-[12px] text-ink-faint">No activity recorded by GitHub in this period.</p>
+        ) : (
+          <p className="text-[11.5px] text-ink-faint">
+            {eventWords(list.map((a) => a.type))}
+          </p>
+        )}
+        <div className="flex flex-col">
+          <FewFirst
+            key={acct}
+            of={list}
+            few={10}
+            step={30}
+            draw={(a, i) => (
+              <div key={i} className="flex items-baseline gap-3 border-b border-line py-1.5 last:border-b-0">
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-2 text-[12px] leading-4 text-ink-dim">{a.text}</span>
+                  <span className="block truncate text-[11px] text-ink-faint">
+                    <span style={{ color: ACCENTS.violet.base }}>{names.get(a.repo) ?? a.repo}</span>
+                    {accounts.length > 1 && !acct ? ` · ${a.account}` : ""}
+                  </span>
+                </span>
+                <span className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-ink-faint">{ago(ts(a.at))}</span>
+              </div>
+            )}
+          />
+        </div>
       </div>
     </Panel>
   );

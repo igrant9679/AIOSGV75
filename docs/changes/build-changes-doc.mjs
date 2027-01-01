@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.53",
+  version: "6.54",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "GitHub, Conversations and Timeline fit a phone (1 Jan)",
+    intro: "These three pages drew everything they had: between twenty and thirty screens of scrolling on a phone. Each list now starts with the newest or most urgent few and says how many more there are (rule 351). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "GitHub: a row for each repository", date: "1 Jan", what: "Those that need attention come first, then the active ones, then the quiet ones. Press a row for its report and what waits on you there. What waits on you is shortened to its first sentence and opens to the rest, and what a document calls optional no longer stands between the things that are not." },
+      { name: "Conversations you can read", date: "1 Jan", what: "Titles and snippets no longer show list marks, stars and link signs, each agent has one filter instead of two, your machines have the names you gave them, and your own chats come before the topics from imported history." },
+      { name: "Timeline opens the session", date: "1 Jan", what: "Press a session's row and you are in its conversation. What is open right now stands first on a phone, the filters are one line there, and sessions nobody ever asked anything stand behind the line for short runs." },
+    ],
+  },
   {
     title: "A shorter Inbox on your phone (1 Jan)",
     intro: "Sixteen things that waited took fifteen screens of scrolling on a phone; now it is under nine, and the first of them stands on the first screen (rule 350). Built and tested on 1 January, not released yet.",
@@ -2310,6 +2319,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.54: GitHub, Conversations and Timeline show a screenful at a time; repositories as rows, readable titles, sessions that open from Timeline (rule 351)." },
   { date: "1 Jan 2027", change: "6.53: a shorter Inbox on a phone: settings and the alert list folded into a line, three questions first, seldom used buttons behind more (rule 350)." },
   { date: "1 Jan 2027", change: "6.52: Fleet opens with the machines, every other part is one line that says how it stands; no false warnings in Remote actions (rule 349)." },
   { date: "1 Jan 2027", change: "6.51: Standing agents as a list, delete buttons that show on a phone and ask first, the Board one column at a time there (rule 348)." },
