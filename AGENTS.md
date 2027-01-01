@@ -117,6 +117,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `sessionAddress.ts` + `threadStepsRules.ts` + `components/hub/SessionPage.tsx` + `ThreadEntries.tsx` + `useThread.ts` + `useEnd.ts` (a session's own
   page: its address, its steps folded, its conversation, and how it stays at the newest words; rule 343),
   `scheduleWeekRules.ts` + `components/hub/WeekAhead.tsx` (the seven days ahead on the Schedule page), `components/ui/HowItWorks.tsx`, `FewFirst.tsx` (rule 344),
+  `directRules.ts` + `directTurns.ts` + `codexFile.ts` + `codexWindow.ts` + `geminiChats.ts` + `geminiChatRules.ts` + `zcodeSessions.ts` + `zcodeRules.ts` + `components/hub/Followed.tsx` (sessions run
+  directly in Codex, Gemini CLI and ZCode; rule 361),
   `threadPartsRules.ts` (the session page's conversation: what is folded away is left out, and only its blocks that changed travel; rule 318),
   `runQuiet.ts` + `onPath.ts` + `computerName.ts` (another program is run, or looked for, without the server waiting for it; rule 295),
   `plainStart.ts` (a program that is given someone's words gets them exactly as they are, with no shell in between; rule 314),
@@ -6175,6 +6177,25 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       `.machine-colours` carry --m1..--m8), up to eight; a chart measures its width when it is drawn (`useWidth`), so it works in a part that opens later.
     - A tile that leads to a place on the same page (`href="#…"`) is the browser's own link: one of Next's fires no `hashchange`, and the part stays shut.
     Test: scripts/test-command-page.mjs.
+
+361. **A session the owner runs directly in another program is followed like one of Claude Code's.** (The owner, 2027-01-01: "Can you track/pull in sessions that I run, directly, on
+    ChatGPT (codex) on any of the fleet machines?", "I also run Gemini, and GLM jobs directly on these machines sometimes.") Codex's were listed, but without what they were doing, a message when they
+    asked something, their pictures, or a way into an open window; Gemini CLI's and ZCode's (GLM) not at all.
+    - READ ONLY from what each program keeps: Codex ~/.codex/sessions (lib/codexFile.ts), Gemini CLI ~/.gemini/tmp/<project>/chats (lib/geminiChats.ts; a diary of changes: `$set`, `$rewindTo`, a line
+      again = its newer version), ZCode ~/.zcode/cli/db/db.sqlite (lib/zcodeSessions.ts, opened read-only). Helpers' conversations are left out. Never touch what these programs own, nor their settings.
+    - `directStatus` (lib/directRules.ts) says what one is doing. Codex holds a lock file per open session (~/.codex/thread-writer-locks; Windows refuses to read a held one): `codexOpen()`. Without
+      a lock only time tells: 5 quiet minutes, 45 while a step has no result.
+    - A session in which Codex looks at pictures grows by a megabyte a minute, so everything reads it on (`overCodex`, rule 287); a packed one (.zst) rests and is read whole.
+    - `directTurnsTick` (every 30 s, lib/directTurns.ts) tells each ended turn once through `ingestHook`: a question, an offer, done, or stopped. Nothing that ended before following began, no background
+      runs, and not what Codex's own hook told (`toldByHook`: that message comes AFTER the turn's end; one from before is about the turn before). Gemini CLI writes a step down when it is over, so its turn counts
+      as ended after two quiet minutes (`unsure`).
+    - A message to a Codex session that a window has open goes INTO it with `codex queue --thread <id> --message=<text>` (lib/codexWindow.ts; Codex 0.148 on). `codex exec resume` beside an open window fails. One that is
+      closed goes on the ordinary way. Gemini CLI and ZCode read no messages: `answers: false` in lib/sessionTools.ts, `onlyFollowed()` is the refusal, `START_TOOL_IDS` are the tools work can be started in, and their
+      questions carry `onlyThere` (answered at that machine; the card has no box).
+    - Codex writes its steps as small programs: `inCode` in lib/stepWords.ts reads the step out of them. What a person said is `codexSaid`: the app puts files and browser pages before "## My request for Codex:".
+    - The shared memory gets them by the ordinary way: `turnsOf` (lib/sessionDigest.ts) and `scanDirect` (lib/sessionIndex.ts) feed the session notes, `textsOfDirect` the search.
+    - Chats on a website or a phone are on no machine: only ChatGPT's and Claude's come in, by their export (/import). The Sessions page says so under "What is followed".
+    Test: scripts/test-direct-sessions.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 
