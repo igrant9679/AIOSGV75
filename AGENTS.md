@@ -6076,6 +6076,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       two, from 1760 all three: app/workbench.css.
     - Here the session is drawn with `brief` (components/hub/SessionPanel.tsx): its title, **Full page**, **More** and a one-line box. What is changed
       there is changed for the Workbench only; a session's own page is rule 343.
+    - Whoever switches project starts clean: an open "Yes, discard", a mistake, the words above the notes. An answer that comes late is about the
+      project it was asked for (`onPage`), never the one on the page now. Two folders of one name say what tells them apart (`nameIn`).
     - Autopilot and Task copies are folded (FoldPanel, rule 333) unless something goes on there; what to test is three at a time.
     Test: scripts/test-workbench.mjs.
 

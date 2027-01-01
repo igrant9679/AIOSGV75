@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
 import { counted } from "@/lib/countWords";
-import { benchPlaces, changesStand, firstPlace, isReview, latelyIn, normFolder, placeName, saveStand, sessionStand, sessionsIn, type Stand } from "@/lib/workbenchRules";
+import { benchPlaces, changesStand, firstPlace, isReview, latelyIn, nameIn, normFolder, placeName, saveStand, sessionStand, sessionsIn, type Stand } from "@/lib/workbenchRules";
 import Panel from "../ui/Panel";
 import { HubError, ago, useHub } from "../hub/common";
 import { NewSessionPanel, SessionDetail, SmallButton, machineInfo, sessionsPost, useSessionJobs } from "../hub/SessionPanel";
@@ -105,6 +105,7 @@ export default function WorkbenchSection() {
       here: hub.host,
       label: (host) => (host === hub.host ? (projects?.label ?? "This machine") : (there(host)?.label ?? host)),
       away: (host) => host !== hub.host && Boolean(there(host)?.stale),
+      closed: (host) => host !== hub.host && there(host)?.acceptsReplies === "off",
     });
   }, [hub, projects, gone]);
 
@@ -134,9 +135,19 @@ export default function WorkbenchSection() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sel?.host, sel?.folder, hub?.host, places.length]);
   const pk = place ? placeKey(place) : "";
+  // the project on the page: an answer about another one (it came late, after a switch) is let go
+  const onPage = useRef(pk);
+  useEffect(() => {
+    onPage.current = pk;
+  }, [pk]);
 
   const pick = (host: string, folder: string) => {
     autoPick.current = false;
+    onPage.current = placeKey({ host, folder });
+    setDiscardAsk(null);
+    setStatusErr(null);
+    setDiffErr(null);
+    setOverall("");
     setRemoveAsk(false);
     setRemoveMsg(null);
     setSel({ host, folder });
@@ -203,9 +214,12 @@ export default function WorkbenchSection() {
   const loadStatus = useCallback(async () => {
     if (!place) return;
     try {
-      setStatus(await codeGet<CodeStatus>("status", place));
+      const st = await codeGet<CodeStatus>("status", place);
+      if (onPage.current !== pk) return;
+      setStatus(st);
       setStatusErr(null);
     } catch (e) {
+      if (onPage.current !== pk) return;
       const msg = (e as Error).message;
       // a deleted folder leaves the list; when the page chose it itself (the last place used here), it moves on
       // to the next project instead of opening on an error. A link or a pick of yours keeps the message.
@@ -240,7 +254,8 @@ export default function WorkbenchSection() {
   const loadChecks = useCallback(async () => {
     if (!place) return;
     try {
-      setChecks(await codeGet<ChecksView>("checks", place));
+      const c = await codeGet<ChecksView>("checks", place);
+      if (onPage.current === pk) setChecks(c);
     } catch {
       /* an older version on that machine, or it can't be reached */
     }
@@ -257,13 +272,17 @@ export default function WorkbenchSection() {
 
   // what the diff depends on: re-read it only when the files really changed
   const sig = status ? `${status.branch}|${status.last?.hash}|${status.files.map((f) => `${f.path}:${f.status}:${f.added}:${f.removed}`).join(",")}|${status.checkpoints[0]?.id}` : "";
+  const diffAsk = useRef(0);
   const loadDiff = useCallback(async () => {
+    const ask = ++diffAsk.current; // only the last one asked counts: another project, another undo point, another file
     if (!place || !status?.git) return setDiff(null);
     try {
-      setDiff(await codeGet<CodeDiff>("diff", place, { base, path: onlyPath || undefined }));
+      const d = await codeGet<CodeDiff>("diff", place, { base, path: onlyPath || undefined });
+      if (ask !== diffAsk.current) return;
+      setDiff(d);
       setDiffErr(null);
     } catch (e) {
-      setDiffErr((e as Error).message);
+      if (ask === diffAsk.current) setDiffErr((e as Error).message);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pk, base, onlyPath, status?.git]);
@@ -295,8 +314,10 @@ export default function WorkbenchSection() {
     if (!session || !notes.length) return;
     setSending(true);
     setSendMsg(null);
+    const from = pk;
     const e = await sendToSession(notesPrompt(notes, overall));
     setSending(false);
+    if (onPage.current !== from) return; // the notes on the page are another project's now
     if (e) return setSendMsg({ ok: false, text: e });
     setNotes([]);
     setOverall("");
@@ -309,12 +330,16 @@ export default function WorkbenchSection() {
   const discard = async (path: string) => {
     if (!place) return;
     setDiscardAsk(null);
+    const from = pk;
+    let said: { ok: boolean; text: string };
     try {
       const r = await codePost("discard", place, { path });
-      setSendMsg({ ok: true, text: r.reply ?? "Put back." });
+      said = { ok: true, text: r.reply ?? "Put back." };
     } catch (e) {
-      setSendMsg({ ok: false, text: (e as Error).message });
+      said = { ok: false, text: (e as Error).message };
     }
+    if (onPage.current !== from) return;
+    setSendMsg(said);
     void loadStatus();
   };
 
@@ -379,7 +404,7 @@ export default function WorkbenchSection() {
               <optgroup key={host} label={list[0].away ? `${list[0].label} (doesn't answer now)` : list[0].label} style={option}>
                 {list.slice(0, 60).map((p) => (
                   <option key={placeKey(p)} value={`${p.host}|${p.folder}`} style={option}>
-                    {p.name} · {p.working ? "at work now" : p.at ? `${ago(p.at)} ago` : "new"}
+                    {nameIn(list, p)} · {p.working ? "at work now" : p.at ? `${ago(p.at)} ago` : "new"}
                   </option>
                 ))}
               </optgroup>

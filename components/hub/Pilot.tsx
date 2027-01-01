@@ -548,7 +548,7 @@ export function PilotsOn({ pilots, onDone }: { pilots: PilotView[]; onDone: (m: 
 }
 
 /** On a session's own page: put it on Autopilot, or see how it is getting on and stop it. The owner's. */
-/** `beside`: it stands under the conversation itself, which shows what it does and what it wrote (rule 343). */
+/** `beside`: it stands under the conversation itself, which shows what it wrote (rule 343), and on a session's own page ("working") what it does now. */
 export function PilotBar({ sessionKey, onChanged, beside }: { sessionKey: string; onChanged: () => void; beside?: "working" | "resting" }) {
   const [p, setP] = useState<PilotView | null | undefined>(undefined);
   const page = Boolean(beside);

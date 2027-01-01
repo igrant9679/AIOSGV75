@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 registerHooks({ resolve: (s, c, next) => next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c) });
-const { benchPlaces, changesStand, firstPlace, isReview, latelyIn, notAProject, placeName, saveStand, sessionStand, sessionsIn } = await import("../lib/workbenchRules.ts");
+const { benchPlaces, changesStand, firstPlace, isReview, latelyIn, nameIn, notAProject, placeName, saveStand, sessionStand, sessionsIn } = await import("../lib/workbenchRules.ts");
 
 const h = 3600e3, now = Date.UTC(2027, 0, 1, 12);
 let n = 0;
@@ -50,11 +50,16 @@ const all = places([
   assert.equal(firstPlace(places([s("PC2", "C:\\Windows\\System32", 1)]), null).name, "System32", "better than nothing");
   assert.equal(firstPlace(places([s("PC9", "C:\\far", 1)]), null).name, "far");
   assert.equal(firstPlace([], null), null);
+  const shut = places([s("PC2", shop, 1), s("PC1", lab, 9)], { closed: (x) => x === "PC2" });
+  assert.equal(firstPlace(shut, { host: "PC2", folder: shop }).name, "lab", "not on a machine that lets no other one in");
+  assert.deepEqual(latelyIn(shut, 5).map((p) => p.say), ["lab"]);
   console.log("ok - where it opens");
 
   const two = places([s("PC1", shop, 1), s("PC2", shop, 2), s("PC1", lab, 3), s("PC9", "C:\\far", 0)], { made: [{ host: "PC1", folder: "C:\\Projects\\brand-new" }] });
   assert.deepEqual(latelyIn(two, 5).map((p) => p.say), ["garden-shop · Office PC", "garden-shop · Kitchen PC", "lab"], "two of one name say their machine; nobody has worked in a new one yet");
   assert.equal(latelyIn(two, 1)[0].say, "garden-shop");
+  const same = places([s("PC1", "D:\\new\\garden-shop", 1), s("PC1", "D:\\old\\garden-shop", 2), s("PC2", shop, 3)]);
+  assert.deepEqual(same.map((p) => nameIn(same, p)), ["garden-shop · in new · Office PC", "garden-shop · in old · Office PC", "garden-shop · Kitchen PC"], "two of one name on one machine say the folder they are in");
   console.log("ok - the few worked in lately");
 }
 {
@@ -75,5 +80,6 @@ const all = places([
   // a folder that can't be read doesn't look as if it were still being read, and an empty project isn't "all committed"
   assert.deepEqual([changesStand(null, true).say, saveStand(null, [], true).say, saveStand(f({ hasCommits: false, remote: undefined, upstream: undefined }), []).say, saveStand(f({ hasCommits: false, files: [{}] }), []).say], ["not read", "not read", "nothing yet", "1 to commit"]);
   assert.deepEqual([[null, []], [f({ git: false }), []], [f({ files: [{}], ahead: 2 }), ["test"]], [f({ files: [{}], ahead: 2 }), []], [f({ ahead: 2, behind: 1 }), []], [f({ behind: 1 }), []], [f({ upstream: undefined, onBase: false, aheadOfBase: 3 }), []], [f(), []], [f({ remote: undefined, upstream: undefined }), []], [f(), ["test", "build"]]].map(([x, bad]) => saveStand(x, bad).say), ["…", "no history", "a check fails", "1 to commit", "2 to push", "1 to pull", "3 to push", "all pushed", "all committed", "2 checks fail"]);
+  assert.deepEqual(saveStand(f({ upstream: undefined, ahead: undefined, behind: undefined }), []), { say: "not pushed yet", tone: "" }, "the main line of a repository that was never pushed isn't called safe");
   console.log("ok - how the session, the changes and the saving stand");
 }

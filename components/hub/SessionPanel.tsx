@@ -978,7 +978,7 @@ export function SessionDetail({
       <ThreadView s={s} t={t} page={Boolean(page)} brief={brief} local={m.local} level={m.level} machineLabel={m.label} onAnswer={setAnswer} onTap={s.tool === "claude" && (m.local || m.level !== "off") ? tapAnswer : undefined} />
       {now}
 
-      {(!me || me.role === "owner") && canPilot(s.key) && (m.local || m.level === "edit") && <PilotBar key={s.key} sessionKey={s.key} onChanged={reloadJobs} beside={page || brief ? (s.status === "running" ? "working" : "resting") : undefined} />}
+      {(!me || me.role === "owner") && canPilot(s.key) && (m.local || m.level === "edit") && <PilotBar key={s.key} sessionKey={s.key} onChanged={reloadJobs} beside={page ? (s.status === "running" ? "working" : "resting") : brief ? "resting" : undefined} />}
 
       {showJobs.map((j) => (
         <JobBubble key={j.id} job={j} onOpenSession={onOpenSession} knownKeys={knownKeys} />

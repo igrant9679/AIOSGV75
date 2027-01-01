@@ -43,6 +43,8 @@ export interface BenchPlace {
   other: boolean;
   /** its machine doesn't answer */
   away: boolean;
+  /** its machine answers no other one (its sharing is off): nothing there can be read from here */
+  closed?: boolean;
 }
 
 export const normFolder = (p: string): string => p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
@@ -80,6 +82,7 @@ export function benchPlaces(o: {
   here: string;
   label: (host: string) => string;
   away: (host: string) => boolean;
+  closed?: (host: string) => boolean;
 }): BenchPlace[] {
   const map = new Map<string, BenchPlace>();
   const at = (host: string, folder: string): BenchPlace | null => {
@@ -88,7 +91,7 @@ export function benchPlaces(o: {
     if (o.gone.has(k)) return null;
     const had = map.get(k);
     if (had) return had;
-    const p: BenchPlace = { host, label: o.label(host), folder, name: placeName(folder), local: host === o.here, at: 0, sessions: 0, working: false, other: true, away: o.away(host) };
+    const p: BenchPlace = { host, label: o.label(host), folder, name: placeName(folder), local: host === o.here, at: 0, sessions: 0, working: false, other: true, away: o.away(host), ...(o.closed?.(host) ? { closed: true } : {}) };
     map.set(k, p);
     return p;
   };
@@ -110,18 +113,25 @@ export function benchPlaces(o: {
 
 /**
  * Where the page opens when its address names nothing: the last place used in this browser, else the project somebody worked in last, on whichever
- * machine. Not a machine that is off (its files can't be read), and a folder that is no project only when there is nothing else.
+ * machine. Not a machine that is off or lets no other one in (its files can't be read), and a folder that is no project only when there is nothing else.
  */
 export function firstPlace(places: BenchPlace[], last: { host: string; folder: string } | null): BenchPlace | null {
-  const there = places.filter((p) => !p.away);
+  const there = places.filter((p) => !p.away && !p.closed);
   const kept = last && there.find((p) => p.host === last.host && normFolder(p.folder) === normFolder(last.folder));
   return kept || there.find((p) => !p.other) || there[0] || places[0] || null;
 }
 
-/** The few projects somebody works in lately, one press away; `name` says the machine too where two of them are called the same. */
+/** Its name, and where two of a list are called the same what tells them apart: the folder it is in, or its machine. */
+export function nameIn(list: BenchPlace[], p: BenchPlace): string {
+  const twins = list.filter((x) => x !== p && x.name.toLowerCase() === p.name.toLowerCase());
+  const inside = p.folder.split(/[\\/]/).filter(Boolean).at(-2);
+  return [p.name, ...(inside && twins.some((x) => x.host === p.host) ? [`in ${inside}`] : []), ...(twins.some((x) => x.host !== p.host) ? [p.label] : [])].join(" · ");
+}
+
+/** The few projects somebody works in lately, one press away. */
 export function latelyIn(places: BenchPlace[], n: number): (BenchPlace & { say: string })[] {
-  const few = places.filter((p) => !p.other && !p.away && p.at > 0).slice(0, n);
-  return few.map((p) => ({ ...p, say: few.some((x) => x !== p && x.name === p.name) ? `${p.name} · ${p.label}` : p.name }));
+  const few = places.filter((p) => !p.other && !p.away && !p.closed && p.at > 0).slice(0, n);
+  return few.map((p) => ({ ...p, say: nameIn(few, p) }));
 }
 
 /** This folder's sessions, newest first: the ones somebody works in, and the small runs of programs (rule 336). `first`: the one to open. */
@@ -173,6 +183,7 @@ export function saveStand(f: FolderStand | null, failing: string[], unread = fal
   if (f.files.length) return { say: `${f.files.length} to commit`, tone: "" };
   if (f.hasCommits === false) return { say: "nothing yet", tone: "" };
   if (f.remote && (f.ahead || (!f.upstream && !f.onBase && f.aheadOfBase))) return { say: `${f.ahead || f.aheadOfBase} to push`, tone: "" };
+  if (f.remote && !f.upstream && f.onBase) return { say: "not pushed yet", tone: "" };
   if (f.remote && f.behind) return { say: `${f.behind} to pull`, tone: "" };
   return { say: f.remote ? "all pushed" : "all committed", tone: "well" };
 }
