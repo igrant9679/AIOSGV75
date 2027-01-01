@@ -186,7 +186,7 @@ const SECTIONS = [
   },
   {
     title: "See how full each plan is (1 Jan)",
-    intro: "You work on subscriptions, so no run is charged: what runs out is the plan. Analytics said nothing about that and ended in empty charts. Two more pages took a lot of room for little (rule 340). Built and tested on 1 January, not released yet.",
+    intro: "You work on subscriptions, so no run is charged: what runs out is the plan. Analytics said nothing about that and ended in empty charts. Two more pages took a lot of room for little (rule 340). Built, tested and put live by Autopilot on 1 January (8e6df49).",
     items: [
       { name: "A ring for each login", date: "1 Jan", what: "**Analytics**, **How full your plans are**: how much of the week each Claude and ChatGPT login has used, when it starts again, and what it comes to at this pace. A mark shows how much of the week has passed. Amber means nearly full, or full before it starts again; red means full. A login used on several machines is one ring." },
       { name: "Charges apart", date: "1 Jan", what: "**Charged per run** has what agents on an API key cost. It is folded while nothing was charged, and opens by itself once something was. The empty charts are gone." },
