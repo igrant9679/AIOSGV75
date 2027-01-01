@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.39",
+  version: "6.40",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Two pages that lost your look (1 Jan)",
+    intro: "**Schedule** and **Analytics** came up in the old dark look, with the old menu, from the day after every update on (rule 337). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "Why it happened", date: "1 Jan", what: "These two pages had the day of the update written into them. When your clock said another day, the browser rebuilt the whole page and dropped your look on the way." },
+      { name: "What changed", date: "1 Jan", what: "Both pages now write their days in your browser. If any page ever has to be rebuilt again, your colours, fonts and menu stay." },
+      { name: "Checked on another day", date: "1 Jan", what: "All 61 pages were opened with the browser's clock 33 days ahead and in another time zone. None was rebuilt." },
+    ],
+  },
   {
     title: "Your sessions, not the machines' own (1 Jan)",
     intro: "Of 1,287 sessions in the list, about 440 were yours. The rest were small runs that programs start, such as an email being sorted or a note being written, and the watches of a memory plugin that was removed in December (rule 336). Built and tested on 1 January, not released yet.",
@@ -2166,6 +2175,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.40: Schedule and Analytics keep the chosen look on the days after an update (rule 337)." },
   { date: "1 Jan 2027", change: "6.39: Projects, Fleet, Timeline and Command count only the owner's sessions; the machines' small runs stand behind one line (rule 336)." },
   { date: "31 Dec 2026", change: "6.38: on the Email page each email shows one or two buttons and the rest behind more; what waits for a Yes stands near the top (rule 335)." },
   { date: "31 Dec 2026", change: "6.37: an alert that a later email calls solved leaves the Inbox by itself; several emails about one matter are one card that says what they say (rule 334)." },

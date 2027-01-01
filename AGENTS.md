@@ -92,7 +92,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `closeIdle.ts` + `claudeLoadRules.ts` (a machine slowed by Claude sessions: the Board's "Close the idle sessions", the owner's tap; rules 98, 118),
   `buildShare.ts` + `buildShareRules.ts` (rules 124, 240: a machine takes the finished build from one that runs it already),
   `rollout.ts` + `rolloutRules.ts` (rule 128: Update all as a staged rollout, the biggest machine first),
-  components/hub/ShortRuns.tsx (the line that says how many small runs a list leaves out; rule 336), `workHoursRules.ts` (in which hours each session was at work, and what the fleet did: days, machines, projects, hours; rule 331; the page part is
+  components/useKeptLook.ts (the look stays when a page is drawn again; rule 337), components/hub/ShortRuns.tsx (the line that says how many small runs a list leaves out; rule 336), `workHoursRules.ts` (in which hours each session was at work, and what the fleet did: days, machines, projects, hours; rule 331; the page part is
   `components/FleetWork.tsx`),
   components/hub/MailRow.tsx (a row of the Email page; rule 335), `mailMatterRules.ts` (which emails are about one matter, and what settles what; rule 334),
   `mailNameRules.ts` (emails whose sender couldn't be read, and how their rows get it back; rule 330),
@@ -5923,6 +5923,16 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - "Waiting on you" on Command is the Inbox's own number (`useWaiting`), the same one the menu shows. Never count it a second way.
     - Command opens with Health, the four numbers, what needs the owner and what runs. Fleet pause, pressed once a month, is the last panel (rule 333).
     Tests: scripts/test-own-runs.mjs.
+337. **A page drawn yesterday holds today.** (2027-01-01: Schedule and Analytics stood in the old dark look with the old menu from the day after
+    every update on.)
+    - Pages are drawn once, when the version is built. What a component writes before its first effect is what that day, time zone and hour gave.
+      One word that differs makes React throw the page away and draw it again, and <html> then loses what the boot script put there.
+    - So a day, a time or a weekday is written only once the page is in a browser: state that starts at 0 and is set in an effect, or after the
+      first answer. Never `useState(() => Date.now())` for something that is shown.
+    - `useKeptLook` (in components/Shell.tsx) puts the look back before anything is painted, should it happen all the same.
+    - `node scripts/next-day.mjs http://127.0.0.1:3100` opens every page of a built Daedalus 33 days later in another time zone and names the ones
+      that are drawn again. Run it after a change to what a page shows first.
+    Tests: scripts/test-kept-look.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

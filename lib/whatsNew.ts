@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 337, day: "2027-01-01", title: "Schedule and Analytics keep your look", say: "From the day after an update these two pages came up dark, with the old menu. They now look like every other page, on any day.", href: "/schedule" },
   { rule: 336, day: "2027-01-01", title: "Projects and Fleet count only your sessions", say: "Small runs that programs start, like sorting an email, stand behind one line that says how many there were. On Command, Waiting on you is now the same number as your Inbox.", href: "/projects" },
   { rule: 335, day: "2027-01-01", title: "The Email page fits your phone", say: "Each email shows the one or two buttons it is there for, and the rest sits behind more. What waits for your Yes stands near the top, empty lists are gone, and a payment’s day is written in words.", href: "/mail" },
   { rule: 334, day: "2027-01-01", title: "Solved alerts leave your Inbox", say: "When a later email says that a website works again, or a receipt shows that a failed payment went through, the alert leaves your lists by itself and your phone hears that it is solved. Several emails about one matter are one card, and it says what they say.", href: "/mail" },

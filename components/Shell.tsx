@@ -4,6 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { MotionConfig } from "framer-motion";
 import { useAppearance } from "./useAppearance";
+import { useKeptLook } from "./useKeptLook";
 import { ACCENTS, ROUTE_ACCENTS, type Accent } from "@/lib/accents";
 import { MissionProvider, useMission } from "./store";
 import Header from "./Header";
@@ -103,6 +104,7 @@ function DeckFrame({ children }: { children: ReactNode }) {
 }
 
 export default function Shell({ children }: { children: ReactNode }) {
+  useKeptLook();
   // Animation setting also governs framer-motion: "reduced"/"none" skip
   // transform animations (fades remain), alongside the CSS rules in globals.css.
   const { appearance } = useAppearance();

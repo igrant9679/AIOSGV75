@@ -159,7 +159,7 @@ export default function AnalyticsSection() {
       const start = Date.now() - i * DAY;
       const key = dayKey(start);
       const dayEntries = entries.filter((e) => dayKey(e.ts) === key && e.ts > Date.now() - 15 * DAY);
-      days.push({ label: key, runs: dayEntries.length, spend: dayEntries.reduce((s, e) => s + (e.costUsd ?? 0), 0) });
+      days.push({ label: loaded ? key : "", runs: dayEntries.length, spend: dayEntries.reduce((s, e) => s + (e.costUsd ?? 0), 0) });
     }
 
     // Month-end projection: month-to-date actuals + last-7-day daily pace for
@@ -174,7 +174,7 @@ export default function AnalyticsSection() {
     const projMonthEnd = mtdSpend + avg7 * Math.max(0, daysInMonth - nowD.getDate());
 
     return { spend, spendToday, tokensOut, avgMs, runs: entries.length, agentRows, days, avg7, projMonthEnd };
-  }, [entries, isBilledAgent]);
+  }, [entries, isBilledAgent, loaded]); // no day before the first answer: the page was drawn on the day it was built (rule 337)
 
   const maxAgentRuns = Math.max(...stats.agentRows.map((r) => r.runs), 1);
 

@@ -64,7 +64,7 @@ export default function ScheduleSection() {
   const [storedView, setStoredView] = useState(false);
   const [err, setErr] = useState("");
   const [watchers, setWatchers] = useState<Watcher[]>([]);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(0); // 0 until the page is in a browser: it was drawn on the day it was built (rule 337)
   const here = storedView && view.stored.length > 0;
   const schedules = here ? view.stored : view.list;
   const sendTo = here ? undefined : view.on?.host;
@@ -80,6 +80,7 @@ export default function ScheduleSection() {
   }, []);
 
   useEffect(() => {
+    setNow(Date.now());
     load();
     const t = setInterval(load, 15_000);
     const clock = setInterval(() => setNow(Date.now()), 20_000);
@@ -350,7 +351,7 @@ export default function ScheduleSection() {
 
       <Panel title="Cron Timeline · next 7 days" delay={0.34}>
         <div className="flex flex-col gap-2 p-4">
-          {Array.from({ length: 7 }, (_, i) => {
+          {Array.from({ length: now ? 7 : 0 }, (_, i) => {
             const d = new Date(now + i * 86_400_000);
             const todays = enabled.filter((s) => firesOn(s, i));
             const dayPct = ((d.getHours() * 60 + d.getMinutes()) / 1440) * 100;
