@@ -17,8 +17,8 @@ const ROUND = 2 * Math.PI * R;
 const told = (a: AccountUsage) => a.status === "limited" || a.usedPercent !== undefined;
 const isFree = (a: AccountUsage) => !a.known && !!a.plan?.startsWith("free");
 const toolName = (a: AccountUsage) => (a.tool === "codex" ? "ChatGPT" : SOURCE_META[a.tool]?.label ?? a.tool);
-/** A Claude login is called by its plan's name when nobody named it. */
-const planWords = (a: AccountUsage) => [toolName(a), a.plan].filter((w, i, all) => w && w !== a.label && all.indexOf(w) === i).join(" · ");
+/** The tool and the plan, as far as the login's own name doesn't say them already ("Claude Max 20x"). */
+const planWords = (a: AccountUsage) => [toolName(a), a.plan].filter((w) => w && !a.label.toLowerCase().includes(w.toLowerCase())).join(" · ");
 
 export default function PlanRings({ delay = 0 }: { delay?: number }) {
   const { hub, error } = useHub(60_000);

@@ -127,7 +127,8 @@ export function accountUsage(machines: UsageMachine[], now = Date.now()): Accoun
       .sort((a, b) => b.at - a.at)
       .filter((w, i, all) => all.findIndex((y) => y.label === w.label) === i);
     const running = readings.filter((w) => w.resetsAt === undefined || w.resetsAt >= now);
-    const top = [...running].sort((a, b) => b.used - a.used)[0] ?? readings[0];
+    // equally full: the longer period says more ("0% of the week", not of these five hours)
+    const top = [...running].sort((a, b) => b.used - a.used || (windowMinutes(b.label) ?? 0) - (windowMinutes(a.label) ?? 0))[0] ?? readings[0];
     const reset = !!top && !running.length;
     const usedPercent = top ? (reset ? 0 : top.used) : undefined;
     const limited = g.filter((x) => limitedNow(x.m, now)).sort((a, b) => (b.m.resetsAt ?? 0) - (a.m.resetsAt ?? 0))[0];

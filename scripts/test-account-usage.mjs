@@ -38,6 +38,8 @@ t("rule 340: every limit of the plan, the fullest first; how much of a period ha
   const a = accountUsage([machine("raider", [meter({ tool: "codex", account: "c1", status: "ok", windows: [w("5h window", 60, NOW - 9 * H, NOW - 4 * H), w("weekly", 9, NOW - H, NOW + 84 * H)] })])], NOW)[0];
   assert.deepEqual(a.windows, [{ label: "weekly", used: 9, resetsAt: NOW + 84 * H }, { label: "5h window", used: 0 }], "the five hours are over: nothing of the new ones is used");
   assert.equal(a.windowLabel, "weekly");
+  const unused = accountUsage([machine("raider", [meter({ tool: "codex", account: "c1", status: "ok", windows: [w("5h window", 0, NOW - 60_000, NOW + 4 * H), w("weekly", 0, NOW - 60_000, NOW + 160 * H)] })])], NOW)[0];
+  assert.equal(unused.windowLabel, "weekly", "nothing used: the longer period is shown");
   assert.equal(windowGone("weekly", NOW + 84 * H, NOW), 0.5);
   assert.equal(windowGone("weekly", undefined, NOW), undefined);
   assert.equal(windowGone("weekly", NOW - H, NOW), undefined, "over");
