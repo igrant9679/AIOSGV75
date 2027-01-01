@@ -91,8 +91,8 @@ export default function EnvironmentsSection() {
         </Panel>
       )}
 
-      {/* set up once: open only while there is no other network yet */}
-      <FoldPanel key={v && v.envs.length < 2 ? "first" : "more"} title="Add or look after a network" start={!!v && v.envs.length < 2} says="its key, its alerts, how often it reports">
+      {/* set up once: open only while there is no other network yet. Decided at the first answer: adding the first one shows its key in here, once */}
+      <FoldPanel key={v ? "asked" : "asking"} title="Add or look after a network" start={!!v && v.envs.length < 2} says="its key, its alerts, how often it reports">
         <div className="flex flex-col gap-3 p-4 text-[12px] text-ink-dim">
           <p className="max-w-3xl leading-relaxed">
             A network you manage from here runs its own copy of the app with its own vault, data and settings. Its machines connect to your web front with a key made below, so you can open its
