@@ -126,7 +126,7 @@ function Asked({ item, canAct, owner, onDone, view, onClose, slim }: { item: Boa
   const whole = view ?? own;
   const said = whole && whole !== "asking" ? whole.said : undefined;
   // the notice about a refused step is none of its own words (rule 284)
-  const more = !!said && (item.stopped === true || saysMore(said.text, item.detail));
+  const more = !!said && (item.stopped === true || item.onlyThere === true || saysMore(said.text, item.detail));
   const [reply, setReply, cameBack] = useWords(`card:${item.id}`);
   const offer = isOffer(item);
   // an offer whose words are the owner's to send (they delete, pay or write to people): no button, they go in the box first (rule 263)
@@ -243,7 +243,7 @@ function Asked({ item, canAct, owner, onDone, view, onClose, slim }: { item: Boa
         </p>
       )}
       {!offer && item.detail && !(more && endsAsking(said!.text, item.detail)) && <p className={`whitespace-pre-wrap break-words leading-relaxed ${said ? "mt-3 text-[14px] font-medium text-ink" : "mt-1 text-[13px] text-ink-dim"}`}>{item.detail}</p>}
-      {(question || (item.stopped && item.sessionKey)) && !view && !said && (
+      {(question || ((item.stopped || item.onlyThere) && item.sessionKey)) && !view && !said && (
         <button type="button" disabled={own === "asking"} onClick={() => void readWhole()} className="mr-5 mt-1 min-h-[36px] cursor-pointer text-[12px] text-ink underline disabled:cursor-default disabled:no-underline disabled:opacity-60">
           {own === "asking" ? "Reading…" : own ? "Try to read its whole message again" : "Read its whole message"}
         </button>
@@ -269,8 +269,8 @@ function Asked({ item, canAct, owner, onDone, view, onClose, slim }: { item: Boa
       )}
       {item.windowOnly && (
         <p className="mt-2 rounded-lg border border-line px-3 py-2 text-[12px] leading-relaxed text-ink-dim">
-          {item.stopped ? "The question stands in that window" : "It stopped in the middle of its turn, so this one is answered in the session's own window"}
-          {item.machine ? ` on ${item.machine}` : ""}. A message sent from here would only arrive afterwards.
+          {item.onlyThere ? "Its program takes no messages from outside, so this one is answered in its own window" : item.stopped ? "The question stands in that window" : "It stopped in the middle of its turn, so this one is answered in the session's own window"}
+          {item.machine ? ` on ${item.machine}` : ""}.{item.onlyThere ? "" : " A message sent from here would only arrive afterwards."}
         </p>
       )}
       {question && open && canAct && !answerOnly && item.kindLabel !== ASK_LABEL.check && (

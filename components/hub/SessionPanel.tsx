@@ -37,7 +37,7 @@ import Link from "next/link";
 import { useEnd } from "./useEnd";
 import { sessionHref } from "@/lib/sessionAddress";
 import { ConversationView } from "./Conversation";
-import { SESSION_TOOLS, SESSION_TOOL_IDS, isSessionTool, resumeCommand, toolLabel, toolRunsOn, toolShort, type SessionTool } from "@/lib/sessionTools";
+import { SESSION_TOOLS, START_TOOL_IDS, asSessionTool, onlyFollowed, resumeCommand, toolLabel, toolRunsOn, toolShort, type SessionTool } from "@/lib/sessionTools";
 import WriteBox, { CameBack } from "@/components/ui/WriteBox";
 import { afterSent } from "@/lib/keptWords";
 import { useWords } from "@/components/ui/useWords";
@@ -101,7 +101,7 @@ export function useSessionJobs() {
  * that machine's agents and Bots only; without, every one any machine has.
  */
 export function toolChoices(hub: HubSnapshot | null, host?: string): { value: string; label: string }[] {
-  const base = SESSION_TOOL_IDS.filter((t) => t !== "acp").map((t) => ({ value: t as string, label: toolLabel(t) }));
+  const base = START_TOOL_IDS.filter((t) => t !== "acp").map((t) => ({ value: t as string, label: toolLabel(t) }));
   const lists = !hub ? [] : host ? [host === hub.host ? (hub.acpAgents ?? []) : (hub.machines.find((m) => m.host === host)?.acpAgents ?? [])] : [hub.acpAgents ?? [], ...hub.machines.map((m) => m.acpAgents ?? [])];
   const seen = new Set<string>();
   const agents: { value: string; label: string }[] = [];
@@ -116,7 +116,7 @@ export function toolChoices(hub: HubSnapshot | null, host?: string): { value: st
 export function parseToolChoice(v: string): { tool: SessionTool; agent?: string; bot?: string } {
   if (v.startsWith("acp:")) return { tool: "acp", agent: v.slice(4) };
   if (v.startsWith("hermes:")) return { tool: "hermes", bot: v.slice(7) };
-  return { tool: isSessionTool(v) ? v : "claude" };
+  return { tool: asSessionTool(v) };
 }
 
 /** What another machine lets this one do with its sessions. */
@@ -812,6 +812,9 @@ export function SessionDetail({
   const [stopAsk, setStopAsk] = useState(false);
   const [handoff, setHandoff] = useState(false);
   const interactive = !/^sdk|exec/i.test(s.origin ?? "");
+  // rule 361: its program takes no messages, and a Codex session that is open takes them into its own window
+  const followed = onlyFollowed(s.tool, m.local ? undefined : m.label);
+  const inWindow = s.tool === "codex" && s.status !== "ended" && interactive;
 
   const mine = useMemo(
     () =>
@@ -871,16 +874,18 @@ export function SessionDetail({
         )}
         {m.local ? (
           <span className="machine-only flex flex-wrap items-center gap-1.5">
-            <SmallButton onClick={() => act({ action: "open", what: "terminal", key: s.key })} title={`Opens a terminal in ${s.cwd} running: ${resume}`}>
-              Open in terminal
-            </SmallButton>
+            {resume && (
+              <SmallButton onClick={() => act({ action: "open", what: "terminal", key: s.key })} title={`Opens a terminal in ${s.cwd} running: ${resume}`}>
+                Open in terminal
+              </SmallButton>
+            )}
             <SmallButton onClick={() => act({ action: "open", what: "folder", key: s.key })} title={s.folder || s.cwd}>
               Open folder
             </SmallButton>
             <SmallButton onClick={() => act({ action: "open", what: "editor", key: s.key })}>VS Code</SmallButton>
           </span>
         ) : null}
-        <SmallButton
+        {resume && <SmallButton
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(copyCmd);
@@ -892,7 +897,7 @@ export function SessionDetail({
           title={copyCmd}
         >
           Copy resume command
-        </SmallButton>
+        </SmallButton>}
         <SmallButton onClick={() => setMoving((v) => !v)}>Move to project…</SmallButton>
         <SmallButton
           onClick={async () => {
@@ -909,6 +914,7 @@ export function SessionDetail({
           </SmallButton>
         )}
         {busy &&
+          !followed &&
           (stopAsk ? (
             <span className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]" style={{ color: ACCENTS.rose.base }}>
               {interactive ? `It's open in ${s.tool === "claude" ? "the Claude app or a terminal" : toolLabel(s.tool)} on ${m.label} - stopping ends it there.` : "Stop this run?"}
@@ -999,10 +1005,10 @@ export function SessionDetail({
         allowEdit={m.level === "edit"}
         showFork={SESSION_TOOLS[s.tool].canFork}
         forkDefault={false}
-        forkLocked={s.status === "running"}
+        forkLocked={SESSION_TOOLS[s.tool].canFork && s.status === "running"}
         openElsewhere={busy && s.status !== "running"}
-        disabledReason={!m.local && m.level === "off" ? `Replies to ${m.label} are off - turn on "Replies from my other machines" there (Fleet → Sharing).` : undefined}
-        hint={s.tool === "acp" ? `Continues this ${s.model ?? "agent"} session on ${m.local ? "this machine" : m.label} with the agent's own sign-in (ACP session/load, in ${s.cwd}). Answer only lets it read, search and fetch; Can edit files also lets it edit files in this folder. Commands and deletions are always refused.` : `Continues this session on ${m.local ? "this machine" : m.label} with your ${toolRunsOn(s.tool)} (${s.tool === "claude" ? "claude --resume" : s.tool === "codex" ? "codex exec resume" : "hermes chat --resume"}, in ${s.cwd}). The reply is saved in the session itself, so ${s.tool === "claude" ? "the Claude app and terminal show" : s.tool === "codex" ? "the Codex app shows" : "Hermes shows"} it too.${s.tool === "hermes" ? " Hermes can't stop to ask, so a run from here never gets its terminal, browser or desktop tools: Answer only reads the web and its memory, Can edit files adds file access and its skills." : ""}`}
+        disabledReason={followed ? followed : !m.local && m.level === "off" ? `Replies to ${m.label} are off - turn on "Replies from my other machines" there (Fleet → Sharing).` : undefined}
+        hint={inWindow ? `Codex has this session open on ${m.local ? "this machine" : m.label}: your message goes into that window, as if you had typed it there, and Codex takes it once the turn under way is over. What it may do is that window's own setting. A Codex too old for this gets it after the window is closed.` : s.tool === "acp" ? `Continues this ${s.model ?? "agent"} session on ${m.local ? "this machine" : m.label} with the agent's own sign-in (ACP session/load, in ${s.cwd}). Answer only lets it read, search and fetch; Can edit files also lets it edit files in this folder. Commands and deletions are always refused.` : `Continues this session on ${m.local ? "this machine" : m.label} with your ${toolRunsOn(s.tool)} (${s.tool === "claude" ? "claude --resume" : s.tool === "codex" ? "codex exec resume" : "hermes chat --resume"}, in ${s.cwd}). The reply is saved in the session itself, so ${s.tool === "claude" ? "the Claude app and terminal show" : s.tool === "codex" ? "the Codex app shows" : "Hermes shows"} it too.${s.tool === "hermes" ? " Hermes can't stop to ask, so a run from here never gets its terminal, browser or desktop tools: Answer only reads the web and its memory, Can edit files adds file access and its skills." : ""}`}
         host={s.host}
         onSend={async (prompt, access, fork, held, more) => {
           const r = await sessionsPost({ action: "reply", key: s.key, prompt, access, fork, same: !fork, whenFree: held, ...more });

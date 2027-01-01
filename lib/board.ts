@@ -8,6 +8,7 @@
  */
 
 import fs from "fs";
+import { toolLabel } from "./sessionTools";
 import os from "os";
 import fsp from "fs/promises";
 import path from "path";
@@ -87,6 +88,8 @@ export interface BoardItem {
   sessionKey?: string;
   /** it waits in the middle of its turn: only its own window can answer (no reply box; rule 68) */
   windowOnly?: boolean;
+  /** …and no message can be sent there from here (rule 361) */
+  onlyThere?: boolean;
   /** …although its turn is over: auto mode refused its last step and the window asks about it (rule 284) */
   stopped?: boolean;
   /** a session's question: when the owner last wrote to it (rule 251), and that it was told to keep going (rule 250) */
@@ -140,7 +143,7 @@ export interface Board {
 }
 
 const DAY = 24 * 3600e3;
-const engineName = (t?: string) => (t === "claude" ? "Claude Code" : t === "glm" ? "GLM (Claude Code)" : t === "pi" ? "Pi (Qwen 4)" : t === "codex" ? "Codex" : t === "hermes" ? "Hermes" : t === "acp" ? "ACP agent" : t === "local" ? "Local model" : t || undefined);
+const engineName = (t?: string) => (t === "claude" ? "Claude Code" : t === "glm" ? "GLM (Claude Code)" : t === "pi" ? "Pi (Qwen 4)" : t === "codex" ? "Codex" : t === "hermes" ? "Hermes" : t === "acp" ? "ACP agent" : t === "local" ? "Local model" : t ? toolLabel(t) : undefined);
 const machineOf = (who?: string) => (who && who.includes(" · ") ? who.split(" · ")[0] : undefined);
 const engineOf = (who?: string) => (who && who.includes(" · ") ? who.split(" · ")[1] : undefined);
 
@@ -191,10 +194,11 @@ export function sessionItem(n: SessionEvent): BoardItem {
     at: n.ts,
     sessionKey: n.key,
     // a card from the middle of a turn doesn't say it: its next one is another step to allow, never the same again
-    ...(typeof n.turnMs === "number" && (n.windowOnly !== true || n.stopped === true) ? { wroteAt: n.ts - n.turnMs } : {}),
+    ...(typeof n.turnMs === "number" && (n.windowOnly !== true || n.stopped === true || n.onlyThere === true) ? { wroteAt: n.ts - n.turnMs } : {}),
     ...(cleanGoing(n.going) ? { going: cleanGoing(n.going) } : {}),
     ...(n.windowOnly === true ? { windowOnly: true } : {}),
     ...(n.stopped === true ? { stopped: true } : {}),
+    ...(n.onlyThere === true ? { onlyThere: true } : {}),
     href: checked && n.cwd ? `/workbench?folder=${encodeURIComponent(n.cwd)}&host=${encodeURIComponent(n.host)}&session=${encodeURIComponent(n.key)}` : sessionHref(n.key),
     actions: [
       ...(checked ? [{ label: "Ask it to fix this", style: "primary" as const, method: "POST" as const, path: "/api/hub/sessions", body: { action: "reply", key: n.key, prompt: checkFixPrompt(n.message), access: "edit", fork: false, same: true, whenFree: true } }] : []),

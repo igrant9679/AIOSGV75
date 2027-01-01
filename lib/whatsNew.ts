@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 361, day: "2027-01-01", title: "Your own Codex, Gemini and ZCode sessions", say: "A session you run directly in Codex, Gemini CLI or ZCode (GLM) is followed like one of Claude Code's: what it is doing, its steps and pictures, a message when it asks you something, and a note in the shared memory. An open Codex window takes your answer from Daedalus.", href: "/sessions" },
   { rule: 356, day: "2027-01-01", title: "One card for the same sign-in on several machines", say: "When Claude's, Google's or Codex's sign-in runs out on more than one machine, your Inbox shows one card with a button for each machine, and you can snooze them together. The daily self-test no longer sends a second message for the same reason.", href: "/inbox" },
   { rule: 355, day: "2027-01-01", title: "A website said to be down is looked at first", say: "When an email says that a website is down, Daedalus opens it itself before your phone rings, and keeps looking while the alert is open. The card says whether it answers now, and once it does the alert leaves by itself.", href: "/mail" },
   { rule: 354, day: "2027-01-01", title: "“It works again” no longer rings as an alarm", say: "A monitoring service writes under the same subject when a website is back, so your phone could still say that it went down. Now it says “Solved after 15 min”, and the email stands under Over by itself, also when you had pressed Done on the alarm.", href: "/mail" },
