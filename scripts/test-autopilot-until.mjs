@@ -386,7 +386,7 @@ await t("on the Board: one line with Stop; what it keeps is a card that rings on
 });
 await t("rule 292: a turn that runs tells what it has done so far; a turn that is over keeps what it committed", () => {
   const p = pilot({ now: "Run the tests", did: [{ turn: 1, at: now - 90 * MIN, text: "The cart works.", steps: ["Add the cart", "Test the cart"] }, { turn: 2, at: now - 60 * MIN, text: "Prices.", steps: ["Prices"] }], sofar: { said: { at: now - 4 * MIN, text: "The menu folds on a phone." }, steps: [{ at: now - 20 * MIN, text: "Fold the menu" }, { at: now - 5 * MIN, text: "Darker footer" }] }, log: [{ at: 1, text: "Started: x." }, { at: 2, text: "Turn 1: first turn." }] });
-  assert.equal(V.pilotDone(p), 4);
+  assert.equal(V.pilotDone(p), 5, "what each turn committed, running or over (rule 345): 2 + 1 + 2");
   assert.deepEqual(V.pilotStory(p).map((x) => [x.text, x.steps]), [["Darker footer", undefined], ["Fold the menu", undefined], ["Prices.", undefined], ["The cart works.", ["Add the cart", "Test the cart"]], ["Started: x.", undefined]]);
   assert.equal(V.pilotSaid(p, now), "It wrote 4 min ago: The menu folds on a phone.");
   assert.equal(V.pilotSaid({ ...p, state: "stopped" }, now), "");
