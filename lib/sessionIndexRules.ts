@@ -93,9 +93,11 @@ export interface NotesSettings {
   model: "haiku" | "sonnet" | "opus";
   /** a new Claude Code session is told what earlier sessions did in its project (rule 139) */
   startContext: boolean;
+  /** so is one in Codex, Gemini CLI or ZCode: a line in their own settings files, so only when the owner says so (rule 362) */
+  startContextOthers: boolean;
 }
 
-export const DEFAULT_NOTES: NotesSettings = { enabled: true, perDay: 40, idleMinutes: 45, model: "haiku", startContext: true };
+export const DEFAULT_NOTES: NotesSettings = { enabled: true, perDay: 40, idleMinutes: 45, model: "haiku", startContext: true, startContextOthers: false };
 
 export function cleanNotesSettings(v: unknown): NotesSettings {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
@@ -106,6 +108,7 @@ export function cleanNotesSettings(v: unknown): NotesSettings {
     idleMinutes: num(o.idleMinutes, 10, 24 * 60, DEFAULT_NOTES.idleMinutes),
     model: o.model === "sonnet" || o.model === "opus" ? o.model : "haiku",
     startContext: typeof o.startContext === "boolean" ? o.startContext : DEFAULT_NOTES.startContext,
+    startContextOthers: o.startContextOthers === true,
   };
 }
 

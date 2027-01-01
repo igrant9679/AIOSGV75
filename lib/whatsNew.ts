@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 362, day: "2027-01-01", title: "Codex, Gemini and ZCode can know what was done", say: "Switch it on under Fleet → Session notes, and a new session in Codex, Gemini CLI or ZCode starts with what earlier sessions did in its project, as Claude Code's do. Codex asks you once on each machine to approve it.", href: "/fleet#session-notes" },
   { rule: 361, day: "2027-01-01", title: "Your own Codex, Gemini and ZCode sessions", say: "A session you run directly in Codex, Gemini CLI or ZCode (GLM) is followed like one of Claude Code's: what it is doing, its steps and pictures, a message when it asks you something, and a note in the shared memory. An open Codex window takes your answer from Daedalus.", href: "/sessions" },
   { rule: 359, day: "2027-01-01", title: "Change a schedule where it stands", say: "Another time for something that runs by itself meant deleting it and making it again. Now every schedule has Change: how often, the day, the time, where its result goes and what it does. Deleting one asks first.", href: "/schedule" },
   { rule: 358, day: "2027-01-01", title: "A website that keeps going down is told as one matter", say: "Three outages within a week, and Daedalus says so once: how often, for how long, and every time, ready to copy for whoever hosts the website. Before, each outage came and went by itself and nobody saw the pattern.", href: "/mail#keeps-going-down" },
