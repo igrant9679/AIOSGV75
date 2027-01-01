@@ -16,7 +16,7 @@ type View = {
   here: { host: string; today: number; lastAt?: number; lastTitle?: string; lastError?: string; pausedUntil?: number; pausedWhy?: string; fromBackups: number };
   machines: Machine[];
   /** rule 362: how it stands in Codex, Gemini CLI and ZCode; null = couldn't be read */
-  memory?: { lines: { id: string; label: string; says: string; yours: boolean }[]; asked: { id: string; at: number; told: boolean }[] } | null;
+  memory?: { on?: boolean; waiting?: string[]; lines: { id: string; label: string; says: string; yours: boolean }[]; asked: { id: string; at: number; told: boolean }[] } | null;
   semantic?: { model?: string; passages: number; pending: number; updatedAt?: number } | null;
   error?: string;
 };
@@ -78,7 +78,7 @@ export default function SessionNotesPanel() {
   const total = v.machines.reduce((n, m) => n + m.sessions, 0);
   const noted = v.machines.reduce((n, m) => n + m.noted, 0);
   return (
-    <Panel title="Session notes" says={notesSay(s, total, noted, v.here.pausedUntil && v.here.pausedUntil > Date.now() ? v.here.pausedWhy : undefined)}>
+    <Panel title="Session notes" says={notesSay(s, total, noted, v.here.pausedUntil && v.here.pausedUntil > Date.now() ? v.here.pausedWhy : undefined, v.memory?.on ? v.memory.waiting : [])}>
       <div className="flex flex-col gap-3 p-4 text-[12px] text-ink-dim">
         <HowItWorks>
           Every machine keeps a complete list of its sessions in the vault, kept even after a session is deleted, and writes a short note of each one once it has been quiet for {s.idleMinutes} minutes: what was asked, what was done, what is still open, files and commits. Notes are written by Claude with no tools, at most {s.perDay}{" "}a day per machine; the master also notes a switched-off machine&apos;s sessions from its backup. Ask the Hub about past work, or to continue a session.
