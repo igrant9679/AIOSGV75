@@ -28,6 +28,8 @@ export interface SetupFacts {
   backup?: { on: boolean; lastAt?: number } | null;
   /** the primary and the backup, when Windows waits there at the sign-in screen after a restart */
   waitAtSignIn?: string[] | null;
+  /** rule 362: new sessions in Codex, Gemini CLI and ZCode are told what was done before. `there`: a machine has one of them. `waiting`: Codex waits there for the owner's approval */
+  startMemory?: { on: boolean; there: boolean; waiting: string[] } | null;
 }
 
 export type SetupState = "todo" | "done" | "skipped" | "unknown";
@@ -126,6 +128,15 @@ export function setupItems(f: SetupFacts, skips: string[] = [], now = Date.now()
 
   const l = own(f.levelup);
   add(l, { id: "levelup", done: Boolean(l), title: "LevelUp", why: "Tasks handed over in LevelUp are done here, and emails can become tasks and events there.", how: "Make a key in LevelUp, then Work → LevelUp → Connect on one of your machines.", href: "/work", link: "Open Work", atMachine: true });
+
+  const sm = f.startMemory?.there === false ? undefined : f.startMemory;
+  add(sm, {
+    id: "start-memory", when: sm?.on ? "now" : "later", done: Boolean(sm?.on && !sm.waiting.length),
+    title: sm?.on && sm.waiting.length ? `Approve Daedalus in Codex on ${names(sm.waiting)}` : "Codex, Gemini and ZCode know what was done",
+    why: "A new session there is told at its start what earlier sessions did in that project, as Claude Code's are.",
+    how: sm?.on && sm.waiting.length ? "Codex runs a new hook only after you have approved it, once on each machine: press Review hooks in the Codex app (or Settings → Hooks), or type /hooks in its terminal window." : "Fleet → Session notes: switch it on. Codex then asks you once on each machine to approve it.",
+    href: "/fleet#session-notes", link: "Open Session notes",
+  });
 
   add(f.autoInstall, { id: "auto-install", done: Boolean(f.autoInstall), title: "Releases install by themselves", why: "No Update all to press: one machine first, then the rest.", how: "Fleet → Versions: switch it on.", href: "/fleet#versions", link: "Open Versions" });
 
