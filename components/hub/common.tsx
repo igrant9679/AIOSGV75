@@ -83,7 +83,8 @@ export const STATUS_META: Record<ActivityStatus, { label: string; accent: Accent
 };
 
 export function SourcePill({ source, label }: { source: ActivitySource | "kimi" | "gemini"; label?: string }) {
-  const m = SOURCE_META[source];
+  // a program only a newer version on another machine knows: by the name it came with
+  const m = SOURCE_META[source] ?? { label: String(source), accent: "cyan" as Accent };
   const c = ACCENTS[m.accent];
   return (
     <span
@@ -188,7 +189,7 @@ export function dayLabel(ts: number): string {
 export function MeterRow({ m }: { m: SubscriptionMeter }) {
   const accent: Accent = m.status === "limited" ? "rose" : m.status === "near" ? "amber" : m.status === "not_set_up" ? "cyan" : "lime";
   const c = ACCENTS[accent];
-  const src = SOURCE_META[m.tool];
+  const src = SOURCE_META[m.tool] ?? { label: String(m.tool), accent: "cyan" as Accent };
   return (
     <div className="rounded-xl border border-line px-3 py-2.5" title={m.note}>
       <div className="flex items-center justify-between gap-2">

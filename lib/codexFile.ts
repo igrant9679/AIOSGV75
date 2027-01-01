@@ -1,6 +1,8 @@
+import { createReadStream } from "fs";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
+import type { Transform } from "stream";
 import zlib from "zlib";
 import { eachLine, readOn, type Reader } from "./growingFile";
 
@@ -11,34 +13,55 @@ import { eachLine, readOn, type Reader } from "./growingFile";
  * Rule 361: a session in which Codex looks at pictures grows by a megabyte a minute (each one stands in the file as text), and every
  * look at the list of sessions read it whole again. It is read on from where the last reading stopped, like Claude's (rule 287).
  */
-export async function readCodexText(file: string): Promise<string> {
-  const buf = await fsp.readFile(file);
-  if (file.endsWith(".zst")) {
-    const z = zlib as unknown as { zstdDecompressSync?: (b: Buffer) => Buffer };
-    if (!z.zstdDecompressSync) throw new Error("this Node version can't read .zst (needs Node 22.15+)");
-    return z.zstdDecompressSync(buf).toString("utf8");
+
+/** longer than any line of words or pictures, and far below what fits into one text */
+const LINE_MAX = 200 * 1024 * 1024;
+/**
+ * The lines of a packed session, unpacked piece by piece: whole, a long one with pictures is more than fits into one text, and the
+ * server stood still for it at every look.
+ */
+async function packedLines(file: string, take: (line: string, n: number) => boolean | void): Promise<void> {
+  const z = zlib as unknown as { createZstdDecompress?: () => Transform };
+  if (!z.createZstdDecompress) throw new Error("this Node version can't read .zst (needs Node 22.15+)");
+  const from = createReadStream(file, { highWaterMark: 1 << 20 });
+  const out = z.createZstdDecompress();
+  from.on("error", (e) => out.destroy(e));
+  from.pipe(out);
+  const text = (parts: Buffer[]) => (parts.reduce((n, p) => n + p.length, 0) > LINE_MAX ? "" : (parts.length === 1 ? parts[0] : Buffer.concat(parts)).toString("utf8"));
+  let rest: Buffer[] = [];
+  let n = 0;
+  try {
+    for await (const piece of out as AsyncIterable<Buffer>) {
+      let at = 0;
+      for (let end = piece.indexOf(10); end >= 0; end = piece.indexOf(10, at)) {
+        const line = text([...rest, piece.subarray(at, end)]);
+        [rest, at] = [[], end + 1];
+        if (take(line, n++) === false) return;
+      }
+      if (at < piece.length) rest.push(piece.subarray(at));
+    }
+    if (rest.length) take(text(rest), n);
+  } finally {
+    from.destroy();
+    out.destroy();
   }
-  return buf.toString("utf8");
 }
 
 /** What `r` works out of a Codex session: read on while it grows; a packed one is read whole. */
 export async function overCodex<S, R>(r: Reader<S, R>): Promise<R> {
   if (!r.file.endsWith(".zst")) return readOn(r);
   const state = r.fresh();
-  let n = 0;
-  for (const line of (await readCodexText(r.file)).split("\n")) {
-    if (r.enough?.(state)) break;
+  await packedLines(r.file, (line, n) => {
+    if (r.enough?.(state)) return false;
     if (line && (!r.want || r.want.some((w) => line.includes(w)))) r.take(state, line, n, 0);
-    n++;
-  }
+  });
   return r.done(state);
 }
 
 /** Every line once, with its number. Return false when there is enough. */
 export async function codexLines(file: string, take: (line: string, n: number) => boolean | void, want?: string[]): Promise<void> {
   if (!file.endsWith(".zst")) return eachLine(file, take, { want });
-  const lines = (await readCodexText(file)).split("\n");
-  for (let n = 0; n < lines.length; n++) if (lines[n] && (!want || want.some((w) => lines[n].includes(w))) && take(lines[n], n) === false) return;
+  await packedLines(file, (line, n) => (line && (!want || want.some((w) => line.includes(w))) ? take(line, n) : undefined));
 }
 
 const HEAD = /^\{"timestamp":"([^"]{10,40})"(?:,"ordinal":\d+)?,"type":"([a-z_]+)","payload":\{"type":"([a-z_]+)"/;
