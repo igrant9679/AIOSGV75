@@ -104,6 +104,7 @@ const says = (x, text, bad = false) => assert.deepEqual([x.text, Boolean(x.bad)]
     assert.match(src, /says=\{/, `${part} says how it stands`);
   }
   assert.match(fs.readFileSync("components/ui/GlowTile.tsx", "utf8"), /startsWith\("#"\)/, "a tile that leads to a part of the page uses the browser's own link, so the part opens");
-  assert.match(fs.readFileSync("components/hub/Charts.tsx", "utf8"), /RefCallback<T>/, "a chart in a folded part is measured when it is drawn, not when the page is");
+  assert.match(fs.readFileSync("components/hub/Charts.tsx", "utf8"), /useWidth</);
+  assert.match(fs.readFileSync("components/ui/useWidth.ts", "utf8"), /RefCallback<T>/, "a chart in a folded part is measured when it is drawn, not when the page is");
   console.log("ok - each thing stands once, and every folded part has a line");
 }

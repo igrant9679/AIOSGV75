@@ -56,6 +56,10 @@ test("a question in the owner's words finds its answer among the first three", (
     ["change the name of the app", /app's name/],
     ["undo what it did", /Undo/],
     ["does my assistant get my alerts", /assistant's phone get my alerts/],
+    ["change the order of the menu", /menu's order/],
+    ["make the text bigger", /text size/],
+    ["which machines did the work", /Machine Activity/],
+    ["cost and spend report", /Cost & Spend/],
   ];
   for (const [q, want] of asked) assert.ok(find(q).some((x) => want.test(x.label)), `${q}\n   got: ${find(q).map((x) => x.label).join(" | ")}`);
 });

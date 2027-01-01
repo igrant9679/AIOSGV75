@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
+import { useWidth } from "./ui/useWidth";
 
 /**
  * The report charts (lib/reports.ts ReportChart): one hue per chart (the report's accent, --page-accent), stepped by
@@ -54,12 +55,14 @@ function Tip({ left, top, children }: { left: string; top: string; children: Rea
   );
 }
 
-/** Values over time. */
+/** Values over time. Drawn at the width it has (rule 357): a picture made for 640 px and shrunk had labels of 5 px on a phone. */
 export function TrendChart({ bars, unit }: { bars: Bar[]; unit?: string }) {
   const [hover, setHover] = useState<number | null>(null);
-  const W = 640, H = 190, L = 40, R = 16, T = 22, B = 26;
+  const [ref, W] = useWidth<HTMLDivElement>();
   const max = Math.max(...bars.map((b) => b.value), 1);
   const tk = ticks(max);
+  const H = Math.round(Math.min(260, Math.max(180, W * 0.28))), R = 16, T = 22, B = 26;
+  const L = 10 + 6 * Math.max(3, ...tk.map((t) => compact(t, unit).length));
   const top = tk[tk.length - 1] || 1;
   const n = bars.length;
   const x = (i: number) => L + (n <= 1 ? (W - L - R) / 2 : (i * (W - L - R)) / (n - 1));
@@ -68,51 +71,56 @@ export function TrendChart({ bars, unit }: { bars: Bar[]; unit?: string }) {
   const area = `${line} L${x(n - 1).toFixed(1)},${y(0)} L${x(0).toFixed(1)},${y(0)} Z`;
   const peak = bars.reduce((p, b, i) => (b.value > bars[p].value ? i : p), 0);
   const last = n - 1;
-  const every = Math.max(1, Math.ceil(n / 8));
+  const every = Math.max(1, Math.ceil(n / Math.max(2, Math.min(12, Math.floor((W - L - R) / 62)))));
   const gid = `g${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   return (
-    <div className="relative w-full" onMouseLeave={() => setHover(null)}>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`Trend: ${bars.map((b) => `${b.label} ${b.value}`).join(", ")}`}>
-        <defs>
-          <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--page-accent, var(--ac-violet))" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="var(--page-accent, var(--ac-violet))" stopOpacity="0.02" />
-          </linearGradient>
-        </defs>
-        {tk.map((t) => (
-          <g key={t}>
-            <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="var(--color-line)" strokeWidth={1} />
-            <text x={L - 6} y={y(t) + 3} textAnchor="end" fontSize={10} fill="var(--color-ink-faint)" style={{ fontVariantNumeric: "tabular-nums" }}>
-              {compact(t, unit)}
-            </text>
-          </g>
-        ))}
-        <path d={area} fill={`url(#${gid})`} />
-        <path d={line} fill="none" stroke={ACC} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-        {bars.map((b, i) =>
-          i % every === 0 || i === last ? (
-            <text key={i} x={x(i)} y={H - 8} textAnchor={i === last && n > 1 ? "end" : i === 0 && n > 1 ? "start" : "middle"} fontSize={10} fill="var(--color-ink-faint)">
-              {b.label}
-            </text>
-          ) : null,
-        )}
-        {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={T} y2={y(0)} stroke="var(--color-ink-faint)" strokeWidth={1} />}
-        {[peak, last].filter((v, i, a) => a.indexOf(v) === i && bars[v]?.value > 0).map((i) => (
-          <g key={i}>
-            <circle cx={x(i)} cy={y(bars[i].value)} r={5} fill={ACC} stroke={SURFACE} strokeWidth={2} />
-            <text x={Math.min(x(i), W - R - 4)} y={y(bars[i].value) - 10} textAnchor={x(i) > W - R - 30 ? "end" : "middle"} fontSize={11} fontWeight={600} fill="var(--color-ink)">
-              {compact(bars[i].value, unit)}
-              {i === peak && i !== last ? " peak" : ""}
-            </text>
-          </g>
-        ))}
-        {hover !== null && <circle cx={x(hover)} cy={y(bars[hover].value)} r={5} fill={ACC} stroke={SURFACE} strokeWidth={2} />}
-        {bars.map((_, i) => (
-          <rect key={i} x={x(i) - (W - L - R) / Math.max(1, n - 1) / 2} y={T} width={(W - L - R) / Math.max(1, n - 1)} height={H - T - B} fill="transparent" onMouseEnter={() => setHover(i)} />
-        ))}
-      </svg>
-      {hover !== null && (
-        <Tip left={`${(x(hover) / W) * 100}%`} top={`${(y(bars[hover].value) / H) * 100}%`}>
+    <div ref={ref} className="relative w-full" style={{ height: H }} onMouseLeave={() => setHover(null)}>
+      {W > 0 && (
+        <svg width={W} height={H} className="block" role="img" aria-label={`Trend: ${bars.map((b) => `${b.label} ${b.value}`).join(", ")}`}>
+          <defs>
+            <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--page-accent, var(--ac-violet))" stopOpacity="0.28" />
+              <stop offset="100%" stopColor="var(--page-accent, var(--ac-violet))" stopOpacity="0.02" />
+            </linearGradient>
+          </defs>
+          {tk.map((t) => (
+            <g key={t}>
+              <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="var(--color-line)" strokeWidth={1} />
+              <text x={L - 6} y={y(t) + 3} textAnchor="end" fontSize={10} fill="var(--color-ink-faint)" style={{ fontVariantNumeric: "tabular-nums" }}>
+                {compact(t, unit)}
+              </text>
+            </g>
+          ))}
+          <path d={area} fill={`url(#${gid})`} />
+          <path d={line} fill="none" stroke={ACC} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          {bars.map((b, i) =>
+            i === last || (i % every === 0 && last - i >= every) ? (
+              <text key={i} x={x(i)} y={H - 8} textAnchor={i === last && n > 1 ? "end" : i === 0 && n > 1 ? "start" : "middle"} fontSize={10} fill="var(--color-ink-faint)">
+                {b.label}
+              </text>
+            ) : null,
+          )}
+          {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={T} y2={y(0)} stroke="var(--color-ink-faint)" strokeWidth={1} />}
+          {[peak, last].filter((v, i, a) => a.indexOf(v) === i && bars[v]?.value > 0).map((i, k) => (
+            <g key={i}>
+              <circle cx={x(i)} cy={y(bars[i].value)} r={5} fill={ACC} stroke={SURFACE} strokeWidth={2} />
+              {/* the last one's number only where the peak's leaves room for it */}
+              {(k === 0 || x(last) - x(peak) > 76) && (
+                <text x={Math.min(x(i), W - R - 4)} y={y(bars[i].value) - 10} textAnchor={x(i) > W - R - 30 ? "end" : "middle"} fontSize={11} fontWeight={600} fill="var(--color-ink)">
+                  {compact(bars[i].value, unit)}
+                  {i === peak && i !== last ? " peak" : ""}
+                </text>
+              )}
+            </g>
+          ))}
+          {hover !== null && <circle cx={x(hover)} cy={y(bars[hover].value)} r={5} fill={ACC} stroke={SURFACE} strokeWidth={2} />}
+          {bars.map((_, i) => (
+            <rect key={i} x={x(i) - (W - L - R) / Math.max(1, n - 1) / 2} y={T} width={(W - L - R) / Math.max(1, n - 1)} height={H - T - B} fill="transparent" onMouseEnter={() => setHover(i)} />
+          ))}
+        </svg>
+      )}
+      {hover !== null && W > 0 && (
+        <Tip left={`${Math.min(Math.max(x(hover), 64), Math.max(64, W - 64))}px`} top={`${y(bars[hover].value)}px`}>
           <b>{bars[hover].label}</b> · {compact(bars[hover].value, unit)}
         </Tip>
       )}
@@ -212,7 +220,7 @@ export function RankBars({ bars, unit }: { bars: Bar[]; unit?: string }) {
       {bars.map((b, i) => (
         <div key={i} className="group flex items-center gap-2" onMouseEnter={() => setHover(i)} title={`${b.label}: ${compact(b.value, unit)} · ${Math.round((b.value / total) * 100)}% of the total`}>
           <span className="w-5 shrink-0 text-right font-mono text-[10px] text-ink-faint">{i + 1}</span>
-          <span className="w-32 shrink-0 truncate text-[11px] text-ink-dim" title={b.label}>
+          <span className="w-28 shrink-0 truncate text-[11px] text-ink-dim sm:w-32" title={b.label}>
             {b.label}
           </span>
           <div className="relative h-[14px] flex-1">
@@ -221,9 +229,9 @@ export function RankBars({ bars, unit }: { bars: Bar[]; unit?: string }) {
               style={{ width: `${Math.max(1.5, (b.value / max) * 100)}%`, background: i === 0 || hover === i ? ACC : tint(hover === null ? 62 : 40) }}
             />
           </div>
-          <span className="w-20 shrink-0 text-right text-[11px] font-semibold text-ink" style={{ fontVariantNumeric: "tabular-nums" }}>
+          <span className="w-14 shrink-0 text-right text-[11px] font-semibold text-ink sm:w-20" style={{ fontVariantNumeric: "tabular-nums" }}>
             {compact(b.value, unit)}
-            {hover === i && <span className="ml-1 font-normal text-ink-faint">{Math.round((b.value / total) * 100)}%</span>}
+            {hover === i && <span className="ml-1 font-normal text-ink-faint max-sm:hidden">{Math.round((b.value / total) * 100)}%</span>}
           </span>
         </div>
       ))}

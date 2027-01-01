@@ -5,6 +5,7 @@ import path from "path";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { BUILTIN_TOOLS, cleanTool, fillTool, type LibraryTool } from "./toolRules";
 import { readStored, readStoredSync, replaceFile } from "./safeWrite";
+import { skillDescription } from "./skillText";
 
 /**
  * The Tools library (/tools, rule 52): short forms that produce a finished piece of writing.
@@ -58,9 +59,7 @@ export function localSkills(): SkillInfo[] {
     for (const d of fs.readdirSync(root)) {
       const f = path.join(root, d, "SKILL.md");
       if (!fs.existsSync(f)) continue;
-      const head = fs.readFileSync(f, "utf8").slice(0, 4000);
-      const m = /^description:\s*(?:"([\s\S]*?)"|'([\s\S]*?)'|(.*))$/m.exec(head);
-      out.push({ name: d, description: (m?.[1] ?? m?.[2] ?? m?.[3] ?? "").replace(/\s+/g, " ").trim().slice(0, 260) });
+      out.push({ name: d, description: skillDescription(fs.readFileSync(f, "utf8").slice(0, 4000)) });
     }
   } catch {
     /* no skills folder */

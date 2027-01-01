@@ -322,7 +322,7 @@ export const APPEARANCE_OPTIONS: AppearanceOption[] = [
       { value: "/inbox", label: "Inbox" },
       { value: "/sessions", label: "Sessions" },
       { value: "/flow", label: "Flow" },
-      { value: "/board", label: "Board" },
+      { value: "/board", label: "Manager" },
     ],
   },
 ];
@@ -428,6 +428,8 @@ export const APPEARANCE_PRESETS: AppearancePreset[] = [
   },
 ];
 
+/** the theme of a browser that chose none (since look version 3) */
+export const THEME_DEFAULT: ThemeChoice = "light";
 export const APPEARANCE_STORAGE_KEY = "mc-appearance";
 /** Bumped when the default look changes: browsers on an older version are moved to the new look once. */
 export const LOOK_VERSION_KEY = "mc-look-version";
@@ -456,5 +458,5 @@ export function appearanceBootScript(): string {
   const spec = APPEARANCE_OPTIONS.map((o) => [o.key, o.attr, o.choices.map((c) => c.value), APPEARANCE_DEFAULTS[o.key]]);
   const moved = ["palette", "surface", "panels", "stripe", "corners", "bg", "glow", "font", "labels", "sidebar", "width", "footer", "shell"] as const;
   const move = Object.fromEntries(moved.map((k) => [k, APPEARANCE_DEFAULTS[k]]));
-  return `try{if(localStorage.getItem("${LOOK_VERSION_KEY}")!=="${LOOK_VERSION}"){var o={};try{o=JSON.parse(localStorage.getItem("${APPEARANCE_STORAGE_KEY}")||"{}")||{}}catch(e){}var m=${JSON.stringify(move)};for(var k in m)o[k]=m[k];localStorage.setItem("${APPEARANCE_STORAGE_KEY}",JSON.stringify(o));if(!localStorage.getItem("${THEME_STORAGE_KEY}"))localStorage.setItem("${THEME_STORAGE_KEY}","light");localStorage.setItem("${LOOK_VERSION_KEY}","${LOOK_VERSION}")}}catch(e){}try{var d=document.documentElement,t=localStorage.getItem("${THEME_STORAGE_KEY}")||"light";if(t==="system"){t=window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}d.dataset.theme=t==="light"?"light":"dark";var a={};try{a=JSON.parse(localStorage.getItem("${APPEARANCE_STORAGE_KEY}")||"{}")||{}}catch(e){}var s=${JSON.stringify(spec)};for(var i=0;i<s.length;i++){var v=a[s[i][0]];d.setAttribute("data-"+s[i][1],s[i][2].indexOf(v)>=0?v:s[i][3])}}catch(e){}`;
+  return `try{if(localStorage.getItem("${LOOK_VERSION_KEY}")!=="${LOOK_VERSION}"){var o={};try{o=JSON.parse(localStorage.getItem("${APPEARANCE_STORAGE_KEY}")||"{}")||{}}catch(e){}var m=${JSON.stringify(move)};for(var k in m)o[k]=m[k];localStorage.setItem("${APPEARANCE_STORAGE_KEY}",JSON.stringify(o));if(!localStorage.getItem("${THEME_STORAGE_KEY}"))localStorage.setItem("${THEME_STORAGE_KEY}","${THEME_DEFAULT}");localStorage.setItem("${LOOK_VERSION_KEY}","${LOOK_VERSION}")}}catch(e){}try{var d=document.documentElement,t=localStorage.getItem("${THEME_STORAGE_KEY}")||"${THEME_DEFAULT}";if(t==="system"){t=window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"}d.dataset.theme=t==="light"?"light":"dark";var a={};try{a=JSON.parse(localStorage.getItem("${APPEARANCE_STORAGE_KEY}")||"{}")||{}}catch(e){}var s=${JSON.stringify(spec)};for(var i=0;i<s.length;i++){var v=a[s[i][0]];d.setAttribute("data-"+s[i][1],s[i][2].indexOf(v)>=0?v:s[i][3])}}catch(e){}`;
 }

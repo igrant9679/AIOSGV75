@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import Panel from "./ui/Panel";
+import PartGroup from "./ui/PartGroup";
 import GlowTile from "./ui/GlowTile";
 import StatusOrb from "./ui/StatusOrb";
 import { ACCENTS, type Accent } from "@/lib/accents";
@@ -9,10 +10,12 @@ import {
   APPEARANCE_DEFAULTS,
   APPEARANCE_OPTIONS,
   APPEARANCE_PRESETS,
+  THEME_DEFAULT,
   type Appearance,
   type AppearanceOption,
   type ThemeChoice,
 } from "@/lib/appearance";
+import { optionsSay } from "@/lib/appearanceSaysRules";
 import { useAppearance } from "./useAppearance";
 import AppearanceCustom from "./AppearanceCustom";
 
@@ -106,7 +109,7 @@ export default function AppearanceSection() {
   const { appearance, theme, update } = useAppearance();
 
   const changed = useMemo(
-    () => APPEARANCE_OPTIONS.filter((o) => appearance[o.key] !== APPEARANCE_DEFAULTS[o.key]).length + (theme !== "dark" ? 1 : 0),
+    () => APPEARANCE_OPTIONS.filter((o) => appearance[o.key] !== APPEARANCE_DEFAULTS[o.key]).length + (theme !== THEME_DEFAULT ? 1 : 0),
     [appearance, theme],
   );
 
@@ -121,7 +124,7 @@ export default function AppearanceSection() {
   const applyPreset = (id: string) => {
     const p = APPEARANCE_PRESETS.find((x) => x.id === id);
     if (!p) return;
-    update({ ...APPEARANCE_DEFAULTS, ...p.values }, p.theme ?? (id === "default" ? "dark" : undefined));
+    update({ ...APPEARANCE_DEFAULTS, ...p.values }, p.theme ?? (id === "default" ? THEME_DEFAULT : undefined));
   };
 
   const renderChoice = (o: AppearanceOption) => (c: { value: string; label: string }) => {
@@ -153,7 +156,7 @@ export default function AppearanceSection() {
           </button>
         }
       >
-        <div className="grid gap-2 p-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2 p-3 sm:p-4 xl:grid-cols-3">
           {APPEARANCE_PRESETS.map((p) => {
             const on = p.id === activePreset;
             const pal = p.values.palette ?? "iris";
@@ -162,17 +165,19 @@ export default function AppearanceSection() {
                 key={p.id}
                 type="button"
                 onClick={() => applyPreset(p.id)}
-                className="flex cursor-pointer flex-col gap-1.5 rounded-xl border px-3 py-2.5 text-left transition-colors hover:bg-white/[0.04]"
+                aria-pressed={on}
+                title={p.blurb}
+                className="flex min-h-[3.25rem] min-w-0 cursor-pointer flex-col justify-center gap-1.5 rounded-xl border px-3 py-2 text-left transition-colors hover:bg-white/[0.04] sm:justify-start sm:py-2.5"
                 style={{ borderColor: on ? "var(--page-accent)" : "var(--color-line)" }}
               >
-                <span className="flex items-center justify-between gap-2">
+                <span className="flex items-center justify-between gap-2 max-sm:flex-col max-sm:items-start max-sm:gap-1">
                   <span className="text-sm font-semibold" style={{ color: on ? "var(--page-accent)" : "var(--color-ink)" }}>
                     {p.name}
                   </span>
                   <Swatch colors={PALETTE_SWATCH[pal]} />
                 </span>
-                <span className="text-[11px] leading-4 text-ink-faint">{p.blurb}</span>
-                {p.theme && <span className="font-mono text-[10px] text-ink-faint">{p.theme} theme</span>}
+                <span className="text-[11px] leading-4 text-ink-faint max-sm:hidden">{p.blurb}</span>
+                {p.theme && <span className="font-mono text-[10px] text-ink-faint max-sm:hidden">{p.theme} theme</span>}
               </button>
             );
           })}
@@ -181,34 +186,35 @@ export default function AppearanceSection() {
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-4">
-          {GROUPS.map((g) => (
-            <Panel key={g} title={g}>
-              <div className="flex flex-col p-4">
-                {g === "Look" && (
-                  <OptionRow label="Theme" hint="Dark, light, or follow your Windows setting.">
-                    <Segment choices={THEME_CHOICES} value={theme} onPick={(v) => update({}, v as ThemeChoice)} />
-                  </OptionRow>
-                )}
-                {APPEARANCE_OPTIONS.filter((o) => o.group === g).map((o) => (
-                  <OptionRow key={o.key} label={o.label} hint={o.hint}>
-                    <Segment
-                      choices={o.choices}
-                      value={appearance[o.key]}
-                      onPick={(v) => update({ [o.key]: v } as Partial<Appearance>)}
-                      render={renderChoice(o)}
-                    />
-                  </OptionRow>
-                ))}
-              </div>
-            </Panel>
-          ))}
-          <p className="px-1 text-[11px] text-ink-faint">
-            Saved in this browser. Each browser or machine keeps its own look, the same way the light/dark toggle does.
-          </p>
+          <PartGroup title="One thing at a time">
+            {GROUPS.map((g) => (
+              <Panel key={g} title={g} says={optionsSay(g, APPEARANCE_OPTIONS, appearance, APPEARANCE_DEFAULTS, theme)}>
+                <div className="flex flex-col p-4">
+                  {g === "Look" && (
+                    <OptionRow label="Theme" hint="Dark, light, or follow your Windows setting.">
+                      <Segment choices={THEME_CHOICES} value={theme} onPick={(v) => update({}, v as ThemeChoice)} />
+                    </OptionRow>
+                  )}
+                  {APPEARANCE_OPTIONS.filter((o) => o.group === g).map((o) => (
+                    <OptionRow key={o.key} label={o.label} hint={o.hint}>
+                      <Segment
+                        choices={o.choices}
+                        value={appearance[o.key]}
+                        onPick={(v) => update({ [o.key]: v } as Partial<Appearance>)}
+                        render={renderChoice(o)}
+                      />
+                    </OptionRow>
+                  ))}
+                </div>
+              </Panel>
+            ))}
+          </PartGroup>
           <AppearanceCustom />
+          <p className="px-1 text-[12px] leading-5 text-ink-faint">Everything here applies at once and is saved in this browser: each browser keeps its own look.</p>
         </div>
 
-        <div className="flex flex-col gap-4 xl:sticky xl:top-4 xl:self-start">
+        {/* beside the choices where there is room; on a smaller screen the page itself is the preview (rule 357) */}
+        <div className="max-xl:hidden xl:sticky xl:top-4 xl:self-start">
           <Preview />
         </div>
       </div>

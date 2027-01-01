@@ -3,6 +3,8 @@
 import Product from "@/components/Product";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Panel from "./ui/Panel";
+import PartGroup from "./ui/PartGroup";
+import { backgroundSays, colorsSay, fleetLookSays, menuSays, savedSay, sizesSay } from "@/lib/appearanceSaysRules";
 import { useLook, readSavedLooks, writeSavedLooks } from "./useLook";
 import { readAppearance, readThemeChoice, saveAppearance } from "./useAppearance";
 import { NAV_GROUPS, NAV_ALWAYS } from "./Sidebar";
@@ -202,27 +204,30 @@ export default function AppearanceCustom() {
 
   const customCount = (look.colors?.dark ? Object.keys(look.colors.dark).length : 0) + (look.colors?.light ? Object.keys(look.colors.light).length : 0) + ["fontUi", "fontHeading", "fontMono", "zoom", "radius", "panelOpacity", "sidebarWidth"].filter((k) => (look as any)[k] !== undefined).length + (look.background && look.background.kind !== "default" ? 1 : 0) + (look.menu ? 1 : 0);
 
-  return (
-    <div className="flex flex-col gap-4">
-      <Panel
-        title="Customize everything"
-        right={
-          <button type="button" className={btn} onClick={resetAll} disabled={!customCount}>
-            Clear custom look{customCount ? ` · ${customCount}` : ""}
+  const note = (
+    <>
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] leading-5 text-ink-faint">
+        These win over the preset.
+        {customCount > 0 && (
+          <button type="button" className={`small-btn ${btn}`} onClick={resetAll}>
+            Clear custom look · {customCount}
           </button>
-        }
-      >
-        <div className="flex flex-col gap-1 p-4">
-          <p className="text-[11px] leading-4 text-ink-faint">Goes beyond the presets: these settings win over them. Everything applies at once and is saved in this browser; Saved looks below keep several and carry them to other machines.</p>
-          {msg && (
-            <p className="text-[11px]" style={{ color: msg.bad ? "var(--ac-rose)" : "var(--ac-lime)" }}>
-              {msg.text}
-            </p>
-          )}
+        )}
+      </p>
+      {/* what a press answered, whichever part it was made in, stays in view (rule 352) */}
+      {msg && (
+        <div className="sticky top-[6.75rem] z-20 rounded-lg bg-panel shadow-sm">
+          <p role={msg.bad ? "alert" : "status"} className={`rounded-lg border px-3 py-2 text-[12px] ${msg.bad ? "border-neon-rose/30 bg-neon-rose/10 text-neon-rose" : "border-line text-ink-dim"}`}>
+            {msg.text}
+          </p>
         </div>
-      </Panel>
+      )}
+    </>
+  );
 
-      <Panel title="Colors" right={<span className="flex gap-1">{(["dark", "light"] as const).map((t) => <button key={t} type="button" className={btn} aria-pressed={colorTheme === t} style={colorTheme === t ? { borderColor: "var(--page-accent)", color: "var(--color-ink)" } : undefined} onClick={() => setColorTheme(t)}>{t} theme</button>)}</span>}>
+  return (
+    <PartGroup title="Customize everything" id="customize-everything" note={note}>
+      <Panel title="Colors" says={colorsSay(look)} right={<span className="flex gap-1">{(["dark", "light"] as const).map((t) => <button key={t} type="button" className={btn} aria-pressed={colorTheme === t} style={colorTheme === t ? { borderColor: "var(--page-accent)", color: "var(--color-ink)" } : undefined} onClick={() => setColorTheme(t)}>{t} theme</button>)}</span>}>
         <div className="flex flex-col p-4">
           <p className="pb-2 text-[11px] text-ink-faint">Editing the {colorTheme} theme’s colors{(typeof document !== "undefined" && (document.documentElement.dataset.theme === "light" ? "light" : "dark")) !== colorTheme ? " (switch to it to see them live)" : ""}. A color you haven’t changed follows the preset.</p>
           {(["Accents", "Surfaces", "Text"] as const).map((g) => (
@@ -246,7 +251,7 @@ export default function AppearanceCustom() {
         </div>
       </Panel>
 
-      <Panel title="Fonts and sizes">
+      <Panel title="Fonts and sizes" says={sizesSay(look)}>
         <div className="flex flex-col p-4">
           <datalist id="mc-font-list">
             {FONT_SUGGESTIONS.map((f) => (
@@ -285,7 +290,7 @@ export default function AppearanceCustom() {
         </div>
       </Panel>
 
-      <Panel title="Background">
+      <Panel title="Background" says={backgroundSays(look)}>
         <div className="flex flex-col p-4">
           <Row label="Background" hint="Behind everything.">
             {(
@@ -342,7 +347,7 @@ export default function AppearanceCustom() {
         </div>
       </Panel>
 
-      <Panel title="Menu" right={<button type="button" className={btn} onClick={() => patch({ menu: undefined })} disabled={!look.menu}>Reset menu</button>}>
+      <Panel title="Menu" says={menuSays(look.menu)} right={<button type="button" className={btn} onClick={() => patch({ menu: undefined })} disabled={!look.menu}>Reset menu</button>}>
         <div className="flex flex-col gap-3 p-4">
           <p className="text-[11px] text-ink-faint">Order, rename or hide anything. The menu’s position (left, right or top) and its size are under Layout above. Appearance always stays in the menu so you can come back here.</p>
           <div className="flex flex-wrap gap-4 font-mono text-[10px] text-ink-dim">
@@ -395,7 +400,7 @@ export default function AppearanceCustom() {
         </div>
       </Panel>
 
-      <Panel title="Saved looks">
+      <Panel title="Saved looks" says={savedSay(saved.map((s) => s.name))}>
         <div className="flex flex-col gap-3 p-4">
           <p className="text-[11px] text-ink-faint">A saved look keeps everything on this page: presets, theme and the custom settings. Export one as a file and Import it on another machine to make them match.</p>
           <div className="flex flex-wrap items-center gap-2">
@@ -431,18 +436,19 @@ export default function AppearanceCustom() {
       </Panel>
 
       <FleetLookPanel snapshot={() => snapshot("fleet")} say={say} />
-    </div>
+    </PartGroup>
   );
 }
 
 /** Push the look to every machine (lib/fleetLook.ts); each browser applies it once unless it keeps its own. */
 function FleetLookPanel({ snapshot, say }: { snapshot: () => { appearance: Record<string, string>; theme?: string; custom: CustomLook }; say: (t: string, bad?: boolean) => void }) {
-  const [meta, setMeta] = useState<{ version: number; at: number; by: string; name?: string } | null>(null);
+  const [meta, setMeta] = useState<{ version: number; at: number; by: string; name?: string } | null | undefined>(undefined);
+  const [now, setNow] = useState(0);
   const [follow, setFollow] = useState(true);
   const [confirm, setConfirm] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
-  const load = () => fetch("/api/look?meta=1", { cache: "no-store" }).then((r) => r.json()).then((j) => setMeta(j.look ?? null)).catch(() => {});
+  const load = () => fetch("/api/look?meta=1", { cache: "no-store" }).then((r) => r.json()).then((j) => { setMeta(j.look ?? null); setNow(Date.now()); }).catch(() => {});
   useEffect(() => {
     load();
     setFollow(followsFleet());
@@ -478,7 +484,7 @@ function FleetLookPanel({ snapshot, say }: { snapshot: () => { appearance: Recor
     if (on && (await checkFleetLook(true))) say("This browser now has the fleet look.");
   };
   return (
-    <Panel title="The whole Fleet">
+    <Panel title="The whole Fleet" says={fleetLookSays(meta, follow, now)}>
       <div className="flex flex-col gap-3 p-4">
         <p className="text-[11px] text-ink-faint">Push this browser’s whole look (presets, theme and the custom settings above, picture included) to every machine. Each one applies it once; after that it can be changed there again until the next push. A machine’s browser can choose to keep its own look.</p>
         <p className="font-mono text-[10px] text-ink-dim">{meta ? `Fleet look${meta.name ? ` “${meta.name}”` : ""}: pushed by ${meta.by} on ${new Date(meta.at).toLocaleString()}` : "No look is being shared with the Fleet."}</p>

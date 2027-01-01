@@ -261,7 +261,7 @@ export const HOW_TO: { q: string; a: string; href?: string; guide?: string; word
   { q: "Bring back a note from the vault backup", a: "**Fleet → Vault backup** shows the private GitHub repository the vault is copied to every night and when the last copy was made. To bring back an older version of a note, open the repository on GitHub, find the note, open **History** and copy the version you want back into Obsidian. The machines' keys and tokens are never in it.", href: "/fleet", guide: "hub-board-agents" },
   { q: "Collect everything the fleet makes in one folder", a: "**Work → Project outputs** (or Fleet): type a folder in your synced SharePoint library, as it is on this machine, then **Use this folder**. From then on every finished Work task, LevelUp hand-off, agent, Hub agent job, project run and Tools result is copied there, in a folder per client or project, with the answer and the files it made. **Limits for one job** (how many files, MB per file, MB per job) are set in the same panel; anything over them is listed in that job's README as not copied.", href: "/work", guide: "hub-board-agents" },
   { q: "Change the app's name or tagline", a: "You can't: the app is always called **Daedalus - AI Control Center**, on every machine and in every network. **Settings → This network → Names** names the network itself and you (the person the agents work for).", href: "/settings#this-network", guide: "settings-env" },
-  { q: "Send my look to every machine", a: "**Appearance → Fleet look → Push to the whole Fleet**. Each machine applies it within a few minutes; a browser can opt out.", href: "/appearance", guide: "appearance" },
+  { q: "Send my look to every machine", a: "**Appearance → The whole Fleet → Push this look to the whole Fleet**. Each machine applies it within a few minutes; a browser can opt out.", href: "/appearance", guide: "appearance" },
   { q: "Switch off a feature I don't use", a: "**Modules**: switch it off and its pages leave the menu on every machine and its background work stops. Nothing is deleted.", href: "/modules", guide: "hub-board-agents" },
   { q: "Read a session and answer it", a: "Tap it in **Sessions**, or follow any link or alert about it: it opens on its own page, at its newest words, with the reply box at the foot of the screen. Steps it took in between are one row, like **12 steps**: tap it to see each one. **More** at the top holds the rest (move it to a project or to another machine, hide it, stop it, open its folder). At a desk a list opens it in its place, and its first button is **Open on its own page**.", href: "/sessions" },
   { q: "Find words I typed but didn't send", a: "They are still in the box you typed them in (the Hub, a session's reply, an answer in the Inbox), in the same browser, for 14 days: open that page again. The line under the box says since when they wait, and **Clear them** empties it.", href: "/" },
@@ -557,9 +557,10 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     guide: ["missions", "schedules", "watchers", "playbook"],
   },
   "/tasks": {
-    what: "Your to-do board (Pending → In progress → Done), plus the Orchestrator for quick multi-agent deliverables.",
+    what: "Your to-do board: what is pending, in progress and done. Below it, one line for the Orchestrator (quick deliverables made by several agents) and one for what runs by itself.",
     useFor: ["Tracking your own work", "Seeing tasks the AIs created (they start with 🤖 or 🧭)"],
-    tips: ["Drag cards between lanes. It's the note Agentic OS/Tasks.md, so it syncs and you can edit it in Obsidian."],
+    steps: [{ title: "Use it", items: ["Type a task at the top and press Enter.", "**Start** moves it to In progress, **Done** finishes it. **Not started** and **Open again** take it back. At a desk you can also drag it."] }],
+    tips: ["The board is the note Agentic OS/Tasks.md: it syncs to your other machines and you can edit it in Obsidian."],
     guide: ["ops-pages", "orchestrator-attention"],
   },
   "/schedule": {
@@ -592,9 +593,9 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     guide: ["arena-analytics-evals"],
   },
   "/reports": {
-    what: "What the fleet did, in pictures: time at work and prompts by day, machine, project and hour. Then project reports (a Word file of what changed in one project, on demand or daily / weekly / monthly), plus 18 ready-made reports built from everything the app records, exportable as Markdown, HTML or a vault note.",
+    what: "What the fleet did, in pictures: time at work and prompts by day, machine, project and hour. Then project reports (a Word file of what changed in one project, on demand or daily / weekly / monthly), plus 25 ready-made reports built from everything the app records, each on a page of its own, exportable as Markdown, HTML or a vault note.",
     useFor: ["A \"what changed\" Word report for a project, for yesterday, last week, last month or any dates", "A one-page Executive Brief", "Cost, reliability, topics, productivity"],
-    tips: ["Point at a column of **What the fleet did** for its numbers, and at a machine's name to see that one alone. On a phone, tap.", "Project reports are written by Claude with every tool off, from the project's commits, session notes and Work tasks, and saved in Project outputs under the client.", "Open Schedule in Project reports to choose daily, weekly or monthly, the hour, and which projects. Test folders and the nightly backup are left out by themselves, and a report that would only repeat another one is a line in the email instead.", "The reports are emailed to you from the mailbox connected on the Email page: one email a day with a summary of each and every Word file attached (or one email per report: Schedule). Add other addresses under Schedule."],
+    tips: ["Tap a ready-made report to open it; **All reports** or Back returns to the list. **✦ Insights** has Claude read it and say what it means.", "Session counts leave out the short runs that programs start (an email being sorted, a note being written). The report says how many there were.", "Point at a column of **What the fleet did** for its numbers, and at a machine's name to see that one alone. On a phone, tap.", "Project reports are written by Claude with every tool off, from the project's commits, session notes and Work tasks, and saved in Project outputs under the client.", "Open Schedule in Project reports to choose daily, weekly or monthly, the hour, and which projects. Test folders and the nightly backup are left out by themselves, and a report that would only repeat another one is a line in the email instead.", "The reports are emailed to you from the mailbox connected on the Email page: one email a day with a summary of each and every Word file attached (or one email per report: Schedule). Add other addresses under Schedule."],
     guide: ["reports"],
   },
   "/evals": {
@@ -793,7 +794,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
   "/tools": {
     what: "Short forms that produce a finished piece of writing, plus every Claude skill on this machine.",
     useFor: ["A proposal, an email, a brief or a checklist in a minute", "Running one of your skills without opening a session"],
-    steps: [{ title: "Use it", items: ["Pick a tool, answer its questions, **Run it**.", "**+ Make a tool**: write the prompt with {name} where an answer goes.", "Results are saved on the right: copy or download."] }],
+    steps: [{ title: "Use it", items: ["Pick a tool, answer its questions, **Run it**.", "**+ Make a tool**: write the prompt with {name} where an answer goes.", "Results are kept under **Your saved results**: copy or download."] }],
     tips: ["A skill runs as a Claude Code session, answer only, and can take a few minutes."],
     guide: ["hub-board-agents"],
   },
@@ -826,8 +827,8 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     what: "Change the look of the app: theme, colours, fonts, sizes, background, the menu's order and where it sits.",
     useFor: ["Making it easier to read", "Making it yours: your colours, fonts and background picture", "Putting the pages you use first, hiding the rest", "Choosing your start page"],
     steps: [
-      { title: "Quick", items: ["Pick a **preset**, then adjust Look, Type, Layout and Behavior.", "**Graphics**: Vivid (drawn headers, your fleet as a picture, a night-blue menu) or Calm.", "**Menu position**: left, right or across the top."] },
-      { title: "Fully custom", items: ["**Colors**: any colour for each accent, background, panel and text tone (dark and light separately).", "**Fonts and sizes**: any installed font, zoom 70–160%, corner roundness, panel opacity, menu width.", "**Background**: a colour, a gradient or your own picture (dim and blur it).", "**Menu**: rename, reorder or hide items and groups.", "**Saved looks**: save, switch, and Export / Import to copy a look to another machine.", "**The whole Fleet**: push this look to every machine (each applies it once; a browser can opt out)."] },
+      { title: "Quick", items: ["Pick a **preset**. Below it, **One thing at a time** has Look, Type, Layout and Behavior: each line says how it is set now, and opens with a tap.", "**Graphics**: Vivid (drawn headers, your fleet as a picture, a night-blue menu) or Calm.", "**Menu position**: left, right or across the top."] },
+      { title: "Customize everything", items: ["**Colors**: any colour for each accent, background, panel and text tone (dark and light separately).", "**Fonts and sizes**: any installed font, zoom 70–160%, corner roundness, panel opacity, menu width.", "**Background**: a colour, a gradient or your own picture (dim and blur it).", "**Menu**: rename, reorder or hide items and groups.", "**Saved looks**: save, switch, and Export / Import to copy a look to another machine.", "**The whole Fleet**: push this look to every machine (each applies it once; a browser can opt out)."] },
     ],
     tips: ["Changes are instant and remembered per browser. **Reset to default** undoes the presets; **Clear custom look** undoes the custom settings.", "Appearance always stays in the menu, so you can't lock yourself out."],
     guide: ["appearance"],

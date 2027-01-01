@@ -1,338 +1,97 @@
 "use client";
 
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
-import { motion } from "framer-motion";
-import { ACCENTS, type Accent } from "@/lib/accents";
-import type { ReportData, ReportDef } from "@/lib/reports";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ACCENTS } from "@/lib/accents";
+import { REPORT_DEFS, REPORT_GROUPS, reportGlyph, reportHref, reportIn, type ReportDef } from "@/lib/reportList";
 import Panel from "./ui/Panel";
-import GlowTile from "./ui/GlowTile";
-import EmptyState from "./ui/EmptyState";
-import Markdown from "./Markdown";
+import PhoneFold from "./ui/PhoneFold";
+import Glyph, { GlyphPicture } from "./ui/Glyph";
 import FleetWork from "./FleetWork";
 import ProjectReportsPanel from "./ProjectReportsPanel";
-import { useMission } from "./store";
-import { IconPulse } from "./icons";
-import { ReportChartView, Sparkline, type ChartKind } from "./ReportCharts";
-import { ofNet } from "@/lib/pageNet";
+import ReportView from "./ReportView";
+import { useNamePage } from "./usePageName";
 
-/** The form a chart takes: its own kind, else read from its title, so the older reports get the richer forms too. */
-function kindOf(c: ReportData["charts"][number]): ChartKind {
-  if (c.kind) return c.kind;
-  const t = c.title.toLowerCase();
-  if (/per (day|week)|by (day|date|month|week)|daily|weekly|over time|trend|timeline|last \d+ days/.test(t)) return "trend";
-  if (/hour|weekday|day of (the )?week/.test(t)) return "columns";
-  if (/\b(mix|split|share)\b/.test(t) && c.bars.length <= 6) return "share";
-  return "bars";
-}
-
-const CATEGORIES: { id: ReportDef["category"]; label: string }[] = [
-  { id: "work", label: "Sessions & Work" },
-  { id: "operations", label: "Operations" },
-  { id: "brain", label: "The Brain" },
-  { id: "quality", label: "Quality" },
-  { id: "output", label: "Output" },
-];
-
-const accentVar = (a: Accent): CSSProperties => ({ "--page-accent": ACCENTS[a].base }) as CSSProperties;
-
+/**
+ * /reports: what the fleet did, the projects' own reports, and the ready-made ones. A ready-made report opens as a page of its own with an address
+ * (rule 357): it used to appear below all twenty-five of them, so on a phone a tap seemed to do nothing.
+ */
 export default function ReportsSection() {
-  const { addEvent } = useMission();
-  const [defs, setDefs] = useState<ReportDef[]>([]);
-  const [active, setActive] = useState<string | null>(null);
-  const [report, setReport] = useState<ReportData | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [err, setErr] = useState("");
-  const [days, setDays] = useState(30);
-  const [thinking, setThinking] = useState(false);
-
+  const asked = useSearchParams();
+  const [defs, setDefs] = useState<ReportDef[]>(REPORT_DEFS);
   useEffect(() => {
+    // the machines of another network may know fewer, or more
     fetch("/api/reports")
       .then((r) => r.json())
-      .then((j: { reports: ReportDef[] }) => setDefs(j.reports ?? []))
+      .then((j: { reports?: ReportDef[] }) => j.reports?.length && setDefs(j.reports))
       .catch(() => {});
   }, []);
 
-  const open = useCallback(async (id: string, d = days) => {
-    setActive(id);
-    setReport(null);
-    setErr("");
-    setLoading(true);
-    try {
-      const res = await fetch(`/api/reports?id=${encodeURIComponent(id)}&days=${d}`);
-      const j = (await res.json()) as { report?: ReportData; error?: string };
-      if (!res.ok || !j.report) setErr(j.error ?? "failed to build report");
-      else setReport(j.report);
-    } catch (e) {
-      setErr((e as Error).message);
-    } finally {
-      setLoading(false);
-    }
-  }, [days]);
+  const def = reportIn(asked.toString(), defs);
+  useNamePage(def?.title ?? null);
 
-  const writeInsights = async () => {
-    if (!report) return;
-    setThinking(true);
-    setErr("");
-    try {
-      const res = await fetch("/api/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: report.id, days: report.days, action: "insights" }) });
-      const j = (await res.json()) as { insights?: ReportData["insights"]; error?: string };
-      if (j.insights) setReport({ ...report, insights: j.insights });
-      else setErr(j.error ?? "insights failed");
-    } catch (e) {
-      setErr((e as Error).message);
-    } finally {
-      setThinking(false);
-    }
+  // the list stays as it is behind an open report, and Back comes back to the place in it
+  const place = useRef(0);
+  const pressed = useRef(false);
+  const pick = (id: string) => {
+    place.current = window.scrollY;
+    pressed.current = true;
+    window.history.pushState(null, "", reportHref(id));
   };
-
-  const saveToVault = async () => {
-    if (!report) return;
-    setSaving(true);
-    try {
-      const res = await fetch("/api/reports", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: report.id, days: report.days, action: "vault" }),
-      });
-      const j = (await res.json()) as { ok?: boolean; file?: string; error?: string };
-      if (j.ok) addEvent("REPORTS", `Saved to vault: ${j.file}`, "lime");
-      else setErr(j.error ?? "save failed");
-    } catch (e) {
-      setErr((e as Error).message);
-    } finally {
-      setSaving(false);
-    }
+  const back = () => {
+    if (pressed.current) window.history.back();
+    else window.history.replaceState(null, "", "/reports");
   };
-
-  const def = defs.find((d) => d.id === active);
+  const open = def?.id;
+  const was = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (open === was.current) return;
+    window.scrollTo(0, open ? 0 : place.current);
+    if (!open) pressed.current = false;
+    was.current = open;
+  }, [open]);
 
   return (
-    <div className="flex flex-col gap-4">
-      <FleetWork />
-      <ProjectReportsPanel />
-
-      {/* catalog */}
-      {CATEGORIES.map((cat, ci) => {
-        const list = defs.filter((d) => d.category === cat.id);
-        if (!list.length) return null;
-        return (
-          <Panel key={cat.id} title={cat.label} delay={ci * 0.04}>
-            <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
-              {list.map((d) => {
-                const c = ACCENTS[d.accent];
-                const on = active === d.id;
-                return (
-                  <motion.button
-                    key={d.id}
-                    whileHover={{ y: -2 }}
-                    whileTap={{ scale: 0.98 }}
-                    onClick={() => open(d.id)}
-                    className="cursor-pointer rounded-xl border p-3 text-left transition-colors"
-                    style={{
-                      borderColor: on ? c.border : "var(--color-line)",
-                      background: `radial-gradient(140px 70px at 100% 0%, ${c.soft}, transparent 75%)`,
-                    }}
-                  >
-                    <span className="flex items-center gap-2">
-                      <span className="flex h-7 w-7 items-center justify-center rounded-full" style={{ background: c.soft, color: c.base }}>
-                        <IconPulse width={13} height={13} />
-                      </span>
-                      <span className="text-sm font-semibold" style={{ color: c.base }}>
-                        {d.title}
-                      </span>
-                    </span>
-                    <span className="mt-1.5 block text-[11px] leading-4 text-ink-faint">{d.tagline}</span>
-                  </motion.button>
-                );
-              })}
-            </div>
-          </Panel>
-        );
-      })}
-
-      {/* viewer */}
-      {active && def && (
-        <div style={accentVar(def.accent)}>
-          <Panel
-            title={def.title}
-            right={
-              report ? (
-                <span className="flex flex-wrap items-center gap-2">
-                  {def.periods && (
-                    <span className="studio-seg" style={{ display: "inline-flex" }} role="group" aria-label="Period">
-                      {[7, 30, 90, 180].map((d) => (
-                        <button key={d} type="button" aria-pressed={days === d} onClick={() => { setDays(d); void open(active, d); }}>
-                          {d} days
-                        </button>
-                      ))}
-                    </span>
-                  )}
-                  <button
-                    onClick={writeInsights}
-                    disabled={thinking}
-                    title="Claude reads this report and writes what it means, what to watch and what to do next"
-                    className="cursor-pointer rounded-md border border-line px-2 py-1 font-mono text-[10px] transition-colors hover:bg-white/[0.06] disabled:opacity-40"
-                    style={{ color: "var(--page-accent, var(--ac-violet))" }}
-                  >
-                    {thinking ? "Writing insights…" : report.insights ? "✦ Rewrite insights" : "✦ Insights"}
-                  </button>
-                  <a
-                    href={ofNet(`/api/reports/export?id=${report.id}&format=md${report.days ? `&days=${report.days}` : ""}`)}
-                    className="cursor-pointer rounded-md border border-line px-2 py-1 font-mono text-[10px] text-ink-dim transition-colors hover:bg-white/[0.06]"
-                  >
-                    ↓ Markdown
-                  </a>
-                  <a
-                    href={ofNet(`/api/reports/export?id=${report.id}&format=html${report.days ? `&days=${report.days}` : ""}`)}
-                    className="cursor-pointer rounded-md border border-line px-2 py-1 font-mono text-[10px] text-ink-dim transition-colors hover:bg-white/[0.06]"
-                  >
-                    ↓ HTML
-                  </a>
-                  <button
-                    onClick={saveToVault}
-                    disabled={saving}
-                    className="cursor-pointer rounded-md border border-line px-2 py-1 font-mono text-[10px] text-neon-lime transition-colors hover:bg-white/[0.06] disabled:opacity-40"
-                  >
-                    {saving ? "Saving…" : "⊕ Save to vault"}
-                  </button>
-                  <button
-                    onClick={() => open(active)}
-                    className="cursor-pointer rounded-md border border-line px-2 py-1 font-mono text-[10px] text-ink-dim transition-colors hover:bg-white/[0.06]"
-                  >
-                    ↻
-                  </button>
-                </span>
-              ) : undefined
-            }
-            delay={0}
-          >
-            <div className="flex flex-col gap-4 p-4">
-              {err && (
-                <p role="alert" className="rounded-lg border border-neon-rose/30 bg-neon-rose/10 px-3 py-2 font-mono text-[11px] text-neon-rose">
-                  {err}
-                </p>
-              )}
-              {loading && <EmptyState accent={def.accent} title="Compiling report" hint="Reducing the data stores…" />}
-
-              {report && (
-                <>
-                  <p className="font-mono text-[10px] tracking-[0.18em] text-ink-faint">
-                    {def.tagline.toUpperCase()} · GENERATED{" "}
-                    {new Date(report.generatedAt).toLocaleString("en-US", { hour12: false })}
-                  </p>
-
-                  {report.insights && (
-                    <div className="flex flex-col gap-2 rounded-xl border p-3" style={{ borderColor: "color-mix(in srgb, var(--page-accent, var(--ac-violet)) 45%, transparent)" }}>
-                      <p className="panel-title">Insights · {report.insights.model} · {new Date(report.insights.at).toLocaleString("en-US", { hour12: false })}</p>
-                      <p className="text-[14px] font-semibold text-ink">{report.insights.headline}</p>
-                      <div className="grid gap-3 lg:grid-cols-3">
-                        {(
-                          [
-                            ["What it shows", report.insights.insights],
-                            ["Watch", report.insights.watch],
-                            ["Next steps", report.insights.next],
-                          ] as const
-                        ).map(([h, items]) =>
-                          items.length ? (
-                            <div key={h} className="flex flex-col gap-1">
-                              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-faint">{h}</p>
-                              {items.map((t, i) => (
-                                <p key={i} className="text-[12px] leading-5 text-ink-dim">• {t}</p>
-                              ))}
-                            </div>
-                          ) : null,
-                        )}
-                      </div>
-                    </div>
-                  )}
-                  {thinking && !report.insights && <EmptyState accent={def.accent} title="Writing insights" hint="Claude is reading this report (about a minute)…" />}
-
-                  {report.kpis.length > 0 && (
-                    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-                      {report.kpis.map((k) => (
-                        <GlowTile key={k.label} accent={k.accent ?? def.accent} label={k.label} value={k.value}>
-                          {k.hint && <span className="truncate font-mono text-[9px] text-ink-faint">{k.hint.toUpperCase()}</span>}
-                          {k.spark && k.spark.length > 1 && <Sparkline values={k.spark} />}
-                        </GlowTile>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="grid gap-4 lg:grid-cols-2">
-                    {report.charts
-                      .filter((c) => c.bars.length)
-                      .map((c) => {
-                        const kind = kindOf(c);
-                        const total = c.bars.reduce((n, b) => n + b.value, 0);
-                        return (
-                          <div
-                            key={c.title}
-                            className={`min-w-0 rounded-xl border border-line p-4 ${kind === "trend" ? "lg:col-span-2" : ""}`}
-                            style={{ background: "radial-gradient(420px 140px at 0% 0%, color-mix(in srgb, var(--page-accent, var(--ac-violet)) 7%, transparent), transparent 70%)" }}
-                          >
-                            <div className="mb-3 flex items-baseline justify-between gap-3">
-                              <p className="panel-title">{c.title}</p>
-                              {kind !== "columns" && total > 0 && <span className="font-mono text-[10px] text-ink-faint">{kind === "trend" ? "total" : "sum"} {c.unit === "$" ? `${total.toFixed(2)}` : Math.round(total).toLocaleString("en-US")}</span>}
-                            </div>
-                            <ReportChartView kind={kind} bars={c.bars} unit={c.unit} />
-                          </div>
-                        );
-                      })}
-                  </div>
-
-                  {report.tables
-                    .filter((t) => t.rows.length)
-                    .map((t) => (
-                      <div key={t.title} className="overflow-x-auto rounded-xl border border-line p-3">
-                        <p className="panel-title mb-2">{t.title}</p>
-                        <table className="w-full text-left font-mono text-[11px]">
-                          <thead>
-                            <tr>
-                              {t.columns.map((c) => (
-                                <th key={c} className="border-b border-line px-2 py-1.5 text-[9.5px] uppercase tracking-[0.12em] text-ink-faint">
-                                  {c}
-                                </th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {t.rows.map((row, ri) => (
-                              <tr key={ri} className="hover:bg-white/[0.02]">
-                                {row.map((cell, ci2) => (
-                                  <td key={ci2} className="border-b border-line/50 px-2 py-1.5 text-ink-dim">
-                                    {cell}
-                                  </td>
-                                ))}
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
+    <>
+      {def && <ReportView key={def.id} def={def} back={back} />}
+      <div className={def ? "hidden" : "flex flex-col gap-4"}>
+        <FleetWork />
+        <ProjectReportsPanel />
+        <Panel title="Ready-made reports">
+          <div className="flex flex-col p-4 sm:gap-5">
+            <p className="pb-2 text-[12px] leading-5 text-ink-faint sm:pb-0">
+              {defs.length} looks at what Daedalus keeps: numbers, charts and tables, to read here, download or keep in the vault.
+            </p>
+            {REPORT_GROUPS.map((g) => {
+              const list = defs.filter((d) => d.category === g.id);
+              if (!list.length) return null;
+              return (
+                <PhoneFold key={g.id} title={g.label} says={list.map((d) => d.title).join(", ")} className="max-sm:border-t max-sm:border-line">
+                  <h3 className="pb-2 text-[13px] font-semibold text-ink-dim max-sm:hidden">{g.label}</h3>
+                  <div className="grid gap-2 max-sm:pb-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {list.map((d) => (
+                      <button key={d.id} type="button" onClick={() => pick(d.id)} className="flex cursor-pointer items-start gap-3 rounded-xl border border-line px-3 py-2.5 text-left transition-colors hover:border-[color:var(--ac-violet)] hover:bg-white/[0.04]">
+                        <Glyph
+                          of={reportGlyph(d)}
+                          calm={
+                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full [&_svg]:h-3.5 [&_svg]:w-3.5" style={{ background: ACCENTS[d.accent].soft, color: ACCENTS[d.accent].base }}>
+                              <GlyphPicture of={reportGlyph(d)} />
+                            </span>
+                          }
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[13.5px] font-semibold text-ink">{d.title}</span>
+                          <span className="block text-[11.5px] leading-4 text-ink-faint">{d.tagline}</span>
+                        </span>
+                      </button>
                     ))}
-
-                  {report.notes.length > 0 && (
-                    <div className="flex flex-col gap-1.5 rounded-xl border border-line p-3">
-                      <p className="panel-title mb-1">Notes</p>
-                      {report.notes.map((n, i) => (
-                        <div key={i} className="text-[12px] leading-5 text-ink-dim">
-                          <Markdown>{`- ${n}`}</Markdown>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          </Panel>
-        </div>
-      )}
-
-      {!active && defs.length > 0 && (
-        <p className="text-center font-mono text-[10px] tracking-[0.2em] text-ink-faint">
-          PICK A REPORT · ✦ INSIGHTS WRITES WHAT IT MEANS · EVERY ONE EXPORTS AS MARKDOWN · HTML (PRINT → PDF) · OR A VAULT NOTE
-        </p>
-      )}
-    </div>
+                  </div>
+                </PhoneFold>
+              );
+            })}
+          </div>
+        </Panel>
+      </div>
+    </>
   );
 }

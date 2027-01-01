@@ -6,6 +6,7 @@ import { counted } from "@/lib/countWords";
 import { hourText } from "@/lib/hourWords";
 import { againstUsual, axisSteps, change, NO_PROJECT, timeWords, type FleetWork as Work } from "@/lib/workHoursRules";
 import Panel from "./ui/Panel";
+import PhoneFold from "./ui/PhoneFold";
 
 /**
  * What the fleet did (rule 331): today on a clock of 24 hours, each day by machine, which projects it went to and at
@@ -293,26 +294,28 @@ function Projects({ v, m }: { v: Work; m: Measure }) {
   const most = Math.max(1, ...all.map((p) => p[m]));
   const rest = all.slice(MOST_BARS);
   return (
-    <div className="flex min-w-0 flex-col gap-3">
-      <p className="fw-title">Where it went</p>
-      {!all.length && <p className="fw-sub">Nothing counted in these days.</p>}
-      <div className="fw-bars">
-        {shown.map((p) => (
-          <div key={p.name} className="line" title={`${p.name}: ${timeWords(p.minutes)} at work, ${many(p.prompts, "prompt")}, ${many(p.sessions, "session")}`}>
-            <span className="n">{p.name}</span>
-            <span className="t">
-              <i style={{ width: `${(p[m] / most) * 100}%`, ...(p.name === NO_PROJECT ? { background: "var(--color-ink-faint)" } : {}) }} />
-            </span>
-            <span className="v">{m === "minutes" ? timeWords(p[m]) : num(p[m])}</span>
-          </div>
-        ))}
+    <PhoneFold title="Where it went" says={shown.slice(0, 3).map((p) => `${p.name} ${say(p[m], m)}`).join(", ") || "Nothing counted"} className="min-w-0">
+      <div className="flex min-w-0 flex-col gap-3">
+        <p className="fw-title max-sm:hidden">Where it went</p>
+        {!all.length && <p className="fw-sub">Nothing counted in these days.</p>}
+        <div className="fw-bars">
+          {shown.map((p) => (
+            <div key={p.name} className="line" title={`${p.name}: ${timeWords(p.minutes)} at work, ${many(p.prompts, "prompt")}, ${many(p.sessions, "session")}`}>
+              <span className="n">{p.name}</span>
+              <span className="t">
+                <i style={{ width: `${(p[m] / most) * 100}%`, ...(p.name === NO_PROJECT ? { background: "var(--color-ink-faint)" } : {}) }} />
+              </span>
+              <span className="v">{m === "minutes" ? timeWords(p[m]) : num(p[m])}</span>
+            </div>
+          ))}
+        </div>
+        {rest.length > 0 && (
+          <p className="fw-sub">
+            And {say(sum(rest.map((p) => p[m])), m)} in {rest.length} more.
+          </p>
+        )}
       </div>
-      {rest.length > 0 && (
-        <p className="fw-sub">
-          And {say(sum(rest.map((p) => p[m])), m)} in {rest.length} more.
-        </p>
-      )}
-    </div>
+    </PhoneFold>
   );
 }
 function When({ v, m }: { v: Work; m: Measure }) {
@@ -322,41 +325,43 @@ function When({ v, m }: { v: Work; m: Measure }) {
   const peak = cells.flatMap((r, d) => r.map((n, h) => ({ n, d, h }))).reduce((a, b) => (b.n > a.n ? b : a));
   const spot = on ? { d: on[0], h: on[1], n: cells[on[0]][on[1]] } : peak;
   return (
-    <div className="flex min-w-0 flex-col gap-3">
-      <p className="fw-title">When it happened</p>
-      <div className="fw-when" onPointerLeave={() => setOn(null)} role="img" aria-label={peak.n ? `Busiest: ${WEEKDAYS[peak.d]} at ${hourText(peak.h)}, ${say(peak.n, m)}` : "Nothing counted in these days"}>
-        {cells.map((r, d) => (
-          <Cells key={d} day={WEEKDAYS[d].slice(0, 3)} row={r} most={most} pick={(h) => setOn([d, h])} />
-        ))}
-        <span />
-        {[0, 6, 12, 18].map((h) => (
-          <span key={h} className="h">
-            {h === 12 ? "Noon" : hourText(h)}
-          </span>
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <p className="fw-sub">
-          {spot.n ? (
-            <>
-              {!on && "Busiest: "}
-              {WEEKDAYS[spot.d]} at {hourText(spot.h)}, <b className="text-ink">{say(spot.n, m)}</b>
-            </>
-          ) : on ? (
-            `${WEEKDAYS[spot.d]} at ${hourText(spot.h)}, nothing`
-          ) : (
-            "Nothing counted in these days."
-          )}
-        </p>
-        <span className="fw-scale" aria-hidden>
-          less
-          {[14, 36, 57, 79, 100].map((p) => (
-            <i key={p} style={{ "--v": p } as CSSProperties} />
+    <PhoneFold title="When it happened" says={peak.n ? `Busiest: ${WEEKDAYS[peak.d]} at ${hourText(peak.h)}` : "Nothing counted"} className="min-w-0">
+      <div className="flex min-w-0 flex-col gap-3">
+        <p className="fw-title max-sm:hidden">When it happened</p>
+        <div className="fw-when" onPointerLeave={() => setOn(null)} role="img" aria-label={peak.n ? `Busiest: ${WEEKDAYS[peak.d]} at ${hourText(peak.h)}, ${say(peak.n, m)}` : "Nothing counted in these days"}>
+          {cells.map((r, d) => (
+            <Cells key={d} day={WEEKDAYS[d].slice(0, 3)} row={r} most={most} pick={(h) => setOn([d, h])} />
           ))}
-          more
-        </span>
+          <span />
+          {[0, 6, 12, 18].map((h) => (
+            <span key={h} className="h">
+              {h === 12 ? "Noon" : hourText(h)}
+            </span>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <p className="fw-sub">
+            {spot.n ? (
+              <>
+                {!on && "Busiest: "}
+                {WEEKDAYS[spot.d]} at {hourText(spot.h)}, <b className="text-ink">{say(spot.n, m)}</b>
+              </>
+            ) : on ? (
+              `${WEEKDAYS[spot.d]} at ${hourText(spot.h)}, nothing`
+            ) : (
+              "Nothing counted in these days."
+            )}
+          </p>
+          <span className="fw-scale" aria-hidden>
+            less
+            {[14, 36, 57, 79, 100].map((p) => (
+              <i key={p} style={{ "--v": p } as CSSProperties} />
+            ))}
+            more
+          </span>
+        </div>
       </div>
-    </div>
+    </PhoneFold>
   );
 }
 function Cells({ day, row, most, pick }: { day: string; row: number[]; most: number; pick: (h: number) => void }) {

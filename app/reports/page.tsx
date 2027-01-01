@@ -1,7 +1,10 @@
-"use client";
-
+import { Suspense } from "react";
 import ReportsSection from "@/components/ReportsSection";
 
 export default function ReportsPage() {
-  return <ReportsSection />;
+  return (
+    <Suspense>
+      <ReportsSection />
+    </Suspense>
+  );
 }

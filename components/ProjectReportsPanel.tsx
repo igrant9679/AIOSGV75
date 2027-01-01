@@ -2,8 +2,11 @@
 
 // Reports → Project reports (rule 183): a Word "What changed" report per project, written on demand or by schedule.
 import { useCallback, useEffect, useState } from "react";
+import { counted } from "@/lib/countWords";
 import { hourText } from "@/lib/hourWords";
 import Panel from "./ui/Panel";
+import HowItWorks from "./ui/HowItWorks";
+import { Adder } from "./settings/SetRow";
 import Markdown from "./Markdown";
 import { ofNet } from "@/lib/pageNet";
 
@@ -26,8 +29,9 @@ function leftOutLine(projects: ProjectInfo[]): string {
   return [...others, ...(tests ? [tests === 1 ? "a test folder" : `${tests} test folders`] : [])].join(", ");
 }
 
-/** how many reports stand there before "Show older" */
-const FEW = 8;
+/** how many reports stand there before "Show older", and how many come with each press (rule 357: eight were two phone screens) */
+const FEW = 4;
+const MORE = 12;
 
 export default function ProjectReportsPanel() {
   const [projects, setProjects] = useState<ProjectInfo[]>([]);
@@ -44,7 +48,8 @@ export default function ProjectReportsPanel() {
   const [mailing, setMailing] = useState("");
   const [digest, setDigest] = useState<{ day?: string; sentAt?: number; error?: string; count?: number } | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [all, setAll] = useState(false);
+  const [upTo, setUpTo] = useState(FEW);
+  const [asked, setAsked] = useState(0); // how many were asked for here: the form closes again
 
   const load = useCallback(async () => {
     try {
@@ -91,7 +96,8 @@ export default function ProjectReportsPanel() {
   const without = (e: Entry) => e.by === "schedule" && (e.state === "empty" || e.state === "same" || e.state === "small");
   const every = recent.filter((e) => !without(e));
   // rule 289: the newest few, and always the one that is being read
-  const listed = all || every.length <= FEW + 2 ? every : every.filter((e, i) => i < FEW || e.id === reading?.id || e.state === "running");
+  const listed = every.length <= upTo + 1 ? every : every.filter((e, i) => i < upTo || e.id === reading?.id || e.state === "running");
+  const older = every.length - listed.length;
   const left = recent.filter(without);
   useEffect(() => {
     if (!running) return;
@@ -107,7 +113,8 @@ export default function ProjectReportsPanel() {
       const body = { action: "run", project, kind, ...(kind === "custom" ? { from, to } : {}) };
       const res = await fetch("/api/project-reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const j = (await res.json()) as { id?: string; error?: string };
-      setMsg(j.id ? "Writing it now. It takes a minute or two and appears below." : j.error ?? "It couldn't start.");
+      setMsg(j.id ? "Writing it now. It takes a minute or two and appears here." : j.error ?? "It couldn't start.");
+      if (j.id) setAsked((n) => n + 1);
       await load();
     } catch (e) {
       setMsg((e as Error).message);
@@ -143,56 +150,6 @@ export default function ProjectReportsPanel() {
   return (
     <Panel title="Project reports">
       <div className="flex flex-col gap-4 p-4">
-        <p className="text-xs leading-5 text-ink-dim">
-          A Word report of what changed in one project: the changes in plain words, what you will notice, what waits on you, and the commits and sessions behind them. Written from the project&apos;s commits on GitHub, its session notes and its Work tasks, and saved in Project outputs under the client.
-        </p>
-
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="flex min-w-0 flex-col gap-1 text-[11px] text-ink-faint">
-            Project
-            <select value={project} onChange={(e) => setProject(e.target.value)} className="max-w-full rounded-md border border-line bg-transparent px-2 py-1.5 text-sm text-ink" disabled={!projects.length}>
-              {!projects.length && <option value="">{loaded ? "No projects found" : "Loading…"}</option>}
-              {projects.map((p) => (
-                <option key={p.key} value={p.key}>
-                  {shown(p)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="flex min-w-0 flex-col gap-1 text-[11px] text-ink-faint">
-            Period
-            <span className="seg-row">
-              <span className="studio-seg" role="group" aria-label="Period">
-                {(Object.keys(KIND_LABEL) as Kind[]).map((k) => (
-                  <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>
-                    {KIND_LABEL[k]}
-                  </button>
-                ))}
-              </span>
-            </span>
-          </div>
-          {kind === "custom" && (
-            <span className="flex flex-wrap items-end gap-2">
-              <label className="flex flex-col gap-1 text-[11px] text-ink-faint">
-                From
-                <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} className="rounded-md border border-line bg-transparent px-2 py-1 text-sm text-ink" />
-              </label>
-              <label className="flex flex-col gap-1 text-[11px] text-ink-faint">
-                To
-                <input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} className="rounded-md border border-line bg-transparent px-2 py-1 text-sm text-ink" />
-              </label>
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={run}
-            disabled={busy || !project}
-            className="cursor-pointer rounded-md border px-3 py-1.5 text-sm font-semibold transition-colors hover:bg-white/[0.06] disabled:opacity-40"
-            style={{ borderColor: "var(--page-accent, var(--ac-violet))", color: "var(--page-accent, var(--ac-violet))" }}
-          >
-            {busy ? "Starting…" : "Write report"}
-          </button>
-        </div>
         {msg && <p className="text-xs text-ink-dim">{msg}</p>}
 
         {reading && loaded && !recent.some((e) => e.id === reading.id) && (
@@ -202,18 +159,17 @@ export default function ProjectReportsPanel() {
         )}
 
         <div>
-          <h3 className="mb-2 text-xs font-semibold text-ink">Reports</h3>
           {!listed.length ? (
-            <p className="text-xs text-ink-faint">{loaded ? "None yet. Write one above, or let the schedule make them." : "Loading…"}</p>
+            <p className="text-xs text-ink-faint">{loaded ? "None yet. Write one below, or let the schedule make them." : "Loading…"}</p>
           ) : (
             <ul className="flex flex-col divide-y divide-line rounded-lg border border-line">
               {listed.map((e) => (
                 <li key={e.id} className="flex flex-col gap-1 px-3 py-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="min-w-0 text-sm text-ink">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="min-w-0 flex-1 text-sm text-ink [overflow-wrap:anywhere]">
                       <span className="font-semibold">{e.project}</span> <span className="text-ink-dim">{e.label}</span>
                     </span>
-                    <span className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <span className="flex shrink-0 items-center gap-1.5 text-[11px]">
                       {e.state === "done" && (
                         <>
                           <a href={fileUrl(e, "docx")} className="rounded-md border border-line px-2 py-0.5 hover:bg-white/[0.06]" style={{ color: "var(--page-accent, var(--ac-violet))" }}>
@@ -222,26 +178,32 @@ export default function ProjectReportsPanel() {
                           <button type="button" onClick={() => void read(e)} className="cursor-pointer rounded-md border border-line px-2 py-0.5 text-ink-dim hover:bg-white/[0.06]">
                             {reading?.id === e.id ? "Close" : "Read"}
                           </button>
-                          {!e.host && settings?.email.on && (
-                            <button type="button" disabled={mailing === e.id} onClick={() => void emailIt(e)} className="cursor-pointer rounded-md border border-line px-2 py-0.5 text-ink-dim hover:bg-white/[0.06] disabled:opacity-50">
-                              {mailing === e.id ? "Sending…" : e.emailedAt ? "Email again" : "Email it"}
-                            </button>
-                          )}
                         </>
                       )}
                       {e.state === "running" && <span className="text-ink-dim">Writing…</span>}
-                      {e.state === "empty" && <span className="text-ink-faint">Nothing happened in this period</span>}
                       {e.state === "failed" && <span style={{ color: "var(--ac-rose)" }}>Didn&apos;t finish</span>}
                     </span>
                   </div>
-                  <span className="text-[11px] text-ink-faint" title={e.where ? `In Project outputs: ${e.where}` : undefined}>
-                    {when(e.at)} · {e.by === "schedule" ? "by schedule" : "asked for"}
-                    {e.hostLabel ? ` · on ${e.hostLabel}` : ""}
-                    {typeof e.commits === "number" ? ` · ${e.commits} commit${e.commits === 1 ? "" : "s"}` : ""}
-                    {typeof e.sessions === "number" ? ` · ${e.sessions} session${e.sessions === 1 ? "" : "s"}` : ""}
-                    {e.where ? " · saved in Project outputs" : ""}
-                    {e.state === "failed" && e.error ? ` · ${e.error}` : ""}
-                    {e.emailedAt ? ` · emailed ${when(e.emailedAt)}` : e.state === "done" && e.emailError ? ` · not emailed yet: ${e.emailError}` : ""}
+                  <span className="text-[11px] leading-4 text-ink-faint" title={[e.where && `In Project outputs: ${e.where}`, e.hostLabel && `written on ${e.hostLabel}`].filter(Boolean).join(", ") || undefined}>
+                    {[
+                      when(e.at),
+                      e.by === "you" && "you asked for it",
+                      e.state === "empty" && "nothing happened in this period",
+                      e.commits ? counted(e.commits, "commit") : "",
+                      e.sessions ? counted(e.sessions, "session") : "",
+                      e.state === "failed" && e.error,
+                      e.emailedAt ? `emailed ${when(e.emailedAt)}` : e.state === "done" && e.emailError ? `not emailed yet: ${e.emailError}` : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    {e.state === "done" && !e.host && settings?.email.on && (
+                      <>
+                        {" · "}
+                        <button type="button" disabled={mailing === e.id} onClick={() => void emailIt(e)} className="cursor-pointer underline hover:text-ink disabled:opacity-50">
+                          {mailing === e.id ? "sending…" : e.emailedAt ? "email it again" : "email it"}
+                        </button>
+                      </>
+                    )}
                   </span>
                   {reading?.id === e.id && (
                     <div className="mt-2 max-h-[70vh] overflow-auto rounded-md border border-line p-3 text-sm">
@@ -252,9 +214,9 @@ export default function ProjectReportsPanel() {
               ))}
             </ul>
           )}
-          {listed.length < every.length && (
-            <button type="button" onClick={() => setAll(true)} className="mt-2 cursor-pointer text-[12px] text-ink-faint underline">
-              Show {every.length - listed.length} older
+          {older > 0 && (
+            <button type="button" onClick={() => setUpTo((n) => (older > MORE + 1 ? n + MORE : Infinity))} className="mt-1 min-h-[32px] cursor-pointer text-[12px] text-ink-faint underline hover:text-ink">
+              Show {older > MORE + 1 ? `${MORE} older of ${older}` : `${older} older`}
             </button>
           )}
           {left.length > 0 && (
@@ -269,10 +231,59 @@ export default function ProjectReportsPanel() {
                   </li>
                 ))}
               </ul>
-              <p className="mt-2 text-[11px] text-ink-faint">You can still write any of them above.</p>
+              <p className="mt-2 text-[11px] text-ink-faint">You can still write any of them below.</p>
             </details>
           )}
         </div>
+
+        <Adder label="Write a report now" done={asked}>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex min-w-0 flex-col gap-1 text-[11px] text-ink-faint">
+              Project
+              <select value={project} onChange={(e) => setProject(e.target.value)} className="max-w-full rounded-md border border-line bg-transparent px-2 py-1.5 text-sm text-ink" disabled={!projects.length}>
+                {!projects.length && <option value="">{loaded ? "No projects found" : "Loading…"}</option>}
+                {projects.map((p) => (
+                  <option key={p.key} value={p.key}>
+                    {shown(p)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="flex min-w-0 flex-col gap-1 text-[11px] text-ink-faint">
+              Period
+              <span className="seg-row">
+                <span className="studio-seg" role="group" aria-label="Period">
+                  {(Object.keys(KIND_LABEL) as Kind[]).map((k) => (
+                    <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>
+                      {KIND_LABEL[k]}
+                    </button>
+                  ))}
+                </span>
+              </span>
+            </div>
+            {kind === "custom" && (
+              <span className="flex flex-wrap items-end gap-2">
+                <label className="flex flex-col gap-1 text-[11px] text-ink-faint">
+                  From
+                  <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} className="rounded-md border border-line bg-transparent px-2 py-1 text-sm text-ink" />
+                </label>
+                <label className="flex flex-col gap-1 text-[11px] text-ink-faint">
+                  To
+                  <input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} className="rounded-md border border-line bg-transparent px-2 py-1 text-sm text-ink" />
+                </label>
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={run}
+              disabled={busy || !project}
+              className="cursor-pointer rounded-md border px-3 py-1.5 text-sm font-semibold transition-colors hover:bg-white/[0.06] disabled:opacity-40"
+              style={{ borderColor: "var(--page-accent, var(--ac-violet))", color: "var(--page-accent, var(--ac-violet))" }}
+            >
+              {busy ? "Starting…" : "Write report"}
+            </button>
+          </div>
+        </Adder>
 
         {settings && (
           <details className="rounded-lg border border-line px-3 py-2">
@@ -387,7 +398,7 @@ export default function ProjectReportsPanel() {
                   </div>
                   {projects.some((p) => p.leftOut) && (
                     <p className="mt-2 text-ink-faint" title={projects.filter((p) => p.leftOut).map((p) => p.name).join(", ")}>
-                      Left out by themselves: {leftOutLine(projects)}. You can still write one above.
+                      Left out by themselves: {leftOutLine(projects)}. You can still write one here.
                     </p>
                   )}
                 </div>
@@ -395,6 +406,11 @@ export default function ProjectReportsPanel() {
             </div>
           </details>
         )}
+        <HowItWorks fresh={loaded && !every.length}>
+          <p className="text-xs leading-5 text-ink-dim">
+            A Word report of what changed in one project: the changes in plain words, what you will notice, what waits on you, and the commits and sessions behind them. Written from the project&apos;s commits on GitHub, its session notes and its Work tasks, and saved in Project outputs under the client.
+          </p>
+        </HowItWorks>
       </div>
     </Panel>
   );

@@ -72,7 +72,9 @@ export const GUIDE_SECTIONS: GuideSection[] = [
 
 **Layout** — Density (compact, comfortable, spacious) · Sidebar (full, compact, icons only — hover an icon for its name) · Menu position (left, right, or **across the top**) · Content width (focused, standard, full width) · Footer ticker.
 
-**Behavior** — Animation (full; reduced stops looping effects; none) · Start page (Overview, Command, Timeline, Projects or Board — applied once per browser tab, so Overview stays reachable).
+**Behavior** — Animation (full; reduced stops looping effects; none) · Start page (Hub, Overview, Board, Command, Timeline, Projects, Workbench, Inbox, Sessions, Flow or Manager; applied once per browser tab, so the Hub stays reachable).
+
+Each of these parts is one line that says how it is set now; a tap opens it.
 
 **Customize everything** (below the presets; these win over them):
 - **Colors**: pick any color for each of the six accents, the page background and its second tone, panels, borders and the three text tones. The dark and light themes have separate sets, and **reset** next to a color returns it to the preset.
@@ -679,7 +681,7 @@ The token is stored in the vault, so any machine that takes over as master can s
     keywords: "tasks kanban board pending in progress done operator schedule calendar cron timeline next run library content docs documents viewer download obsidian ops pulse queue integrity disk uptime",
     body: `Three operations pages (inspired by command-center dashboards) round out the workspace:
 
-**🛠 Tasks (/tasks)** — a personal kanban board: **Pending → In Progress → Done**, each lane color-coded (amber / cyan / lime). Add tasks with Enter, **drag cards between lanes** (or use ◀ ▶), delete on hover; dropping into Done fires confetti. The stat row shows board totals, scheduled-job count, and the **next cron countdown**. Stored in the vault as \`Agentic OS/Tasks.md\`, so it **syncs across machines** like shared memory and goals — and it's a normal Obsidian note: add a \`- [ ] task\` line under a lane heading by hand and the app adopts it; check a box in Obsidian and it lands in Done.
+**🛠 Tasks (/tasks)** — a personal kanban board: **Pending → In Progress → Done**, each lane color-coded (amber / cyan / lime). Type a task at the top and press Enter. **Start** moves it on, **Done** finishes it (with confetti); **Not started** and **Open again** take it back, and at a desk you can **drag cards between lanes**. The newest finished tasks are shown, the older ones on request. Below the board stand the Orchestrator and a line that says what runs by itself next. Stored in the vault as \`Agentic OS/Tasks.md\`, so it **syncs across machines** like shared memory and goals — and it's a normal Obsidian note: add a \`- [ ] task\` line under a lane heading by hand and the app adopts it; check a box in Obsidian and it lands in Done.
 
 **📅 Schedule (/schedule)** — what runs by itself, and when. **The week ahead** comes first: what runs next, and a line for each of the next seven days with a dot for every run at its time of day (today's line also shows the time it is now, and what already ran). Below it every schedule stands grouped by how often it runs (hourly / daily / weekdays / weekly) with its time, where its result goes, and a **countdown ring** filling toward its next run; watchers are listed too. Run-now and on/off toggles work right from the cards, and the **✎** beside a name renames that mission. Each card says how its last run went. Creating/editing schedules still happens in the Missions launcher.
 
@@ -1232,8 +1234,9 @@ Field lessons from real battles (2026-07):
     id: "reports",
     title: "Reports (Exportable Intelligence)",
     keywords: "reports export markdown html pdf print vault executive brief fleet performance cost spend reliability uptime model mix conversation insights topics brain health memory import writing missions arena evals productivity pipeline content seo",
-    body: `**Reports (/reports)** turns everything the OS records into 18 one-click reports, grouped four ways:
+    body: `**Reports (/reports)** turns everything the OS records into 25 one-click reports, grouped five ways. Each opens on a page of its own; **All reports** returns to the list:
 
+- **Sessions & Work** — Session Insights · What Got Done · Open Loops · Project Pulse · Machine Activity · Topics & Trends · Web Chats (each for the last 7, 30, 90 or 180 days). Sessions are counted without the short runs that programs start, and the report says how many it left out
 - **Operations** — Executive Brief (the whole OS on one page) · Fleet Performance · Cost & Spend (with the month-end projection) · Reliability & Uptime · Model Mix (premium vs. local split) · Automations (schedules & watchers health)
 - **The Brain** — Conversation Insights · Topic Landscape (what you actually talk about) · Brain Health (vault notes, links, orphans, hubs) · Memory & Facts · Import Coverage (how much of your history is distilled) · Writing Rhythm
 - **Quality** — Mission Operations · Arena Standings · Eval Report Card
@@ -1242,7 +1245,7 @@ Field lessons from real battles (2026-07):
 Every report is built fresh from the live data stores when you open it (↻ re-runs it), and every one **exports three ways**:
 - **↓ Markdown** — a clean .md file with KPI table, text-bar charts, and data tables.
 - **↓ HTML** — a self-contained printable page; open it and print → PDF for sharing.
-- **⊕ Save to vault** — lands in \`Agentic OS/Reports/\` as a dated note, so it syncs to every machine, shows up in the Library, and your agents can cite it via RAG.
+- **Save to vault** — lands in \`Agentic OS/Reports/\` as a dated note, so it syncs to every machine, shows up in the Library, and your agents can cite it via RAG.
 
 A good habit: save the **Executive Brief** to the vault weekly (or wire a schedule to remind you) — it becomes a dated operational log of the whole system.`,
   },

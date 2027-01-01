@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 1 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 January 2027",
-  version: "6.59",
+  version: "6.60",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Reports, Tasks, Appearance and Tools on a phone (1 Jan)",
+    intro: "These were the last long pages: on a phone Appearance was fourteen screens long and Reports seven. Going through them also brought real faults to light (rule 357). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "A report opens on its own page", date: "1 Jan", what: "A tap on a ready-made report used to draw it far below the whole list, so nothing seemed to happen. Now it opens under its own name, and **All reports** or Back returns to where you were. Its charts are drawn for the width of the screen, and the quick search finds each of the 25 reports by name." },
+      { name: "Sessions are counted right", date: "1 Jan", what: "Session Insights counted every small run that a program starts (an email being sorted, a note being written) as a session of yours: 1,050 in a month instead of about 200. Project Pulse and Machine Activity did the same. Now they are left out of the sessions, their prompts and tokens still count, and the report says how many there were." },
+      { name: "Tasks: what there is to do first", date: "1 Jan", what: "The field for a new task and the board come first. The arrows are now words: **Start**, **Done**, **Not started**, **Open again**. The Orchestrator and the schedules are one line each below it." },
+      { name: "Appearance, folded", date: "1 Jan", what: "The presets stand on top; below them every part is one line that says how it is set now. **Reset to default** no longer shows a change nobody made, and no longer turns the app dark." },
+      { name: "Tools: what each skill does", date: "1 Jan", what: "A dozen Claude skills showed only a “>” where their description should stand. They now show their first sentence, and your saved results come right after the form on a phone." },
+    ],
+  },
   {
     title: "One reason, one message (1 Jan)",
     intro: "On New Year's morning a machine's Claude sign-in had run out. The daily self-test failed because of it and your phone rang; nine minutes later the same thing came again as a “Sign in again” card. And when several sign-ins end in the same days, the Inbox filled with long cards that all said the same. Now it is one message and one card (rule 356). Built and tested on 1 January, not released yet.",
@@ -2370,6 +2381,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.60: a ready-made report opens on its own page and counts only real sessions; Tasks, Appearance and Tools are short on a phone (rule 357)." },
   { date: "1 Jan 2027", change: "6.59: the same sign-in on several machines is one card in the Inbox, and the daily self-test doesn't message you a second time about it (rule 356)." },
   { date: "1 Jan 2027", change: "6.58: Daedalus looks at a website itself when an email says it is down, before the phone rings and while the alert is open (rule 355)." },
   { date: "1 Jan 2027", change: "6.57: an email that says something works again is never listed or rung about as an alarm, also when the alarm was put away before (rule 354)." },

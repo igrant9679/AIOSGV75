@@ -92,4 +92,28 @@ ok("Web Chats reports imports and how to add more; the heat map is 7 × 24");
   ok('a session copied between machines is counted once');
 }
 
+// 8. rule 336: a program's small run is no session; what was asked in it and what it used still counts (30 days said 1,050 sessions, 846 of them runs)
+{
+  const runs = Array.from({ length: 5 }, () => row("Legion7", { project: "Unsorted", userTurns: 1, origin: "sdk", tokensOut: 1000 }));
+  const with5 = [...all, ...runs, row("Raider18", { project: "Unsorted", userTurns: 1, origin: "sdk", updatedAt: now - 40 * DAY })];
+  const a = R.sessionInsights(all, now, 30);
+  const b = R.sessionInsights(with5, now, 30);
+  const kpi = (r, l) => r.kpis.find((k) => k.label === l);
+  assert.equal(kpi(b, "Sessions").value, "3", "as without them");
+  assert.equal(kpi(b, "Sessions").hint, kpi(a, "Sessions").hint, "also against the period before");
+  assert.deepEqual(kpi(b, "Sessions").spark, kpi(a, "Sessions").spark);
+  assert.equal(Number(kpi(b, "Prompts").value), Number(kpi(a, "Prompts").value) + 5);
+  assert.equal(kpi(b, "Prompts").hint, kpi(a, "Prompts").hint, "per session: of sessions");
+  assert.match(kpi(b, "Tokens").value, /^5/);
+  for (const t of ["Sessions by machine", "Sessions by project"]) assert.deepEqual(b.charts.find((c) => c.title === t)?.bars, a.charts.find((c) => c.title === t)?.bars, t);
+  assert.match(b.notes[0], /^5 short runs by programs .*aren't counted as sessions; their prompts and tokens are\.$/);
+  assert.doesNotMatch(a.notes.join(" "), /short run/, "none: no word about them");
+  assert.match(R.sessionInsights([...all, runs[0]], now, 30).notes[0], /^1 short run by a program .*isn't counted as a session; its prompts/);
+  assert.deepEqual(R.projectPulse(with5, now, 30), R.projectPulse(all, now, 30));
+  assert.deepEqual(R.activityGrid(with5, now, 30), R.activityGrid(all, now, 30));
+  const m = R.machineActivity(with5, now, 30).tables[0].rows.find((r) => r[0] === "Legion7");
+  assert.deepEqual(m.slice(1, 4), [2, 1, 9], "two of its own, one of them in the period; its four prompts and the five of the runs");
+  ok("the reports leave programs' small runs out of every count of sessions, and say so; their prompts and tokens count");
+}
+
 console.log(`${n} tests passed`);

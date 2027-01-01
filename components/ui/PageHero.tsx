@@ -42,8 +42,8 @@ export default function PageHero() {
         </span>
         <span className="hero-words">
           {/* the page's heading is the bar's h1: this is the same words, drawn */}
-          <span aria-hidden className="hero-title">{meta.title}</span>
-          <span className="hero-line-say">{meta.tagline}</span>
+          <span aria-hidden className="hero-title">{name ?? meta.title}</span>
+          <span className="hero-line-say">{name ? meta.title : meta.tagline}</span>
         </span>
         <Labyrinth seed={pathname} className="hero-lab" />
       </div>

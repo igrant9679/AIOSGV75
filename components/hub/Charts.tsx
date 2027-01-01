@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Panel from "../ui/Panel";
+import { useWidth } from "../ui/useWidth";
 import type { HubSnapshot } from "@/lib/activity";
 import { machineSeries, newSessionsSay } from "@/lib/commandSaysRules";
 import { isShort } from "@/lib/workHoursRules";
@@ -29,18 +30,6 @@ function barPath(x: number, y: number, w: number, h: number, r: number): string 
   if (h <= 0) return "";
   const rr = Math.min(r, w / 2, h);
   return `M${x},${y + h} V${y + rr} Q${x},${y} ${x + rr},${y} H${x + w - rr} Q${x + w},${y} ${x + w},${y + rr} V${y + h} Z`;
-}
-
-/** Its width from the moment it is drawn: the box of a folded part comes long after the page (rule 353; the chart stayed empty). */
-function useWidth<T extends HTMLElement>(): [React.RefCallback<T>, number] {
-  const [w, setW] = useState(0);
-  const ref = useCallback((el: T | null) => {
-    if (!el) return;
-    const ro = new ResizeObserver((e) => setW(Math.floor(e[0].contentRect.width)));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  return [ref, w];
 }
 
 // ─── new sessions per day, by machine ───

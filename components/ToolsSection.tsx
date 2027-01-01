@@ -2,7 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Markdown from "./Markdown";
+import FewFirst from "./ui/FewFirst";
+import Glyph, { GlyphOf } from "./ui/Glyph";
+import { hueOf, toolGlyph } from "@/lib/glyphRules";
+import { firstSentence } from "@/lib/skillText";
 import { useMission } from "./store";
+import { counted } from "@/lib/countWords";
 import type { LibraryTool } from "@/lib/toolRules";
 
 /** /tools (rule 52): built-in tools, your own, and every Claude skill on this machine, as short forms. */
@@ -185,37 +190,26 @@ export default function ToolsSection() {
         </div>
       )}
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="flex flex-col gap-4">
-          <div className="grid gap-3 md:grid-cols-2">
-            {tools.map((t) => (
-              <button key={t.id} type="button" onClick={() => pick({ kind: "tool", tool: t })} className="panel flex cursor-pointer flex-col gap-1.5 p-4 text-left transition-colors hover:border-[color:var(--ac-violet)]">
+      {/* on a phone: the tools, what they made, then the skills (rule 357) */}
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid gap-2 sm:gap-3 md:grid-cols-2">
+          {tools.map((t) => (
+            <button key={t.id} type="button" onClick={() => pick({ kind: "tool", tool: t })} className="panel flex cursor-pointer items-start gap-3 p-3 text-left transition-colors hover:border-[color:var(--ac-violet)] sm:p-4">
+              <Glyph of={toolGlyph(t.category)} />
+              <span className="flex min-w-0 flex-1 flex-col sm:gap-1">
                 <span className="text-[14px] font-semibold text-ink">{t.name} <span className="text-[11px] font-normal text-ink-faint">{t.category}</span></span>
-                <span className="text-[12px] leading-5 text-ink-dim">{t.blurb}</span>
-                <span className="text-[11px] text-ink-faint">{t.fields.length} question{t.fields.length === 1 ? "" : "s"} · runs on {t.engine === "auto" ? "the best engine" : t.engine} →</span>
-              </button>
-            ))}
-          </div>
-          {skills.length > 0 && (
-            <div className="flex flex-col gap-2">
-              <p className="text-[13px] font-semibold text-ink">Your Claude skills on this machine <span className="font-normal text-ink-faint">{skills.length}</span></p>
-              <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-                {skills.map((s) => (
-                  <button key={s.name} type="button" onClick={() => pick({ kind: "skill", name: s.name, description: s.description })} className="flex cursor-pointer flex-col gap-1 rounded-xl border border-line p-3 text-left transition-colors hover:border-[color:var(--ac-violet)]">
-                    <span className="text-[13px] font-semibold text-ink">{s.name}</span>
-                    <span className="line-clamp-2 text-[11px] leading-4 text-ink-faint">{s.description || "A Claude skill."}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+                <span className="line-clamp-2 text-[12px] leading-[1.45] text-ink-dim sm:line-clamp-none">{t.blurb}</span>
+                <span className="text-[11px] text-ink-faint max-sm:hidden">{counted(t.fields.length, "question")} · runs on {t.engine === "auto" ? "the best engine" : t.engine} →</span>
+              </span>
+            </button>
+          ))}
           {view && !tools.length && !skills.length && <p className="text-[13px] text-ink-faint">Nothing matches.</p>}
         </div>
-        <div className="panel flex h-fit flex-col gap-2 p-4">
+        <div className="panel flex h-fit flex-col gap-2 p-4 xl:row-span-2">
           <p className="text-[13px] font-semibold text-ink">Your saved results</p>
           <p className="text-[11px] text-ink-faint">Kept on this machine. Only you see them.</p>
-          {(view?.results ?? []).length === 0 && <p className="py-3 text-center text-[12px] text-ink-faint">Nothing saved yet. Run any tool and the result lands here.</p>}
-          {(view?.results ?? []).slice(0, 25).map((r) => (
+          {view && !view.results.length && <p className="text-[12px] text-ink-faint">Nothing saved yet. Run any tool and the result lands here.</p>}
+          <FewFirst of={view?.results ?? []} few={5} step={20} draw={(r) => (
             <div key={r.id} className="flex items-center gap-2 border-t border-line py-1.5 first:border-t-0">
               <button type="button" onClick={() => { setShown(r); const t = view?.tools.find((x) => x.id === r.toolId); const sk = view?.skills.find((x) => `skill:${x.name}` === r.toolId); setOpen(t ? { kind: "tool", tool: t } : sk ? { kind: "skill", ...sk } : open); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="min-w-0 flex-1 cursor-pointer text-left">
                 <span className="block truncate text-[12px] font-semibold text-ink">{r.toolName}</span>
@@ -223,8 +217,31 @@ export default function ToolsSection() {
               </button>
               <button type="button" aria-label="Remove" className="cursor-pointer text-[11px] text-ink-faint" onClick={async () => { await post({ action: "delete-result", id: r.id }); load(); }}>✕</button>
             </div>
-          ))}
+          )} />
         </div>
+        {skills.length > 0 && (
+          <div className="flex min-w-0 flex-col gap-2">
+            <p className="text-[13px] font-semibold text-ink">Your Claude skills on this machine <span className="font-normal text-ink-faint">{skills.length}</span></p>
+            <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+              <FewFirst
+                key={`${cat}|${q}`}
+                of={skills}
+                few={q ? Infinity : cat === "Skills" ? 24 : 6}
+                step={24}
+                className="col-span-full"
+                draw={(s) => (
+                  <button key={s.name} type="button" onClick={() => pick({ kind: "skill", name: s.name, description: s.description })} className="flex min-w-0 cursor-pointer items-start gap-3 rounded-xl border border-line px-3 py-2.5 text-left transition-colors hover:border-[color:var(--ac-violet)]">
+                    <GlyphOf hue={hueOf(s.name)} size="sm">{s.name.replace(/^[^a-z0-9]+/i, "").charAt(0).toUpperCase() || "S"}</GlyphOf>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13px] font-semibold text-ink [overflow-wrap:anywhere]">{s.name}</span>
+                      <span className="line-clamp-2 text-[11.5px] leading-4 text-ink-faint">{firstSentence(s.description) || "A Claude skill."}</span>
+                    </span>
+                  </button>
+                )}
+              />
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

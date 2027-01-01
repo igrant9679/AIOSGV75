@@ -1,5 +1,6 @@
 import { HOW_TO, PAGE_HELP } from "./helpContent";
 import { SETTING_PLACES } from "./settingsIndex";
+import { REPORT_DEFS, reportHref } from "./reportList";
 import { deeperLink, type FindItem } from "./quickFindRules";
 import type { Accent } from "./accents";
 
@@ -130,6 +131,9 @@ function howItems(): FindItem[] {
 const samePage = (s: { label: string; href: string }) => FIND_PAGES.some((x) => x.href === s.href && x.label === s.label);
 const settingItems = (): FindItem[] => SETTING_PLACES.filter((s) => !samePage(s)).map((s, i) => ({ id: `set:${i}`, kind: "setting" as const, label: s.label, hint: s.where, href: s.href, body: s.what, ...(s.words ? { words: s.words } : {}) }));
 
+// each ready-made report opens at an address of its own (rule 357)
+const reportItems = (): FindItem[] => REPORT_DEFS.map((d) => ({ id: `report:${d.id}`, kind: "page" as const, label: d.title, hint: `Reports · ${d.tagline}`, href: reportHref(d.id), body: d.tagline, words: "report" }));
+
 let all: FindItem[] | null = null;
 /** Everything that is known by heart; made once. */
-export const knownItems = (): FindItem[] => (all ??= [...FIND_PAGES, ...settingItems(), ...howItems()]);
+export const knownItems = (): FindItem[] => (all ??= [...FIND_PAGES, ...settingItems(), ...reportItems(), ...howItems()]);

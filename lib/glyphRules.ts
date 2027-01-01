@@ -60,6 +60,16 @@ const AGENTS: Record<string, Glyph> = {
 };
 export const agentGlyph = (id: string): Glyph => AGENTS[id] ?? g("robot", "violet");
 
+/** a form of the Tools page, by what it is for; the owner's own categories get the spark */
+const TOOLS: Record<string, Glyph> = {
+  planning: g("list", "blue"),
+  writing: g("article", "violet"),
+  clients: g("people", "pink"),
+  research: g("eye", "cyan"),
+  content: g("megaphone", "indigo"),
+};
+export const toolGlyph = (category: string): Glyph => TOOLS[category.trim().toLowerCase()] ?? g("spark", "violet");
+
 /** pages no menu lists have no icon there: what their header shows */
 const PAGES: Record<string, Glyph> = {
   "/watch": AGENTS.watch,

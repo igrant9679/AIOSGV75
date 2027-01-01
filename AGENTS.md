@@ -96,7 +96,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `components/FleetWork.tsx`),
   components/hub/MailRow.tsx (a row of the Email page; rule 335), `mailMatterRules.ts` (which emails are about one matter, and what settles what; rule 334; an all-clear is no alarm, rule 354),
   `siteLook.ts` + `siteLookRules.ts` (does the website an alert is about answer now? rule 355), `signInGroupRules.ts` + `components/hub/SignInsCard.tsx` (the same
-  sign-in on several machines as one card; rule 356),
+  sign-in on several machines as one card; rule 356), `reportList.ts` + `components/ReportView.tsx` (the ready-made reports and one of them on its own),
+  `appearanceSaysRules.ts` (how each part of Appearance is set), `skillText.ts` (what a skill says about itself); rule 357,
   `mailNameRules.ts` (emails whose sender couldn't be read, and how their rows get it back; rule 330),
   `mailFilterRules.ts` (the owner's own rules for their mail: sender, recipient, subject, words; rule 243; what stays, what is listed and what is told: `mailRules.ts`, rule 244),
   `mailIdeas.ts` + `mailIdeaRules.ts` (what a mail rule could be: whole rules, words for its fields, folders to make; rule 328; the form is
@@ -6228,6 +6229,23 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       `signIn` (its row's words, made where the card is: `cardSays`, `signInSays`, `codexSays`); one without stays a card of its own.
     - **Snooze all N** puts each of them off, by the first that ends (`snoozeAs`; `ids` of SnoozeButton).
     Tests: scripts/test-sign-in-group.mjs, scripts/test-self-test.mjs, scripts/test-self-test-told.mjs (the real lib/selfTest.ts, a pretend fleet).
+
+357. **The last long pages: a report opens as a page of its own, what there is to do stands first.** (2027-01-01, on a phone: Reports 6,073 pixels, Appearance 12,118, Tools 5,926,
+    Tasks 4,238; now 2,303, 1,510, 1,868 and 1,232. What was wrong with them was worse than their length.)
+    - Reports: a report opened below all 25 tiles, so a tap seemed to do nothing. Now it is `/reports?show=<id>` (components/ReportView.tsx), under its own name, and Back
+      returns to the same place in the list. The list is lib/reportList.ts (client-safe: the page and the quick search know it without asking; lib/reports.ts builds them).
+      scripts/test-report-list.mjs compares the number the help and the guide give ("25 ready-made reports") with it. A chart of nothing is named in a line (rule 340).
+      The long chart is drawn at the width it has (`useWidth`, components/ui/useWidth.ts): stretched to a phone its words were 5 pixels high.
+    - A COUNT OF SESSIONS IN A REPORT FOLLOWS RULE 336 TOO. Session Insights said 1,050 sessions in 30 days where "What the fleet did" on the same page says 198 sessions and
+      846 short runs, and 74% of them "had no note": programs' small runs never get one. `ownInWindow` (lib/sessionReportRules.ts) is the window for every count of sessions;
+      `inWindow` stays for prompts and tokens, which count, and the report's first note says how many it left out.
+    - Tasks: the field that adds one and the lanes come first; the buttons are words (**Start**, **Done**, **Not started**, **Open again**), and a card can still be dragged.
+      The Orchestrator and the schedules are a line each.
+    - Appearance: presets, then each part folded with how it is set now (lib/appearanceSaysRules.ts). "Reset to default · 1 changed" stood in a browser nobody had changed,
+      and pressing it turned the app dark: the default theme is `THEME_DEFAULT` (lib/appearance.ts), light since the Studio look, and nowhere else.
+    - Tools: your saved results come second on a phone. What a skill says about itself is `skillDescription` (lib/skillText.ts): a description written as a YAML block
+      (`description: >`) showed as ">" for a dozen skills.
+    Tests: scripts/test-report-list.mjs, test-session-reports.mjs, test-appearance-says.mjs, test-skill-text.mjs, test-quick-find.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

@@ -5,6 +5,8 @@ import { motion } from "framer-motion";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import type { Orchestration, OrchStep } from "@/lib/orchestrator";
 import Panel from "./ui/Panel";
+import HowItWorks from "./ui/HowItWorks";
+import type { Says } from "@/lib/fleetSaysRules";
 import StatusOrb from "./ui/StatusOrb";
 import Markdown from "./Markdown";
 import MicButton from "./MicButton";
@@ -31,7 +33,7 @@ export default function OrchestratorPanel({ delay = 0 }: { delay?: number }) {
   const { addEvent, agents, registry } = useMission();
   const [goal, setGoal] = useState("");
   const [workers, setWorkers] = useState<string[]>([]);
-  const [items, setItems] = useState<Orchestration[]>([]);
+  const [items, setItems] = useState<Orchestration[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [err, setErr] = useState("");
 
@@ -45,7 +47,7 @@ export default function OrchestratorPanel({ delay = 0 }: { delay?: number }) {
   const toggleWorker = (id: string) =>
     setWorkers((w) => (w.includes(id) ? w.filter((x) => x !== id) : w.length < 4 ? [...w, id] : w));
 
-  const anyActive = items.some((o) => o.status !== "done" && o.status !== "error");
+  const anyActive = (items ?? []).some((o) => o.status !== "done" && o.status !== "error");
 
   const load = useCallback(async () => {
     try {
@@ -81,18 +83,12 @@ export default function OrchestratorPanel({ delay = 0 }: { delay?: number }) {
     load();
   };
 
+  const last = items?.[0];
+  const says: Says = { text: !items ? "Looking…" : !last ? "Give it a goal: it plans, has the work done, checks it and writes one answer" : `${last.goal.slice(0, 90)}: ${ORCH_LABEL[last.status]}` };
+
   return (
-    <Panel
-      title="🤖 Orchestrator"
-      right={<span className="font-mono text-[10px] text-ink-faint">plan → dispatch (Auto) → review → rework → assemble</span>}
-      delay={delay}
-    >
+    <Panel title="Orchestrator" says={says} delay={delay}>
       <div className="flex flex-col gap-3 p-4">
-        <p className="text-[11px] leading-5 text-ink-faint">
-          Hand over a goal. Claude decomposes it, <span className="text-neon-cyan">Auto</span> routes each subtask to the
-          cheapest capable model, Claude reviews every output and sends weak work back (max 2 reworks), then assembles the
-          final deliverable — archived to the vault, tracked on this board, and pinged to your Telegram.
-        </p>
         {err && <p className="rounded-lg border border-neon-rose/30 bg-neon-rose/10 px-3 py-1.5 font-mono text-[11px] text-neon-rose">{err}</p>}
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="pr-1 font-mono text-[10px] tracking-[0.12em] text-ink-faint">WORKERS</span>
@@ -146,7 +142,7 @@ export default function OrchestratorPanel({ delay = 0 }: { delay?: number }) {
           </div>
         </div>
 
-        {items.slice(0, 6).map((o) => {
+        {(items ?? []).slice(0, 6).map((o) => {
           const isOpen = open === o.id;
           const active = o.status !== "done" && o.status !== "error";
           return (
@@ -191,6 +187,10 @@ export default function OrchestratorPanel({ delay = 0 }: { delay?: number }) {
             </div>
           );
         })}
+        <HowItWorks>
+          Claude splits the goal into parts, <span className="text-neon-cyan">Auto</span> gives each one to the cheapest model that can do it, Claude reads every
+          result and sends weak work back (twice at most), then puts the answer together. It is kept in the vault, stands on this board, and you get a message when it is done.
+        </HowItWorks>
       </div>
     </Panel>
   );

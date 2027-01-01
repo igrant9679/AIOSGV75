@@ -1,4 +1,5 @@
-import { REPORT_DEFS, buildReport, saveReportToVault } from "@/lib/reports";
+import { REPORT_DEFS } from "@/lib/reportList";
+import { buildReport, saveReportToVault } from "@/lib/reports";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;

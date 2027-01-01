@@ -6,6 +6,7 @@ import {
   APPEARANCE_EVENT,
   APPEARANCE_OPTIONS,
   APPEARANCE_STORAGE_KEY,
+  THEME_DEFAULT,
   THEME_STORAGE_KEY,
   sanitizeAppearance,
   type Appearance,
@@ -25,9 +26,9 @@ export function readAppearance(): Appearance {
 export function readThemeChoice(): ThemeChoice {
   try {
     const t = localStorage.getItem(THEME_STORAGE_KEY);
-    return t === "dark" || t === "system" ? t : "light";
+    return t === "dark" || t === "light" || t === "system" ? t : THEME_DEFAULT;
   } catch {
-    return "light";
+    return THEME_DEFAULT;
   }
 }
 

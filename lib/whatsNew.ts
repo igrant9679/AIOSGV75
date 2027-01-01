@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 357, day: "2027-01-01", title: "A report opens on its own page, and counts right", say: "Tapping a ready-made report now opens it under its own name, with charts you can read on a phone. Session counts no longer include the small runs that programs start. Tasks, Appearance and Tools are short on a phone too: what you came for stands first.", href: "/reports" },
   { rule: 356, day: "2027-01-01", title: "One card for the same sign-in on several machines", say: "When Claude's, Google's or Codex's sign-in runs out on more than one machine, your Inbox shows one card with a button for each machine, and you can snooze them together. The daily self-test no longer sends a second message for the same reason.", href: "/inbox" },
   { rule: 355, day: "2027-01-01", title: "A website said to be down is looked at first", say: "When an email says that a website is down, Daedalus opens it itself before your phone rings, and keeps looking while the alert is open. The card says whether it answers now, and once it does the alert leaves by itself.", href: "/mail" },
   { rule: 354, day: "2027-01-01", title: "“It works again” no longer rings as an alarm", say: "A monitoring service writes under the same subject when a website is back, so your phone could still say that it went down. Now it says “Solved after 15 min”, and the email stands under Over by itself, also when you had pressed Done on the alarm.", href: "/mail" },
