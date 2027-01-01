@@ -17,8 +17,8 @@ export type AskReason = "sign-in" | "approve" | "question" | "action" | "check";
  * through the night were sent, and nobody was ever told (2026-12-27). Three days, as long as the reports are kept. A
  * notice from the middle of a turn has no question of its own to come back to: six hours, as before.
  */
-export function waitLasts(e: { ask?: unknown; windowOnly?: boolean; stopped?: boolean }): number {
-  return e.ask && (!e.windowOnly || e.stopped) ? 72 * 3600_000 : 6 * 3600_000;
+export function waitLasts(e: { ask?: unknown; windowOnly?: boolean; stopped?: boolean; onlyThere?: boolean }): number {
+  return e.ask && (!e.windowOnly || e.stopped || e.onlyThere) ? 72 * 3600_000 : 6 * 3600_000;
 }
 
 export interface OwnerAsk {

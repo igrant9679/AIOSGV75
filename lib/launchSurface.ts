@@ -7,8 +7,8 @@
 export type LaunchSurface = "desktop" | "terminal" | "ide" | "background" | "other";
 
 export const LAUNCH_SURFACE_META: Record<LaunchSurface, { label: string; hint: string }> = {
-  desktop: { label: "Desktop app", hint: "Started in the Claude or Codex desktop app" },
-  terminal: { label: "Terminal", hint: "Started from the claude / codex / hermes command in a terminal" },
+  desktop: { label: "Desktop app", hint: "Started in the Claude, Codex or ZCode desktop app" },
+  terminal: { label: "Terminal", hint: "Started from the claude / codex / gemini / hermes command in a terminal" },
   ide: { label: "IDE", hint: "Started from a VS Code or JetBrains extension" },
   background: {
     label: "Background",

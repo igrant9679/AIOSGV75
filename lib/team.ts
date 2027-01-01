@@ -2,7 +2,7 @@ import fsp from "fs/promises";
 import os from "os";
 import path from "path";
 import { listJobs, startJob, type JobAccess, type SessionJob } from "./sessionActions";
-import { isSessionTool, splitAcpId, toolLabel, toolOfKey, type SessionTool } from "./sessionTools";
+import { isSessionTool, onlyFollowed, splitAcpId, toolLabel, toolOfKey, type SessionTool } from "./sessionTools";
 import { isPaused } from "./fleetPause";
 import { readConfig } from "./cluster";
 import { handoffs, mentions } from "./teamParse";
@@ -120,7 +120,7 @@ export async function saveMember(m: MemberInput): Promise<TeamMember> {
   if (!NAME_RE.test(name)) throw new Error("A name is one word: letters, digits, - or _ (it is how you @mention them).");
   const role = (m.role ?? "").trim().slice(0, 2000);
   if (!role) throw new Error("Say what this teammate does (their role and instructions).");
-  if (!isSessionTool(m.tool)) throw new Error("Pick a tool.");
+  if (!isSessionTool(m.tool) || onlyFollowed(m.tool)) throw new Error("Pick a tool.");
   if (m.tool === "acp" && !m.agent) throw new Error("Pick which ACP agent.");
   const folder = (m.folder ?? "").trim();
   if (!folder) throw new Error("Pick a project folder (or the home folder).");

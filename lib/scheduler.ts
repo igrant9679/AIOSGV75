@@ -89,6 +89,8 @@ export function startScheduler(): void {
   // Projects page: replies / new sessions / threads asked for by your other
   // machines (through the vault), and results of the ones this machine sent.
   setInterval(() => void sessionJobsTick().catch(() => {}), 15_000);
+  // rule 361: turns that ended in Codex, Gemini CLI or ZCode, which don't tell us themselves
+  setInterval(() => void import("./directTurns").then((m) => m.directTurnsTick()).catch((e: Error) => console.error(`[mission-control] direct sessions: ${e.message}`)), 30_000);
   // Rule 155: Autopilot moves each of this machine's runs on (a turn ends -> its checks -> the next nudge, or stop)
   setInterval(() => void import("./autopilot").then((m) => m.autopilotTick()).catch((e: Error) => console.error(`[mission-control] autopilot: ${e.message}`)), 20_000);
   // Rule 297: what the owner told a run whose machine didn't answer goes there when it does
