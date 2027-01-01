@@ -89,7 +89,14 @@ await test("the owner's own entries stay, each at its place: Codex knows them by
   assert.deepEqual(b.hooks.SessionStart.map((g) => g.hooks[0].command), ["echo hay", "new mc-hook.mjs", "echo hay"]);
   assert.deepEqual(R.placeOf(b, "codex"), { group: 1, at: 0 });
   const out = R.withoutEntry(b, "codex");
-  assert.deepEqual(out, { description: "barn", hooks: { Stop: [mine], SessionStart: [mine, mine] } });
+  // one of the owner's stands behind ours: our place stays, empty, or Codex would ask for that one's approval again
+  assert.deepEqual(out, { description: "barn", hooks: { Stop: [mine], SessionStart: [mine, { matcher: "startup|clear", hooks: [] }, mine] } });
+  assert.deepEqual(R.placeOf(R.withEntry(out, "codex", "new mc-hook.mjs"), "codex"), { group: 1, at: 0 }, "and is taken again");
+  out.hooks.SessionStart.pop();
+  assert.deepEqual(R.withoutEntry(R.withEntry(out, "codex", "new mc-hook.mjs"), "codex").hooks.SessionStart, [mine], "nothing behind it any more");
+  const g = R.withEntry(has, "gemini", "x mc-hook.mjs");
+  g.hooks.SessionStart.push(mine);
+  assert.deepEqual(R.withoutEntry(g, "gemini").hooks.SessionStart, [mine, mine], "the others don't count places");
   assert.deepEqual(has.hooks.SessionStart, [mine], "what was given in is left as it was");
 });
 
@@ -198,6 +205,37 @@ await test("a switch that can't be read right now takes nothing out", async () =
   write(SETTINGS, { startContext: true, startContextOthers: true });
 });
 
+await test("a vault that isn't there right now takes nothing out either", async () => {
+  const dir = path.dirname(SETTINGS);
+  fs.renameSync(dir, `${dir}-away`);
+  await M.keepStartMemory();
+  assert.ok(fs.existsSync(CODEX));
+  fs.renameSync(`${dir}-away`, dir);
+});
+
+await test("an approval at our place counts only for our line: not one of an entry that stood there before, and ours again when it comes back unchanged", async () => {
+  const toml = (...l) => write(at(".codex", "config.toml"), `model = "x"\n${l.map(([g, h]) => `[hooks.state.'${CODEX}:session_start:${g}:0']\ntrusted_hash = "${h}"\n`).join("")}`);
+  const sw = async (on) => (write(SETTINGS, { startContext: true, startContextOthers: on }), await M.keepStartMemory());
+  toml([0, HASH("c")]);
+  assert.equal((await states()).codex, "ready");
+  const mine = { hooks: [{ type: "command", command: "echo hay" }] };
+  const j = read(CODEX);
+  j.hooks.SessionStart.push(mine);
+  write(CODEX, j);
+  toml([0, HASH("c")], [1, HASH("d")]);
+  await sw(false);
+  assert.deepEqual(read(CODEX).hooks.SessionStart[1], mine, "the owner's own stays at its place");
+  await sw(true);
+  assert.equal((await states()).codex, "ready", "the same line at the same place: Codex knows it");
+  await sw(false);
+  write(CODEX, { hooks: { SessionStart: [] } });
+  toml([0, HASH("e")]); // one of the owner's stood there and is gone
+  await sw(true);
+  assert.equal((await states()).codex, "approve", "that approval was for another");
+  toml([0, HASH("f")]);
+  assert.equal((await states()).codex, "ready");
+});
+
 await test("the page says it a program at a time, and which machines wait for the owner", async () => {
   far.splice(0, far.length, { host: "K", label: "Kitchen PC", startMemory: { codex: "ready", gemini: "none", zcode: "none", other: "x" } }, { host: "A", label: "Attic PC", startMemory: { codex: "odd", gemini: "missing" } }, { host: "S", label: "Shed PC" });
   write(at(".codex", "config.toml"), 'model = "x"\n');
@@ -215,9 +253,10 @@ await test("a program nobody has gets no line; switched off says only where it i
 
 await test("switched off: out again; a file that held nothing but ours goes, the owner's stays", async () => {
   write(SETTINGS, { startContext: true, startContextOthers: false });
-  fs.rmSync(`${CODEX}.mc-backup`, { force: true });
+  assert.ok(fs.existsSync(`${CODEX}.mc-backup`), "a copy from when our line was changed");
+  write(`${CODEX}.mc-backup`, R.withEntry({}, "codex", "old mc-hook.mjs"));
   await M.keepStartMemory();
-  assert.equal(fs.existsSync(CODEX), false);
+  assert.deepEqual([fs.existsSync(CODEX), fs.existsSync(`${CODEX}.mc-backup`)], [false, false], "no trace: the copy held only ours too");
   assert.equal(fs.existsSync(ZCODE), false);
   assert.deepEqual(read(GEMINI), { ui: { theme: "Barn" } });
   await M.keepStartMemory(); // and again: nothing to do
@@ -283,10 +322,11 @@ await test("the words: no mention of a tool those programs don't have, and the t
   const o = { cwd: "C:\\work\\barn", project: "barn", page: null, rows: [{ key: "k", id: "i", title: "Roof", project: "barn", updatedAt: 1e12, userTurns: 2, machine: "Office PC", note: { summary: "The roof is done.", done: [], open: [], outcome: "done" } }] };
   assert.match(C.buildContext(o), /"ask" tool/);
   assert.doesNotMatch(C.buildContext({ ...o, ask: false }), /"ask" tool/);
+  await M.noteAsked("codex", false);
   await M.noteAsked("gemini", true);
   const k = read(path.join(process.cwd(), "data", "start-memory.json"));
   assert.equal(k.asked.gemini.told, true);
-  assert.ok(k.stale, "what was kept before is still there");
+  assert.equal(k.asked.codex.told, false, "what was kept before is still there");
 });
 
 console.log(`\n${n} passed`);
