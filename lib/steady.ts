@@ -11,7 +11,7 @@ const reach = (g.__mcSteady ??= { state: null, pending: null, cantTell: 0 });
 const FRESH_MS = 45_000;
 
 /** Does the internet answer? The two addresses Health's clock check asks; plain requests that carry nothing. */
-async function internetAnswers(): Promise<boolean> {
+export async function internetAnswers(): Promise<boolean> {
   const ask = (url: string) =>
     fetch(url, { method: "HEAD", signal: AbortSignal.timeout(8_000), cache: "no-store", redirect: "manual" }).then(
       (r) => r.status > 0 && r.status < 500,

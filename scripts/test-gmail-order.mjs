@@ -22,7 +22,7 @@ if (!process.env.GMAIL_ORDER_TEST) {
 // ── the stand-in server ──
 const DAY = 86_400_000;
 const now = Math.floor(Date.now() / 1000) * 1000;
-const W = (globalThis.__w = { order: "text-first", boxes: {}, next: {}, log: [], asked: [], told: [], quiet: false, verdict: () => ({}) });
+const W = (globalThis.__w = { order: "text-first", boxes: {}, next: {}, log: [], asked: [], told: [], quiet: false, looked: [], site: () => null, verdict: () => ({}) });
 const month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const imapTime = (t) => ((d) => `${String(d.getUTCDate()).padStart(2, " ")}-${month[d.getUTCMonth()]}-${d.getUTCFullYear()} ${d.toISOString().slice(11, 19)} +0000`)(new Date(t));
 const put = (box, m) => {
@@ -117,6 +117,8 @@ const stubs = {
   "./githubReport": `const w = globalThis.__w;
     export const extractJson = (t) => JSON.parse(t);
     export const claudeNoTools = async (p) => { w.asked.push(p); return { text: JSON.stringify(w.answers(p)) }; };`,
+  // rule 355: whether a website answers; null = this machine's own connection is out
+  "./siteLook": `export const lookAtSite = async (s) => { const w = globalThis.__w; w.looked.push(s.kind + " " + s.host); return w.site(s); };`,
   "./incidents": `export const takeMailAlert = async () => false;`,
   "./aiModels": `export const modelFor = () => "claude-haiku-5-5";`,
   // rule 334: what the phone and Telegram are told, and the hours in which they aren't
@@ -484,6 +486,91 @@ const tick = async () => {
   assert.deepEqual(phone(await tick()), []);
   assert.deepEqual([await open(), (await overs(1063)).map((x) => x.says)], [[downs(1064)], ["garden.example is back up: incident #1063 is marked resolved."]]);
   W.answers = sorter;
+}
+
+// 12. rule 355: a website said to be down is looked at before anything rings, and for as long as the alert is open
+{
+  const MIN = 60_000, phone = (told) => told.filter((t) => t[0] === "phone").map((t) => t.slice(1));
+  const shop = (n, h, host = "shop.example") => put("INBOX", email(LOOKOUT, `${host} Went Down Incident #${n} - critical`, h, { id: `s${n}${h}`, text: `${host} is down` }));
+  const open = async () => (await agent.mailView()).important.filter((x) => /shop\.example|barn\.example/.test(x.subject));
+  /** as if this many minutes had gone by since the last look */
+  const later = (min) => { const st = state(); for (const x of [...st.important, ...st.looks]) if (x.site) x.site.at -= min * MIN; save("mail-agent-state.json", st); };
+  save("mail-agent-state.json", { seen: [], reports: [], activity: [], pending: [], followups: [] });
+  W.boxes.INBOX = new Map();
+  W.looked = [];
+  // it is down: the phone hears that Daedalus sees it too
+  W.site = () => ({ ok: false, what: "no answer in 12 seconds" });
+  shop(101, 0.05);
+  let told = phone(await tick());
+  assert.equal(told[0][0], "Important email · Home");
+  assert.match(told[0][1], /\(The website doesn't answer\)\. shop\.example doesn't answer Daedalus either \(no answer in 12 seconds, \d{1,2}:\d\d [AP]M\)$/);
+  assert.deepEqual(W.looked, ["down shop.example"], "once, not for each list");
+  await tick();
+  assert.equal(W.looked.length, 1, "not each minute");
+  // it answers: once may be luck, twice is over, and the phone hears it once
+  W.site = () => ({ ok: true, what: "it says 200" });
+  later(6);
+  assert.deepEqual(phone(await tick()), []);
+  assert.equal((await open()).length, 1);
+  later(1);
+  told = phone(await tick());
+  assert.deepEqual(told, [["shop.example answers again", "Lookout: shop.example Went Down Incident #101 - critical (It answers again, Daedalus looked)"]]);
+  assert.equal((await open()).length, 0);
+  assert.deepEqual((await agent.mailView()).over.map((x) => x.says), ["It answers again, Daedalus looked"]);
+  // the service's own all-clear comes after: nobody is told twice, and it is no alarm
+  put("INBOX", email(LOOKOUT, "shop.example Went Down Incident #101 - critical", 0.01, { id: "s1clear", text: "shop.example is back" }));
+  assert.deepEqual(phone(await tick()), []);
+  assert.equal((await open()).length, 0);
+
+  // back before anybody was rung about: no alarm at all, only that it is over
+  shop(102, 0.04);
+  assert.deepEqual(phone(await tick()), [], "it waits for the second look");
+  later(1);
+  assert.deepEqual(phone(await tick()).map((t) => t[0]), ["shop.example answers again"]);
+  // it answered once, and then it didn't: the alarm rings after all
+  shop(103, 0.03);
+  assert.deepEqual(phone(await tick()), []);
+  W.site = () => ({ ok: false, what: "it says 503" });
+  later(1);
+  assert.match(phone(await tick())[0][1], /shop\.example doesn't answer Daedalus either \(it says 503, /);
+  assert.deepEqual((await open()).map((x) => [x.site.row, x.times]), [[0, 3]], "three incidents in a week, and it says so");
+  // the owner opened one again: looked at, never taken away
+  await agent.setImportant((await open()).map((x) => x.id), "open");
+  W.site = () => ({ ok: true, what: "it says 200" });
+  for (let i = 0; i < 3; i++) (later(6), await tick());
+  assert.equal((await open()).length, 1);
+  await agent.setImportant((await open()).map((x) => x.id), "done");
+  // this machine's own connection is out: nothing is said, and the alarm rings as it did
+  W.site = () => null;
+  shop(104, 0.02, "barn.example");
+  assert.match(phone(await tick())[0][1], /\(The website doesn't answer\)$/);
+  // an outage of days ago that nobody settled leaves without a word
+  const st = state();
+  st.important.unshift({ ...st.important.find((x) => x.subject.includes("barn")), id: "i-days", at: now - 2 * DAY, subject: "barn.example Went Down Incident #109 - critical", messageId: "<days@mail.example>", ref: "h:950", toldAt: now - 2 * DAY, about: undefined });
+  st.important = st.important.filter((x) => !x.subject.includes("#104"));
+  save("mail-agent-state.json", st);
+  W.boxes["[Gmail]/Trash"].set(950, { ...email(LOOKOUT, "barn.example Went Down Incident #109 - critical", 48, { id: "days" }), seen: true });
+  W.site = () => ({ ok: true, what: "it says 200" });
+  await tick();
+  later(60);
+  assert.deepEqual(phone(await tick()), []);
+  assert.equal((await open()).length, 0);
+  // what somebody writes to the owner about a website is no reason to look at it
+  W.looked = [];
+  put("INBOX", email("Nina Otten <nina@fernhill.example>", "fernhill-shop.example is down", 0.01, { id: "n1", text: "fernhill-shop.example is down, can you look?" }));
+  await tick();
+  assert.deepEqual(W.looked, []);
+  // a certificate warning names the monitor, and the address far below what the sorter gets: the email is read whole for it
+  W.looked = [];
+  W.site = () => ({ ok: false, what: "", until: now + 13 * DAY });
+  put("INBOX", email(LOOKOUT, "Garden SSL Expiration Incident #201 - critical", 0.01, { id: "c1", text: `Garden SSL certificate will expire in 13 days.\n${"Please acknowledge the incident. ".repeat(400)}\nMonitor: Garden\nChecked URL: https://garden.example\nNeed help?` }));
+  const warned = phone(await tick());
+  assert.deepEqual(W.looked, ["cert garden.example"]);
+  assert.match(warned[0][1], /Daedalus looked at \d{1,2}:\d\d [AP]M: its certificate ends [A-Z][a-z]{2} \d{1,2}$/);
+  W.site = () => ({ ok: false, what: "", until: now + 88 * DAY });
+  later(6 * 60);
+  assert.deepEqual(phone(await tick()).map((t) => t[0]), ["The certificate of garden.example was renewed"]);
+  W.site = () => null;
 }
 
 console.log("gmail order: ok");

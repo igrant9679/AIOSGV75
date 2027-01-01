@@ -1,4 +1,5 @@
 import { agentDay, agentItems, type AgentDay, type AgentFacts, type AgentItem } from "./agentWaitingRules";
+import { siteWords, type SiteLook } from "./siteLookRules";
 
 /**
  * Rule 147: the agents' waiting items. `gatherAgentFacts` runs on the agents' home (it reads each agent's own data
@@ -7,6 +8,9 @@ import { agentDay, agentItems, type AgentDay, type AgentFacts, type AgentItem } 
  * kept for a minute (a failure 20 s) so a Board polled every few seconds doesn't ask the home each time; the files on
  * the home stay the truth (rule 1).
  */
+
+/** rule 355: whether the website an alert is about answers now */
+const siteLine = (x: { site?: SiteLook; times?: number }) => ((site) => (site ? { site } : {}))(siteWords(x.site, x.times, Date.now()));
 
 export async function gatherAgentFacts(): Promise<AgentFacts> {
   const { moduleOn } = await import("./modules");
@@ -18,10 +22,10 @@ export async function gatherAgentFacts(): Promise<AgentFacts> {
       f.mail = {
         pending: m.pending.map((p) => ({ id: p.id, at: p.at, from: p.from, subject: p.subject, why: p.action?.why ?? "" })),
         asked: m.followups.filter((x) => x.kind === "asked" && x.status === "open" && !x.stranger).map((x) => ({ id: x.id, at: x.at, from: x.from, text: x.text, by: x.by, levelup: x.levelup })),
-        important: m.important.map((x) => ({ id: x.id, at: x.at, from: x.from, subject: x.subject, why: x.why, levelup: x.levelup, ask: x.ask, ids: x.ids, says: x.says, went: x.went, ...(x.build ? { stands: true } : {}) })),
+        important: m.important.map((x) => ({ id: x.id, at: x.at, from: x.from, subject: x.subject, why: x.why, levelup: x.levelup, ask: x.ask, ids: x.ids, says: x.says, went: x.went, ...(x.build ? { stands: true } : {}), ...siteLine(x) })),
         invites: m.invites.filter((x) => x.status === "open").map((x) => ({ id: x.id, at: x.at, from: x.from, title: x.title, when: x.when, organizer: x.organizer?.name || x.organizer?.email, location: x.location })),
         // rule 244: failure notices (the other two kinds are listed on the Email page only) and mailboxes that aren't read
-        failed: m.looks.filter((x) => x.kind === "failed").map((x) => ({ id: x.id, at: x.at, from: x.from, subject: x.subject, why: x.why, ...(x.build ? { stands: true } : {}) })),
+        failed: m.looks.filter((x) => x.kind === "failed").map((x) => ({ id: x.id, at: x.at, from: x.from, subject: x.subject, why: x.why, ...(x.build ? { stands: true } : {}), ...siteLine(x) })),
         troubles: m.troubles,
         levelup: m.levelup.connected,
         report: m.reports[0] ? { at: m.reports[0].at, line: m.reports[0].text.split("\n")[0] } : undefined,

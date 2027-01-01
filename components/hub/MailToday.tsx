@@ -4,13 +4,14 @@ import { useState } from "react";
 import { groupPending, type PendingGroup } from "@/lib/mailRules";
 import { spanWords } from "@/lib/mailMatterRules";
 import FolderPicker, { useMailFolders, type FolderLists } from "./FolderPicker";
-import MailRow, { BuildLine, FirstFew, type BuildStands } from "./MailRow";
+import type { SiteLook } from "@/lib/siteLookRules";
+import MailRow, { BuildLine, FirstFew, SiteLine, type BuildStands } from "./MailRow";
 import { SmallButton } from "./SessionPanel";
 
 /** The Email page's Today lists of rule 244: mailboxes that aren't read, mail that may need a look, questions in groups. */
 
 export type MailTroubleRow = { id: string; label: string; since: number; error: string; signIn: boolean };
-export type Look = { id: string; at: number; account: string; from: string; subject: string; kind: "failed" | "unknown" | "unsorted"; why: string; /** rule 338 */ build?: BuildStands };
+export type Look = { id: string; at: number; account: string; from: string; subject: string; kind: "failed" | "unknown" | "unsorted"; why: string; /** rule 338 */ build?: BuildStands; /** rule 355 */ site?: SiteLook; times?: number };
 export type Pending = { id: string; at: number; account: string; from: string; subject: string; action: { kind: string; folder?: string; why: string }; trial?: boolean };
 type Run = (key: string, body: unknown, done?: (j: Record<string, unknown>) => string) => Promise<Record<string, unknown> | undefined>;
 interface Common {
@@ -97,6 +98,8 @@ const LOOK = {
   unknown: { label: "New sender", color: undefined },
   unsorted: { label: "Not sorted", color: undefined },
 } as const;
+/** the list may come from a machine that runs a newer version */
+const lookOf = (kind: Look["kind"]) => LOOK[kind] ?? LOOK.unsorted;
 
 export function MailLooks({ list, busy, run, name, makeRule }: Common & { list: Look[] }) {
   if (!list.length) return null;
@@ -132,11 +135,12 @@ export function MailLooks({ list, busy, run, name, makeRule }: Common & { list: 
             }
           >
             <p className="text-[13px] text-ink">
-              <span className="mr-2 rounded border border-line px-1.5 py-0.5 text-[11px]" style={{ color: LOOK[x.kind].color ?? "var(--color-ink-faint)" }}>{LOOK[x.kind].label}</span>
+              <span className="mr-2 rounded border border-line px-1.5 py-0.5 text-[11px]" style={{ color: lookOf(x.kind).color ?? "var(--color-ink-faint)" }}>{lookOf(x.kind).label}</span>
               <b>{x.subject || "(no subject)"}</b>
               {x.why ? ` · ${x.why}` : ""}
             </p>
             <BuildLine build={x.build} />
+            <SiteLine site={x.site} times={x.times} />
             {x.kind === "unknown" && <p className="text-[12px] text-ink-faint">It says it is important, but you have never written to this sender: check the address before you act on it.</p>}
             {x.kind === "unsorted" && !x.why && <p className="text-[12px] text-ink-faint">Claude gave no answer for this one, so it stayed where it is.</p>}
           </MailRow>
@@ -155,7 +159,7 @@ export function MailOver({ list, busy, run, name }: Omit<Common, "makeRule"> & {
     <div className="panel flex flex-col p-0">
       <div className="border-b border-line px-4 py-2.5">
         <p className="text-sm font-semibold text-ink">Over by itself</p>
-        <p className="text-[12px] text-ink-faint">An email said so, or GitHub did for a build that passes again, so these left your lists. Each goes from here after three days.</p>
+        <p className="text-[12px] text-ink-faint">An email said so, GitHub did for a build that passes again, or Daedalus saw that the website answers, so these left your lists. Each goes from here after three days.</p>
       </div>
       <FirstFew
         list={list}

@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 1 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 January 2027",
-  version: "6.57",
+  version: "6.58",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Is that website really down? (1 Jan)",
+    intro: "Cards that one website “Went Down” stood in your Inbox for up to two days, and when Daedalus was made to look, the website answered. The card couldn't say so, and an “it works again” email doesn't always settle it. Now Daedalus looks at the website itself (rule 355). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "Looked at before your phone rings", date: "1 Jan", what: "When a monitoring service, or a sender you want to hear of, writes that a website is down, Daedalus opens its front page once. The alert then says “garden.example doesn't answer Daedalus either (no answer in 12 seconds, 7:46 AM)”. If it does answer, your phone waits a minute for a second look, and when that is good too you only hear that it answers again." },
+      { name: "And while the card is open", date: "1 Jan", what: "Every 5 minutes in the first hour, then less and less often for a week. After two good looks in a row the card leaves the Inbox by itself and stands under Email → Today → **Over by itself** for three days, whether the service writes again or not. If your phone had rung, it says once that the website answers again." },
+      { name: "Certificates too", date: "1 Jan", what: "For a warning that a website's certificate runs out, the card says when it ends, and the warning leaves once the certificate was renewed. The website's address is read from the whole email, for the subject often has only a name." },
+      { name: "A website that keeps going down", date: "1 Jan", what: "Reported down three times or more in seven days is said on the card, so you see that it isn't a single bad moment." },
+      { name: "Careful", date: "1 Jan", what: "Only the public front page is opened, nothing is sent along and nothing of it is kept. When the machine's own internet connection is out, nothing is claimed and the alert rings as before. When the alert is about one page, a port or a mail server, a front page that answers settles nothing: the card says both. An alert you opened again stays until you press Done." },
+    ],
+  },
   {
     title: "“It works again” is no alarm (1 Jan)",
     intro: "On 1 January your phone rang at 7:06 because a website “Went Down”. It had been back since 6:17, and the email it rang for was the one that said so: the monitoring service sends both under the same subject (rule 354). Built and tested on 1 January, not released yet.",
@@ -2350,6 +2361,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.58: Daedalus looks at a website itself when an email says it is down, before the phone rings and while the alert is open (rule 355)." },
   { date: "1 Jan 2027", change: "6.57: an email that says something works again is never listed or rung about as an alarm, also when the alarm was put away before (rule 354)." },
   { date: "1 Jan 2027", change: "6.56: Command shows each thing once, and what is wrong on each other machine with its fix; the self-test names the machine that failed (rule 353)." },
   { date: "1 Jan 2027", change: "6.55: Settings opens with a search field and one line per part that says how it stands; forms open when wanted (rule 352)." },

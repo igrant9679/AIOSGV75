@@ -95,6 +95,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `buildNoticeRules.ts` + `buildNotices.ts` (has a failed build passed since; rule 338), components/useKeptLook.ts (the look stays when a page is drawn again; rule 337), components/hub/ShortRuns.tsx (the line that says how many small runs a list leaves out; rule 336), `workHoursRules.ts` (in which hours each session was at work, and what the fleet did: days, machines, projects, hours; rule 331; the page part is
   `components/FleetWork.tsx`),
   components/hub/MailRow.tsx (a row of the Email page; rule 335), `mailMatterRules.ts` (which emails are about one matter, and what settles what; rule 334; an all-clear is no alarm, rule 354),
+  `siteLook.ts` + `siteLookRules.ts` (does the website an alert is about answer now? rule 355),
   `mailNameRules.ts` (emails whose sender couldn't be read, and how their rows get it back; rule 330),
   `mailFilterRules.ts` (the owner's own rules for their mail: sender, recipient, subject, words; rule 243; what stays, what is listed and what is told: `mailRules.ts`, rule 244),
   `mailIdeas.ts` + `mailIdeaRules.ts` (what a mail rule could be: whole rules, words for its fields, folders to make; rule 328; the form is
@@ -6174,6 +6175,23 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       known. A service that says it twice is heard once (`saidOver`). Only for news a rule has told (`byRule`): a person on the important list still rings.
     - One that an earlier version listed as an alarm leaves by the line it was given (`looksOver`), without a sound.
     Tests: scripts/test-mail-matter.mjs (6, 7), scripts/test-gmail-order.mjs (11, the real agent), scripts/test-incidents.mjs.
+
+355. **An alert that a website is down is checked before it is believed.** (2027-01-01: "Went Down" cards of one website stood in the Inbox for up to two
+    days although it answered. An all-clear doesn't always settle its alarm, and nobody can tell from a card whether there is anything to do.)
+    - `siteIn` (lib/siteLookRules.ts, pure, no imports) finds the website: the one address the text calls the URL (the subject often has only the monitor's
+      name), else the one the subject names, else the only one at the start of the text; never the sender's own domain, and no guess between two. The email is
+      read whole for it, once (`fullTextOf`): "Checked URL: …" stands below the few KB the sorter gets. Only for a monitoring service's mail (`fromMonitor`) or a sender the owner has told to them (`siteOf` in lib/mailAgent.ts), and it stands on the row as `about`.
+    - `settleSites` (each minute, after `settleBuilds`) looks when `lookDue` says so: at once, every 5 minutes in the first hour, then 15, hourly and 3-hourly for a
+      week; a certificate every 6 hours. Two good looks in a row end the alert (`isBack`), one may be luck, and while the second is due the phone waits
+      (`mayBeBack`, at most 5 minutes). A renewed certificate ends its warning at the first look. `kept` ones are looked at and stay.
+    - An alert about one page, a port of its own, a mail server or a word on a page is `part`: its row says that the front page answers, and nothing is settled.
+    - `lookAtSite` (lib/siteLook.ts): one plain GET of the front page, 12 s, redirects followed by hand, public addresses only (the name comes out of an
+      email), nothing sent along, nothing kept. Null when this machine's own connection is out: then nothing is said and the alarm rings as before.
+    - What ended is a mark with `looked` (its heading, "garden.example answers again"). It is no email: `ownAllClear`, `alarmOf` and the count of alarms pass it
+      over, and the service's own all-clear stays silent after it (`saidOver`), even when that was written first. One website is one message, an outage
+      of over a day ago none.
+    - Reported down three times in seven days is said on the row (`timesDown`; an incident with a number counts once).
+    Tests: scripts/test-site-look.mjs, scripts/test-gmail-order.mjs (12, the real agent; `./siteLook` is a stand-in there, so no test asks the internet).
 
 ## Dev cycle (production server auto-starts at login)
 

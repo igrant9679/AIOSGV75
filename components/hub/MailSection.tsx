@@ -12,7 +12,8 @@ import type { SuggestView } from "./MailSuggestions";
 import { howMany } from "@/lib/mailHabitRules";
 import { payDay, shortDay } from "@/lib/spendRules";
 import { MailLooks, MailMended, MailOver, MailPending, MailTrials, MailTroubles, addr, type Look, type Mended, type MailTroubleRow, type OverRow, type Pending } from "./MailToday";
-import MailRow, { BuildLine, FirstFew, type BuildStands } from "./MailRow";
+import type { SiteLook } from "@/lib/siteLookRules";
+import MailRow, { BuildLine, FirstFew, SiteLine, type BuildStands } from "./MailRow";
 import { SmallButton } from "./SessionPanel";
 import Choices from "../ui/Choices";
 import Nothing from "../ui/Nothing";
@@ -21,7 +22,7 @@ type Policy = "auto" | "ask" | "off";
 type Account = { id: string; label: string; provider: "gmail" | "icloud" | "microsoft"; address: string; enabled: boolean; lastRun?: number; lastError?: string; signedIn: boolean; trial?: boolean; calendar?: boolean; behind?: boolean };
 type Activity = { id: string; at: number; account: string; from: string; subject: string; kind: string; folder?: string; detail?: string; how: string; canPutBack?: boolean; /** rule 330: what the owner's own settings say about a move made while the sender couldn't be read */ ought?: string; oughtTo?: string };
 type FollowUp = { id: string; at: number; account: string; kind: "paid" | "due" | "asked"; from: string; subject: string; text: string; amount?: string; by?: string; stranger?: boolean; repeats?: string; autopay?: boolean; levelup?: string; levelupError?: string };
-type Important = { build?: BuildStands; id: string; at: number; account: string; from: string; subject: string; why: string; vip?: boolean; levelup?: string; ask?: { id: string; text: string; by?: string }; /** rule 334 */ ids?: string[]; first?: number; says?: string; went?: string };
+type Important = { build?: BuildStands; /** rule 355 */ site?: SiteLook; times?: number; id: string; at: number; account: string; from: string; subject: string; why: string; vip?: boolean; levelup?: string; ask?: { id: string; text: string; by?: string }; /** rule 334 */ ids?: string[]; first?: number; says?: string; went?: string };
 type Invite = { id: string; at: number; account: string; from: string; subject: string; title: string; when: string; location: string; organizer: { email: string; name: string } | null; levelup?: string; error?: string; unknownZone?: string; inCalendar?: boolean };
 type Sender = { key: string; name: string; count: number; last: number; subjects: string[]; hasUnsub: boolean };
 type Cleanout = {
@@ -271,6 +272,7 @@ export default function MailSection() {
                     </p>
                     {x.ask && <p className="text-[13px] text-ink"><span className="text-ink-faint">Asked of you: </span>{x.ask.text}{x.ask.by ? ` · by ${shortDay(x.ask.by)}` : ""}</p>}
                     <BuildLine build={x.build} />
+                    <SiteLine site={x.site} times={x.times} />
                     {(x.went || (x.says && x.why) || (x.ids?.length ?? 1) > 1) && (
                       <p className="text-[12px] text-ink-faint">{[x.went ? `in ${x.went}${x.why.startsWith("your rule: ") ? ` by ${x.why}` : ""}` : x.says ? x.why : "", (x.ids?.length ?? 1) > 1 ? `with ${x.ids!.length - 1} earlier about the same, since ${when(x.first ?? x.at)}` : ""].filter(Boolean).join(" · ")}</p>
                     )}

@@ -56,7 +56,9 @@ import {
   type MoneyRow,
 } from "./mailRules";
 import { howMany } from "./mailHabitRules";
-import { alarmOf, byMatter, byRule, heardOver, looksOver, ownAllClear, saidOver, settled, spanWords, TOGETHER, type OverMark } from "./mailMatterRules";
+import { alarmOf, byMatter, byRule, heardOver, looksOver, matterOf, ownAllClear, saidOver, sameMatter, settled, spanWords, TOGETHER, type OverMark } from "./mailMatterRules";
+import { alertKind, afterLook, backWords, isBack, lookDue, mayBeBack, siteIn, siteSays, timesDown, type SiteAsked, type SiteLook } from "./siteLookRules";
+import { fromMonitor } from "./incidentRules";
 import { buildNotice, keptSubject } from "./buildNoticeRules";
 import { paysItself } from "./spendRules";
 import { byPath, type FolderBox } from "./mailFolderRules";
@@ -236,6 +238,9 @@ export interface Important {
   /** a LevelUp task made from it */
   levelup?: string;
   build?: BuildStands;
+  /** rule 355: the website it says is down, and what Daedalus found when it looked */
+  about?: SiteAsked;
+  site?: SiteLook;
 }
 
 /** Rule 334: the email that settled it: when it came, what it says, and its mark's id. Rule 338: or GitHub did, with where to see it. */
@@ -302,6 +307,8 @@ export interface Look {
   over?: Solved;
   kept?: number;
   build?: BuildStands;
+  about?: SiteAsked;
+  site?: SiteLook;
 }
 
 /** Rule 145: every payment the classifier saw (the spend agent's ledger), kept two years. */
@@ -906,7 +913,7 @@ async function readPart(p: Pass, a: MailAccount, since: number): Promise<{ until
     // rule 330: one email without a sender and a subject stays where it is, and is listed
     for (const m of fresh.filter(nameless)) {
       take(m);
-      if (!o.ledgerOnly && Date.now() - m.date < LOOK_FRESH) noteLook(p, a, m, "unsorted", "Its sender and subject couldn't be read, so it stayed where it is.");
+      if (!o.ledgerOnly && Date.now() - m.date < LOOK_FRESH) await noteLook(p, a, conn.imap, m, "unsorted", "Its sender and subject couldn't be read, so it stayed where it is.");
     }
     fresh = fresh.filter((m) => !seen.has(m.ref));
     // meeting invites (2026-12-20): listed and told, left in the inbox, never classified or moved
@@ -967,7 +974,7 @@ async function handle(p: Pass, a: MailAccount, imap: Imap | undefined, m: Msg, v
   const rule = firstRule(s.rules, ruleMail(a, m));
   if (alert.alert || rule?.tell) {
     if (!alert.alert) alert.why = `your rule: ${ruleLabel(rule!)}`;
-    (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: alert.why.slice(0, 200), ...(v.summary && v.summary !== alert.why ? { says: v.summary.slice(0, 160) } : {}), ...(vip ? { vip: true } : {}), status: "open", messageId: m.messageId, ...(o.backlogDays ? { toldAt: 0 } : {}) });
+    (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: alert.why.slice(0, 200), ...(v.summary && v.summary !== alert.why ? { says: v.summary.slice(0, 160) } : {}), ...(vip ? { vip: true } : {}), status: "open", messageId: m.messageId, ...(await siteOf(a, imap, m, !!rule?.tell || isVip(m.from, s.tellFailed))), ...(o.backlogDays ? { toldAt: 0 } : {}) });
     out.important++;
   }
   // what the owner set comes first, on a mailbox on trial too: it goes where the rule says and is never asked about
@@ -980,7 +987,7 @@ async function handle(p: Pass, a: MailAccount, imap: Imap | undefined, m: Msg, v
   // rule 244: nor does a notice that something broke, or an important one from a stranger. Listed, not rung about.
   const look = lookFor(v, { alert: false, at: m.date });
   if (look) {
-    if (look.list) noteLook(p, a, m, look.kind, look.why);
+    if (look.list) await noteLook(p, a, imap, m, look.kind, look.why);
     return;
   }
   for (const act of planFor(v, s.policy, { protectedSender: isProtected(m.from, s.protectedSenders), hasUnsub: !!m.unsub })) {
@@ -1005,19 +1012,30 @@ async function handle(p: Pass, a: MailAccount, imap: Imap | undefined, m: Msg, v
 async function handleUnsorted(p: Pass, a: MailAccount, imap: Imap | undefined, m: Msg): Promise<void> {
   const rule = firstRule(p.s.rules, ruleMail(a, m));
   if (!rule) {
-    if (Date.now() - m.date < LOOK_FRESH) noteLook(p, a, m, "unsorted", "");
+    if (Date.now() - m.date < LOOK_FRESH) await noteLook(p, a, imap, m, "unsorted", "");
     return;
   }
   if (rule.tell) {
-    (p.st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: `your rule: ${ruleLabel(rule)}`.slice(0, 200), status: "open", messageId: m.messageId, ...(p.o.backlogDays ? { toldAt: 0 } : {}) });
+    (p.st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: `your rule: ${ruleLabel(rule)}`.slice(0, 200), status: "open", messageId: m.messageId, ...(await siteOf(a, imap, m, true)), ...(p.o.backlogDays ? { toldAt: 0 } : {}) });
     p.out.important++;
   }
   if (await doRule(p.st, p.s, a, imap, m, rule, { security: looksSecurity(m.subject), kindFolder: p.s.folders.promo })) p.out.acted++;
 }
 
-function noteLook(p: Pass, a: MailAccount, m: Msg, kind: LookKind, why: string): void {
-  (p.st.looks ??= []).unshift({ id: `l-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, messageId: m.messageId, from: m.from, subject: keptSubject(m.from, m.subject), kind, why: why.slice(0, 200), status: "open" });
+async function noteLook(p: Pass, a: MailAccount, imap: Imap | undefined, m: Msg, kind: LookKind, why: string): Promise<void> {
+  (p.st.looks ??= []).unshift({ id: `l-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, messageId: m.messageId, from: m.from, subject: keptSubject(m.from, m.subject), kind, why: why.slice(0, 200), status: "open", ...(await siteOf(a, imap, m, false)) });
   p.out.looks++;
+}
+
+/**
+ * Rule 355: the website an alert is about, when it comes from a monitoring service or a sender the owner wants to hear
+ * of. Such an alert is read whole, once: "Checked URL: …" stands below the few KB that the sorter gets.
+ */
+async function siteOf(a: MailAccount, imap: Imap | undefined, m: Msg, wanted: boolean): Promise<{ about?: SiteAsked }> {
+  if (!(wanted || fromMonitor(m.from)) || !alertKind({ subject: m.subject, text: m.snippet })) return {};
+  const text = await fullTextOf(a, imap, m).catch(() => "");
+  const about = siteIn({ subject: m.subject, text: text || m.snippet, from: m.from });
+  return about ? { about } : {};
 }
 
 /**
@@ -1032,7 +1050,7 @@ function settleOver(st: State): void {
   const over = settled([...(st.important ?? []), ...(st.looks ?? [])], st.overs ?? []);
   for (const { x, by } of over) {
     Object.assign(x, { status: "over", over: { at: by.at, seen: Date.now(), says: by.says, by: by.id } satisfies Solved });
-    const own = by.amount ? undefined : (st.important ?? []).find((y) => y.status === "open" && !y.kept && sameMail(y, by));
+    const own = by.amount || by.looked ? undefined : (st.important ?? []).find((y) => y.status === "open" && !y.kept && sameMail(y, by));
     if (own) own.status = "done";
     if (wantsAllClear(x) || (own && own.toldAt === undefined)) by.was ??= { subject: x.subject, from: x.from, at: x.at };
   }
@@ -1080,6 +1098,45 @@ export async function settleBuilds(): Promise<number> {
     if (wantsAllClear(x)) (st.overs ??= []).unshift({ id: `o-${crypto.randomBytes(4).toString("hex")}`, at: a.at, account: x.account, from: x.from, subject: "", says: a.says, was: { subject: x.subject, from: x.from, at: x.at } });
   }
   await saveState(st);
+  return over;
+}
+
+/** What is open and about a website; one listed by an earlier version says so in its subject. */
+const aboutSite = (x: Important | Look): SiteAsked | null => x.about ?? (fromMonitor(x.from) || (x.id.startsWith("i-") && byRule(x.why)) ? siteIn({ subject: x.subject, from: x.from }) : null);
+
+/**
+ * Rule 355: an alert that a website is down is looked at before it rings, and for as long as it is open: does the site
+ * answer now? Twice in a row, and the alert is over, whether the service's own all-clear comes or not. The state is read
+ * again after the looking, as in settleBuilds.
+ */
+export async function settleSites(): Promise<number> {
+  if (busy().pass) return 0;
+  const key = (s: SiteAsked) => `${s.kind} ${s.host}`;
+  const due = (st: State) => [...(st.important ?? []), ...(st.looks ?? [])].flatMap((x) => ((about) => (about && lookDue(x, Date.now()) ? [{ x, about }] : []))(x.status === "open" ? aboutSite(x) : null));
+  const sites = new Map(due(await readState()).map(({ about }) => [key(about), about]));
+  if (!sites.size) return 0;
+  const { lookAtSite } = await import("./siteLook");
+  const found = new Map(await Promise.all([...sites].slice(0, 8).map(async ([k, s]) => [k, await lookAtSite(s).catch(() => null)] as const)));
+  if (busy().pass) return 0;
+  const st = await readState(), now = Date.now();
+  let over = 0, changed = false;
+  const told = new Set<string>();
+  for (const { x, about } of due(st)) {
+    const f = found.get(key(about));
+    if (!f) continue; // not asked this time, or this machine's own connection is out
+    changed = true;
+    x.site = afterLook(x.site, about, f, now);
+    if (x.kept || !isBack(x.site)) continue;
+    over++;
+    const w = backWords(x.site), wants = wantsAllClear(x);
+    Object.assign(x, { status: "over", over: { at: x.site.ok!, seen: now, says: w.says, by: "look" } satisfies Solved });
+    if (!wants || (st.overs ?? []).some((o) => o.looked && o.at === x.site!.ok && sameMatter(o, x))) continue;
+    // one website is one message; an outage of days ago is none
+    const say = !told.has(key(about)) && now - x.at < 86_400_000;
+    if (say) told.add(key(about));
+    (st.overs ??= []).unshift({ id: `o-${crypto.randomBytes(4).toString("hex")}`, at: x.site.ok!, account: x.account, from: x.from, subject: x.subject, says: w.says, looked: w.title, was: { subject: x.subject, from: x.from, at: x.at }, ...(say ? {} : { toldAt: 0 }) });
+  }
+  if (changed) await saveState(st);
   return over;
 }
 
@@ -1838,7 +1895,8 @@ export async function notOver(id: string): Promise<string> {
  * (Sort the last 30 days) records its finds as already told: old mail is listed, never rung about.
  */
 async function tellImportant(st: State, s: MailSettings, accounts: MailAccount[]): Promise<boolean> {
-  const fresh = (st.important ?? []).filter((x) => x.status === "open" && x.toldAt === undefined);
+  // rule 355: a website that has just answered is looked at once more, a minute later, before anything rings
+  const fresh = (st.important ?? []).filter((x) => x.status === "open" && x.toldAt === undefined && !mayBeBack(x.site, Date.now()));
   if (!fresh.length) return false;
   const stale = fresh.filter((x) => Date.now() - x.at > 86_400_000);
   for (const x of stale) x.toldAt = 0;
@@ -1852,7 +1910,7 @@ async function tellImportant(st: State, s: MailSettings, accounts: MailAccount[]
   const t = await readTalosSettings().catch(() => null);
   if (t && inQuiet(new Date(), t.quietFrom, t.quietTo)) return stale.length > 0;
   const name = (id: string) => accounts.find((a) => a.id === id)?.label ?? "";
-  const line = (x: Important) => `${who(x.from)}: ${x.subject.slice(0, 90)}${x.why ? ` (${(byRule(x.why) && x.says ? x.says : x.why).slice(0, 120)})` : ""}`;
+  const line = (x: Important) => `${who(x.from)}: ${x.subject.slice(0, 90)}${x.why ? ` (${(byRule(x.why) && x.says ? x.says : x.why).slice(0, 120)})` : ""}${x.site ? `. ${siteSays(x.site, Date.now())}` : ""}`;
   const say = byMatter(tell); // rule 334: two emails about one matter are one line
   const title = say.length === 1 ? `Important email${name(say[0].account) ? ` · ${name(say[0].account)}` : ""}` : `${say.length} important emails`;
   await import("./push").then((m) => m.sendPush({ title, body: line(say[0]).slice(0, 280) + (say.length > 1 ? ` (and ${say.length - 1} more)` : ""), tag: "mail-important", url: "/mail" })).catch(() => {});
@@ -1873,7 +1931,7 @@ async function tellOver(st: State, s: MailSettings): Promise<boolean> {
   const t = await readTalosSettings().catch(() => null);
   if (t && inQuiet(new Date(), t.quietFrom, t.quietTo)) return old.length > 0;
   const line = (x: OverMark) => `${who(x.was!.from)}: ${x.was!.subject.slice(0, 90)}${x.says ? ` (${x.says.slice(0, 120)})` : ""}`;
-  const title = tell.length > 1 ? `${tell.length} problems are over` : tell[0].amount ? "The payment went through" : tell[0].at > tell[0].was!.at ? `Solved after ${spanWords(tell[0].at - tell[0].was!.at)}` : "Solved";
+  const title = tell.length > 1 ? `${tell.length} problems are over` : tell[0].amount ? "The payment went through" : tell[0].looked ? tell[0].looked : tell[0].at > tell[0].was!.at ? `Solved after ${spanWords(tell[0].at - tell[0].was!.at)}` : "Solved";
   await import("./push").then((m) => m.sendPush({ title, body: line(tell[0]).slice(0, 280) + (tell.length > 1 ? ` (and ${tell.length - 1} more)` : ""), tag: "mail-over", url: "/mail" })).catch(() => {});
   await import("./telegram").then((m) => m.sendTelegram([`✅ ${title}`, ...tell.slice(0, 8).map((x) => `- ${line(x)}`)].join("\n"), { pushed: true })).catch(() => {});
   for (const x of tell) x.toldAt = Date.now();
@@ -2195,6 +2253,7 @@ export async function mailTick(): Promise<void> {
   const paused = await import("./fleetPause").then((m) => m.isPaused()).catch(() => false);
   if (!paused) await runMail().catch((e: Error) => console.error(`[mission-control] mail: ${e.message}`));
   if (!paused) await settleBuilds().catch((e: Error) => console.error(`[mission-control] mail, failed builds: ${e.message}`)); // before anything rings
+  if (!paused) await settleSites().catch((e: Error) => console.error(`[mission-control] mail, websites said to be down: ${e.message}`));
   const st = await readState();
   const accs = await readAccounts();
   if (!paused) await tellTrouble(s, accs).catch(() => {});
@@ -2251,6 +2310,12 @@ export async function mailView() {
   // rule 334: where a rule of the owner's put it, so nobody looks for it in the inbox
   const went = new Map(st.activity.filter((x) => (x.kind === "filed" || x.kind === "trashed") && !x.undone).map((x) => [x.ref, x.kind === "trashed" ? "Trash" : x.folder ?? ""]));
   const over = [...(st.important ?? []).map((x) => ({ x, look: false })), ...(st.looks ?? []).map((x) => ({ x, look: true }))].filter(({ x }) => x.status === "over" && Date.now() - foundOut(x.over) < 3 * 86_400_000).sort((a, b) => foundOut(b.x.over) - foundOut(a.x.over));
+  // rule 355: a website that keeps going down; the all-clears among the emails don't count
+  const alarms = [...(st.important ?? []), ...(st.looks ?? [])].filter((x) => !(st.overs ?? []).some((o) => !o.amount && !o.looked && sameMail(o, x)));
+  const downs = (x: Important | Look) => {
+    const s = aboutSite(x), n = s?.kind === "down" ? timesDown(alarms, s.host, matterOf, Date.now()) : 0;
+    return n > 2 ? { times: n } : {};
+  };
   return {
     settings: s,
     suggest: await import("./mailHabits").then((m) => m.habitsView(habitsOf(s, accounts, st))),
@@ -2259,11 +2324,11 @@ export async function mailView() {
     followups: rest.slice(0, 200),
     important: byMatter(important, (x) => asks.has(x.id)).map((x) => {
       const a = asks.get(x.id);
-      return { ...x, ...(went.get(x.ref) ? { went: went.get(x.ref) } : {}), ...(a ? { ask: { id: a.id, text: a.text, by: a.by } } : {}) };
+      return { ...x, ...(went.get(x.ref) ? { went: went.get(x.ref) } : {}), ...downs(x), ...(a ? { ask: { id: a.id, text: a.text, by: a.by } } : {}) };
     }),
     /** rule 334: for three days, what a later email settled by itself */
     over: over.slice(0, 30).map(({ x }) => ({ id: x.id, at: x.at, account: x.account, from: x.from, subject: x.subject, overAt: x.over!.at, says: x.over!.says, ...(x.over!.since ? { since: x.over!.since } : {}), ...(x.over!.url ? { url: x.over!.url } : {}) })),
-    looks: (st.looks ?? []).filter((x) => x.status === "open").slice(0, 100).map((x) => ({ id: x.id, at: x.at, account: x.account, from: x.from, subject: x.subject, kind: x.kind, why: x.why, ...(x.build ? { build: x.build } : {}) })),
+    looks: (st.looks ?? []).filter((x) => x.status === "open").slice(0, 100).map((x) => ({ id: x.id, at: x.at, account: x.account, from: x.from, subject: x.subject, kind: x.kind, why: x.why, ...(x.build ? { build: x.build } : {}), ...(x.site ? { site: x.site } : {}), ...downs(x) })),
     troubles: mailTroubles(accounts),
     /** rule 330: for three days, what was put right in a mailbox whose senders couldn't be read */
     mended: Object.entries(st.mends ?? {}).flatMap(([account, m]) => (m.done && Date.now() - m.done < 3 * 86_400_000 && accounts.some((a) => a.id === account) ? [{ account, at: m.done, named: m.named, ruled: m.ruled, found: m.found, ought: st.activity.filter((x) => x.account === account && x.ought && !x.undone).length }] : [])),

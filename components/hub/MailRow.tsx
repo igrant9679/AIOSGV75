@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { siteWords, type SiteLook } from "@/lib/siteLookRules";
 
 /**
  * Rule 335: one email in a list of the Email page. What it is, who it is from, and the one or two buttons the row is there
@@ -42,6 +43,12 @@ export function BuildLine({ build }: { build?: BuildStands }) {
       <a className="underline" href={build.url} target="_blank" rel="noreferrer">See what failed</a>
     </p>
   );
+}
+
+/** Rule 355: an alert that a website is down: whether it answers Daedalus, and how often it was reported lately. */
+export function SiteLine({ site, times }: { site?: SiteLook; times?: number }) {
+  const says = siteWords(site, times, Date.now());
+  return says ? <p className="text-[12px] text-ink-faint">{`${site ? says : says.charAt(0).toUpperCase() + says.slice(1)}.`}</p> : null;
 }
 
 /** A list that shows its first few, and says how many more there are. */
