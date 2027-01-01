@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Pages open with what they have for you (1 Jan)",
-    intro: "Found by opening every page on a phone-sized screen: six pages began with 8 to 18 lines about themselves, and what waited there stood below (rule 344). Built and tested on 1 January, not released yet.",
+    intro: "Found by opening every page on a phone-sized screen: six pages began with 8 to 18 lines about themselves, and what waited there stood below (rule 344). Built, tested and put live by Autopilot on 1 January (583b1b3).",
     items: [
       { name: "What waits comes first", date: "1 Jan", what: "Meeting prep, Incidents, Site health, Watcher, Client pulse, Teams updates and Tester begin with what is there for you. How the page works is one tap away, under How it works. On a page where nothing is set up yet it stands open." },
       { name: "Incidents", date: "1 Jan", what: "Open incidents are at the top. Reporting one by hand is a folded panel below them; it opens by itself when an incident is handed over from another network." },
