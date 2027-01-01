@@ -23,6 +23,9 @@ const readable = (s: string): string => {
   }
 };
 
+/** A place further down on the same page, as the guide has them. ("#L12" is a line of a file.) */
+const PLACE = /^#[a-z]/;
+
 /** Safe, themed markdown renderer for agent output. Raw HTML is never rendered. */
 export default function Markdown({ children }: { children: string }) {
   const vault = useObsidianVault();
@@ -37,6 +40,8 @@ export default function Markdown({ children }: { children: string }) {
               <a href={href} target="_blank" rel="noopener noreferrer">
                 {kids}
               </a>
+            ) : PLACE.test(href ?? "") ? (
+              <a href={href}>{kids}</a>
             ) : (
               <span title={readable(href ?? "")}>{kids}</span>
             ),

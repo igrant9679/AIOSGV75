@@ -1148,7 +1148,7 @@ EMBED_MODEL=…
 \`\`\`
 and retrieval becomes hybrid keyword + meaning, with vectors cached on disk and silent fallback if the endpoint fails.
 
-**Memory vs the User Profile** — two different things, kept apart on purpose. Memory facts are discrete and *retrieved by relevance* (top ~8 for the current message). The [User Profile](#user-profile) is a single coherent note injected **whole, on every call**. Putting profile prose into the fact list would let it crowd out the specific fact a question actually needed.`,
+**Memory vs the User Profile** — two different things, kept apart on purpose. Memory facts are discrete and *retrieved by relevance* (top ~8 for the current message). The [User Profile](#guide-user-profile) is a single coherent note injected **whole, on every call**. Putting profile prose into the fact list would let it crowd out the specific fact a question actually needed.`,
   },
   {
     id: "user-profile",
