@@ -21,6 +21,19 @@ export const isPart = (width: number, pageWidth: number): boolean => pageWidth <
 /** A part's name in the list: the title without what is counted or named after its first dot ("Versions · 6 behind"). */
 export const partLabel = (title: string): string => title.replace(/\s+/g, " ").trim().split(" · ")[0].slice(0, 48);
 
+/**
+ * Which part of the page shown a pressed link leads to, if it leads to one. A link of the app to the address the page already has changes
+ * nothing in the address bar, and nobody is told: pressed a second time, a part that was closed again stayed closed (rule 349).
+ */
+export function partOfLink(href: string, here: string): string | null {
+  try {
+    const to = new URL(href, here), at = new URL(here);
+    return to.origin === at.origin && to.pathname === at.pathname && to.hash.length > 1 ? decodeURIComponent(to.hash.slice(1)) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The parts to list: named, each address once (the page scrolls to the first), or none when the page is short. */
 export function partsOf(found: { id: string; title: string }[]): Part[] {
   const out: Part[] = [];

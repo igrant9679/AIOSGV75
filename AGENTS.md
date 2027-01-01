@@ -6099,13 +6099,17 @@ manual is `/guide` (source: `lib/guideContent.ts`).
 349. **Fleet opens with the machines; everything else is a line that says how it stands.** (2027-01-01. Twenty panels, all open, were 28,700 pixels on a
     phone, and whether one of them had something to say was only seen by reading it. Folded they are 3,160.)
     - Inside `InFolds` (components/ui/folds.ts) a Panel with a title is one line: its name and its `says`. It opens by a press, by a link to it
-      (/fleet#versions) and from "On this page" (`useFold`). A panel that isn't inside it is as before, so the same component serves Work or /selftest.
+      (/fleet#versions), also one pressed again (`partOfLink`: the address doesn't change then, and nobody is told), and from "On this page" (`useFold`).
+      A panel that isn't inside it is as before, so the same component serves Work or /selftest.
     - `says` comes from the panel's own answer through lib/fleetSaysRules.ts (pure): what is, in a few words. `bad` (amber) is only for what the owner can do
       something about: a machine that is behind and off gets its update when it is back, so it isn't. A panel with no answer yet says "Looking…", never nothing.
+      It claims nothing it doesn't know: a machine that doesn't say its version isn't "something that isn't on GitHub", and one the owner left out of the
+      backup isn't late (`off` in the status it shares).
     - On a phone a machine is a card with a button for each plan it has; the table of machines and plans is for a wider screen (`.fleet-box`, by its own width). The
       sessions of one appear when it is pressed, not by themselves.
     - Remote actions had said "16 requests nobody sent": Email and Work wrote a change down only where it arrived (rule 35 wants both ends). Both write it now,
-      and the doors where each end makes its own id are matched by kind, machine and time (`OWN_ID`, lib/remoteCheck.ts). A new door: send the id along, or
+      and the doors where each end makes its own id are matched by kind, machine and time (`OWN_ID`, lib/remoteCheck.ts; a machine woken through a third
+      one by its name in `what`). A new door: send the id along, or
       add its prefix there.
     - A check that writes (can the outputs folder be used?) gives its file a name of its own each time: two looks at once shared one, and the second said
       "The folder can't be used". A page only shows what was found in the last ten minutes (`folderLook`), since the folder is synced.
