@@ -62,6 +62,20 @@ export function leaveOn(shelf: Shelf, slot: string, text: string, now: number): 
   }
 }
 
+/** Beside a box's words: others somebody had left in it, which gave way to what was put there since. */
+export const asideOf = (slot: string): string => `${slot}~`;
+
+/** What a box shows once the page knows which words are its own. `has`: what is in it by then, typed early or given by a link. That stays;
+ *  other words that were left there are put beside it instead of being written over. `since`: when the words that came back were left. */
+export function openBox(shelf: Shelf, slot: string, has: string, now: number): { text: string; since: number | null; other: Left | null } {
+  const l = leftOn(shelf, slot, now);
+  const beside = () => leftOn(shelf, asideOf(slot), now);
+  if (!has.trim()) return { text: l?.text ?? has, since: l?.at ?? null, other: beside() };
+  if (l && l.text.trim() !== has.trim()) leaveOn(shelf, asideOf(slot), l.text, l.at);
+  leaveOn(shelf, slot, has, now);
+  return { text: has, since: null, other: beside() };
+}
+
 /** "just now", "5 min ago", "3 h ago", "2 days ago" */
 export function leftAgo(at: number, now: number): string {
   const m = Math.max(0, Math.round((now - at) / 60_000));
@@ -96,16 +110,24 @@ let tidied = false;
 export const slotHere = (what: string): string => slotOf(what, netNow(), personNow());
 export function leftHere(slot: string): Left | null {
   const s = shelf();
-  if (!s) return null;
+  return s && leftOn(s, slot, Date.now());
+}
+export function leaveHere(slot: string, text: string, at = Date.now()): void {
+  const s = shelf();
+  if (s) leaveOn(s, slot, text, at);
+}
+export function openHere(slot: string, has: string): ReturnType<typeof openBox> {
+  const s = shelf();
+  if (!s) return { text: has, since: null, other: null };
   if (!tidied) {
     tidied = true;
     tidy(s, Date.now());
   }
-  return leftOn(s, slot, Date.now());
-}
-export function leaveHere(slot: string, text: string): void {
-  const s = shelf();
-  if (s) leaveOn(s, slot, text, Date.now());
+  return openBox(s, slot, has, Date.now());
 }
 /** Answered another way (by a button): what was typed for it has no use any more. */
-export const forgetWords = (what: string): void => leaveHere(slotHere(what), "");
+export function forgetWords(what: string): void {
+  const slot = slotHere(what);
+  leaveHere(slot, "");
+  leaveHere(asideOf(slot), "");
+}

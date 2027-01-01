@@ -178,6 +178,12 @@ function ThreadView({ s, t, local, level, machineLabel, page, onAnswer, onTap }:
     }
   }, [thread]);
   const fetching = Boolean(fetched && ACTIVE.includes(fetched.status));
+  // where it is seen: the page is read from its end, the box in a list has its own
+  const kept = t.keptFrom !== null && (
+    <p className="text-[12px] text-ink-dim" role="status">
+      {machineLabel} doesn&apos;t answer right now. This is what it sent {ago(t.keptFrom)} ago; it is asked again by itself.
+    </p>
+  );
 
   return (
     <div className="flex flex-col gap-2">
@@ -207,6 +213,7 @@ function ThreadView({ s, t, local, level, machineLabel, page, onAnswer, onTap }:
           </SmallButton>
         )}
       </div>
+      {!page && kept}
       {t.error && <p className="text-[11px] text-ink-faint">{t.error}</p>}
       {t.asking && <p className="text-[11px] text-ink-faint">{t.asking}</p>}
       {!local && fetched && fetching && (
@@ -240,6 +247,7 @@ function ThreadView({ s, t, local, level, machineLabel, page, onAnswer, onTap }:
           </>
         )
       )}
+      {page && kept}
     </div>
   );
 }
@@ -434,14 +442,14 @@ function Composer({
   going?: { owner: boolean };
 }) {
   const [then, setThen] = useState<GoingPick | "">("");
-  const [text, setText, cameBack] = useWords(keep, prefill ?? "");
+  const [text, setText, cameBack, give] = useWords(keep, prefill ?? "");
   const filled = useRef(onPrefilled);
   filled.current = onPrefilled;
   useEffect(() => {
     if (!prefill) return;
-    setText(prefill);
+    give(prefill);
     filled.current?.();
-  }, [prefill, setText]);
+  }, [prefill, give]);
   // The owner's defaults (2026-11-28): may edit files where that is allowed, and wait until the session is
   // free where the machine can hold a reply. Each follows what is possible until the owner picks for themselves.
   // four levels (rule 81): answer, plan (a plan and nothing else), edit files, edit files and run commands
@@ -810,7 +818,6 @@ export function SessionDetail({
   // a finished in-place reply is part of the thread itself - refetch it then
   const refresh = mine.filter((j) => j.mode === "reply" && j.status === "done").length;
   const knownKeys = useMemo(() => new Set(hub?.sessions.map((x) => x.key)), [hub]);
-  const showJobs = mine.filter((j) => j.mode !== "reply" || ACTIVE.includes(j.status) || j.status !== "done" || !m.local || (j.resultKey && j.resultKey !== s.key));
 
   const stop = async () => {
     setStopAsk(false);
@@ -843,6 +850,8 @@ export function SessionDetail({
 
   const busy = s.status !== "ended";
   const t = useThread({ s, local: m.local, refresh, jobs, reloadJobs });
+  // a reply that is done stands in the conversation itself, as far as that has come
+  const showJobs = mine.filter((j) => j.mode !== "reply" || j.status !== "done" || (j.finishedAt ?? Infinity) > t.upTo || (j.resultKey && j.resultKey !== s.key));
   const whole = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState(false);
   const { away, toEnd } = useEnd(whole, Boolean(page) && (Boolean(t.thread) || t.lan === "down"), s.key, t.thread);

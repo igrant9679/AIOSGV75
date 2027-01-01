@@ -5989,6 +5989,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Kept words belong to one thing: a box about a project names its machine and folder (`new:<host>|<folder>`), and the panel has a `key` of the same,
       or one project's words, files and errors turn up in the next. After sending `setText(afterSent(sent))`, never `setText("")`: the box stays open
       while another machine takes its seconds. What was sent some other way (a project's first message) is taken away as well.
+    - Words nobody typed (a suggestion, an example, a link's `prompt=` or `ask=`) go in through the fourth of `useWords`, never through its setter: what the
+      person had written there stands beside them and can be put back (`asideOf`, `openBox`).
     Test: scripts/test-kept-words.mjs.
 343. **A session opens on a page of its own, at its newest words.** (2027-01-01, by opening a session from an alert at 390 px. It stood 1,600 px down a page
     called Projects, under eight buttons, in a box that scrolled inside the page; each step had a row of its own, so a turn of 40 steps hid the
@@ -6011,6 +6013,10 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Words given to a reply box (`prefill`) are used once: whoever gave them lets go (`onPrefilled`), an address through `sameAs`. Otherwise they
       come back over what was made of them, or after they were sent.
     - A question asked through a tool is never cut (`asksByTool`): one cut in the middle can't be read as a question, and was folded away as a step.
+    - Another machine that misses one look keeps its conversation on the page (`keptFrom` in useThread.ts says since when) and is asked again every 20 s. All
+      of a long conversation gets 45 s; when that isn't enough the newest part stays. It used to end at "down" for good, with an empty page.
+    - A scroll event comes later than the jump it tells of, when the page may have grown again: being away from the end counts as scrolled up only when
+      the page really went up (useEnd.ts).
     Test: scripts/test-session-page.mjs.
 
 ## Dev cycle (production server auto-starts at login)
