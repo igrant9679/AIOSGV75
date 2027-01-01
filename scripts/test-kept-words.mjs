@@ -6,7 +6,7 @@ import path from "node:path";
 import { registerHooks } from "node:module";
 
 registerHooks({ resolve: (s, c, next) => next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c) });
-const { leaveOn, leftAgo, leftOn, sendsNow, slotOf, tidy, WORDS_DAYS, WORDS_MOST } = await import("../lib/keptWords.ts");
+const { afterSent, asideOf, leaveOn, leftAgo, leftOn, openBox, sendsNow, slotOf, tidy, WORDS_DAYS, WORDS_MOST } = await import("../lib/keptWords.ts");
 
 let n = 0;
 const test = (name, fn) => {
@@ -125,6 +125,28 @@ test("Enter that ends a word being put together sends nothing", () => {
   assert.equal(sendsNow({ ...enter, ctrlKey: true, composing: true }, { enter: "send", touch: false }), false);
 });
 
+test("what is written on while a message is being sent stays", () => {
+  assert.equal(afterSent("Fix the gate")("Fix the gate"), "");
+  assert.equal(afterSent("Fix the gate")("Fix the gate\nAnd the fence"), "And the fence");
+  assert.equal(afterSent("Fix the gate")("Water the roses"), "Water the roses");
+});
+
+test("words that come in by a link don't write over what was left there", () => {
+  const s = shelf();
+  leaveOn(s, slot, "A long job, half written", NOW);
+  assert.deepEqual(openBox(s, slot, "Update the docs", NOW + DAY), { text: "Update the docs", since: null, other: { text: "A long job, half written", at: NOW } });
+  // and the next time the page opens, both are still there
+  assert.deepEqual(openBox(s, slot, "", NOW + 2 * DAY), { text: "Update the docs", since: NOW + DAY, other: { text: "A long job, half written", at: NOW } });
+});
+test("the same words again, or an empty box, put nothing aside", () => {
+  const s = shelf();
+  assert.deepEqual(openBox(s, slot, "", NOW), { text: "", since: null, other: null });
+  leaveOn(s, slot, "Update the docs", NOW);
+  assert.equal(openBox(s, slot, "Update the docs ", NOW + 1).other, null);
+  assert.equal(leftOn(s, asideOf(slot), NOW + 1), null);
+  assert.deepEqual(openBox(s, slot, "", NOW + 2), { text: "Update the docs ", since: NOW + 1, other: null });
+});
+
 // ─── every box ───
 const root = path.join(import.meta.dirname, "..", "components");
 const files = fs.readdirSync(root, { recursive: true }).filter((f) => f.endsWith(".tsx"));
@@ -138,5 +160,8 @@ test("where a job, a reply or an answer is written, unsent words are kept", () =
     assert.match(s, /useWords\(/, f);
     assert.match(s, /<WriteBox/, f);
   }
+});
+test("a suggestion, an example or a link's words are given, not typed", () => {
+  for (const [f, no] of [["HubSection", /setText\((q|ask)/], ["hub/SessionPanel", /setText\(prefill/]]) assert.doesNotMatch(fs.readFileSync(path.join(root, `${f}.tsx`), "utf8"), no, `${f}: the fourth of useWords puts them in`);
 });
 console.log(`${n} passed`);

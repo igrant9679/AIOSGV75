@@ -91,10 +91,13 @@ export function NewProjectPanel({ hub, jobs, reloadJobs, onOpenSession, onClose 
       const { tool, agent, bot } = parseToolChoice(p.choice);
       const r = await sessionsPost({ action: "new", host: make.host, folder: make.madeFolder, tool, agent, bot, prompt: p.prompt, access: "edit", permit: p.auto ? "auto" : undefined, project: p.name, collect: false });
       if (r.error) setError(`The project was made, but its first session didn't start: ${r.error}`);
-      else if (r.job) setFirstId(r.job.id);
+      else if (r.job) {
+        setFirstId(r.job.id);
+        setDescribe(""); // sent now: kept any longer, it would be the next project's first message
+      }
       reloadJobs();
     })();
-  }, [make, pending, reloadJobs]);
+  }, [make, pending, reloadJobs, setDescribe]);
 
   const create = async () => {
     setError(null);

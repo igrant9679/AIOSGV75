@@ -31,12 +31,14 @@ export default function SessionPage() {
   // what it does right now comes sooner than the list of sessions does, and knows one that only just began
   const askLive = useParts<{ live?: LiveSession[] }>("/api/hub/live", "live sessions");
   const [live, setLive] = useState<LiveSession[] | null>(null);
+  const [liveAsked, setLiveAsked] = useState(false);
   useEffect(() => {
     let on = true;
     const look = () =>
       void askLive()
         .then((v) => on && v.live && setLive(v.live))
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => on && setLiveAsked(true));
     look();
     const t = setInterval(() => document.visibilityState === "visible" && look(), 10_000);
     return () => {
@@ -71,7 +73,7 @@ export default function SessionPage() {
 
   // which machine is this one comes with the list: until then a session of another machine would be looked for here
   if (!s || !hub) {
-    const looked = hub !== null && live !== null;
+    const looked = hub !== null && liveAsked;
     return (
       <div className="talk">
         <div className="talk-head">{back}</div>

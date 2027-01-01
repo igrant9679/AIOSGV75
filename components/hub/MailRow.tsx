@@ -34,9 +34,11 @@ export type BuildStands = { at: number; url: string };
 /** Rule 338: a failed build GitHub was asked about, still not repaired: what GitHub says, and the run to look at. */
 export function BuildLine({ build }: { build?: BuildStands }) {
   if (!build) return null;
+  // asked days ago (GitHub wasn't to be had since): the hour alone would read as today's
+  const at = new Date(build.at), today = at.toDateString() === new Date().toDateString();
   return (
     <p className="text-[12px] text-ink-faint">
-      {`It hasn't passed since (GitHub, ${new Date(build.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}). `}
+      {`It hasn't passed since (GitHub, ${at.toLocaleString(undefined, { ...(today ? {} : { weekday: "short", month: "short", day: "numeric" }), hour: "numeric", minute: "2-digit" })}). `}
       <a className="underline" href={build.url} target="_blank" rel="noreferrer">See what failed</a>
     </p>
   );

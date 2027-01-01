@@ -71,19 +71,35 @@ assert.equal(keptSubject("ada@lane.example", long).length, 200);
 let n = 0;
 const SHA = "1a2b3c4".padEnd(40, "0");
 const run = (o = {}) => ({ id: ++n, name: "CI", workflow_id: 7, head_branch: "main", head_sha: SHA, event: "push", conclusion: "failure", run_number: 50, run_attempt: 1, created_at: iso(5), updated_at: iso(4.9), html_url: `https://github.com/oakline/garden/actions/runs/${n}`, ...o });
+const ENDED = T0 - 4.9 * HOUR; // when those runs ended, and the email came
 const notice = (rest = "CI - main", pr = false) => ({ repo: "oakline/garden", sha: "1a2b3c4", pr, rest });
 {
   const ci = run(), nightly = run({ name: "CI - nightly", workflow_id: 8 }), pr = run({ event: "pull_request", head_branch: "roses" });
-  assert.equal(runOf(notice(), [pr, nightly, ci]), ci);
-  assert.equal(runOf(notice("CI - nightly - main"), [ci, nightly]), nightly, "the longer name is the one meant");
-  assert.equal(runOf(notice("CI - Roses", true), [ci, pr]), pr);
-  assert.equal(runOf(notice("Old name - main"), [ci, pr]), ci, "renamed since: the only one there is");
-  assert.equal(runOf(notice("Old name - main"), [ci, nightly]), null);
-  assert.equal(runOf(notice(), [run({ head_sha: "9".repeat(40) })]), null);
-  assert.equal(runOf(notice(), [run({ conclusion: "success" })]), null, "it never failed: another email than we think");
+  assert.equal(runOf(notice(), [pr, nightly, ci], ENDED), ci);
+  assert.equal(runOf(notice("CI - nightly - main"), [ci, nightly], ENDED), nightly, "the longer name is the one meant");
+  assert.equal(runOf(notice("CI - Roses", true), [ci, pr], ENDED), pr);
+  assert.equal(runOf(notice("Old name - main"), [ci, pr], ENDED), ci, "renamed since: the only one there is");
+  assert.equal(runOf(notice("Old name - main"), [ci, nightly], ENDED), null);
+  assert.equal(runOf(notice(), [run({ head_sha: "9".repeat(40) })], ENDED), null);
+  assert.equal(runOf(notice(), [run({ conclusion: "success" })], ENDED), null, "it never failed: another email than we think");
   const again = run({ conclusion: "success", run_attempt: 2 });
-  assert.equal(runOf(notice(), [again]), again);
+  assert.equal(runOf(notice(), [again], ENDED), again);
   assert.match(buildSays(again, [], []).says, /^CI passed when it was run again$/);
+}
+{
+  // the same commit on two branches: the one the subject names (found by a reader on 1 January: main still failed, and its notice went with the other's)
+  const main = run(), prod = run({ head_branch: "production" });
+  assert.equal(runOf(notice(), [prod, main], ENDED), main);
+  assert.equal(runOf(notice("CI - production"), [main, prod], ENDED), prod);
+  assert.equal(runOf(notice("CI - gone"), [main, prod], ENDED), null, "neither is the one named");
+  // and for a change as well as at night: the one that ended when the email came
+  const night = run({ event: "schedule", created_at: iso(1), updated_at: iso(0.9) });
+  assert.equal(runOf(notice(), [night, main], ENDED), main);
+  assert.equal(runOf(notice(), [night, main], T0 - 0.9 * HOUR), night);
+  // the first passed on a second try, the second fails: the first email is settled, the second isn't
+  const again = run({ conclusion: "success", run_attempt: 2, updated_at: iso(3) });
+  assert.equal(runOf(notice(), [night, again], ENDED), again);
+  assert.equal(runOf(notice(), [night, again], T0 - 0.9 * HOUR), night);
 }
 {
   const failed = run();
@@ -114,11 +130,12 @@ globalThis.fetch = async (url, o = {}) => {
   assert.equal(u.origin, "https://api.github.com");
   const who = /^Bearer tok_for_(\w+)_\d+$/.exec(o.headers?.Authorization ?? "")?.[1];
   hub.asked.push(`${who} ${u.pathname}${u.search}`);
-  const answer = (status, body) => ({ ok: status < 300, status, json: async () => body });
+  const answer = (status, body) => ({ ok: status < 300, status, json: async () => body, headers: new Headers(hub.headers) });
   if (hub.status === -1) throw new TypeError("fetch failed");
   if (hub.status) return answer(hub.status, { message: "no" });
   const [, , owner, name, ...rest] = u.pathname.split("/");
   const r = hub.repos[`${owner}/${name}`];
+  if (r?.closed?.includes(who)) return answer(403, { message: "Resource protected by organization SAML enforcement" });
   if (!r || !r.seen.includes(who)) return answer(404, { message: "Not Found" });
   const q = u.searchParams;
   if (rest[0] === "commits" && rest[2] === "pulls") return answer(200, r.pulls ?? []);
@@ -158,12 +175,22 @@ hub.repos["ferncorp/shop"] = { seen: ["ferncorp"], runs: [run()] };
     assert.equal((await askBuilds([mail("e", "[nobody/none] Run failed: CI - main (1a2b3c4)")])).size, 0);
     assert.equal(hub.asked.length, asks, `status ${s}`);
   }
-  // it refused: everything waits an hour
+  // one repository is closed to an account: the other account is tried, and the other notices are asked about
+  clock.clear();
+  hub.status = 0;
+  hub.repos["maple/app"] = { seen: [], closed: ["oakline", "ferncorp"], runs: [] };
+  hub.repos["maple/web"] = { seen: ["ferncorp"], closed: ["oakline"], runs: [run()] };
+  const both = await askBuilds([mail("h", "[maple/app] Run failed: CI - main (1a2b3c4)", 1), mail("i", "[maple/web] Run failed: CI - main (1a2b3c4)", 2), mail("j", "[oakline/garden] Run failed: CI - main (1a2b3c4)", 5)]);
+  assert.deepEqual([...both].map(([id, x]) => [id, x.over]), [["i", false], ["j", true]]);
+  assert.ok(clock.get("h") > Date.now() + 50 * 60_000 && clock.get("i") < Date.now() + 15 * 60_000, "only the closed one rests");
+  // too many questions: everything waits an hour
   clock.clear();
   hub.status = 403;
+  hub.headers = { "x-ratelimit-remaining": "0" };
   await askBuilds([mail("f", "[oakline/garden] Run failed: CI - main (1a2b3c4)"), mail("g", "[oakline/garden] Run failed: CI - main (1a2b3c4)")]);
   assert.ok([...clock.values()].every((t) => t > Date.now() + 50 * 60_000) && clock.size === 2);
   hub.status = 0;
+  hub.headers = undefined;
   clock.clear();
 }
 
@@ -194,6 +221,14 @@ await agent.mailTick();
   assert.deepEqual(v.looks.map((x) => [x.id, !!x.build]), [["l-2", true], ["l-3", false], ["l-4", false]]);
   await agent.mailTick();
   assert.equal(W.told.length, 1, "told once");
+  // the machine was off for days: what it finds out now is on the lists now, though the build passed long ago
+  {
+    const x = state();
+    x.looks[0].over.at = T0 - 9 * 24 * HOUR;
+    save("mail-agent-state.json", x);
+    const o = (await agent.mailView()).over.find((y) => y.id === "l-1");
+    assert.equal(o?.overAt, T0 - 9 * 24 * HOUR);
+  }
   // opened again by the owner: it stays, whatever GitHub says
   await agent.notOver("l-1");
   clock.clear();
