@@ -13,7 +13,7 @@ import { ago } from "./common";
 type Cat = { id: string; label: string; what: string };
 type CatResult = { files: number; copied: number; bytes: number };
 type State = { running: boolean; startedAt?: number; finishedAt?: number; dest?: string; copied: number; unchanged: number; bytes: number; perCategory: Record<string, CatResult>; leftOut: string[]; errors: string[]; error?: string; restore?: { running: boolean; from: string; startedAt: number; finishedAt?: number; copied: number; kept: number; error?: string } };
-type Other = { host: string; label?: string; finishedAt?: number; startedAt?: number; copied?: number; bytes?: number; errors?: number; error?: string; running?: boolean };
+type Other = { host: string; label?: string; finishedAt?: number; startedAt?: number; copied?: number; bytes?: number; errors?: number; error?: string; running?: boolean; off?: boolean };
 type View = { host: string; config: { enabled: boolean; rel: string; hour: number; include: Record<string, boolean>; maxFileMB: number } | null; here: string | null; state: State; offHere: boolean; others: Other[]; machines: string[]; categories: Cat[]; error?: string };
 
 const field = "rounded-md border border-line bg-transparent px-2 py-1 font-mono text-[11px] text-ink outline-none";
@@ -56,7 +56,7 @@ export default function MachineBackupPanel({ on = [] }: { on?: string[] }) {
   const c = v?.config;
   const s = v?.state;
   return (
-    <Panel title="Machine backup" says={v ? machineBackupSay(c, [...v.others, { host: v.host, label: "this machine", finishedAt: v.state.finishedAt, error: v.state.error, running: v.state.running }], on, Date.now()) : { text: "Looking…" }}>
+    <Panel title="Machine backup" says={v ? machineBackupSay(c, [...v.others, { host: v.host, label: "this machine", finishedAt: v.state.finishedAt, error: v.state.error, running: v.state.running, off: v.offHere }], on, Date.now()) : { text: "Looking…" }}>
       <div className="flex flex-col gap-3 p-4 text-[12px] text-ink-dim">
         <p className="max-w-3xl leading-relaxed">
           Each machine copies its own Claude Code sessions and memory, the Claude app&apos;s sessions, its Claude setup, skills, Codex sessions and its Daedalus data into one folder in your synced SharePoint library, every night after the hour you pick. Only new or changed files are copied, and nothing in the backup is deleted. Sign-in files are never copied, and keys in settings files are blanked.
@@ -133,7 +133,7 @@ export default function MachineBackupPanel({ on = [] }: { on?: string[] }) {
                 <span className="text-[10px] uppercase tracking-wide">Other machines</span>
                 {v!.others.map((o) => (
                   <span key={o.host}>
-                    {o.label || o.host}: {o.running ? "backing up now" : o.finishedAt ? `last backup ${ago(o.finishedAt)} ago, ${o.copied ?? 0} copied (${mb(o.bytes)})` : "not yet"}
+                    {o.label || o.host}: {o.off ? "left out, " : ""}{o.running ? "backing up now" : o.finishedAt ? `last backup ${ago(o.finishedAt)} ago, ${o.copied ?? 0} copied (${mb(o.bytes)})` : "not yet"}
                     {o.errors ? `, ${o.errors} couldn't be copied` : ""}
                     {o.error ? ` · ${o.error}` : ""}
                   </span>

@@ -55,6 +55,22 @@ const turn = (l: Live) => (l.status === "waiting" ? 0 : l.stuck || l.looping ? 1
 /** Open sessions: who waits first, then who may be stuck, then who works, then who is idle. */
 export const liveOrder = <L extends Live>(live: L[]): L[] => [...live].sort((a, b) => turn(a) - turn(b) || b.lastActivity - a.lastActivity);
 
+/** Programs whose steps can be read while they work: their open sessions are in the live list. */
+const WITH_STEPS = ["claude", "glm", "codex"];
+/**
+ * What is under way and has no row among the live sessions: a mission, and a session of a program whose steps can't be read (Hermes, an ACP agent) or on
+ * a machine that sent no live list. "Running now" counts them, so they have to stand somewhere. `live` null = not asked yet: nothing is said of a session.
+ */
+export function alsoUnderWay<I extends { id: string; host: string; source: string; status: string }>(items: I[], isSession: (i: I) => boolean, live: { live: { key: string; host: string }[]; machines: { host: string }[] } | null): I[] {
+  const drawn = new Set((live?.live ?? []).map((l) => `${l.host}|${l.key}`));
+  const told = new Set((live?.machines ?? []).map((m) => m.host));
+  return items.filter((i) => {
+    if (!isSession(i)) return i.status === "running" || i.status === "waiting" || i.status === "idle";
+    if (!live || (i.status !== "running" && i.status !== "waiting") || drawn.has(`${i.host}|${i.id}`)) return false;
+    return !WITH_STEPS.includes(i.source) || !told.has(i.host); // one the list would have drawn has just ended
+  });
+}
+
 /** How the machines' live state gets here: only worth a word when it isn't direct. */
 export function wayHere(machines: { label: string; via: string }[]): string {
   const slow = machines.filter((m) => m.via !== "self" && m.via !== "lan").map((m) => m.label);
@@ -96,8 +112,14 @@ export function newSessionsSay(totals: { label: string; n: number }[], days: num
 
 export function teamSays(members: { id: string; name: string }[], messages: { to?: string; status?: string }[]): Says {
   if (!members.length) return { text: "No teammates yet" };
-  const busy = members.filter((m) => messages.some((x) => x.to === m.id && (x.status === "working" || x.status === "waiting")));
-  if (busy.length) return { text: `${few(busy.map((m) => m.name))} ${busy.length === 1 ? "is" : "are"} at work` };
+  const has = (id: string, status: string) => messages.some((x) => x.to === id && x.status === status);
+  const busy = members.filter((m) => has(m.id, "working"));
+  const due = members.filter((m) => !has(m.id, "working") && has(m.id, "waiting")).map((m) => m.name); // sent, and its session hasn't begun on it
+  const line = [
+    busy.length ? `${few(busy.map((m) => m.name))} ${busy.length === 1 ? "is" : "are"} at work` : "",
+    due.length ? `${few(due)} ${due.length === 1 ? "has" : "have"} a message waiting` : "",
+  ].filter(Boolean);
+  if (line.length) return { text: line.join(", ") };
   return { text: `${counted(members.length, "teammate")}: ${few(members.map((m) => m.name), 3)}` };
 }
 

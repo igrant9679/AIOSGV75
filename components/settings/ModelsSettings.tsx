@@ -8,7 +8,7 @@ import type { ControlMachine } from "@/lib/controls";
 import { DOOR_EFFORT, DOOR_EFFORTS, type DoorSetting } from "@/lib/frontDoorRules";
 import type { ProviderChoice } from "@/lib/hermesGatewayRules";
 import { noProviderPicked, providerName } from "@/lib/hermesModelRules";
-import { botTrouble, hermesMachineSays, hermesSays, ownWorkSays, settingsPart, toolsSays } from "@/lib/settingsSaysRules";
+import { botTrouble, hermesMachineSays, hermesSays, levelSays, ownWorkSays, settingsPart, toolsSays } from "@/lib/settingsSaysRules";
 import { LEVEL_TOOLS, TOOL_NAME, verNum } from "@/lib/toolLevelRules";
 import Panel from "../ui/Panel";
 import { SmallButton } from "../hub/SessionPanel";
@@ -649,18 +649,19 @@ function SessionsTab({ view, send, busy, reload }: { view: View; send: Send; bus
 function CliVersions({ view, send, busy }: { view: View; send: Send; busy: string | null }) {
   const newest = Object.fromEntries(LEVEL_TOOLS.map((t) => [t, Math.max(...view.machines.map((m) => verNum(m.clis[t])))]));
   const last = (host: string, tool: string) => view.jobs.find((j) => j.host === host && (j.action === "cli-update" ? j.target.split("/")[0] : j.action === "hermes-update" ? "hermes" : "") === tool);
-  const behindOn = view.machines.filter((m) => m.online && m.can && LEVEL_TOOLS.some((t) => m.clis[t] && verNum(m.clis[t]) < newest[t]));
+  const behind = (m: View["machines"][number]) => LEVEL_TOOLS.some((t) => m.clis[t] && verNum(m.clis[t]) < newest[t]);
+  const behindOn = view.machines.filter((m) => m.online && m.can && behind(m));
   const run = view.level?.run;
   const running = run?.state === "running";
   return (
-    <SetRow bare name="Versions on each machine" says={running ? "Being updated, one machine first" : behindOn.length ? `Behind on at least one tool: ${few(behindOn.map((m) => m.label))}` : "The same everywhere"} start={running}>
+    <SetRow bare name="Versions on each machine" says={running ? "Being updated, one machine first" : levelSays(view.machines.map((m) => ({ label: m.label, online: m.online, behind: behind(m) })))} start={running}>
       <div className="border-b border-line px-3 py-2">
         <p className="text-[11px] text-ink-faint">Update runs that tool&apos;s own update command there. Sessions already open keep the version they started with.</p>
         {view.level && (
           <div className="mt-2 flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <SmallButton accent={!running && behindOn.length > 0} disabled={!!busy || running || !behindOn.length} onClick={() => void send({ action: "level" }, "level")}>
-                {running ? "Under way…" : busy === "level" ? "Starting…" : behindOn.length ? "Update every machine" : "Every machine is level"}
+                {running ? "Under way…" : busy === "level" ? "Starting…" : behindOn.length ? "Update every machine" : view.machines.some(behind) ? "None to update now" : "Every machine is level"}
               </SmallButton>
               {running && <SmallButton disabled={!!busy} title="Machines that are updating now finish; no other one is sent an update." onClick={() => void send({ action: "level-stop" }, "level-stop")}>Stop</SmallButton>}
               <label className="flex cursor-pointer items-center gap-2 text-[12px] text-ink-dim">

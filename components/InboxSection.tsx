@@ -34,7 +34,7 @@ import { AskedCard, Waiting } from "./hub/WaitingCard";
 import { useMe } from "./hub/PeoplePanel";
 import { useSettled } from "./hub/promptsOnPage";
 import { parseRef } from "@/lib/draftRules";
-import { deviceBypassed, deviceSays, deviceState, isPhoneLabel, type AlertsTo } from "@/lib/alertRouteRules";
+import { alertsElsewhere, deviceBypassed, deviceSays, deviceState, isPhoneLabel, type AlertsTo } from "@/lib/alertRouteRules";
 import { deviceLabel, deviceTouch, takeInboxAlertsAway } from "./deviceSelf";
 import { SetupLeftLine } from "./SetupLeft";
 import type { RetireStep } from "@/lib/hermesPushRules";
@@ -372,11 +372,11 @@ function Notifications({ view, reload }: { view: View; reload: () => void }) {
   const devices = view.push.devices;
   const says = deviceSays({
     state,
-    others: devices.filter((d) => d.id !== mineId).length,
+    others: devices.filter((d) => d.id !== mineId && !(owner && d.person)).length,
     phone: isPhone(deviceLabel()),
     viewer,
     viaHome,
-    bypassed: Boolean(bypassed),
+    elsewhere: owner && view.alerts ? alertsElsewhere(view.alerts.to, view.alerts.hermes) : null,
     unsure: owner && devices.some((d) => d.unsure && !d.person && !told.includes(d.id)),
   });
   return (

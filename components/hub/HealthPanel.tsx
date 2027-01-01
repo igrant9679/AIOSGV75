@@ -224,7 +224,7 @@ export default function HealthPanel() {
       <div className="panel flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
         <span className="flex flex-wrap items-center gap-2 text-xs text-ink-dim">
           <StatusOrb accent="lime" size={7} /> All health checks passing on {machineName}
-          {machines.length > 1 ? ` · ${machines.filter((m) => m.report).length} of ${machines.length} machines reporting` : ""}
+          {machines.length > 1 ? ` · ${machines.filter((m) => m.online && m.report).length} of ${machines.length} machines reporting. ${restSays({ ...others, fine: [] })}` : ""}
           {optional.length > 0 && (
             <button
               type="button"

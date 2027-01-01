@@ -87,7 +87,7 @@ const repo = (name, o = {}) => ({
   const s = (o) => ({ userTurns: 0, project: "Unsorted", origin: "claude-desktop", titleSource: "prompt", status: "ended", ...o });
   assert.equal(W.isShort(s()), true);
   assert.equal(W.isShort(s({ project: "Garden", origin: "hermes push" })), true, "a chat with nothing but alerts in it");
-  for (const o of [{ userTurns: 1 }, { titleSource: "user" }, { projectSource: "user" }, { status: "running" }, { status: "waiting" }, { indexing: true }]) assert.equal(W.isShort(s(o)), false, JSON.stringify(o));
+  for (const o of [{ userTurns: 1 }, { titleSource: "user" }, { projectSource: "user" }, { status: "running" }, { status: "waiting" }, { status: "idle" }, { indexing: true }]) assert.equal(W.isShort(s(o)), false, JSON.stringify(o));
   ok("is no session of the owner's, unless it is on, unread or named");
 }
 

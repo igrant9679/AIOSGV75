@@ -5,6 +5,7 @@ import { useState } from "react";
 import { agentOrder, needsStart } from "@/lib/agentListRules";
 import { agentGlyph } from "@/lib/glyphRules";
 import { askHref } from "@/lib/inboxRules";
+import { afterSent } from "@/lib/keptWords";
 import Markdown from "../Markdown";
 import Glyph from "../ui/Glyph";
 import { useWords } from "../ui/useWords";
@@ -41,13 +42,20 @@ function More({ a, busy, run, reload }: { a: Agent; busy: string | null; run: Ru
       setSwitching(false);
     }
   };
+  const failed = (why: string) => setSaid({ text: why, bad: true });
+  const runNow = async () => {
+    setSaid(null);
+    const j = await run(`run-${a.id}`, { action: "run", id: a.id }, () => "", failed);
+    if (j?.said) setSaid({ text: String(j.said) });
+  };
   const ask = async () => {
     if (!a.on || !q.trim() || busy) return;
     setSaid(null);
-    const j = await run(`ask-${a.id}`, { action: "ask", id: a.id, question: q }, () => "");
+    const sent = q;
+    const j = await run(`ask-${a.id}`, { action: "ask", id: a.id, question: sent }, () => "", failed);
     if (!j?.answer) return;
     setAnswer(String(j.answer));
-    setQ("");
+    setQ(afterSent(sent)); // what was written on while it thought stays
   };
   const rest = (a.first ?? []).slice(1);
   const unseen = a.waiting - 1 - rest.length;
@@ -97,7 +105,7 @@ function More({ a, busy, run, reload }: { a: Agent; busy: string | null; run: Ru
             type="button"
             className={ghost}
             disabled={busy !== null}
-            onClick={() => void run(`run-${a.id}`, { action: "run", id: a.id }, () => "").then((j) => setSaid(j?.said ? { text: String(j.said) } : null))}
+            onClick={() => void runNow()}
           >
             {busy === `run-${a.id}` ? "Working…" : a.runLabel}
           </button>
@@ -113,6 +121,7 @@ function More({ a, busy, run, reload }: { a: Agent; busy: string | null; run: Ru
 
 function Row({ a, busy, run, reload }: { a: Agent; busy: string | null; run: Run; reload: () => void }) {
   const [more, setMore] = useState(false);
+  const [opened, setOpened] = useState(false); // closed again it stays there: an answer may be on its way
   const next = a.first?.[0];
   return (
     <div className="panel flex flex-col gap-2.5 p-3">
@@ -130,7 +139,7 @@ function Row({ a, busy, run, reload }: { a: Agent; busy: string | null; run: Run
               {a.waiting} for you
             </Link>
           )}
-          <button type="button" aria-expanded={more} aria-label={`${more ? "Less" : "More"} about ${a.name}`} onClick={() => setMore(!more)} className="small-btn cursor-pointer rounded-md border border-line px-2 py-1 font-mono text-[10px] text-ink-dim hover:text-ink">
+          <button type="button" aria-expanded={more} aria-label={`${more ? "Less" : "More"} about ${a.name}`} onClick={() => { setMore(!more); setOpened(true); }} className="small-btn cursor-pointer rounded-md border border-line px-2 py-1 font-mono text-[10px] text-ink-dim hover:text-ink">
             {more ? "less" : "more"}
           </button>
         </div>
@@ -142,7 +151,11 @@ function Row({ a, busy, run, reload }: { a: Agent; busy: string | null; run: Run
           <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">{next.title}</span>
         </Link>
       )}
-      {more && <More a={a} busy={busy} run={run} reload={reload} />}
+      {opened && (
+        <div hidden={!more}>
+          <More a={a} busy={busy} run={run} reload={reload} />
+        </div>
+      )}
     </div>
   );
 }
