@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 332, day: "2027-01-01", title: "Short of memory? See whose it is, and free it", say: "Test servers that coding sessions leave running can fill a computer's memory. Health now names them by project, a session on Autopilot is told to stop or restart its own, and otherwise your Inbox has a button that stops it.", href: "/command" },
   { rule: 331, day: "2026-12-31", title: "See what your machines really did", say: "Reports and the Overview open with what the fleet did: today on a clock of 24 hours, each day by machine, the projects it went to and the hours it happened in. It counts the time every session was at work, wherever it ran. Before, the Overview said 0 runs while your machines worked.", href: "/reports" },
   { rule: 330, day: "2026-12-31", title: "Gmail emails show who they are from", say: "Daedalus couldn’t read the sender and subject of Gmail emails, so your own rules didn’t count there. Now they do. What was listed gets its names back by itself, your rules are used on what is still in the inbox, and anything a rule wants in another folder is marked, with a button that moves it.", href: "/mail" },
   { rule: 329, day: "2026-12-31", title: "A livelier look", say: "Every page has a drawn header of its own, the Hub shows your machines as a picture, the menu is night-blue, and each card has a picture that says what it is. Appearance, then Graphics, switches it to Calm, the plain look from before.", href: "/appearance" },

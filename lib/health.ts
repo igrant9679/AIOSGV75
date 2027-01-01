@@ -28,6 +28,7 @@ import { hasCard, healthAlerts } from "./healthAlertRules";
 import { TOOL_TRIES } from "./hermesGatewayRules";
 import { readStored, readStoredSync, replaceFile } from "./safeWrite";
 import { serverTaskSay } from "./restartRules";
+import { bigOnes, upFor } from "./testServerRules";
 
 /**
  * Health checks — the things that, when broken, make Mission Control quietly
@@ -62,6 +63,8 @@ export interface HealthCheck {
   action?: { label: string; body: Record<string, unknown> };
   /** rule 200, "claude-login" only: the sign-in can't be used ("out": signed out; "failing": says signed in, runs fail); "soon": it ends in days (rule 256) */
   signIn?: "out" | "failing" | "soon";
+  /** rule 332: what is wrong stands in the Inbox as a card of its own */
+  carded?: boolean;
   /** rule 267, "codex-login" only: how that sign-in stands and when it was really tried (lib/codexSignInRules.ts) */
   codex?: import("./codexSignInRules").CodexLogin;
   /** rule 256: the last day the sign-in can last, and the first it may end, when Claude Code says so */
@@ -940,6 +943,13 @@ async function checkDisk(): Promise<HealthCheck> {
   }
 }
 
+/** Rule 332: a project's test server among what holds the memory, whose it is, and that it can go. */
+function serversHint(l: NonNullable<ReturnType<typeof readLoad>>): string {
+  const s = bigOnes(l.servers, l.commitLimitGb ?? l.memTotalGb)[0];
+  if (!s) return "";
+  return ` The test server of “${s.project}” (${s.tool}, ${s.gb} GB, up for ${upFor(s.born, Date.now())}${s.session ? `, started by the session “${s.session}”` : ""}) is only for trying that project out: stopping it loses nothing. ${s.told ? "Its session has been told." : "The Inbox offers to stop it once the memory has been short for 10 minutes."}`;
+}
+
 /**
  * Memory, the way Windows runs out of it: the COMMIT charge (RAM + page file). Raider18 crashed
  * at its commit limit with RAM to spare (2026-11-25). Names what holds the memory, because the
@@ -956,7 +966,7 @@ function checkMemory(): HealthCheck {
   const wgp = l.top.find((x) => /^wgp\.py$/i.test(x.name));
   const hint = wgp
     ? ` ${wgp.name}${wgp.count > 1 ? ` ×${wgp.count}` : ""} (${wgp.gb.toFixed(1)} GB) is WanGP's MCP server, started by every Claude session that loads your MCP servers: turn it off in Claude's MCP settings while you're not making video.`
-    : "";
+    : serversHint(l);
   // rule 96: what the memory guard did, and the model kept loaded here
   let mm = "";
   try {
@@ -967,7 +977,7 @@ function checkMemory(): HealthCheck {
   } catch {
     /* never used */
   }
-  if (p >= MEM_FULL) return { ...base, level: "fail", detail: detail + mm, fix: `Close something big now.${hint} Runs send no new work here until it drops.` };
+  if (p >= MEM_FULL) return { ...base, level: "fail", ...(bigOnes(l.servers, l.commitLimitGb ?? l.memTotalGb).length ? { carded: true } : {}), detail: detail + mm, fix: `Close something big now.${hint} Runs send no new work here until it drops.` };
   if (p >= MEM_WARN) return { ...base, level: "warn", detail: detail + mm, fix: `Close what you don't need.${hint}` };
   return { ...base, level: "ok", detail: detail + mm };
 }

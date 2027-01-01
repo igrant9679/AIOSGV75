@@ -120,6 +120,7 @@ export async function GET(req: Request) {
  * { action: "new", home?: a project home's name (rule 199: its machine and code folder; host and folder may be left out), host, folder, tool, agent?, bot?, project?, prompt, access?, autoMove?, door?, resume? }   door: true (tool "hermes", the owner only): the Hub's message to the front door, so Hermes also gets Daedalus's own tools; resume: the Hermes session id to carry on (GET /api/hub/front-door says which machine and Bot)   autoMove {tried?, account?}: the machine was picked automatically, so if it hasn't started the request in 4 minutes it is moved to the next-best machine (rule 115; the job then has movedTo)   agent: an ACP agent's id (tool "acp"); bot: a Hermes Bot (profile) name on that machine (tool "hermes")
  * { action: "fanout", hosts? | all?, tool, bot?, prompt, access?, model? }   ONE request run on several machines (or every machine that can take it): one new session on each, in its home folder, under its own access setting; returns { group, started, skipped } and Flow shows them together
  * { action: "withdraw", jobId, why? }            take back a reply / new session that hasn't started (sent or queued), to send it elsewhere; never one that is running → { withdrawn, reason? }
+ * { action: "stop-server", host?, server: { pid, born } }   stop a project's test server on that machine (rule 332; the owner's alone), if it still is that one
  * { action: "close-idle", host?, ids }   close those open Claude sessions on that machine (this one when left out), each only if it is still open, idle 2 h+ and no request runs in it: judged there; the conversation is kept (rule 118; the Board's and Inbox's "Close the idle sessions"; the owner only) → { ok, said, closed, skipped }, or { error }
  * { action: "relocate", jobId, host?, stop? }    send a new session that machine (host: the one that SENT it; this one when left out) sent, that hasn't started (sent or queued), to the best machine not yet tried: taken back first, never a running one (rules 116-117; the Board's and Inbox's "Send to another machine"; stop: true stops it instead) → { ok, said }, or 409 { error }
  * { action: "thread", key }                     (a session on another machine)
@@ -297,6 +298,18 @@ export async function POST(req: Request) {
         if (actor && actor.role !== "owner") return Response.json({ error: "Closing sessions is the owner's to do." }, { status: 403 });
         try {
           return Response.json(await (await import("@/lib/closeIdle")).closeIdle(host, ids, actor?.name));
+        } catch (e) {
+          return Response.json({ error: (e as Error).message }, { status: (e as { status?: number }).status ?? 409 });
+        }
+      }
+      case "stop-server": {
+        // rule 332: the owner stops a project's test server that holds much of a machine's memory; the machine looks it up again
+        const { host, server } = b as { host?: unknown; server?: unknown };
+        const { actorOf } = await import("@/lib/people");
+        const actor = await actorOf(req).catch(() => null);
+        if (actor && actor.role !== "owner") return Response.json({ error: "Stopping a test server is the owner's to do." }, { status: 403 });
+        try {
+          return Response.json(await (await import("@/lib/stopServer")).stopServer(typeof host === "string" ? host : "", server, actor?.name));
         } catch (e) {
           return Response.json({ error: (e as Error).message }, { status: (e as { status?: number }).status ?? 409 });
         }

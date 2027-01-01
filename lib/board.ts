@@ -337,6 +337,21 @@ export async function buildBoard(): Promise<Board> {
     notes.push(`claude load: ${(e as Error).message}`);
   }
 
+  // rule 332: a machine short of memory, and projects' test servers that hold much of it
+  try {
+    const now = Date.now();
+    const [{ clusterStatus }, { memoryCard, cleanServers }] = await Promise.all([import("./cluster"), import("./testServerRules")]);
+    for (const n of (await clusterStatus()).nodes) {
+      const l = n.load;
+      if (!n.online || !l?.at || !l.shortSince || now - l.at > 5 * 60_000) continue;
+      const label = n.label || n.host;
+      const c = memoryCard({ label, pressure: typeof l.commitUsed === "number" ? l.commitUsed : l.memUsed, limitGb: l.commitLimitGb ?? l.memTotalGb, since: l.shortSince, servers: cleanServers(l.servers), now });
+      if (c) items.push({ id: `fleet:memory:${n.host}:${l.shortSince}${c.quiet ? "" : ":full"}`, kind: "fleet", kindLabel: "Short of memory", title: c.title, detail: c.detail, state: "waiting", ...(c.quiet ? { told: true } : {}), machine: label, href: "/fleet", at: l.shortSince, actions: c.stop.map((s) => ({ label: c.stop.length > 1 ? `Stop “${s.project}”` : "Stop that test server", ...(s === c.stop[0] ? { style: "primary" as const } : {}), method: "POST" as const, path: "/api/hub/sessions", body: { action: "stop-server", host: n.host, server: { pid: s.pid, born: s.born } } })) });
+    }
+  } catch (e) {
+    notes.push(`memory: ${(e as Error).message}`);
+  }
+
   for (const a of snap.approvals ?? [])
     items.push({ id: `approval:${a.id}`, kind: "approval", kindLabel: "Mission approval", title: a.what || "A mission wants to start", detail: `Asked by ${a.source}, ${a.ageMinutes} min ago`, state: "waiting", href: "/overview", actions: [{ label: "Approve", style: "primary", method: "PATCH", path: "/api/approvals", body: { id: a.id, approve: true } }, { label: "Reject", style: "danger", method: "PATCH", path: "/api/approvals", body: { id: a.id, approve: false } }] });
   for (const p of snap.permissionPrompts ?? [])

@@ -719,6 +719,21 @@ async function routes(): Promise<Record<string, Handler>> {
         throw e;
       }
     },
+    // rule 332: stop a project's test server the owner picked on another machine's Board; looked up again here
+    "POST /peer/stop-server": async (_q, body, from) => {
+      const b = body as { server?: unknown; by?: string; id?: unknown };
+      const sentId = typeof b.id === "string" && /^stop-server-[a-z0-9]{6,12}$/.test(b.id) ? b.id : null;
+      const entry = { id: sentId ?? `stop-server-${Date.now().toString(36)}`, dir: "in" as const, host: os.hostname(), hostLabel: cfg.label || os.hostname(), from: from || "unknown", fromLabel: typeof b.by === "string" ? b.by.slice(0, 60) : undefined, kind: "stop" as const, via: "lan" as const, what: "stop a project's test server" };
+      try {
+        await gate();
+        const r = await (await import("./stopServer")).stopServerLocal(b.server);
+        await logRemote({ ...entry, outcome: "accepted" });
+        return r;
+      } catch (e) {
+        await logRemote({ ...entry, outcome: "refused", reason: (e as Error).message });
+        throw e;
+      }
+    },
     // rule 276: this machine's Autopilot runs (lib/autopilotFleet.ts), and what this version can do with one
     "GET /peer/autopilot": async () => {
       await gate();

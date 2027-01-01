@@ -602,6 +602,38 @@ await t("rule 293 in the engine: an answer reaches a session while it works, onc
   assert.equal(jobs().length, 2, "nothing more is sent");
   assert.equal((await view()).state, "stopped");
 });
+await t("rule 332 in the engine: what Daedalus saw on the machine reaches the session it is about, and isn't called the owner's words", async () => {
+  fresh();
+  W.takesNow = true;
+  await A.autopilotStart({ key: KEY, until: true });
+  await pass(0);
+  const sid = KEY.slice("claude:".length);
+  const tell = (x) => A.tellPilot({ folder: path.join(DIR, "elsewhere", "x"), text: "(This is from Daedalus, not from me.) This PC is short of memory.", note: "Told about the memory.", ...x });
+  taken();
+  assert.equal(await tell({ id: "11111111-other" }), false, "another session's server");
+  assert.equal(await tell({}), false, "nobody works in that folder");
+  assert.equal(await tell({ id: sid }), true);
+  const [got] = await A.answersNow(sid);
+  assert.match(got.text, /^\(This is from Daedalus, not from me\.\) This PC is short of memory\.\n\n--- Autopilot \(Daedalus\), while you work ---/);
+  await A.answersRead(sid, got.id);
+  const log = (await view()).log.map((l) => l.text);
+  assert.ok(log.includes("Told about the memory.") && log.includes("It has read about the memory."));
+  assert.ok(!log.some((l) => /you wrote/.test(l)));
+  // its turn ends before it could read it: it goes with the next message
+  assert.equal(await tell({ id: sid }), true);
+  windowEnds("The shelves are in.");
+  await pass(60_000);
+  assert.match(jobs().at(-1).prompt, /^\(This is from Daedalus, not from me\.\)/);
+  // one that waits for the owner isn't started again for this
+  taken();
+  clock += MIN;
+  windowEnds("I can't go on.\n\nAUTOPILOT: WAITING");
+  await pass(60_000);
+  assert.equal((await view()).state, "held");
+  assert.equal(await tell({ id: sid }), false);
+  W.takesNow = false;
+  await A.autopilotStop(null, { id: (await view()).id });
+});
 await t("a run with a goal had the same fault: it waits for the window now too", async () => {
   await A.autopilotStop(null, { id: (await view()).id });
   fresh();

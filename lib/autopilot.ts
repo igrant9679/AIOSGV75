@@ -53,6 +53,7 @@ import {
 import { ANSWERED_SHOWN, GONE_SAYS, type PilotView } from "./autopilotViewRules";
 import { readOn, rests } from "./growingFile";
 import { mustRead, readStored, replaceFile } from "./safeWrite";
+import { inFolder } from "./testServerRules";
 import { freshSoFar, SO_FAR_WANT, soFar, takeSoFar, writtenSince, type SoFar } from "./turnSoFarRules";
 import { standsStill, type Still } from "./waitLineRules";
 
@@ -133,6 +134,8 @@ interface GivenAnswer {
   ended?: true;
   stood?: Standing;
   handed?: { id: string; at: number };
+  /** rule 332: not the owner's words, but something Daedalus saw on the machine */
+  ours?: true;
 }
 /** what it was told already, for a question it writes down again before it has read that, or in the same turn after */
 const toldOf = (r: AutopilotRun): GivenAnswer[] => [...(r.answers ?? []), ...(r.told ?? [])];
@@ -606,12 +609,32 @@ export async function answersRead(sessionId: string, id: string): Promise<void> 
       r.answers = r.answers!.filter((x) => x.handed?.id !== id);
       r.told = [...(r.told ?? []), ...read].slice(-FOR_ME_KEEP);
       got(r, read, Date.now());
-      note(r, read.length > 1 ? "It has read your answers while it works." : read[0].q ? "It has read your answer while it works." : "It has read what you wrote while it works.");
+      const yours = read.filter((x) => !x.ours);
+      if (yours.length) note(r, yours.length > 1 ? "It has read your answers while it works." : yours[0].q ? "It has read your answer while it works." : "It has read what you wrote while it works.");
+      if (yours.length < read.length) note(r, "It has read about the memory.");
     }
   });
 }
 /** its turn ended with an answer on its way in: a moment for the panel to say it was read, or it would hear it twice */
 const HANDED_MS = 45_000;
+
+/**
+ * Rule 332: something Daedalus saw on this machine, for the session it is about: read at its next step, or with its next message.
+ * `id`: the session itself; else the one that works in that folder. False when none is at work on Autopilot: then nobody was told.
+ */
+export async function tellPilot(o: { id?: string; folder: string; text: string; note: string }): Promise<boolean> {
+  // a run in the home folder is in every project's path: it says nothing about whose server this is
+  const wide = (r: AutopilotRun) => inFolder(os.homedir(), r.folder);
+  const fits = (r: AutopilotRun) => r.state === "running" && !r.rest && Boolean(r.until) && (o.id ? r.key === `claude:${o.id}` : !wide(r) && inFolder(o.folder, r.folder));
+  if (!(await readRuns()).some(fits)) return false;
+  return mutate((all) => {
+    const r = all.find(fits);
+    if (!r) return false;
+    r.answers = [...(r.answers ?? []), { q: "", a: o.text, say: true, ours: true as const }].slice(-FOR_ME_KEEP);
+    note(r, o.note);
+    return true;
+  });
+}
 
 /** Rule 308: a line in a run's own story, from the tester. */
 export async function autopilotNote(id: string, text: string): Promise<void> {

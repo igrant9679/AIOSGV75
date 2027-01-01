@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.34",
+  version: "6.35",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Whose memory it is (31 Dec)",
+    intro: "One of your machines had 87% of its memory in use, and Health could only say \"start-server.js, 8.0 GB\". That was a project's test server, which a coding session had started and left running. When the memory is full, Windows ends programs, coding sessions among them (rule 332). Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "Test servers have names", date: "31 Dec", what: "**Health → Memory** and **Fleet** name them by project, with everything they started counted in, for how long they have run and which session started them." },
+      { name: "The session is told first", date: "31 Dec", what: "When the memory has been short for ten minutes, a session on Autopilot hears that its server is in the way, at its next step: stop it, or stop it and start it again. You aren't rung for that." },
+      { name: "Stop that test server", date: "31 Dec", what: "If no session could be told, or it hasn't helped after 45 minutes, your Inbox has a card **Short of memory** with a button. That machine looks the program up again and stops only that one. Files and sessions aren't touched, and nothing is ever stopped without you. Your phone rings only when the memory is nearly full." },
+    ],
+  },
   {
     title: "What the fleet did, in pictures (31 Dec)",
     intro: "The Overview said \"0 runs today\" and \"Scanning for activity\" while your machines had worked for hours: it counted only chats and runs of Daedalus's own, and the work is in sessions. Now it shows the work itself, and so do Reports and Analytics (rule 331). Built and tested on 31 December, not released yet.",
@@ -2113,6 +2122,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.35: a machine short of memory names the projects' test servers that hold it, tells the session, and offers to stop them (rule 332)." },
   { date: "31 Dec 2026", change: "6.34: Reports, the Overview and Analytics open with what the fleet did, by day, machine, project and hour (rule 331)." },
   { date: "31 Dec 2026", change: "6.33: Gmail emails are read with their sender and subject, and what was listed without them is put right (rule 330)." },
   { date: "31 Dec 2026", change: "6.32: mail rules that suggest themselves, with folders to create (rule 328), and the vivid look (rule 329)." },

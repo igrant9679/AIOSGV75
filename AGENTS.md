@@ -128,7 +128,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `midTurnRules.ts` (words for a session at work, and what the owner typed while it worked; rules 293, 294),
   `planUseRules.ts` + `planUse.ts` (how much of the Claude plan is used, in percent; rule 277),
   `snoozeRules.ts` + `snooze.ts` + `components/hub/SnoozeButton.tsx` (Inbox items put off until later; rule 275),
-  `cpuLookRules.ts` + `cpuLook.ts` (who uses the processor, exactly; rule 272), `giveWayRules.ts` + `giveWay.ts` (coding sessions run below normal priority; rule 273),
+  `cpuLookRules.ts` + `cpuLook.ts` (who uses the processor, exactly; rule 272), `testServerRules.ts` + `memoryWatch.ts` + `stopServer.ts` (projects' test
+  servers that hold a machine's memory; rule 332), `giveWayRules.ts` + `giveWay.ts` (coding sessions run below normal priority; rule 273),
   `keepGoingRules.ts` ("Yes, and keep going": the owner's words that let a session take its next steps by itself, and how they
   are recognised again; rule 250),
   `liveReplyRules.ts` (what a session answered to a reply that went into its open window, rule 241; whether it has gone on
@@ -5860,6 +5861,18 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       its reports now count a period's own prompts, and a session on every day it worked.
     - Tiles that count Daedalus's own runs show only when there are any. "0 runs, 100% success" says nothing.
     Tests: scripts/test-work-hours.mjs (also on made-up transcripts), scripts/test-session-reports.mjs.
+332. **Whose memory it is.** (2026-12-31: WINAI5 had 87% of its memory in use, and Health said "biggest: start-server.js 8.0 GB": a project's test
+    server, what `npm run dev` starts, that a coding session had left running. They grow for as long as they run.)
+    - `testServers` (lib/testServerRules.ts, pure) finds them in the minute's list of programs: only script runners (a shell that was given a whole
+      script has the same words in its command line), never Daedalus or what it started, each with everything it started itself. Its project is the
+      folder that holds its node_modules; the folder's path stays on the machine, only its name travels (`servers` on the load, from 1 GB).
+    - Short of memory: from 85% until it is under 81% again (`shortSince`), and for ten minutes, so that a build that ends by itself is no news.
+    - THE SESSION FIRST. One on Autopilot is told once per server (`tellPilots`, lib/memoryWatch.ts; `tellPilot`, lib/autopilot.ts), in the middle of its
+      turn too: stop it, or stop it and start it again. The message says that it is from Daedalus and not the owner's words. `told` on the server.
+    - Then the owner: a card "Short of memory" on every machine's Board and Inbox (`memoryCard`) after 45 minutes, or at once where no session could be
+      told, or from 93%. It rings only from 93%. **Stop that test server** = POST /api/hub/sessions {action:"stop-server"}, the owner's alone, never by
+      itself (rule 118): lib/stopServer.ts lists the programs again and stops only the same one (number and start).
+    Tests: scripts/test-test-servers.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

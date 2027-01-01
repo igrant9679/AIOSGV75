@@ -1,0 +1,202 @@
+// Rule 332: whose memory it is. Test servers a coding session left running are named, the session is told, the owner can stop one.
+// node --experimental-transform-types scripts/test-test-servers.mjs
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import { registerHooks } from "node:module";
+import os from "node:os";
+import path from "node:path";
+
+const stubs = {
+  "./sessions": `export const liveClaudeProcesses = async () => new Map([["cccccccc-3", { pid: ${process.pid}, name: "Kitchen", status: "busy", updatedAt: 0 }]]);`,
+  "./cluster": `export const readConfig = async () => ({ label: "Workshop" });`,
+};
+registerHooks({
+  resolve: (s, c, next) => (s in stubs ? { url: `stub:${s}`, shortCircuit: true } : next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c)),
+  load: (u, c, next) => (u.startsWith("stub:") ? { format: "module", source: stubs[u.slice(5)], shortCircuit: true } : next(u, c)),
+});
+const R = await import("../lib/testServerRules.ts");
+
+let n = 0;
+const ok = (what, f) => {
+  f();
+  n++;
+  console.log(`ok ${what}`);
+};
+const GB = 1024 ** 3;
+const T0 = Date.UTC(2026, 11, 31, 12);
+const H = 3_600_000;
+const NEXT = (dir) => `"C:\\Program Files\\nodejs\\node.exe" "${dir}\\node_modules\\next\\dist\\bin\\next" dev --port 3005`;
+const SERVER = (dir) => `"C:\\Program Files\\nodejs\\node.exe" ${dir}\\node_modules\\next\\dist\\server\\lib\\start-server.js`;
+const p = (pid, parent, cmd, gb = 0.1, born = T0 + pid, name = "node.exe") => ({ pid, parent, name, cmd, born, bytes: gb * GB });
+
+ok("a command line says what it serves, and builds, tests and real servers are none", () => {
+  const yes = {
+    "next dev": [NEXT("C:\\Users\\a\\garden-shop"), SERVER("C:\\Users\\a\\garden-shop"), '"node"   "C:\\Users\\a\\garden-shop\\node_modules\\.bin\\\\..\\next\\dist\\bin\\next" dev --webpack -p 3199', "node /home/a/shop/node_modules/next/dist/bin/next dev"],
+    vite: ["node C:\\w\\app\\node_modules\\vite\\bin\\vite.js", '"node" "C:\\w\\app\\node_modules\\vite\\bin\\vite.js" --host', "node C:\\w\\app\\node_modules\\vite\\bin\\vite.js dev"],
+    "tsx watch": ["node C:\\w\\app\\node_modules\\tsx\\dist\\cli.mjs watch server/index.ts"],
+    "webpack serve": ["node C:\\w\\app\\node_modules\\webpack-cli\\bin\\cli.js serve", "node C:\\w\\app\\node_modules\\webpack-dev-server\\bin\\webpack-dev-server.js"],
+    "astro dev": ["node C:\\w\\app\\node_modules\\astro\\astro.js dev"],
+    storybook: ["node C:\\w\\app\\node_modules\\storybook\\bin\\index.cjs dev -p 6006"],
+    nodemon: ["node C:\\w\\app\\node_modules\\nodemon\\bin\\nodemon.js server.js"],
+  };
+  for (const [tool, cmds] of Object.entries(yes)) for (const c of cmds) assert.equal(R.servesTests(c), tool, c);
+  for (const c of [
+    'node "C:\\Users\\a\\control\\node_modules\\next\\dist\\bin\\next" start -H 127.0.0.1',
+    "node C:\\w\\app\\node_modules\\next\\dist\\bin\\next build",
+    "node C:\\w\\app\\node_modules\\vite\\bin\\vite.js build",
+    "node C:\\w\\app\\node_modules\\vite\\bin\\vite.js preview",
+    "node C:\\w\\app\\node_modules\\vitest\\vitest.mjs run",
+    "node C:\\w\\app\\node_modules\\tsx\\dist\\cli.mjs server/index.ts",
+    "node C:\\Users\\a\\AppData\\Roaming\\npm\\node_modules\\gateway\\dist\\index.js gateway",
+    "python manage.py runserver",
+    "",
+    undefined,
+  ]) assert.equal(R.servesTests(c), null, String(c));
+});
+
+ok("the project is the folder that holds node_modules, also with spaces, a monorepo or pnpm's own folders", () => {
+  assert.equal(R.projectFolder(NEXT("C:\\Users\\a\\garden-shop")), "C:\\Users\\a\\garden-shop");
+  assert.equal(R.projectFolder(NEXT("D:\\My Work\\Garden Shop")), "D:\\My Work\\Garden Shop");
+  assert.equal(R.projectFolder(SERVER("C:\\Users\\a\\garden-shop")), "C:\\Users\\a\\garden-shop");
+  assert.equal(R.projectFolder("node C:\\w\\shop\\node_modules\\.pnpm\\next@16\\node_modules\\next\\dist\\bin\\next dev"), "C:\\w\\shop");
+  assert.equal(R.projectFolder("node C:\\w\\server.js"), null);
+  assert.equal(R.projectName("C:\\Users\\a\\garden-shop"), "garden-shop");
+  assert.equal(R.projectName("C:\\w\\shop\\apps\\web"), "shop");
+  assert.equal(R.projectName("C:\\app"), "app");
+  assert.equal(R.projectName("/home/a/shop/"), "shop");
+  assert.ok(R.inFolder("C:\\w\\shop\\apps\\web", "c:/w/shop"));
+  assert.ok(!R.inFolder("C:\\w\\shop-two", "C:\\w\\shop"));
+});
+
+const SHOP = "C:\\Users\\a\\garden-shop";
+const list = [
+  p(10, 1, "claude", 0.5, T0, "claude.exe"),
+  p(20, 10, 'bash -c "npm run dev"', 0.01, T0 + 20, "bash.exe"),
+  p(30, 20, NEXT(SHOP), 0.2),
+  p(40, 30, SERVER(SHOP), 8),
+  p(50, 40, `node ${SHOP}\\.next\\postcss.js`, 0.3),
+  p(60, 1, 'node "C:\\control\\node_modules\\next\\dist\\bin\\next" start', 0.6),
+  p(70, 60, "node C:\\w\\inside\\node_modules\\vite\\bin\\vite.js", 1),
+  p(80, 999, "node C:\\w\\orphan\\node_modules\\vite\\bin\\vite.js", 2.5),
+  p(90, 1, "node C:\\control\\node_modules\\next\\dist\\bin\\next dev", 3),
+  p(95, 40, "claude", 0.7, T0 + 95, "claude.exe"),
+  p(96, 95, "node C:\\w\\inner\\node_modules\\vite\\bin\\vite.js", 1.5),
+];
+const o = { sessions: [{ pid: 10, id: "aaaaaaaa-1", name: "Garden" }, { pid: 95, id: "bbbbbbbb-2", name: "Inner" }], own: "C:\\control", server: 60 };
+
+ok("a server counts with all it started, belongs to the session that started it, and Daedalus is never one", () => {
+  const got = R.testServers(list, o);
+  assert.deepEqual(got.map((s) => [s.pid, s.project, s.tool, s.gb, s.session, s.by]), [
+    [30, "garden-shop", "next dev", 8.5, "Garden", "aaaaaaaa-1"],
+    [80, "orphan", "vite", 2.5, undefined, undefined],
+    [96, "inner", "vite", 1.5, "Inner", "bbbbbbbb-2"],
+  ]);
+  assert.deepEqual(got[0].pids.sort((a, b) => a - b), [30, 40, 50]);
+});
+
+ok("a number given to another program since is no parent", () => {
+  const got = R.testServers([p(5, 1, NEXT(SHOP), 1, T0 + 9 * H), p(6, 5, SERVER(SHOP), 4, T0)], { sessions: [], own: "C:\\control" });
+  assert.deepEqual(got.map((s) => [s.pid, s.gb]), [[6, 4], [5, 1]]);
+});
+
+ok("a shell or a one-line script with such words in it is no test server", () => {
+  const words = `cd ${SHOP} && node ${SHOP}\\node_modules\\vite\\bin\\vite.js dev`;
+  const got = R.testServers([p(5, 1, `bash -c "${words}"`, 1, T0, "bash.exe"), p(6, 1, words, 1, T0, "claude.exe"), p(7, 1, `node -e "${words}"`, 1, T0)], { sessions: [], own: "C:\\control" });
+  assert.deepEqual(got, []);
+});
+
+ok("short of memory starts at 85 percent and is over at 81", () => {
+  assert.equal(R.shortSince(undefined, 84, T0), undefined);
+  assert.equal(R.shortSince(undefined, 85, T0), T0);
+  assert.equal(R.shortSince(T0, 82, T0 + H), T0);
+  assert.equal(R.shortSince(T0, 80, T0 + H), undefined);
+  assert.equal(R.shortSince(T0, undefined, T0 + H), undefined);
+});
+
+const srv = { pid: 30, born: T0, project: "garden-shop", tool: "next dev", gb: 8.5, session: "Garden", by: "aaaaaaaa-1" };
+const base = { label: "Workshop", pressure: 87, limitGb: 49, since: T0 + 9 * H, servers: [srv], now: T0 + 9 * H + R.SHORT_MS };
+ok("the card: after ten minutes, with names, and quiet until the memory is nearly full", () => {
+  const c = R.memoryCard(base);
+  assert.equal(c.title, "Workshop is short of memory: a test server holds 8.5 GB");
+  assert.match(c.detail, /^87% of its memory is in use\. The test server is “garden-shop” \(next dev, 8\.5 GB, up for 9 hours, started by the session “Garden”\)\./);
+  assert.equal(c.quiet, true);
+  assert.deepEqual(c.stop, [srv]);
+  assert.equal(R.memoryCard({ ...base, now: base.since + R.SHORT_MS - 1 }), null, "not at once");
+  assert.equal(R.memoryCard({ ...base, pressure: 60, since: undefined }), null);
+  assert.equal(R.memoryCard({ ...base, servers: [{ ...srv, gb: 1 }] }), null, "a small one wouldn't help");
+  assert.equal(R.memoryCard({ ...base, servers: [] }), null);
+  const two = R.memoryCard({ ...base, servers: [srv, { ...srv, pid: 80, project: "orphan", session: undefined, gb: 5 }] });
+  assert.equal(two.title, "Workshop is short of memory: 2 test servers hold 14 GB");
+  assert.equal(two.stop.length, 2);
+});
+
+ok("a session that was told has its time first, unless the memory is nearly full", () => {
+  const servers = [{ ...srv, told: base.now - 5 * 60_000 }];
+  assert.equal(R.memoryCard({ ...base, servers }), null);
+  assert.ok(R.memoryCard({ ...base, servers, now: base.now + R.TOLD_MS }));
+  const full = R.memoryCard({ ...base, servers, pressure: 94, since: base.now });
+  assert.equal(full.quiet, false);
+  assert.match(full.title, /nearly out of memory/);
+});
+
+ok("what the session is told says who speaks, which server, and to leave the rest alone", () => {
+  const t = R.tellSession(srv, 87, T0 + 9 * H);
+  assert.match(t, /^\(This is from Daedalus, not from me\.\)/);
+  assert.match(t, /“garden-shop” \(next dev, up for 9 hours\) holds 8\.5 GB/);
+  assert.match(t, /leave every other program alone/);
+});
+
+ok("a program is the same one only with its number and its start", () => {
+  assert.ok(R.sameServer(srv, { pid: 30, born: T0 + 1 }));
+  assert.ok(!R.sameServer(srv, { pid: 30, born: T0 + H }));
+  assert.ok(!R.sameServer(srv, { pid: 31, born: T0 }));
+});
+
+ok("what another machine reports is cleaned", () => {
+  assert.equal(R.cleanServers("x"), undefined);
+  assert.deepEqual(R.cleanServers([srv, null, { ...srv, pid: 4 }, { ...srv, born: "x" }, { ...srv, project: " " }, { ...srv, by: "<b>", session: 5 }]), [srv, { pid: 30, born: T0, project: "garden-shop", tool: "next dev", gb: 8.5 }]);
+  assert.equal(R.cleanServers(Array(20).fill(srv)).length, 6);
+});
+
+// the real thing, on the real list of programs: a pretend test server that holds some memory, and the button
+if (process.platform === "win32") {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mc-server-"));
+  const bin = path.join(dir, "garden-shop", "node_modules", "vite", "bin");
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(path.join(bin, "vite.js"), `if (process.argv[2] === "dev") require("child_process").spawn(process.execPath, [__filename, "helper"], { stdio: "ignore" }); globalThis.b = Buffer.alloc(60e6, 1); setInterval(() => {}, 1000);`);
+  const child = spawn(process.execPath, [path.join(bin, "vite.js"), "dev"], { stdio: "ignore" });
+  const gone = new Promise((done) => child.on("exit", done));
+  try {
+    const { testServersHere } = await import("../lib/machineLoad.ts");
+    const { stopServerLocal } = await import("../lib/stopServer.ts");
+    let here;
+    for (let i = 0; i < 40 && here?.pids.length !== 2; i++) {
+      await new Promise((done) => setTimeout(done, 750));
+      here = (await testServersHere())?.find((s) => s.pid === child.pid);
+    }
+    assert.equal(here?.project, "garden-shop");
+    assert.deepEqual([here.tool, here.session, here.by, here.pids.length], ["vite", "Kitchen", "cccccccc-3", 2]);
+    assert.ok(here.gb >= 0.1, `both are counted: ${here.gb}`);
+    await assert.rejects(stopServerLocal({ pid: 4, born: 1 }), (e) => e.status === 400);
+    assert.match((await stopServerLocal({ pid: child.pid, born: here.born - 60_000 }, false)).said, /isn't running any more/, "another program had that number before");
+    assert.equal(child.exitCode, null, "it still runs");
+    assert.match((await stopServerLocal({ pid: here.pid, born: here.born }, false)).said, /^Stopped the test server of “garden-shop” on Workshop: [\d.]+ GB is free again\./);
+    await gone;
+    const helper = here.pids.find((x) => x !== child.pid);
+    assert.throws(() => process.kill(helper, 0), "what it started is gone too");
+    n++;
+    console.log("ok a real one is found with its session, and the button stops that one and what it started");
+  } finally {
+    child.kill();
+    for (let i = 0; i < 20; i++)
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+        break;
+      } catch {
+        await new Promise((done) => setTimeout(done, 250));
+      }
+  }
+}
+
+console.log(`${n} passed`);

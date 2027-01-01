@@ -6,6 +6,7 @@ import { outagesFrom, parseNetsh, type NetLink } from "./netLinkRules";
 import { idleOf, isClaudeDesktop, type IdleClaude } from "./claudeLoadRules";
 import { busySince, cpuShares, type CpuShare, type ProcCpu } from "./cpuRules";
 import { plainName, toolName, type CpuLook, type Prog } from "./cpuLookRules";
+import { sameServer, serverLabel, shortSince, testServers, type TestServer } from "./testServerRules";
 import { replaceFileSync } from "./safeWrite";
 
 /**
@@ -56,6 +57,10 @@ export interface MachineLoad {
   rest?: number;
   /** the last exact look at who uses the processor, while it says something about now (rule 272) */
   look?: CpuLook;
+  /** projects' test servers that run here, the biggest first, from 1 GB (rule 332, Windows) */
+  servers?: TestServer[];
+  /** since when the memory has been short (rule 332) */
+  shortSince?: number;
 }
 
 // rule 122: Get-Process is quick where WMI is slow; processor seconds and private bytes per process
@@ -206,13 +211,13 @@ function useLabel(name: string, cmd: string, appName: string): string {
   return (RUNNERS.test(name) && toolName(cmd)) || (own === name.replace(/\.exe$/i, "") ? plainName(name) : own);
 }
 
-function group(rows: { name: string; cmd: string; bytes: number }[], appName?: string): LoadProcess[] {
+function group(rows: { name: string; cmd: string; bytes: number; as?: string }[], appName?: string): LoadProcess[] {
   const by = new Map<string, LoadProcess>();
   for (const r of rows) {
     if (!r.bytes) continue;
-    const name = labelOf(r.name, r.cmd, appName);
+    const name = r.as ?? labelOf(r.name, r.cmd, appName);
     const g = by.get(name) ?? { name, count: 0, gb: 0 };
-    g.count++;
+    g.count = r.as ? 1 : g.count + 1; // a test server is one thing, however many programs it is made of
     g.gb += r.bytes / 1024 ** 3;
     by.set(name, g);
   }
@@ -307,6 +312,19 @@ async function sampleLink(): Promise<NetLink | undefined> {
   return link;
 }
 
+/** Rule 332: the test servers among these programs, and which session started each. The folders stay on this machine. */
+async function serversIn(list: Listed[]) {
+  const live = await import("./sessions").then((m) => m.liveClaudeProcesses()).catch(() => null);
+  const sessions = [...(live ?? [])].map(([id, s]) => ({ pid: s.pid, id, name: s.name || (s.cwd ? path.basename(s.cwd) : "") || "a Claude session" }));
+  return testServers(list, { sessions, own: process.cwd(), server: process.pid });
+}
+/** …as they are this moment: null when Windows didn't answer (lib/stopServer.ts asks before it stops one). */
+export async function testServersHere(): Promise<(TestServer & { folder: string })[] | null> {
+  if (process.platform !== "win32") return [];
+  const list = parseList(await run("powershell", ["-NoProfile", "-NonInteractive", "-Command", PS_LIST], 30_000));
+  return list.length ? serversIn(list) : null;
+}
+
 /** Take a sample now and save it (the scheduler calls this every minute). */
 export async function sampleLoad(): Promise<MachineLoad> {
   const total = os.totalmem();
@@ -344,7 +362,17 @@ export async function sampleLoad(): Promise<MachineLoad> {
       /* keep the basics */
     }
     // the 60 biggest, as before: a program's many small helpers aren't what holds the memory
-    load.top = group([...list].sort((a, b) => b.bytes - a.bytes).slice(0, 60).map((p) => ({ name: p.name, cmd: p.cmd ?? "", bytes: p.bytes })), appName);
+    const servers = await serversIn(list).catch(() => []);
+    const partOf = new Map(servers.flatMap((s) => s.pids.map((pid) => [pid, serverLabel(s)] as const)));
+    load.top = group([...list].sort((a, b) => b.bytes - a.bytes).slice(0, 60).map((p) => ({ name: p.name, cmd: p.cmd ?? "", bytes: p.bytes, as: partOf.get(p.pid) })), appName);
+    const was = readLoad(10 * 60_000);
+    if (list.length) {
+      load.shortSince = shortSince(was?.shortSince, memPressure(load), load.at);
+      const big = servers.filter((s) => s.gb >= 1).slice(0, 4);
+      for (const s of big) s.told = was?.servers?.find((x) => sameServer(x, s))?.told;
+      await import("./memoryWatch").then((m) => m.tellPilots(load, big)).catch((e: Error) => console.error(`[mission-control] memory watch: ${e.message}`));
+      if (big.length) load.servers = big.map(({ folder: _folder, pids: _pids, ...s }) => s);
+    } else Object.assign(load, { shortSince: was?.shortSince, servers: was?.servers }); // not read this time: nothing is over, and nobody is told twice
     // the WMI query timed out (a busy machine): the biggest processes from the quick read instead
     if (!load.top.length) load.top = group(parseQuick(quick).map((p) => ({ name: `${p.name}.exe`, cmd: "", bytes: p.bytes })), appName);
     const label = (p: Prog) => useLabel(p.name, p.cmd ?? "", appName);

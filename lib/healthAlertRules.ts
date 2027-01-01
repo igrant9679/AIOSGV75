@@ -18,8 +18,8 @@ export interface AlertCheck {
   /** what is wrong stands in the Inbox as a card of its own, which rings: Health says neither that nor that it is over */
   card?: boolean;
 }
-/** A sign-in that ran out has its "Sign in again" card (rules 72, 200). On 30 December 2026 one of them rang twice within a minute. */
-export const hasCard = (c: { id: string; level: AlertLevel; signIn?: string }): boolean => c.level === "fail" && ((c.id === "claude-login" && (c.signIn === "out" || c.signIn === "failing")) || c.id === "hermes-signin");
+/** A sign-in that ran out has its "Sign in again" card (rules 72, 200). On 30 December 2026 one of them rang twice within a minute. `carded`: the check says so itself (a test server that fills the memory, rule 332). */
+export const hasCard = (c: { id: string; level: AlertLevel; signIn?: string; carded?: boolean }): boolean => c.level === "fail" && (c.carded === true || (c.id === "claude-login" && (c.signIn === "out" || c.signIn === "failing")) || c.id === "hermes-signin");
 /** A check that was only a warning for this long and fails again is news again. */
 export const EASED_MS = 6 * 60 * 60_000;
 
