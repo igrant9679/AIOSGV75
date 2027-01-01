@@ -1,4 +1,4 @@
-import { saysOver } from "./incidentRules";
+import { readsAsAlert, saysOver } from "./incidentRules";
 import { addressOf, sameMail, type MailMark, type MailVerdict } from "./mailRules";
 import { parseAmount } from "./spendRules";
 
@@ -95,6 +95,8 @@ export interface Watched extends MailMark {
   /** the owner took it back: it stays open until they say so */
   kept?: number;
   over?: { at: number; says: string; by: string };
+  /** rule 354: its own words were asked whether it is over when it came */
+  heard?: boolean;
 }
 
 /**
@@ -103,7 +105,7 @@ export interface Watched extends MailMark {
  * problem is solved may want something all the same.
  */
 export function heardOver(v: MailVerdict, m: { subject: string; snippet: string }): MailVerdict {
-  if (v.over || v.cold || v.junk || v.asked || v.due || v.paid || v.kind === "security" || !(v.failed || v.kind === "notice") || !saysOver(m.subject, m.snippet)) return v;
+  if (v.over || v.cold || v.junk || v.asked || v.due || v.paid || v.kind === "security" || !(v.failed || v.kind === "notice") || !saysOver(m.subject, m.snippet, !v.failed)) return v;
   return { ...v, over: true, failed: undefined, important: undefined, why: undefined };
 }
 
@@ -111,8 +113,8 @@ export function heardOver(v: MailVerdict, m: { subject: string; snippet: string 
 export function ownAllClear<T extends Watched>(x: T, marks: OverMark[]): OverMark | undefined {
   return x.status === "open" && !x.kept && byRule(x.why) ? marks.find((o) => !o.amount && sameMail(o, x)) : undefined;
 }
-/** The same one, listed as an alarm by a version that didn't know: told by the line it was given. */
-export const looksOver = (x: Watched) => x.status === "open" && !x.kept && byRule(x.why) && !!x.says && saysOver("", x.says);
+/** The same one, listed as an alarm by a version that didn't know: told by the line it was given. Never one that was heard when it came: a person's email about a solved problem is theirs. */
+export const looksOver = (x: Watched) => x.status === "open" && !x.kept && !x.heard && byRule(x.why) && !!x.says && readsAsAlert(x.subject) && saysOver("", x.says);
 
 /** The alarm an all-clear belongs to, whatever became of it since: the newest earlier email about the matter that is no all-clear itself. */
 export function alarmOf<T extends Watched>(o: OverMark, list: T[], marks: OverMark[]): T | undefined {

@@ -61,6 +61,13 @@ const OVER_LATER = [
   ["Garden shop failed to answer", "The service has recovered."],
   ["garden.example is down", "Alert #7 was automatically resolved. Error: timeout"],
   ["garden.example is down", "We told you when it broke. The outage is now resolved."],
+  ["garden.example is down", "Problem resolved, downtime 15 minutes. Error: timeout"],
+  ["garden.example is down", "Checked every minute\nIncident resolved: 6:17 AM\nError: timeout"],
+  ["garden.example is down", "Checked every minute\nIncident resolved: Fri, 1 Jan\nError: timeout"],
+  ["garden.example is down", "Error: timeout for some time. The issue was marked resolved, it is up again"],
+  ["Incident resolved: garden.example is down", "Error: timeout"],
+  ["Closed: Incident #7 failed checks", ""],
+  ["Recovery: garden.example down", "Error: timeout"],
 ];
 const NOT_OVER = [
   ["garden.example is down", "Error: timeout. You get another email once the incident has been resolved."],
@@ -73,10 +80,25 @@ const NOT_OVER = [
   ["Your price is UP 20%: garden shop failed", ""],
   ["Garden shop is failing for people", "The last issue was resolved on Monday. What went wrong: TypeError"],
   ["Regression: garden shop failed", "An issue you marked as resolved has come back. Error: timeout"],
+  // what is told of before, half solved, or asked in a form
+  ["garden.example is down", "Error: timeout. Previous incident has been resolved after 4 minutes."],
+  ["garden.example is down", "Error: timeout. Recent history: incident #7 was resolved"],
+  ["garden.example is down", "The issue has been resolved for most people, garden.example failed for the rest"],
+  ["garden.example is down", "The outage is partially over: issue resolved in one region. Error: timeout"],
+  ["garden.example is down", "The issue was resolved, and the site remains offline. Error: timeout"],
+  ["garden.example is down", "An issue you marked as resolved happened again. Error: timeout"],
+  ["garden.example is down", "An issue marked as resolved failed its check again"],
+  ["garden.example is down", "Error: timeout\nIncident resolved: no"],
+  ["garden.example is down", "Incident resolved: pending\nError: timeout"],
+  ["garden.example is down", "Error: timeout. You get mail for incident started, incident resolved and maintenance"],
+  ["Incident resolved: no. garden.example is down", ""],
 ];
 t("rule 334: an email that says it is over opens no incident; one that only speaks of it does", () => {
   const at = (subject, snippet) => R.looksLikeAlert({ from: "alerts@betterstack.com", subject, snippet }, []);
   for (const [s, x] of [["[Resolved] garden.example is down", "Error: timeout"], ["Recovered: garden shop is down", ""], ["Re: (Closed) Build failed", ""], ["garden.example is down", "This incident has been resolved. Error: timeout"], ["garden.example is down", "Incident #1055 resolved after 4 minutes, was down"]].concat(OVER_LATER)) assert.ok(!at(s, x), s + " | " + x);
+  // these two words begin other mail too, and closed isn't solved when the sorter says that something failed
+  for (const s of ["Closed: the office on Monday", "Recovery: your account", "Closed - our summer hours"]) assert.ok(!R.saysOver(s, ""), s);
+  assert.ok(R.saysOver("Closed: ticket #7", "") && !R.saysOver("Closed: ticket #7", "", false) && R.saysOver("[Resolved] ticket #7", "", false));
   for (const [s, x] of [["garden.example is down", "Error: timeout. We will tell you when the incident is resolved."], ["garden.example is down", "This incident is not resolved yet."], ["Closed form is down", "The incident goes on"], ["garden.example is down", "The issue was closed too early and failed again"]].concat(NOT_OVER)) assert.ok(at(s, x), s + " | " + x);
 });
 t("looksLikeAlert: the app's senders, monitors, the notice's shape; not marketing", () => {

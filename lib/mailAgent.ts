@@ -232,6 +232,8 @@ export interface Important {
   kept?: number;
   /** when the phone / Telegram were told (unset while quiet hours hold it) */
   toldAt?: number;
+  /** rule 354: its own words were asked whether it is over when it came */
+  heard?: boolean;
   messageId?: string;
   /** a LevelUp task made from it */
   levelup?: string;
@@ -440,7 +442,7 @@ async function readState(): Promise<State> {
   return st;
 }
 /** One writer at a time in this process: the pass runs in the scheduler's copy of this file, the owner's taps in the pages'. */
-const shared = globalThis as unknown as { __mcMail?: { write: Promise<void>; accounts?: Promise<void>; pass?: boolean; rule?: boolean } };
+const shared = globalThis as unknown as { __mcMail?: { write: Promise<void>; accounts?: Promise<void>; pass?: boolean; passAt?: number; rule?: boolean } };
 const busy = () => (shared.__mcMail ??= { write: Promise.resolve() });
 async function saveState(s: State): Promise<void> {
   const b = busy();
@@ -806,6 +808,7 @@ export async function runMail(o: Pass["o"] = {}): Promise<Pass["out"]> {
   const out: Pass["out"] = { read: 0, acted: 0, asked: 0, important: 0, invites: 0, looks: 0, more: false, errors: [] };
   if (b.pass || b.rule) return { ...out, errors: [b.rule ? "one of your rules is being used on the inbox: try again in a minute" : "a pass is already running"] };
   b.pass = true;
+  b.passAt = Date.now();
   try {
     const s = await readSettings();
     const accounts = (await readAccounts()).filter((a) => a.enabled && (a.secret || a.refresh));
@@ -967,7 +970,7 @@ async function handle(p: Pass, a: MailAccount, imap: Imap | undefined, m: Msg, v
   const rule = firstRule(s.rules, ruleMail(a, m));
   if (alert.alert || rule?.tell) {
     if (!alert.alert) alert.why = `your rule: ${ruleLabel(rule!)}`;
-    (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: alert.why.slice(0, 200), ...(v.summary && v.summary !== alert.why ? { says: v.summary.slice(0, 160) } : {}), ...(vip ? { vip: true } : {}), status: "open", messageId: m.messageId, ...(o.backlogDays ? { toldAt: 0 } : {}) });
+    (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: alert.why.slice(0, 200), ...(v.summary && v.summary !== alert.why ? { says: v.summary.slice(0, 160) } : {}), ...(vip ? { vip: true } : {}), status: "open", heard: true, messageId: m.messageId, ...(o.backlogDays ? { toldAt: 0 } : {}) });
     out.important++;
   }
   // what the owner set comes first, on a mailbox on trial too: it goes where the rule says and is never asked about
@@ -1023,15 +1026,17 @@ function noteLook(p: Pass, a: MailAccount, m: Msg, kind: LookKind, why: string):
 /**
  * Rule 334: what a later email says is over leaves the lists: "it works again" settles the alert about the same matter,
  * a receipt the notice that this payment had failed. The email that says so needs nothing from the owner either. Done
- * after a whole mailbox was read, so it doesn't matter which of the two was handled first.
+ * after a whole mailbox was read, so it doesn't matter which of the two was handled first. Returns how many it settled.
  */
-function settleOver(st: State): void {
+function settleOver(st: State): number {
+  let n = 0;
   // rule 354: what an earlier version listed as an alarm although it says that it is over; it rang then, so nothing is told now
   for (const x of st.important ?? [])
     if (looksOver(x) && !(st.overs ?? []).some((o) => sameMail(o, x))) (st.overs ??= []).unshift({ id: `o-${crypto.randomBytes(4).toString("hex")}`, at: x.at, account: x.account, from: x.from, subject: x.subject, messageId: x.messageId, says: x.says!, ...(x.toldAt === undefined ? {} : { toldAt: 0 }) });
   const over = settled([...(st.important ?? []), ...(st.looks ?? [])], st.overs ?? []);
   for (const { x, by } of over) {
     Object.assign(x, { status: "over", over: { at: by.at, seen: Date.now(), says: by.says, by: by.id } satisfies Solved });
+    n++;
     const own = by.amount ? undefined : (st.important ?? []).find((y) => y.status === "open" && !y.kept && sameMail(y, by));
     if (own) own.status = "done";
     if (wantsAllClear(x) || (own && own.toldAt === undefined)) by.was ??= { subject: x.subject, from: x.from, at: x.at };
@@ -1042,8 +1047,10 @@ function settleOver(st: State): void {
     if (!by) continue;
     const alarm = alarmOf(by, [...(st.important ?? []), ...(st.looks ?? [])], st.overs ?? []);
     Object.assign(x, { status: "over", over: { at: x.at, seen: Date.now(), says: by.says, by: by.id, ...(alarm ? { since: alarm.at } : {}) } satisfies Solved });
+    n++;
     if (x.toldAt === undefined && !saidOver(by, alarm?.at ?? x.at - TOGETHER, st.overs ?? [])) by.was ??= alarm ? { subject: alarm.subject, from: alarm.from, at: alarm.at } : { subject: x.subject, from: x.from, at: x.at };
   }
+  return n;
 }
 
 /** The all-clear goes to who was alarmed, or asked to hear of every one of these (a VIP, a rule of the owner's). */
@@ -1815,7 +1822,7 @@ export async function setImportant(ids: string[], status: "open" | "done" | "dis
   const st = await readState();
   for (const f of (st.important ?? []).filter((x) => ids.includes(x.id))) {
     f.status = status;
-    if (status === "open") f.kept = Date.now(); // opened again: no later email settles it (rule 334)
+    if (status === "open") Object.assign(f, { kept: Date.now(), toldAt: f.toldAt ?? 0 }); // opened again: no later email settles it (rule 334), and the phone doesn't ring for the owner's own tap
     // rule 271: what it asked for is on the same card, so one tap settles both
     for (const g of st.followups) if (g.kind === "asked" && g.status === "open" && sameMail(f, g)) g.status = status;
   }
@@ -1828,6 +1835,7 @@ export async function notOver(id: string): Promise<string> {
   const x = [...(st.important ?? []), ...(st.looks ?? [])].find((y) => y.id === id && y.status === "over");
   if (!x) throw Object.assign(new Error("That email is no longer listed."), { status: 404 });
   Object.assign(x, { status: "open", kept: Date.now(), over: undefined });
+  if (x.id.startsWith("i-")) (x as Important).toldAt ??= 0; // the owner has it in front of them: nothing rings for their own tap
   await saveState(st);
   return "Back on the list. It stays there until you press Done.";
 }
@@ -2200,11 +2208,14 @@ export async function mailTick(): Promise<void> {
   if (!paused) await tellTrouble(s, accs).catch(() => {});
   const habits = await import("./mailHabits");
   if (!paused) await habits.habitsTick().catch((e: Error) => console.error(`[mission-control] mail suggestions: ${e.message}`));
-  const told = await tellImportant(st, s, accs).catch(() => false);
-  const toldOver = await tellOver(st, s).catch(() => false);
+  // rule 354: while the mail is being read (the owner pressed Read now) the all-clear of what was just listed may be the next email: told when it is done
+  const reading = !!busy().pass && Date.now() - (busy().passAt ?? 0) < 10 * 60_000;
+  const late = !reading && settleOver(st) > 0;
+  const told = !reading && (await tellImportant(st, s, accs).catch(() => false));
+  const toldOver = !reading && (await tellOver(st, s).catch(() => false));
   const toldInv = await tellInvites(st, s, accs).catch(() => false);
   const money = paused ? false : await syncLevelupMoney(st, s, accs).catch((e: Error) => (console.error(`[mission-control] mail → LevelUp: ${e.message}`), false));
-  if (told || toldOver || toldInv || money) await saveState(st);
+  if (late || told || toldOver || toldInv || money) await saveState(st);
   // the daily report, once, after the hour
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), s.reportHour).getTime();

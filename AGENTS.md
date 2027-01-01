@@ -6179,11 +6179,16 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - What the email itself says counts when the sorter took it for the alarm again (`heardOver` in lib/mailMatterRules.ts, before `handle`): only for a
       program's message (kind notice, or called failed), never for what a person writes, asks, bills, or a sign-in notice.
     - `saysOver` (lib/incidentRules.ts) finds it in the first 600 characters, no longer only at their start, so incidents are spared the same way. A
-      promise ("once the incident has been resolved"), advice or "but failed again" is not one: in doubt it stays an alarm.
+      promise ("once the incident has been resolved"), advice, "but failed again", an earlier incident ("the previous one was resolved"), half a repair
+      ("for most people"), a form's "Incident resolved: no" or a list of what one is told about is not one: in doubt it stays an alarm. "Closed:" and
+      "Recovery:" count only before something that was wrong, and "Closed:" never against the sorter's word that something failed.
     - `settleOver` takes the all-clear itself off the list also when it settles nothing, for instance because the owner had pressed Done on the alarm:
       status `over`, `over.since` = when the alarm had come (`alarmOf`), and the phone hears "Solved after 15 min", or "Solved" when no alarm is
       known. A service that says it twice is heard once (`saidOver`). Only for news a rule has told (`byRule`): a person on the important list still rings.
-    - One that an earlier version listed as an alarm leaves by the line it was given (`looksOver`), without a sound.
+    - One that an earlier version listed as an alarm leaves by the line it was given (`looksOver`), without a sound. What came since is marked `heard`
+      and never judged by that line: it is the sorter's, and a person's email about a solved problem is theirs to read.
+    - Nothing rings while the mail is being read (up to ten minutes): the all-clear may be the next email. `settleOver` runs once more just before the
+      phone is told. What the owner opens again themselves never rings.
     Tests: scripts/test-mail-matter.mjs (6, 7), scripts/test-gmail-order.mjs (11, the real agent), scripts/test-incidents.mjs.
 
 ## Dev cycle (production server auto-starts at login)

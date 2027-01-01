@@ -483,7 +483,47 @@ const tick = async () => {
   for (const u of [900, 901]) W.boxes["[Gmail]/Trash"].set(u, { ...email(LOOKOUT, u === 900 ? downs(1063) : downs(1064), 1, { id: u === 900 ? "old" : "down" }), seen: true });
   assert.deepEqual(phone(await tick()), []);
   assert.deepEqual([await open(), (await overs(1063)).map((x) => x.says)], [[downs(1064)], ["garden.example is back up: incident #1063 is marked resolved."]]);
+
+  // a person whose mail a rule has told writes that a problem is solved: theirs to read, whatever their words are
+  const set = JSON.parse(fs.readFileSync("data/mail-agent.json", "utf8"));
+  save("mail-agent.json", { ...set, rules: [...set.rules, { id: "r9", on: true, from: ["@fernhill.example"], action: "leave", tell: true, at: 1 }] });
+  W.answers = (p) => ({ mail: [...p.matchAll(/<mail ref="(h:\d+)">/g)].map(([, ref]) => ({ ref, kind: "personal", sure: 0.9, summary: "The issue with the gate is resolved, she asks for the key" })) });
+  put("INBOX", email('"Nina Otten" <nina@fernhill.example>', "The gate issue", 0.5, { id: "n1", text: "The issue is resolved. May I have the key back?" }));
+  assert.equal(phone(await tick())[0]?.[0], "Important email · Home");
+  await tick();
+  assert.deepEqual(await open(), ["The gate issue", downs(1064)]);
+
+  // while the mail is being read nothing rings: the all-clear may be the next email
+  W.answers = (p) => ({ mail: [...p.matchAll(/<mail ref="(h:\d+)">/g)].map(([, ref]) => ({ ref, kind: "notice", sure: 0.9, summary: "garden.example is down", failed: true, why: "The website is down" })) });
+  const wait = state();
+  wait.important.unshift({ id: "i-new", at: now - 600_000, account: "h", ref: "h:902", from: LOOKOUT, subject: downs(1065), why: "The website is down", status: "open", heard: true, messageId: "<new@mail.example>" });
+  save("mail-agent-state.json", wait);
+  W.boxes["[Gmail]/Trash"].set(902, { ...email(LOOKOUT, downs(1065), 0.2, { id: "new" }), seen: true });
+  const shared = globalThis.__mcMail;
+  Object.assign(shared, { pass: true, passAt: Date.now() });
+  assert.deepEqual(phone(await tick()), []);
+  // its all-clear comes in just then; told once, as what it is, when the reading has ended
+  const more = state();
+  more.overs.unshift({ id: "o-new", at: now - 300_000, account: "h", from: LOOKOUT, subject: downs(1065), says: "It is back up", messageId: "<clear@mail.example>" });
+  save("mail-agent-state.json", more);
+  shared.pass = false;
+  await agent.setImportant([], "done");
+  const rang = phone(await tick());
+  assert.deepEqual(rang.map((t) => t[0]), [], "an alarm nobody heard needs no all-clear");
+  assert.ok(!(await open()).includes(downs(1065)));
+  // and the owner's own tap rings no phone
+  await agent.notOver("i-new");
+  assert.deepEqual(phone(await tick()), []);
+  assert.ok((await open()).includes(downs(1065)));
+  // a reading that hangs doesn't keep the phone quiet for good
+  Object.assign(shared, { pass: true, passAt: Date.now() - 11 * 60_000 });
+  const hang = state();
+  hang.important.unshift({ id: "i-hang", at: now - 60_000, account: "h", ref: "h:903", from: LOOKOUT, subject: downs(1066), why: "The website is down", status: "open", heard: true, messageId: "<hang@mail.example>" });
+  save("mail-agent-state.json", hang);
+  assert.deepEqual(phone(await tick()).map((t) => t[0]), ["Important email · Home"]);
+  shared.pass = false;
   W.answers = sorter;
+  save("mail-agent.json", set);
 }
 
 console.log("gmail order: ok");
