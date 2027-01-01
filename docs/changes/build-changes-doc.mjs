@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 1 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 January 2027",
-  version: "6.64",
+  version: "6.65",
 };
 
 const SUMMARY = [
@@ -167,6 +167,15 @@ const SECTIONS = [
       { name: "In the brief", date: "1 Jan", what: "The Inbox's brief has one line for each session: the newest thing it finished, and how many more there are." },
       { name: "Old questions take less room", date: "1 Jan", what: "Recent questions shows those of the last two days, and at least three. Its search and filters open with Search." },
       { name: "A busy PC no longer stops a release", date: "1 Jan", what: "A test that fails only while other tests run gets one more go by itself, and the release says so. What fails twice still stops it." },
+    ],
+  },
+  {
+    title: "New Codex, Gemini and ZCode sessions know what was done (1 Jan)",
+    intro: "You asked whether following these programs also builds on the shared memory. Their sessions go into it since rule 361; now a new one can start from it too (rule 362). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "Told at the start", date: "1 Jan", what: "A new session in Codex, Gemini CLI or ZCode gets a short text on what earlier sessions did in that project, whichever program they ran in. Claude Code's sessions have had this since rule 139." },
+      { name: "Your switch", date: "1 Jan", what: "Off until you press it: Fleet → Session notes. It puts one line into each program's own settings file on every machine of the network, and takes it out again when you switch it off. Your own entries there stay as they are." },
+      { name: "Codex asks you first", date: "1 Jan", what: "Codex runs a new hook only after you have approved it, once on each machine. Daedalus never does that for you; Settings → Left to set up names the machines where it waits." },
     ],
   },
   {
@@ -2382,6 +2391,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.65: a new Codex, Gemini CLI or ZCode session can be told what earlier sessions did in its project, behind a switch (rule 362)." },
   { date: "1 Jan 2027", change: "6.64: sessions run directly in Codex, Gemini CLI and ZCode are followed like Claude Code's, and noted in the shared memory (rule 361)." },
   { date: "1 Jan 2027", change: "6.59: the same sign-in on several machines is one card in the Inbox, and the daily self-test doesn't message you a second time about it (rule 356)." },
   { date: "1 Jan 2027", change: "6.58: Daedalus looks at a website itself when an email says it is down, before the phone rings and while the alert is open (rule 355)." },
