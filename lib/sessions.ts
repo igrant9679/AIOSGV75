@@ -144,7 +144,7 @@ const CLAUDE_JSON = path.join(HOME, ".claude.json");
 const CODEX_SESSIONS = path.join(HOME, ".codex", "sessions");
 const CODEX_INDEX = path.join(HOME, ".codex", "session_index.jsonl");
 const CACHE_FILE = path.join(process.cwd(), "data", "sessions-cache.json");
-const CACHE_VERSION = 8; // bump when parsing changes, so cached summaries are re-read
+const CACHE_VERSION = 9; // bump when parsing changes, so cached summaries are re-read
 const PARSE_BUDGET_MS = 6_000;
 const RUNNING_WINDOW_MS = 3 * 60_000;
 
