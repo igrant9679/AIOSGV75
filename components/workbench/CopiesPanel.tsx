@@ -2,16 +2,19 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
+import { counted } from "@/lib/countWords";
 import { ago } from "../hub/common";
 import { SmallButton } from "../hub/SessionPanel";
 import type { CopyView } from "@/lib/worktrees";
+import FoldPanel from "@/components/ui/FoldPanel";
+import HowItWorks from "@/components/ui/HowItWorks";
 import { baseName, codeGet, codePost, type Place } from "./api";
 
 /**
  * Task copies (rule 134): one copy of the project per task, each on its own branch, so several sessions can work in
  * one repository at once without touching each other's files. Make one, open it (the session panel then starts a
  * session in it), bring the main line in, merge it back, remove it. Every button is one /api/code call; the
- * machine refuses anything that would lose work.
+ * machine refuses anything that would lose work. Folded while there are none (rule 347).
  */
 interface CopiesInfo {
   main: string;
@@ -42,8 +45,8 @@ export function CopiesPanel({ place, canChange, whyNot, onOpen, refreshKey }: { 
   useEffect(() => {
     setInfo(null);
     setMsg(null);
-    void load();
-  }, [load, refreshKey]);
+  }, [load]);
+  useEffect(() => void load(), [load, refreshKey]);
 
   const run = async (key: string, op: string, folder: string, body: Record<string, unknown> = {}) => {
     setBusy(key);
@@ -64,12 +67,19 @@ export function CopiesPanel({ place, canChange, whyNot, onOpen, refreshKey }: { 
     void load();
   };
 
-  if (err) return <p className="px-4 py-3 text-xs" style={{ color: ACCENTS.rose.base }}>{/older version|unknown action/i.test(err) ? `${place.label} runs an older version without task copies. Update it first (Fleet → Versions).` : err}</p>;
-  if (!info) return <p className="px-4 py-3 font-mono text-[10px] text-ink-faint">Reading the copies…</p>;
+  if (err || !info)
+    return (
+      <FoldPanel key="none" title="Task copies" says={err ? "couldn't be read" : "…"} always>
+        <p className="px-4 py-3 text-xs" style={err ? { color: ACCENTS.rose.base } : undefined}>
+          {!err ? "Reading the copies…" : /older version|unknown action/i.test(err) ? `${place.label} runs an older version without task copies. Update it first (Fleet → Versions).` : err}
+        </p>
+      </FoldPanel>
+    );
   const inCopy = info.copies.find((c) => sameFolder(c.path, place.folder));
   const main = info.mainBranch ?? "main";
 
   return (
+    <FoldPanel key={info.copies.length ? "some" : "none"} title="Task copies" says={info.copies.length ? counted(info.copies.length, "copy", "copies") : "none"} always start={info.copies.length > 0}>
     <div className="flex flex-col gap-2 px-4 py-3">
       {inCopy ? (
         <p className="text-xs text-ink-dim">
@@ -79,7 +89,7 @@ export function CopiesPanel({ place, canChange, whyNot, onOpen, refreshKey }: { 
           </button>
         </p>
       ) : (
-        <p className="text-[11px] leading-5 text-ink-faint">Give a task its own copy of the project, on its own branch: several sessions can then work here at once without touching each other&apos;s files. Merge it back when it&apos;s done.</p>
+        <HowItWorks fresh={!info.copies.length}>Give a task its own copy of the project, on its own branch: several sessions can then work here at once without touching each other&apos;s files. Merge it back when it&apos;s done.</HowItWorks>
       )}
 
       {info.copies.map((c) => {
@@ -124,7 +134,7 @@ export function CopiesPanel({ place, canChange, whyNot, onOpen, refreshKey }: { 
       })}
 
       {canChange && info.canCopy && (
-        <div className="flex gap-1.5">
+        <div className="wb-row">
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -148,6 +158,7 @@ export function CopiesPanel({ place, canChange, whyNot, onOpen, refreshKey }: { 
         </p>
       )}
     </div>
+    </FoldPanel>
   );
 }
 

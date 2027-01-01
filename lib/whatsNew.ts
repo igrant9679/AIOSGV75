@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 347, day: "2027-01-01", title: "The Workbench opens where work goes on", say: "It opens on the project a session works in now, on any machine, with the last five one tap away, and folders that are no projects stand last. Session, Changes and Save & share each say how they stand, and on a phone each fits the screen.", href: "/workbench" },
   { rule: 346, day: "2027-01-01", title: "Connections shows which sign-ins need you", say: "It opens with every sign-in that has run out or ends soon, each with a button to renew it, and a machine whose sign-in ends this week no longer reads as ready. On a phone you see all your machines.", href: "/connections" },
   { rule: 345, day: "2027-01-01", title: "The Hub says what got done", say: "What got done lists what each session finished in the last 24 hours, in its own words, with what is new since you were last here. The Inbox's brief has a line for each session too, and it stays after you stop a session.", href: "/#done" },
   { rule: 344, day: "2027-01-01", title: "Pages open with what they have for you", say: "Incidents, Meeting prep, Site health, Watcher, Teams updates, Tester and Runs now begin with what waits or runs there. How each page works is folded under How it works. Schedule shows the week ahead: what runs on which day, and when.", href: "/schedule" },

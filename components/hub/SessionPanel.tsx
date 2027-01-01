@@ -149,7 +149,7 @@ export function SmallButton({ onClick, children, title, disabled, accent }: { on
  * and can fetch the full thread through the vault.
  * `page`: on the session's own page (rule 343) it stands in the page itself, which scrolls; in a list it has a box of its own.
  */
-function ThreadView({ s, t, local, level, machineLabel, page, onAnswer, onTap }: {
+function ThreadView({ s, t, local, level, machineLabel, page, brief, onAnswer, onTap }: {
   onAnswer?: (text: string) => void;
   onTap?: TapAnswer;
   s: SessionSummary;
@@ -158,6 +158,8 @@ function ThreadView({ s, t, local, level, machineLabel, page, onAnswer, onTap }:
   level: Level;
   machineLabel: string;
   page?: boolean;
+  /** in the Workbench (rule 347): one line above it; the whole of it is on its own page */
+  brief?: boolean;
 }) {
   const { thread, fetched, unread, lan, live } = t;
   const box = useRef<HTMLDivElement>(null);
@@ -181,25 +183,25 @@ function ThreadView({ s, t, local, level, machineLabel, page, onAnswer, onTap }:
   return (
     <div className="flex flex-col gap-2">
       <div className={`flex flex-wrap items-center gap-2 font-mono text-[10px] text-ink-faint ${page ? "justify-center" : ""}`}>
-        {!page && <span className="panel-title">Thread</span>}
+        {!page && !brief && <span className="panel-title">Thread</span>}
         {thread && (
           <span>
             {counted(t.msgs, "message")} · {counted(t.tools, "step")}
-            {thread.truncated ? ` · newest ${thread.entries.length} of ${thread.total}` : ""}
+            {thread.truncated && !brief ? ` · newest ${thread.entries.length} of ${thread.total}` : ""}
             {!local && lan !== "up" && fetched?.finishedAt ? ` · fetched from ${machineLabel} ${ago(fetched.finishedAt)} ago` : ""}
           </span>
         )}
         {live && !page && (
           <span className="flex items-center gap-1" style={{ color: ACCENTS.cyan.base }} title="Refreshes every few seconds while the session is open">
             <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full" style={{ background: ACCENTS.cyan.base }} />
-            live{!local ? ` from ${machineLabel} over the LAN` : ""}
+            live{!local && !brief ? ` from ${machineLabel} over the LAN` : ""}
           </span>
         )}
         {t.loading && !thread && <span>{page ? "Opening the conversation…" : "loading…"}</span>}
         {t.loading && thread && !live && !page && <span>loading…</span>}
         {!page && <span className="flex-1" />}
-        {(local || lan === "up") && thread?.truncated && !t.all && <SmallButton onClick={t.loadAll}>{page ? "Show it from the beginning" : `Load all ${thread.total}`}</SmallButton>}
-        {(local || lan === "up") && !page && <SmallButton onClick={() => void t.load()}>Refresh</SmallButton>}
+        {(local || lan === "up") && !brief && thread?.truncated && !t.all && <SmallButton onClick={t.loadAll}>{page ? "Show it from the beginning" : `Load all ${thread.total}`}</SmallButton>}
+        {(local || lan === "up") && !page && !brief && <SmallButton onClick={() => void t.load()}>Refresh</SmallButton>}
         {!local && level !== "off" && lan === "down" && (
           <SmallButton onClick={() => void t.askRemote()} disabled={fetching}>
             {fetching ? "Fetching…" : thread ? "Fetch again" : `Load full thread from ${machineLabel}`}
@@ -770,7 +772,10 @@ export function SessionDetail({
   prefill,
   onPrefilled,
   page,
+  brief,
 }: {
+  /** beside something else (the Workbench, rule 347): its name and how it stands, the conversation, one line to write in; the rest behind More */
+  brief?: boolean;
   /** on its own page (rule 343): its way back, and what is said beside its state */
   page?: { back: ReactNode; /** its machine, by name: on a phone "this machine" is none */ where: string; step?: string; since?: number };
   s: SessionSummary;
@@ -848,7 +853,7 @@ export function SessionDetail({
   const manage = (
     <>
       <div className="flex flex-wrap items-center gap-1.5">
-        {!page && (
+        {!page && !brief && (
           <Link href={sessionHref(s.key)} className="small-btn rounded-md border px-2 py-1 font-mono text-[10px] transition-colors hover:bg-white/[0.06]" style={{ borderColor: "var(--page-accent)", color: "var(--page-accent)" }} title="The whole conversation, with the reply box always at hand">
             Open on its own page
           </Link>
@@ -959,10 +964,10 @@ export function SessionDetail({
   );
   const talk = (
     <>
-      <ThreadView s={s} t={t} page={Boolean(page)} local={m.local} level={m.level} machineLabel={m.label} onAnswer={setAnswer} onTap={s.tool === "claude" && (m.local || m.level !== "off") ? tapAnswer : undefined} />
+      <ThreadView s={s} t={t} page={Boolean(page)} brief={brief} local={m.local} level={m.level} machineLabel={m.label} onAnswer={setAnswer} onTap={s.tool === "claude" && (m.local || m.level !== "off") ? tapAnswer : undefined} />
       {now}
 
-      {(!me || me.role === "owner") && canPilot(s.key) && (m.local || m.level === "edit") && <PilotBar key={s.key} sessionKey={s.key} onChanged={reloadJobs} beside={page ? (s.status === "running" ? "working" : "resting") : undefined} />}
+      {(!me || me.role === "owner") && canPilot(s.key) && (m.local || m.level === "edit") && <PilotBar key={s.key} sessionKey={s.key} onChanged={reloadJobs} beside={page || brief ? (s.status === "running" ? "working" : "resting") : undefined} />}
 
       {showJobs.map((j) => (
         <JobBubble key={j.id} job={j} onOpenSession={onOpenSession} knownKeys={knownKeys} />
@@ -971,8 +976,8 @@ export function SessionDetail({
   );
   const reply = (
       <Composer
-        bar={Boolean(page)}
-        placeholder={page ? "Reply…" : `Reply to this session…`}
+        bar={Boolean(page) || brief}
+        placeholder={page || brief ? "Reply…" : `Reply to this session…`}
         going={{ owner: !me || me.role === "owner" }}
         prefill={answer ?? prefill}
         onPrefilled={() => (answer === undefined ? onPrefilled?.() : setAnswer(undefined))}
@@ -997,8 +1002,8 @@ export function SessionDetail({
       />
   );
 
+  const state = { running: "Working", waiting: "Waits for your permission", idle: "Open", ended: "Closed" }[s.status];
   if (page) {
-    const state = { running: "Working", waiting: "Waits for your permission", idle: "Open", ended: "Closed" }[s.status];
     return (
       <div ref={whole} className="talk">
         <div className="talk-head">
@@ -1037,6 +1042,27 @@ export function SessionDetail({
       </div>
     );
   }
+  if (brief)
+    return (
+      <div className="flex min-w-0 flex-col gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <StatusDot status={s.status === "ended" ? "done" : s.status} />
+          <span className="min-w-0 flex-1 text-[12px] leading-snug text-ink-dim">
+            <span className="line-clamp-2 font-semibold text-ink">{s.title}</span>
+            {state} · {s.status === "running" ? "last word" : "last changed"} {ago(s.updatedAt)} ago
+          </span>
+          <Link href={sessionHref(s.key)} className="talk-more" title="The whole conversation, on a page of its own">
+            Full page
+          </Link>
+          <button type="button" aria-expanded={more} onClick={() => setMore((x) => !x)} className="talk-more">
+            {more ? "Less" : "More"}
+          </button>
+        </div>
+        {more && <div className="flex flex-col gap-3 rounded-xl border border-line p-3">{manage}</div>}
+        {talk}
+        {reply}
+      </div>
+    );
   return (
     <div className="flex flex-col gap-3 pb-4 pt-1" onClick={(e) => e.stopPropagation()}>
       {manage}

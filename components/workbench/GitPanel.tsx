@@ -29,6 +29,7 @@ export function GitPanel({
   status,
   canChange,
   whyNot,
+  unread,
   reload,
   onCompare,
   checksNote,
@@ -39,6 +40,8 @@ export function GitPanel({
   /** may this browser change that folder (edit access on its machine, and a role that allows it) */
   canChange: boolean;
   whyNot?: string;
+  /** the folder couldn't be read: the page says why */
+  unread?: boolean;
   reload: () => void;
   /** show the changes since a checkpoint */
   onCompare: (base: string) => void;
@@ -98,7 +101,7 @@ export function GitPanel({
     setRestoreAsk(null);
   }, [place.host, place.folder]);
 
-  if (!status) return <div className="px-4 py-6 text-xs text-ink-faint">Reading the folder…</div>;
+  if (!status) return <div className="px-4 py-6 text-xs text-ink-faint">{unread ? "The folder couldn't be read, so there is nothing to save or share from here now." : "Reading the folder…"}</div>;
   if (!status.git)
     return (
       <div className="px-4 py-5 text-xs leading-relaxed text-ink-dim">
@@ -108,7 +111,7 @@ export function GitPanel({
 
   const changed = status.files.length;
   const off = !canChange || Boolean(busy);
-  const cps = showAll ? status.checkpoints : status.checkpoints.slice(0, 6);
+  const cps = showAll ? status.checkpoints : status.checkpoints.slice(0, 3);
   return (
     <div className="flex flex-col">
       {!canChange && whyNot && <p className="border-b border-line px-4 py-2 text-[11px]" style={{ color: ACCENTS.amber.base }}>{whyNot}</p>}
@@ -136,8 +139,8 @@ export function GitPanel({
           <p className="text-[10.5px] text-ink-faint">No GitHub repository is connected, so there is nothing to push to. Ask the session to create one, or clone one with + New project.</p>
         )}
         {(status.onBase || status.detached) && (
-          <div className="flex gap-1.5">
-            <input value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="What is this task? (becomes task/…)" className={input} disabled={off} />
+          <div className="wb-row">
+            <input value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="Name of the task" className={input} disabled={off} />
             <SmallButton accent disabled={off || !branch.trim()} onClick={() => void run("branch", "branch", { name: branch.trim() }, () => setBranch(""))} title="Make a branch for this task and switch to it. Your uncommitted changes come along.">
               {busy === "branch" ? "…" : "Start branch"}
             </SmallButton>
@@ -147,7 +150,7 @@ export function GitPanel({
 
       <Block title={`Commit${changed ? ` · ${changed} file${changed > 1 ? "s" : ""} changed` : ""}`} hint="Save the changes into the project's history on that machine. Nothing leaves the machine until you push.">
         {changed === 0 ? (
-          <p className="text-[11px] text-ink-faint">Nothing to commit: the files match the last commit.</p>
+          <p className="text-[11px] text-ink-faint">{status.hasCommits === false ? "Nothing to commit yet: this project has no files." : "Nothing to commit: the files match the last commit."}</p>
         ) : (
           <>
             <textarea value={commitMsg} onChange={(e) => setCommitMsg(e.target.value)} rows={2} placeholder="What changed, in a sentence" className={`${input} resize-y`} disabled={off} />
@@ -258,13 +261,13 @@ export function GitPanel({
             )}
           </div>
         ))}
-        {status.checkpoints.length > 6 && (
+        {status.checkpoints.length > 3 && (
           <button type="button" onClick={() => setShowAll((v) => !v)} className="cursor-pointer self-start font-mono text-[10px] text-ink-faint underline">
             {showAll ? "show fewer" : `show all ${status.checkpoints.length}`}
           </button>
         )}
-        <div className="flex gap-1.5">
-          <input value={cpLabel} onChange={(e) => setCpLabel(e.target.value)} placeholder="Name for an undo point (optional)" className={input} disabled={off} />
+        <div className="wb-row">
+          <input value={cpLabel} onChange={(e) => setCpLabel(e.target.value)} placeholder="Name (optional)" className={input} disabled={off} />
           <SmallButton disabled={off} onClick={() => void run("checkpoint", "checkpoint", { label: cpLabel.trim() || undefined }, () => setCpLabel(""))} title="Remember the files exactly as they are now.">
             {busy === "checkpoint" ? "…" : "Save now"}
           </SmallButton>

@@ -200,6 +200,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   applied once per push by components/FleetLookSync.tsx unless the browser opted out; cleaned on both ends),
   `board.ts` (/city: one live list of everything, and the office view), `hubRoute.ts` (the Hub's Auto),
   `fleetAgents.ts` + `fleetAgentRules.ts` (/agents), `connections.ts` + `connectionRules.ts` (/connections, subscriptions; what it says: rule 346),
+  `workbenchRules.ts` (which folders are projects, what the Workbench opens on, how its parts stand; rule 347; its layout app/workbench.css),
   `toolsLibrary.ts` + `toolRules.ts` (/tools), `modules.ts` + `moduleList.ts` (/modules, /levelup); rules 49–53,
   `codeOps.ts` + `codeApi.ts` + `codeChecks.ts` + `sessionLimits.ts` (the Workbench: diff, files, git, undo points, checks,
   limits; rules 80-83), `people.ts` (assistants: names and roles; rule 84), `terminal.ts` (rule 85),
@@ -6045,6 +6046,19 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       it isn't the same (`keySay`). Without a subscription there is one line, not two empty boxes.
     - A login without a name of its own is its tool and plan ("ChatGPT Team"), with a number only when two read the same.
     Test: scripts/test-connections.mjs.
+347. **The Workbench opens on the project somebody works in now.** (2027-01-01. It offered 70 folders, 47 of them no projects, and opened on this
+    machine's own newest one while two sessions were at work on another; on a phone the head of the changes alone took four lines.)
+    - lib/workbenchRules.ts (pure) says what is a project (`notAProject`: a container, the home folder, temp, AppData, a program's own hidden folder;
+      those stand last, under "Other folders, no projects", and a project made from Daedalus is never one of them) and what the page opens on
+      (`firstPlace`: the last place used in this browser, else where a session worked last on ANY machine that answers). Programs' small runs
+      (`isShort`, rule 336) neither make a project recent nor are the session it opens.
+    - Session, Changes and Save & share each say how they stand ("3 files", "2 to push", "a check fails"; "not read" when the machine is off, never
+      an endless "…"). A phone shows one of them at a time and starts with the session; from 1280 pixels the session stands beside one of the other
+      two, from 1760 all three: app/workbench.css.
+    - Here the session is drawn with `brief` (components/hub/SessionPanel.tsx): its title, **Full page**, **More** and a one-line box. What is changed
+      there is changed for the Workbench only; a session's own page is rule 343.
+    - Autopilot and Task copies are folded (FoldPanel, rule 333) unless something goes on there; what to test is three at a time.
+    Test: scripts/test-workbench.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 

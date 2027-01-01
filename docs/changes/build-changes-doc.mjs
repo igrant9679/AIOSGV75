@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.49",
+  version: "6.50",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "The Workbench opens where work goes on (1 Jan)",
+    intro: "The page offered 70 folders, most of them no projects, and opened on its own machine's newest one even while sessions were at work on another (rule 347). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "The right project at once", date: "1 Jan", what: "It opens on the project you used last in that browser, or else the one a session is working in, on any of your machines. The five worked in lately stand under the name as buttons. Folders that are no projects (scratch folders, a program's own folders) come last in the list." },
+      { name: "Three parts that say how they stand", date: "1 Jan", what: "Session, Changes and Save & share each carry a few words: at work now, 3 files, 2 to push, a check fails. On a phone you see one part at a time; at a desk the session stands beside the other two, with far more room for the code; on a wide screen you see all three." },
+      { name: "Shorter on every screen", date: "1 Jan", what: "The session has one line of buttons (Full page and More) and a one-line box. Autopilot and Task copies are folded until something goes on there, what there is to test comes three at a time, and the questions Autopilot keeps are one line that leads to the Inbox." },
+      { name: "Honest when a machine is off", date: "1 Jan", what: "The page says so once, at the top, and its parts say not read instead of looking as if they were still loading. An empty project no longer says that all is committed." },
+    ],
+  },
   {
     title: "Connections shows which sign-ins need you (1 Jan)",
     intro: "The page said ready, in green, for three Claude sign-ins that end within three days, and on a phone it showed three of six machines (rule 346). Built and tested on 1 January, not released yet.",
@@ -2268,6 +2278,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.50: The Workbench opens on the project being worked on, and fits a phone (rule 347)." },
   { date: "1 Jan 2027", change: "6.49: Connections opens with the sign-ins that need you, and fits a phone (rule 346)." },
   { date: "1 Jan 2027", change: "6.48: the Hub says what got done, in the sessions' own words (rule 345)." },
   { date: "1 Jan 2027", change: "6.47: pages open with what they have for you, and Schedule shows the week ahead (rule 344)." },

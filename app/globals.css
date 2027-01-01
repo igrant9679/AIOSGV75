@@ -4,6 +4,7 @@
 @import "./plans.css";
 @import "./session.css";
 @import "./week.css";
+@import "./workbench.css";
 @import "./vivid.css";
 
 /* Theme tokens: dark is the default; [data-theme="light"] overrides. */

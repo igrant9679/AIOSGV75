@@ -42,6 +42,7 @@ export function reviewPrompt(diff: CodeDiff): string {
 export function ChecksPanel({
   place,
   checks,
+  unread,
   reload,
   canChange,
   diff,
@@ -52,13 +53,15 @@ export function ChecksPanel({
 }: {
   place: Place;
   checks: ChecksView | null;
+  /** the folder couldn't be read: the page says why */
+  unread?: boolean;
   reload: () => void;
   canChange: boolean;
   /** the changes on screen: what a review reads */
   diff: CodeDiff | null;
   jobs: SessionJob[];
   reloadJobs: () => void;
-  /** send words to the session that is open on the left */
+  /** send words to the session that is open beside this */
   onSend: (prompt: string) => Promise<string | undefined>;
   hasSession: boolean;
 }) {
@@ -161,7 +164,7 @@ export function ChecksPanel({
             </SmallButton>
           )}
         </div>
-        {!checks && <p className="text-[11px] text-ink-faint">Reading…</p>}
+        {!checks && <p className="text-[11px] text-ink-faint">{unread ? "The checks couldn't be read." : "Reading…"}</p>}
         {defined.map((c) => {
           const r = checks?.results.find((x) => x.name === c.name);
           const st = STATE[r?.state ?? "none"];
@@ -190,7 +193,7 @@ export function ChecksPanel({
                     <button
                       type="button"
                       disabled={off || !hasSession}
-                      title={hasSession ? "Send the failing output to the session on the left and ask it to fix it" : "Open or start a session on the left first"}
+                      title={hasSession ? "Send the failing output to the session and ask it to fix it" : "Open or start a session first"}
                       onClick={() => void send(`The project's "${c.name}" check failed${r.error ? ` (${r.error})` : ""}. The end of its output:\n\n\`\`\`\n${(r.tail ?? "").slice(-3500)}\n\`\`\`\n\nPlease find the cause, fix it, and tell me briefly what was wrong.`)}
                       className="cursor-pointer underline disabled:opacity-40"
                       style={{ color: ACCENTS.amber.base }}
@@ -297,7 +300,7 @@ export function ChecksPanel({
               </div>
             )}
             {verdict !== "ready" && (
-              <SmallButton accent disabled={off || !hasSession} onClick={() => void send(`A reviewer read your changes and reported the following. Address each point that is right (say so if one is wrong), then tell me briefly what you changed.\n\n${reviewText.slice(0, 12_000)}`)} title={hasSession ? "Send the findings to the session on the left" : "Open or start a session on the left first"}>
+              <SmallButton accent disabled={off || !hasSession} onClick={() => void send(`A reviewer read your changes and reported the following. Address each point that is right (say so if one is wrong), then tell me briefly what you changed.\n\n${reviewText.slice(0, 12_000)}`)} title={hasSession ? "Send the findings to the session" : "Open or start a session first"}>
                 Send the findings to the session
               </SmallButton>
             )}

@@ -92,9 +92,9 @@ export function LatestImageStrip({ thread, base, when }: { thread: Thread | null
   }
   return (
     <div className="flex items-start gap-3 rounded-xl border border-line bg-black/[0.04] p-2">
-      <button type="button" onClick={() => setOpen(true)} title="Click to enlarge" className="shrink-0 cursor-zoom-in overflow-hidden rounded-lg border border-line">
+      <button type="button" onClick={() => setOpen(true)} title="Press to enlarge" className="max-w-[45%] shrink-0 cursor-zoom-in overflow-hidden rounded-lg border border-line">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt="The newest picture in this session" className="block max-h-40 max-w-[300px] object-contain" />
+        <img src={src} alt="The newest picture in this session" className="block max-h-40 w-full max-w-[300px] object-contain" />
       </button>
       <div className="min-w-0 flex-1">
         <p className="panel-title">What it is looking at</p>
@@ -102,7 +102,7 @@ export function LatestImageStrip({ thread, base, when }: { thread: Thread | null
           {last.what}
         </p>
         <p className="font-mono text-[10px] text-ink-faint">
-          {when(last.ts)} · the newest picture in this session; it changes as new ones arrive ·{" "}
+          {when(last.ts)} · changes as new ones come ·{" "}
           <button type="button" onClick={() => setHidden(true)} className="underline">
             hide
           </button>

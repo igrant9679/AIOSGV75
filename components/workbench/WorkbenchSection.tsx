@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
+import { counted } from "@/lib/countWords";
+import { benchPlaces, changesStand, firstPlace, isReview, latelyIn, normFolder, placeName, saveStand, sessionStand, sessionsIn, type Stand } from "@/lib/workbenchRules";
 import Panel from "../ui/Panel";
 import { HubError, ago, useHub } from "../hub/common";
 import { NewSessionPanel, SessionDetail, SmallButton, machineInfo, sessionsPost, useSessionJobs } from "../hub/SessionPanel";
@@ -14,13 +16,13 @@ import { ChecksPanel } from "./ChecksPanel";
 import { AutopilotPanel } from "./AutopilotPanel";
 import { CopiesPanel } from "./CopiesPanel";
 import type { ChecksView } from "@/lib/codeChecks";
-import { baseName, codeGet, codePost, notesPrompt, placeKey, type CodeDiff, type CodeStatus, type LineNote, type Place } from "./api";
+import { codeGet, codePost, notesPrompt, placeKey, type CodeDiff, type CodeStatus, type LineNote, type Place } from "./api";
 
 /**
  * The Workbench (rule 80): one project folder on one machine, with the three things a coding session needs side
  * by side: the conversation, what it changed (a real diff, with notes you can send back), and saving the work
  * (branch, commit, push, pull request, undo). Everything it shows comes from /api/code and the session APIs the
- * other pages already use.
+ * other pages already use. What it opens on, and what the parts say of themselves: rule 347, lib/workbenchRules.ts.
  */
 interface ProjectsInfo {
   host: string;
@@ -35,13 +37,11 @@ interface ProjectsInfo {
 }
 
 const PLACE_KEY = "mc-workbench-place";
-const norm = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
-// a home folder is not a project: the server refuses it too
-const HOME_RE = /^(~|[a-z]:\/users\/[^/]+|\/(home|users)\/[^/]+|\/root)$/i;
+const norm = normFolder;
 const ACTIVE = ["running", "waiting"];
 
 type Tab = "changes" | "files" | "terminal" | "preview";
-const TAB_TITLE: Record<Tab, string> = { changes: "Changes", files: "Files", terminal: "Terminal", preview: "Preview" };
+const TABS: [Tab, string][] = [["changes", "Changes"], ["files", "Files"], ["terminal", "Terminal"], ["preview", "Preview"]];
 type View = "session" | "work" | "save";
 
 export default function WorkbenchSection() {
@@ -59,7 +59,8 @@ export default function WorkbenchSection() {
   const [base, setBase] = useState("work");
   const [onlyPath, setOnlyPath] = useState("");
   const [tab, setTab] = useState<Tab>("changes");
-  const [view, setView] = useState<View>("work");
+  // a phone opens on the conversation; at a desk that stands beside the code anyway
+  const [view, setView] = useState<View>("session");
   const [notes, setNotes] = useState<LineNote[]>([]);
   const [overall, setOverall] = useState("");
   const [sendMsg, setSendMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -91,45 +92,37 @@ export default function WorkbenchSection() {
 
   // every project folder the fleet knows: where sessions ran, and projects made from Daedalus
   const places = useMemo(() => {
-    const map = new Map<string, Place & { at: number; sessions: number }>();
     if (!hub) return [];
-    const labelOf = (host: string) => (host === hub.host ? (projects?.label ?? "This machine") : (hub.machines.find((m) => m.host === host)?.label ?? host));
-    const add = (host: string, folder: string, at: number, isSession: boolean) => {
-      if (!folder || HOME_RE.test(norm(folder))) return;
-      const k = `${host}|${norm(folder)}`;
-      const cur = map.get(k);
-      if (cur) {
-        cur.at = Math.max(cur.at, at);
-        if (isSession) cur.sessions++;
-      } else map.set(k, { host, label: labelOf(host), folder, name: baseName(folder), local: host === hub.host, at, sessions: isSession ? 1 : 0 });
-    };
-    for (const s of hub.sessions) if (!s.indexing && !s.hidden) add(s.host, s.cwd, s.updatedAt, true);
-    for (const f of projects?.folders ?? []) add(hub.host, f.path, 0, false);
-    for (const m of projects?.machines ?? []) for (const f of m.folders) add(m.host, f, 0, false);
-    // task copies are places of their own (rule 134)
-    for (const c of projects?.copies ?? []) add(hub.host, c.path, 0, false);
-    for (const m of projects?.machines ?? []) for (const f of m.copies ?? []) add(m.host, f, 0, false);
-    const goneHere = new Set((projects?.gone ?? []).map(norm));
-    return [...map.values()].filter((p) => !gone.has(`${p.host}|${norm(p.folder)}`) && !(p.local && goneHere.has(norm(p.folder)))).sort((a, b) => b.at - a.at);
+    const there = (host: string) => hub.machines.find((m) => m.host === host);
+    return benchPlaces({
+      sessions: hub.sessions,
+      // task copies are places of their own (rule 134)
+      made: [
+        ...[...(projects?.folders ?? []), ...(projects?.copies ?? [])].map((f) => ({ host: hub.host, folder: f.path })),
+        ...(projects?.machines ?? []).flatMap((m) => [...m.folders, ...(m.copies ?? [])].map((folder) => ({ host: m.host, folder }))),
+      ],
+      gone: new Set([...gone, ...(projects?.gone ?? []).map((f) => `${hub.host}|${norm(f)}`)]),
+      here: hub.host,
+      label: (host) => (host === hub.host ? (projects?.label ?? "This machine") : (there(host)?.label ?? host)),
+      away: (host) => host !== hub.host && Boolean(there(host)?.stale),
+    });
   }, [hub, projects, gone]);
 
-  // first choice: the address, else the session named in it, else the last place used here, else the newest
+  // first choice: the address, else the session named in it, else the last place used here, else where somebody worked last (rule 347)
   useEffect(() => {
     if (sel || !hub || !places.length) return;
     const u = fromUrl.current;
     const bySession = u?.session ? hub.sessions.find((s) => s.key === u.session) : undefined;
     if (bySession) return setSel({ host: bySession.host, folder: bySession.cwd });
     if (u?.folder) return setSel({ host: u.host || hub.host, folder: u.folder });
+    let last = null as { host: string; folder: string } | null;
     try {
-      const saved = JSON.parse(localStorage.getItem(PLACE_KEY) ?? "null") as { host: string; folder: string } | null;
-      if (saved && places.some((p) => p.host === saved.host && norm(p.folder) === norm(saved.folder))) {
-        autoPick.current = true;
-        return setSel(saved);
-      }
+      last = JSON.parse(localStorage.getItem(PLACE_KEY) ?? "null") as typeof last;
     } catch {
       /* private window */
     }
-    const first = places.find((p) => p.local) ?? places[0];
+    const first = firstPlace(places, last && typeof last.folder === "string" ? last : null);
+    if (!first) return;
     autoPick.current = true;
     setSel({ host: first.host, folder: first.folder });
   }, [hub, places, sel]);
@@ -137,7 +130,7 @@ export default function WorkbenchSection() {
   const place = useMemo<Place | null>(() => {
     if (!sel || !hub) return null;
     const known = places.find((p) => p.host === sel.host && norm(p.folder) === norm(sel.folder));
-    return known ?? { host: sel.host, folder: sel.folder, name: baseName(sel.folder), local: sel.host === hub.host, label: sel.host === hub.host ? (projects?.label ?? "This machine") : (hub.machines.find((m) => m.host === sel.host)?.label ?? sel.host) };
+    return known ?? { host: sel.host, folder: sel.folder, name: placeName(sel.folder), local: sel.host === hub.host, label: sel.host === hub.host ? (projects?.label ?? "This machine") : (hub.machines.find((m) => m.host === sel.host)?.label ?? sel.host) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sel?.host, sel?.folder, hub?.host, places.length]);
   const pk = place ? placeKey(place) : "";
@@ -164,10 +157,9 @@ export default function WorkbenchSection() {
   };
 
   // this folder's sessions, newest first
-  const sessions = useMemo(() => (place && hub ? hub.sessions.filter((s) => s.host === place.host && norm(s.cwd) === norm(place.folder) && !s.indexing).sort((a, b) => b.updatedAt - a.updatedAt) : []), [hub, place]);
-  // a "second opinion" is a session too, but never the one you are working in
-  const isReview = (s: { firstPrompt?: string; title: string }) => /^You are reviewing changes another coding session made/.test(s.firstPrompt ?? s.title);
-  const session = !wantNew ? (sessions.find((s) => s.key === openKey) ?? (openKey ? undefined : (sessions.find((s) => !isReview(s)) ?? sessions[0]))) : undefined;
+  const { real, short, first: newest } = useMemo(() => (place && hub ? sessionsIn(hub.sessions, place) : { real: [], short: [], first: undefined }), [hub, place]);
+  const sessions = useMemo(() => [...real, ...short], [real, short]);
+  const session = !wantNew ? (sessions.find((s) => s.key === openKey) ?? (openKey ? undefined : newest)) : undefined;
   // stay with the session that was showing: a newer one in the folder (a review, someone else's) doesn't take over
   useEffect(() => {
     if (!wantNew && !openKey && session) setOpenKey(session.key);
@@ -250,7 +242,7 @@ export default function WorkbenchSection() {
     try {
       setChecks(await codeGet<ChecksView>("checks", place));
     } catch {
-      /* an older version on that machine, or it can't be reached: the panel says "Reading…" */
+      /* an older version on that machine, or it can't be reached */
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pk]);
@@ -289,9 +281,9 @@ export default function WorkbenchSection() {
   const isOwner = !me || me.role === "owner";
   const whyNot = place && !canChange ? `${place.label} doesn't allow changes from other machines (Fleet → Sharing there), so this is read-only from here.` : undefined;
 
-  /** Words for the session that is open on the left: continues it. One at work reads them at its next step (rule 293), or in its turn. */
+  /** Words for the session that is open: continues it. One at work reads them at its next step (rule 293), or in its turn. */
   const sendToSession = async (prompt: string): Promise<string | undefined> => {
-    if (!session || !m) return "Open or start a session on the left first.";
+    if (!session || !m) return "Open or start a session first.";
     const active = ACTIVE.includes(session.status);
     const r = await sessionsPost({ action: "reply", key: session.key, prompt, access: canChange ? "edit" : "answer", fork: false, same: true, whenFree: active && m.queue, ...(active && m.queue && session.tool === "claude" && session.status === "running" ? { nextStep: true } : {}) });
     if (r.error) return r.error;
@@ -329,12 +321,14 @@ export default function WorkbenchSection() {
   const changedSet = useMemo(() => new Set(status?.files.map((f) => f.path) ?? []), [status]);
   const totals = useMemo(() => (diff ? diff.files.reduce((t, f) => ({ a: t.a + (f.added ?? 0), r: t.r + (f.removed ?? 0) }), { a: 0, r: 0 }) : null), [diff]);
   const projectNames = useMemo(() => [...new Set(hub?.sessions.map((s) => s.project) ?? [])].sort(), [hub]);
+  // a group per machine, the one somebody worked on last first; what is no project in a group at the end
   const byHost = useMemo(() => {
     const g = new Map<string, typeof places>();
-    for (const p of places) g.set(p.host, [...(g.get(p.host) ?? []), p]);
-    // this machine first
-    return [...g.entries()].sort((a, b) => (a[0] === hub?.host ? -1 : b[0] === hub?.host ? 1 : a[1][0].label.localeCompare(b[1][0].label)));
-  }, [places, hub?.host]);
+    for (const p of places) if (!p.other) g.set(p.host, [...(g.get(p.host) ?? []), p]);
+    return [...g.entries()].sort((a, b) => Number(a[1][0].away) - Number(b[1][0].away));
+  }, [places]);
+  const others = useMemo(() => places.filter((p) => p.other), [places]);
+  const lately = useMemo(() => latelyIn(places, 5), [places]);
 
   // a project made from Daedalus on its machine can be removed from here (moved aside there, never deleted)
   const madeName = !place
@@ -358,51 +352,74 @@ export default function WorkbenchSection() {
       setRemoveMsg({ ok: false, text: (e as Error).message });
     }
   };
-  const col = (v: View) => (view === v ? "" : "hidden xl:block");
+  const code = status && diff && base === "work" && !onlyPath ? { ...status, files: diff.files } : status;
+  const parts: [View, string, Stand][] = [
+    ["session", "Session", sessionStand(session, ago)],
+    ["work", "Changes", changesStand(code, Boolean(statusErr))],
+    ["save", "Save & share", saveStand(status, failing, Boolean(statusErr))],
+  ];
+  const option = { background: "var(--color-panel)" };
   return (
     <div className="flex flex-col gap-3">
       <HubError error={error} />
-      <div className="flex flex-wrap items-center gap-2">
-        <select
-          value={pk && place ? `${place.host}|${place.folder}` : ""}
-          onChange={(e) => {
-            const i = e.target.value.indexOf("|");
-            pick(e.target.value.slice(0, i), e.target.value.slice(i + 1));
-          }}
-          aria-label="Project"
-          className="max-w-full rounded-lg border border-line bg-transparent px-2.5 py-1.5 text-sm font-semibold text-ink"
-        >
-          {!place && <option value="">Choose a project…</option>}
-          {place && !places.some((p) => placeKey(p) === pk) && <option value={`${place.host}|${place.folder}`}>{place.name}</option>}
-          {byHost.map(([host, list]) => (
-            <optgroup key={host} label={list[0].label} style={{ background: "var(--color-panel)" }}>
-              {list.slice(0, 60).map((p) => (
-                <option key={placeKey(p)} value={`${p.host}|${p.folder}`} style={{ background: "var(--color-panel)" }}>
-                  {p.name}
-                  {p.sessions ? ` · ${p.sessions} session${p.sessions > 1 ? "s" : ""}` : " · new"}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
+      <div className="flex min-w-0 flex-col gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <select
+            value={pk && place ? `${place.host}|${place.folder}` : ""}
+            onChange={(e) => {
+              const i = e.target.value.indexOf("|");
+              pick(e.target.value.slice(0, i), e.target.value.slice(i + 1));
+            }}
+            aria-label="Project"
+            className="min-w-0 flex-1 rounded-lg border border-line bg-transparent px-2.5 py-1.5 text-sm font-semibold text-ink sm:max-w-[26rem]"
+          >
+            {!place && <option value="">{hub ? "Choose a project…" : "Looking for your projects…"}</option>}
+            {place && !places.some((p) => placeKey(p) === pk) && <option value={`${place.host}|${place.folder}`}>{place.name}</option>}
+            {byHost.map(([host, list]) => (
+              <optgroup key={host} label={list[0].away ? `${list[0].label} (doesn't answer now)` : list[0].label} style={option}>
+                {list.slice(0, 60).map((p) => (
+                  <option key={placeKey(p)} value={`${p.host}|${p.folder}`} style={option}>
+                    {p.name} · {p.working ? "at work now" : p.at ? `${ago(p.at)} ago` : "new"}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+            {others.length > 0 && (
+              <optgroup label="Other folders, no projects" style={option}>
+                {others.slice(0, 80).map((p) => (
+                  <option key={placeKey(p)} value={`${p.host}|${p.folder}`} style={option}>
+                    {p.name} · {p.label}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+          <a href="/projects" className="small-btn shrink-0 whitespace-nowrap rounded-md border border-line px-2.5 py-1.5 text-[12px] text-ink-dim hover:text-ink">
+            + New project
+          </a>
+        </div>
+        {lately.length > 1 && (
+          <div className="wb-lately" role="group" aria-label="Worked in lately">
+            {lately.map((p) => (
+              <button key={placeKey(p)} type="button" aria-pressed={placeKey(p) === pk} title={`${p.label} · ${p.folder}`} onClick={() => placeKey(p) !== pk && pick(p.host, p.folder)}>
+                {p.working && <i aria-hidden />}
+                <span>{p.say}</span>
+                <small className="text-ink-faint">{p.working ? "at work" : ago(p.at)}</small>
+              </button>
+            ))}
+          </div>
+        )}
         {place && (
-          <span className="min-w-0 truncate font-mono text-[10.5px] text-ink-faint" title={place.folder}>
-            {place.label} · {place.folder}
-          </span>
-        )}
-        <span className="flex-1" />
-        {busyHere && (
-          <span className="flex items-center gap-1.5 font-mono text-[10px]" style={{ color: ACCENTS.lime.base }}>
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full" style={{ background: ACCENTS.lime.base }} /> a session is working here
-          </span>
-        )}
-        <a href="/projects" className="font-mono text-[10px] text-ink-faint underline">
-          + New project
-        </a>
-        {place && isOwner && madeName && !busyHere && !removeAsk && !removing && (
-          <button type="button" className="cursor-pointer font-mono text-[10px] text-ink-faint underline" title="Take this project off the list. Its folder is moved to a holding folder on that machine, not deleted, and can be put back." onClick={() => setRemoveAsk(true)}>
-            Remove project
-          </button>
+          <p className="flex min-w-0 items-center gap-3 text-[11px] text-ink-faint">
+            <span className="min-w-0 truncate" title={place.folder}>
+              {place.label} · {place.folder}
+            </span>
+            {isOwner && madeName && !busyHere && !removeAsk && !removing && (
+              <button type="button" className="shrink-0 cursor-pointer underline" title="Take this project off the list. Its folder is moved to a holding folder on that machine, not deleted, and can be put back." onClick={() => setRemoveAsk(true)}>
+                Remove project
+              </button>
+            )}
+          </p>
         )}
       </div>
       {place && removeAsk && !removing && (
@@ -423,21 +440,6 @@ export default function WorkbenchSection() {
         </p>
       )}
 
-      {/* narrow screens: one column at a time */}
-      <div className="studio-seg self-start xl:!hidden">
-        {(
-          [
-            ["session", "Session"],
-            ["work", `Changes${status?.files.length ? ` · ${status.files.length}` : ""}`],
-            ["save", "Save & share"],
-          ] as [View, string][]
-        ).map(([v, label]) => (
-          <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}>
-            {label}
-          </button>
-        ))}
-      </div>
-
       {!place && hub && places.length === 0 && (
         <Panel>
           <p className="px-5 py-8 text-center text-sm text-ink-dim">
@@ -446,10 +448,25 @@ export default function WorkbenchSection() {
         </Panel>
       )}
 
+      {/* said above the parts: it holds for each of them */}
+      {place && statusErr && <p className="text-xs" style={{ color: ACCENTS.rose.base }}>{statusErr}</p>}
       {place && (
-        <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-[minmax(360px,440px)_minmax(0,1fr)_300px]">
+        <div className="wb" data-view={view}>
+          {/* a phone shows one part at a time, a desk the session beside one of the others, a wide screen all three: app/workbench.css */}
+          <div className="wb-tabs" data-view={view} role="group" aria-label="Parts of the Workbench">
+            {parts.map(([v, name, at]) => (
+              <button key={v} type="button" data-tab={v} aria-pressed={view === v} onClick={() => setView(v)}>
+                <b>{name}</b>
+                <small data-tone={at.tone || undefined}>
+                  {at.tone && <i aria-hidden />}
+                  {at.say}
+                </small>
+              </button>
+            ))}
+          </div>
+
           {/* the conversation */}
-          <div className={`${col("session")} min-w-0`}>
+          <div className="wb-session">
             <Panel
               title="Session"
               right={
@@ -465,17 +482,26 @@ export default function WorkbenchSection() {
                     }
                   }}
                   aria-label="Session"
-                  className="max-w-[230px] rounded-md border border-line bg-transparent px-1.5 py-1 font-mono text-[10px] text-ink"
+                  className="min-w-0 max-w-[230px] rounded-md border border-line bg-transparent px-1.5 py-1 font-mono text-[10px] text-ink"
                 >
                   <option value="new" style={{ background: "var(--color-panel)" }}>
                     + New session here
                   </option>
-                  {sessions.slice(0, 40).map((s) => (
-                    <option key={s.key} value={s.key} style={{ background: "var(--color-panel)" }}>
+                  {real.slice(0, 40).map((s) => (
+                    <option key={s.key} value={s.key} style={option}>
                       {ACTIVE.includes(s.status) ? "● " : ""}
                       {isReview(s) ? "Review of the changes" : s.title.slice(0, 48)} · {ago(s.updatedAt)}
                     </option>
                   ))}
+                  {short.length > 0 && (
+                    <optgroup label="Small runs of programs" style={option}>
+                      {short.slice(0, 20).map((s) => (
+                        <option key={s.key} value={s.key} style={option}>
+                          {s.title.slice(0, 48)} · {ago(s.updatedAt)}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
               }
             >
@@ -483,6 +509,7 @@ export default function WorkbenchSection() {
                 {session ? (
                   <SessionDetail
                     key={session.key}
+                    brief
                     s={session}
                     hub={hub}
                     jobs={jobs}
@@ -514,39 +541,31 @@ export default function WorkbenchSection() {
           </div>
 
           {/* what changed, and the files */}
-          <div className={`${col("work")} min-w-0`}>
-            <Panel
-              title={tab === "changes" ? `Changes${diff ? ` · ${diff.files.length} file${diff.files.length === 1 ? "" : "s"}` : ""}` : TAB_TITLE[tab]}
-              right={
-                <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="wb-code">
+            <Panel>
+              <div className="wb-code-head">
+                <div className="studio-seg">
+                  {/* the terminal: on the web front too when the machine allows it (rule 136; the machine decides); the preview is the machine's own (rule 85) */}
+                  {TABS.map(([v, name]) => (
+                    <button key={v} type="button" className={v === "preview" ? "machine-only" : undefined} aria-pressed={tab === v} onClick={() => setTab(v)}>
+                      {name}
+                    </button>
+                  ))}
+                </div>
+                <span className="flex shrink-0 items-center gap-3">
                   {tab === "changes" && totals && diff && diff.files.length > 0 && (
-                    <span className="font-mono text-[10px]">
-                      <span style={{ color: ACCENTS.lime.base }}>+{totals.a}</span> <span style={{ color: ACCENTS.rose.base }}>−{totals.r}</span>
+                    <span className="hidden whitespace-nowrap text-[11px] text-ink-faint sm:inline">
+                      {counted(diff.files.length, "file")} <span style={{ color: ACCENTS.lime.base }}>+{totals.a}</span> <span style={{ color: ACCENTS.rose.base }}>−{totals.r}</span>
                     </span>
                   )}
-                  <div className="studio-seg">
-                    <button type="button" aria-pressed={tab === "changes"} onClick={() => setTab("changes")}>
-                      Changes
-                    </button>
-                    <button type="button" aria-pressed={tab === "files"} onClick={() => setTab("files")}>
-                      Files
-                    </button>
-                    {/* the terminal: on the web front too when the machine allows it (rule 136; the machine decides); the preview is the machine's own (rule 85) */}
-                    <button type="button" aria-pressed={tab === "terminal"} onClick={() => setTab("terminal")}>
-                      Terminal
-                    </button>
-                    <button type="button" className="machine-only" aria-pressed={tab === "preview"} onClick={() => setTab("preview")}>
-                      Preview
-                    </button>
-                  </div>
-                  <SmallButton onClick={() => void loadStatus().then(loadDiff)} title="Read the folder again">
-                    Refresh
-                  </SmallButton>
-                </div>
-              }
-            >
+                  <button type="button" className="wb-again" onClick={() => void loadStatus().then(loadDiff)} title="Read the folder again" aria-label="Read the folder again">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      <path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4" />
+                    </svg>
+                  </button>
+                </span>
+              </div>
               <div className="flex flex-col gap-3 p-3">
-                {statusErr && <p className="text-xs" style={{ color: ACCENTS.rose.base }}>{statusErr}</p>}
                 {sendMsg && <p className="text-[11px]" style={{ color: sendMsg.ok ? ACCENTS.lime.base : ACCENTS.rose.base }}>{sendMsg.text}</p>}
                 {tab === "changes" && status?.git && (
                   <>
@@ -579,7 +598,7 @@ export default function WorkbenchSection() {
                           ))}
                         </select>
                       )}
-                      <span className="text-ink-faint">Click a line number to leave a note for the session.</span>
+                      {diff && diff.files.length > 0 && <span className="text-ink-faint">Press a line number to leave a note for the session.</span>}
                     </div>
                     {discardAsk && (
                       <div className="flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-[11px]" style={{ borderColor: ACCENTS.amber.border, color: ACCENTS.amber.base }}>
@@ -609,7 +628,7 @@ export default function WorkbenchSection() {
                             {notes.length} note{notes.length > 1 ? "s" : ""}
                           </span>
                           <input value={overall} onChange={(e) => setOverall(e.target.value)} placeholder="Anything overall? (optional)" className="min-w-0 flex-1 rounded-md border border-line bg-transparent px-2 py-1 text-xs text-ink outline-none" />
-                          <SmallButton accent disabled={!session || sending} onClick={() => void sendNotes()} title={session ? "Send the notes to the session on the left as one message" : "Open or start a session on the left first"}>
+                          <SmallButton accent disabled={!session || sending} onClick={() => void sendNotes()} title={session ? "Send the notes to the session as one message" : "Open or start a session first"}>
                             {sending ? "Sending…" : session ? "Send to the session" : "Open a session first"}
                           </SmallButton>
                           <SmallButton onClick={() => setNotes([])}>Clear</SmallButton>
@@ -637,22 +656,15 @@ export default function WorkbenchSection() {
             </Panel>
           </div>
 
-          {/* save and share */}
-          <div className={`${col("save")} min-w-0`}>
-            <Panel title="Autopilot">
-              <AutopilotPanel place={place} sessionKey={session?.key} sessionTitle={session?.title} canChange={canChange && isOwner} whyNot={!isOwner ? "Autopilot is started by the owner." : whyNot} refreshKey={sig} />
-            </Panel>
-            <div className="h-3" />
-            <Panel title="Task copies">
-              <CopiesPanel place={place} canChange={canChange} whyNot={whyNot} refreshKey={sig} onOpen={(folder) => { pick(place.host, folder); loadProjects(true); }} />
-            </Panel>
-            <div className="h-3" />
+          {/* save and share: what most work ends with first, what is seldom used folded */}
+          <div className="wb-save">
             <Panel title="Save & share">
               <GitPanel
                 place={place}
                 status={status}
                 canChange={canChange}
                 whyNot={whyNot}
+                unread={Boolean(statusErr)}
                 reload={() => void loadStatus()}
                 onCompare={(b) => {
                   setBase(b);
@@ -663,10 +675,13 @@ export default function WorkbenchSection() {
                 checksNote={checksNote}
               />
             </Panel>
-            <div className="h-3" />
-            <Panel title="Proof">
-              <ChecksPanel place={place} checks={checks} reload={() => void loadChecks()} canChange={canChange} diff={diff} jobs={jobs} reloadJobs={reloadJobs} onSend={sendToSession} hasSession={Boolean(session)} />
-            </Panel>
+            <div className="flex min-w-0 flex-col gap-3">
+              <Panel title="Proof">
+                <ChecksPanel place={place} checks={checks} unread={Boolean(statusErr)} reload={() => void loadChecks()} canChange={canChange} diff={diff} jobs={jobs} reloadJobs={reloadJobs} onSend={sendToSession} hasSession={Boolean(session)} />
+              </Panel>
+              <AutopilotPanel place={place} sessionKey={session?.key} sessionTitle={session?.title} canChange={canChange && isOwner} whyNot={!isOwner ? "Autopilot is started by the owner." : whyNot} refreshKey={sig} />
+              <CopiesPanel place={place} canChange={canChange} whyNot={whyNot} refreshKey={sig} onOpen={(folder) => { pick(place.host, folder); loadProjects(true); }} />
+            </div>
           </div>
         </div>
       )}
