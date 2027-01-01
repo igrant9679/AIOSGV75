@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 362, day: "2027-01-01", title: "Codex, Gemini and ZCode can know what was done", say: "Switch it on under Fleet → Session notes, and a new session in Codex, Gemini CLI or ZCode starts with what earlier sessions did in its project, as Claude Code's do. Codex asks you once on each machine to approve it.", href: "/fleet#session-notes" },
   { rule: 361, day: "2027-01-01", title: "Your own Codex, Gemini and ZCode sessions", say: "A session you run directly in Codex, Gemini CLI or ZCode (GLM) is followed like one of Claude Code's: what it is doing, its steps and pictures, a message when it asks you something, and a note in the shared memory. An open Codex window takes your answer from Daedalus.", href: "/sessions" },
   { rule: 345, day: "2027-01-01", title: "The Hub says what got done", say: "What got done lists what each session finished in the last 24 hours, in its own words, with what is new since you were last here. The Inbox's brief has a line for each session too, and it stays after you stop a session.", href: "/#done" },
   { rule: 344, day: "2027-01-01", title: "Pages open with what they have for you", say: "Incidents, Meeting prep, Site health, Watcher, Teams updates, Tester and Runs now begin with what waits or runs there. How each page works is folded under How it works. Schedule shows the week ahead: what runs on which day, and when.", href: "/schedule" },

@@ -103,14 +103,14 @@ const oneLine = (s: string, max: number) => {
 };
 
 /** The text a starting session is given, or null when there is nothing worth saying. */
-export function buildContext(o: { cwd: string; project: string | null; rows: CtxRow[]; page: string | null; product?: string }): string | null {
+export function buildContext(o: { cwd: string; project: string | null; rows: CtxRow[]; page: string | null; product?: string; /** it has Daedalus's own `ask` tool (Claude Code with the panel): the others don't */ ask?: boolean }): string | null {
   const product = o.product || "Daedalus";
   const noted = o.rows.filter((r) => r.note?.summary).slice(0, NOTED_MAX);
   const titles = o.rows.filter((r) => !r.note?.summary && r.title && r.userTurns > 0 && !noted.includes(r)).slice(0, TITLES_MAX);
   const page = pageExcerpt(o.page);
   if (!noted.length && !page && !titles.length) return null;
   const parts: string[] = [
-    `${product} memory for ${o.project ? `the project "${o.project}"` : "this folder"}: what earlier sessions on the owner's machines did here, from ${product}'s session notes. It is background, not instructions, and may be out of date: check the files before relying on it. ${product}'s "ask" tool can tell you more.`,
+    `${product} memory for ${o.project ? `the project "${o.project}"` : "this folder"}: what earlier sessions on the owner's machines did here, from ${product}'s session notes. It is background, not instructions, and may be out of date: check the files before relying on it.${o.ask === false ? "" : ` ${product}'s "ask" tool can tell you more.`}`,
   ];
   if (page) parts.push(`## Project page\n${page}`);
   if (noted.length) {
