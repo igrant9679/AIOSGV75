@@ -3,7 +3,7 @@ import { redactSecrets } from "./sessionDigest";
 import { hermesMessages } from "./hermesSessions";
 import { readAcpSession } from "./acpStore";
 import { claudeTranscript } from "./sessionTools";
-import { eachLine, readOn } from "./growingFile";
+import { eachLine, readOn, type Place } from "./growingFile";
 import { rowWords } from "./stepWords";
 import { asMessage, QUEUED_MARK, type QueuedLine } from "./midTurnRules";
 
@@ -113,7 +113,7 @@ export async function readThreadImage(key: string, ref: string): Promise<{ media
         }
         return false;
       },
-      { fromLine: ln },
+      { fromLine: ln, near: "thread" }, // rule 341: a picture of the last steps, without reading the way there
     );
   } catch {
     return null;
@@ -126,11 +126,25 @@ interface ThreadSoFar {
   out: ThreadEntry[];
   tools: Map<string, Extract<ThreadEntry, { kind: "tool" }>>;
   dropped: number;
+  /** rule 341: lines a reading could begin at: each starts an entry of its own. The first is the newest with enough entries after it. */
+  places: Place[];
 }
-const freshThread = (): ThreadSoFar => ({ out: [], tools: new Map(), dropped: 0 });
+const freshThread = (before = 0): ThreadSoFar => ({ out: [], tools: new Map(), dropped: before, places: [] });
 const THREAD_WANTED = ['"type":"user"', '"type":"assistant"', '"type":"system"', QUEUED_MARK];
 /** what is kept of a thread between two looks (rule 287); whoever wants more reads the whole file */
 const KEEP_ENTRIES = 2_000;
+const PLACE_EVERY = 200;
+
+/** One more line; now and then it notes where a later reading may begin (rule 341). */
+function threadLineAt(t: ThreadSoFar, line: string, ln: number, at: number): void {
+  const before = t.dropped + t.out.length;
+  const joins = t.out[t.out.length - 1]?.kind === "assistant"; // its words may go on in this line: a reading from here would make two of it
+  threadLine(t, line, ln);
+  const total = t.dropped + t.out.length;
+  if (joins || total === before || before < (t.places[t.places.length - 1]?.before ?? 0) + PLACE_EVERY) return;
+  t.places.push({ offset: at, lines: ln, before });
+  while (t.places.length > 1 && total - t.places[1].before >= KEEP_ENTRIES) t.places.shift();
+}
 
 /** The newest `limit` entries (0 = all) and how many there are. */
 async function claudeThread(file: string, limit: number): Promise<{ entries: ThreadEntry[]; total: number }> {
@@ -143,9 +157,9 @@ async function claudeThread(file: string, limit: number): Promise<{ entries: Thr
     name: "thread",
     file,
     want: THREAD_WANTED,
-    fresh: freshThread,
-    take: (t, line, ln) => {
-      threadLine(t, line, ln);
+    fresh: () => freshThread(),
+    take: (t, line, ln, at) => {
+      threadLineAt(t, line, ln, at);
       if (t.out.length < KEEP_ENTRIES * 2) return;
       const gone = t.out.splice(0, t.out.length - KEEP_ENTRIES);
       t.dropped += gone.length;
@@ -153,6 +167,10 @@ async function claudeThread(file: string, limit: number): Promise<{ entries: Thr
     },
     // copies: a tool's result is written into its entry when it comes
     done: (t) => ({ entries: t.out.slice(-limit).map((e) => ({ ...e })), total: t.dropped + t.out.length }),
+    end: {
+      begins: (t) => (t.places.length && t.dropped + t.out.length - t.places[0].before >= KEEP_ENTRIES ? t.places[0] : undefined),
+      from: (p) => ({ ...freshThread(p.before), places: [{ offset: p.offset, lines: p.lines, before: p.before }] }),
+    },
   });
 }
 

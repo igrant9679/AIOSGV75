@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { eachLine, linesBack, linesFrom, readOn, restAfter, rests } from "../lib/growingFile.ts";
+import { registerHooks } from "node:module";
+
+registerHooks({ resolve: (s, c, next) => next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c) });
+const { eachLine, linesBack, linesFrom, readOn, restAfter, rests } = await import("../lib/growingFile.ts");
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mc-grow-"));
 const at = (n) => path.join(dir, n);

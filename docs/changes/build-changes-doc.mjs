@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.43",
+  version: "6.44",
 };
 
 const SUMMARY = [
@@ -47,6 +47,14 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Long conversations open at once (1 Jan)",
+    intro: "One session's record had grown to 1.4 GB. After every update, and when nobody had looked for an hour, opening it took 5.6 seconds: Daedalus worked through all of it to show the last few hundred steps (rule 341). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "A bookmark in long sessions", date: "1 Jan", what: "Daedalus remembers where the last 2,000 steps begin and starts reading there. In a trial on that very session the reading took 0.7 seconds instead of 4.2, with the same result. The first opening after this update still takes as long as before: that is when the bookmark is made." },
+      { name: "Pictures too", date: "1 Jan", what: "A screenshot among the last steps is found the same way, without reading the whole record for each one." },
+    ],
+  },
   {
     title: "See how full each plan is (1 Jan)",
     intro: "You work on subscriptions, so no run is charged: what runs out is the plan. Analytics said nothing about that and ended in empty charts. Two more pages took a lot of room for little (rule 340). Built and tested on 1 January, not released yet.",
@@ -2204,6 +2212,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.44: long conversations open from a bookmark at their last steps, also after an update (rule 341)." },
   { date: "1 Jan 2027", change: "6.43: Analytics shows how full each plan is; Networks as cards; the spend page without empty months; a build's helpers are named (rule 340)." },
   { date: "1 Jan 2027", change: "6.42: the Community page opens with what members wrote; Daedalus's own posts are folded and no longer triaged (rule 339)." },
   { date: "1 Jan 2027", change: "6.41: a notice of a failed GitHub build leaves the Inbox by itself when the build has passed since (rule 338)." },

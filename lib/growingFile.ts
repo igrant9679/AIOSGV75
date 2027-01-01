@@ -1,4 +1,6 @@
+import crypto from "crypto";
 import fs from "fs";
+import { bookmark, setBookmark, type Bookmark } from "./longFiles";
 
 /**
  * Rule 287: a file that only grows is read on from where the last reading stopped.
@@ -23,9 +25,11 @@ export interface LineOptions {
   want?: string[];
   /** lines before this one are counted, not handed on */
   fromLine?: number;
+  /** rule 341: with `fromLine`: the reader whose bookmark may save the way there */
+  near?: string;
 }
-/** `n`: the line's number from where the reading began (0 = first). Return false when there is enough. */
-type Take = (line: string, n: number) => boolean | void;
+/** `n`: the line's number from where the reading began (0 = first); `at`: the byte it begins at. Return false when there is enough. */
+type Take = (line: string, n: number, at: number) => boolean | void;
 
 interface Scan {
   /** just after the last whole line that was taken */
@@ -63,13 +67,14 @@ async function scan(fh: fs.promises.FileHandle, from: number, to: number, line0:
       const line = rest.length ? Buffer.concat([...rest, piece]) : piece;
       rest = [];
       s = i + 1;
+      const begins = offset;
       offset = pos + s;
       if (cut) {
         cut = false;
         continue;
       }
       const n = lines++;
-      if (n >= (o.fromLine ?? 0) && wanted(line, o.want) && take(textOfLine(line), n) === false) return { offset, lines, rest: Buffer.alloc(0), over: true };
+      if (n >= (o.fromLine ?? 0) && wanted(line, o.want) && take(textOfLine(line), n, begins) === false) return { offset, lines, rest: Buffer.alloc(0), over: true };
     }
     if (s < chunk.length) rest.push(chunk.subarray(s));
     pos += bytesRead;
@@ -81,10 +86,11 @@ async function scan(fh: fs.promises.FileHandle, from: number, to: number, line0:
 export async function eachLine(file: string, take: Take, o: LineOptions = {}): Promise<void> {
   const fh = await fs.promises.open(file, "r");
   try {
-    const size = (await fh.stat()).size;
+    const st = await fh.stat();
     const start = Math.max(0, o.start ?? 0);
-    const r = await scan(fh, start, size, 0, take, o, start > 0);
-    if (!r.over && r.rest.length && r.lines >= (o.fromLine ?? 0) && wanted(r.rest, o.want)) take(textOfLine(r.rest), r.lines);
+    const m = o.near && o.fromLine && !start ? await markFor(fh, st, `${o.near}|${file.toLowerCase()}`) : undefined;
+    const r = m && m.lines <= o.fromLine! ? await scan(fh, m.offset, st.size, m.lines, take, o) : await scan(fh, start, st.size, 0, take, o, start > 0);
+    if (!r.over && r.rest.length && r.lines >= (o.fromLine ?? 0) && wanted(r.rest, o.want)) take(textOfLine(r.rest), r.lines, r.offset);
   } finally {
     await fh.close();
   }
@@ -155,12 +161,21 @@ export interface Reader<S, R> {
   file: string;
   want?: string[];
   fresh: () => S;
-  take: (state: S, line: string, n: number) => void;
+  take: (state: S, line: string, n: number, at: number) => void;
   /** nothing further in the file can change the state: it isn't read on */
   enough?: (state: S) => boolean;
   /** what the caller gets. It must not hand out the state itself, or parts of it that change later. */
   done: (state: S) => R;
+  /**
+   * Rule 341, for a state that only needs the end of a long file: where that end begins, and the state to go on with from there.
+   * Going on from it must give what reading the whole file gives.
+   */
+  end?: { begins: (state: S) => Place | undefined; from: (p: Place) => S; /** bytes; below it a file is quickly read */ long?: number };
 }
+/** A line of a file: the byte it begins at, its number, and how many entries came before it. */
+export type Place = Pick<Bookmark, "offset" | "lines" | "before">;
+/** a shorter way than this isn't worth a bookmark; neither is moving one by less than half of it */
+const LONG = 32 << 20;
 
 interface Kept {
   ino: number;
@@ -192,6 +207,25 @@ async function bytesAt(fh: fs.promises.FileHandle, from: number, to: number): Pr
 }
 const edges = async (fh: fs.promises.FileHandle, offset: number) => ({ head: await bytesAt(fh, 0, Math.min(EDGE, offset)), tail: await bytesAt(fh, Math.max(0, offset - EDGE), offset) });
 
+/** Bytes of a transcript never leave it: on disk stands what they come to. */
+const mark = (s: string) => crypto.createHash("sha256").update(s, "latin1").digest("hex").slice(0, 24);
+
+/** The bookmark of this file, when it is still the same file up to there. */
+async function markFor(fh: fs.promises.FileHandle, st: fs.Stats, key: string): Promise<Bookmark | undefined> {
+  const m = await bookmark(key);
+  if (!m || m.ino !== st.ino || st.size < m.offset) return undefined;
+  const now = await edges(fh, m.offset);
+  return mark(now.head) === m.head && mark(now.tail) === m.tail ? m : undefined;
+}
+
+async function moveMark(fh: fs.promises.FileHandle, ino: number, key: string, p: Place | undefined, long: number): Promise<void> {
+  if (!p || p.offset < long) return;
+  const had = await bookmark(key);
+  if (had && had.ino === ino && p.offset >= had.offset && p.offset - had.offset < long / 2) return;
+  const e = await edges(fh, p.offset);
+  void setBookmark(key, { offset: p.offset, lines: p.lines, before: p.before, ino, head: mark(e.head), tail: mark(e.tail), at: Date.now() });
+}
+
 const whole = (rest: Buffer): boolean => {
   if (rest.length < 2 || rest[rest.length - 1] !== 125 /* } */) return false;
   try {
@@ -217,16 +251,18 @@ async function look<S, R>(key: string, r: Reader<S, R>): Promise<R> {
       const now = await edges(fh, k.offset);
       if (now.head !== k.head || now.tail !== k.tail) k = undefined;
     }
-    const at = k ?? { ino: st.ino, offset: 0, lines: 0, head: "", tail: "", state: r.fresh(), at: 0 };
+    const m = k || !r.end ? undefined : await markFor(fh, st, key);
+    const at = k ?? (m ? { ino: st.ino, offset: m.offset, lines: m.lines, head: "", tail: "", state: r.end!.from(m), at: 0 } : { ino: st.ino, offset: 0, lines: 0, head: "", tail: "", state: r.fresh(), at: 0 });
     const state = at.state as S;
     let keep = Date.now() - st.mtimeMs < AT_WORK_MS;
     if (at.offset < st.size && !r.enough?.(state)) {
-      const s = await scan(fh, at.offset, st.size, at.lines, (line, n) => r.take(state, line, n), { want: r.want });
+      const s = await scan(fh, at.offset, st.size, at.lines, (line, n, begins) => r.take(state, line, n, begins), { want: r.want });
       if (s.rest.length && whole(s.rest)) {
         // its last line has no line feed: taken now, but the next reading can't start in the middle of it
-        if (wanted(s.rest, r.want)) r.take(state, textOfLine(s.rest), s.lines);
+        if (wanted(s.rest, r.want)) r.take(state, textOfLine(s.rest), s.lines, s.offset);
         keep = false;
       }
+      if (r.end) await moveMark(fh, st.ino, key, r.end.begins(state), r.end.long ?? LONG);
       if (keep) Object.assign(at, { offset: s.offset, lines: s.lines, ...(await edges(fh, s.offset)) });
     }
     if (keep) {

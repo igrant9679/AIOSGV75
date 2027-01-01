@@ -113,6 +113,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   was opened for in every request; rule 320),
   `answerPartsRules.ts` + `answerParts.ts` (a page that looks again gets only the parts that changed; the page's side is components/hub/useParts.ts; rule 286),
   `growingFile.ts` (a session's transcript is read on from where the last reading stopped; every reader of one goes through it; rule 287),
+  `longFiles.ts` (bookmarks at the last steps of very long transcripts; rule 341),
   `threadPartsRules.ts` (the session page's conversation: what is folded away is left out, and only its blocks that changed travel; rule 318),
   `runQuiet.ts` + `onPath.ts` + `computerName.ts` (another program is run, or looked for, without the server waiting for it; rule 295),
   `plainStart.ts` (a program that is given someone's words gets them exactly as they are, with no shell in between; rule 314),
@@ -5964,6 +5965,15 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Networks: a card per network (machines as squares, four figures, what needs a look), the set-up folded below (rule 333).
     - The helpers a Next.js build starts ("processChild.js 2.7 GB") are called "next build" (`NEXT_HELPER`), before the pattern for jest.
     Tests: scripts/test-account-usage.mjs, test-spend.mjs, test-cpu-look.mjs.
+341. **A long conversation opens from its last steps, also after an update.** (2027-01-01: a session's file of 1.4 GB. What is worked out of it (rule 287)
+    is forgotten after an hour and at every update; whoever opened the session next waited 5.6 seconds to see its last few hundred steps.)
+    - lib/longFiles.ts keeps a bookmark per long file (data/long-files.json, this machine only): a byte, a line number, how many entries came before,
+      and fingerprints of the bytes around them. No words of the conversation. `markFor` (lib/growingFile.ts) uses it only while the file is the same.
+    - A reader of `readOn` that needs only the end of a file gives `end`: where that end `begins`, and the state to go on with `from` there. Going on
+      from it must give exactly what the whole file gives: a place is a line that begins an entry of its own (`threadLineAt`), with KEEP_ENTRIES after it.
+      A reader that needs everything (the shared copy, the sums) must not use it.
+    - `eachLine` with `fromLine` and `near` takes the same way to a line: a picture among the last steps needs no reading of the whole file.
+    Tests: scripts/test-long-files.mjs, test-growing-file.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 
