@@ -63,9 +63,16 @@ function inCode(code: string): { name: string; input: unknown } | null {
   };
   if (!m) {
     // a helper it made itself earlier on and kept under a name: load("sh"))(`npm test`)
-    const v = new RegExp(`\\bload\\(\\s*["'](\\w{1,30})["']\\s*\\)\\s*\\)\\s*\\(\\s*(${TEXT})`).exec(rest);
+    const v = new RegExp(`\\bload\\(\\s*["'](\\w{1,30})["']\\s*\\)\\s*\\)\\s*\\(\\s*(${TEXT})?`).exec(rest);
     if (!v) return null;
-    return /^(?:sh|cmd|run|exec|bash|ps|shell)$/i.test(v[1]) ? { name: "exec_command", input: { cmd: unquote(v[2]) } } : { name: "js", input: { title: `Running its own “${v[1]}”` } };
+    const first = v[2] ? unquote(v[2]) : "";
+    const says = (title: string) => ({ name: "js", input: { title } });
+    if (/^(?:py|python)$/i.test(v[1])) return says("Running a small Python program");
+    if (/^(?:write|save)$/i.test(v[1])) return { name: "Write", input: { path: /^[^\n]{1,200}\.\w{1,8}$/.test(first) ? first : undefined } };
+    if (/^(?:status|stat|progress|poll)\d*$/i.test(v[1])) return says("Looking how far it is");
+    if (/^(?:check|verify|qc)\d*$/i.test(v[1])) return says("Checking its work");
+    if (/^(?:im|img|image|images|pic|pics|view_image)$/i.test(v[1])) return { name: "view_image", input: { path: first } };
+    return /^(?:sh|cmd|run|exec|bash|ps|shell)$/i.test(v[1]) ? { name: "exec_command", input: { cmd: first } } : says(`Running its own “${v[1]}”`);
   }
   const name = m[1];
   if (name === "apply_patch") return { name, input: rest };

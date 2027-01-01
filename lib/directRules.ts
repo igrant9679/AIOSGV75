@@ -155,6 +155,34 @@ export function followed(sessions: { tool: string; origin?: string; host: string
 }
 
 /**
+ * What Codex wrote, without the marks its own app turns into cards: a line such as ::browser-complete{title="Sent the form"} says its
+ * title, one that names nothing a person reads is left out. Inside a code block a line stays as it is.
+ */
+export function codexWrote(text: string): string {
+  if (!text.includes("::")) return text;
+  let fenced = false;
+  const out: string[] = [];
+  for (const line of text.split("\n")) {
+    const l = line.trim();
+    if (l.startsWith("```")) fenced = !fenced;
+    const m = fenced ? null : /^::([a-z][a-z-]{1,40})\{(.*)\}$/.exec(l);
+    if (!m) {
+      out.push(line);
+      continue;
+    }
+    const at = (key: string): string => {
+      const v = new RegExp(`(?:^|\\s)${key}="((?:[^"\\\\]|\\\\[^])*)"`).exec(m[2]);
+      return v ? v[1].replace(/\\(["\\])/g, "$1").trim() : "";
+    };
+    const url = at("url");
+    const title = at("title");
+    const says = [title, at("body"), /^https:\/\/\S+$/.test(url) ? url : ""].filter(Boolean).join(": ");
+    if (says) out.push(m[1] === "browser-complete" ? `Done in the browser: ${says}` : says);
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/**
  * What a person said, out of what Codex's app puts around it: the files they added and the page in its browser come first, then "## My
  * request for Codex:" and their words; an answer to one of its questions stands in a wrapper of its own. Anything else comes back as it is.
  */

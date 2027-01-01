@@ -53,6 +53,7 @@ const SECTIONS = [
     items: [
       { name: "Told at the start", date: "1 Jan", what: "A new session in Codex, Gemini CLI or ZCode gets a short text on what earlier sessions did in that project, whichever program they ran in. Claude Code's sessions have had this since rule 139." },
       { name: "Your switch", date: "1 Jan", what: "Off until you press it: Fleet → Session notes. It puts one line into each program's own settings file on every machine of the network, and takes it out again when you switch it off. Your own entries there stay as they are." },
+      { name: "Repaired: Codex's own marks", date: "1 Jan", what: "Codex's app writes lines such as ::browser-complete{title=…} for its own cards, and Daedalus showed them as they are. They now read “Done in the browser: …”, and ones that say nothing to a person are left out. A step in which it looks at a picture says so." },
       { name: "Codex asks you first", date: "1 Jan", what: "Codex runs a new hook only after you have approved it, once on each machine. Daedalus never does that for you; Settings → Left to set up names the machines where it waits." },
     ],
   },

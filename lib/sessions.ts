@@ -19,7 +19,7 @@ import {
   type TitleSource,
 } from "./projectNames";
 import { codexHead, codexOpen, isStepResult, overCodex, readCodexText } from "./codexFile";
-import { CODEX_ASKS, codexSaid, directStatus, type DirectSession, type DirectTurn } from "./directRules";
+import { CODEX_ASKS, codexSaid, codexWrote, directStatus, type DirectSession, type DirectTurn } from "./directRules";
 import { isProjectDirOf, livesIn } from "./folderRules";
 import { geminiFiles, readGemini } from "./geminiChats";
 import { launchSurface } from "./launchSurface";
@@ -595,7 +595,7 @@ function codexSum(s: CodexSums, line: string): void {
       if (!s.openTurn) s.began = ts;
     }
   } else if (o.type === "response_item" && p.type === "message" && p.role === "assistant") {
-    const t = textOf(p.content).trim();
+    const t = codexWrote(textOf(p.content).trim());
     if (t) s.said = t.slice(-MOST_SAID);
   } else if (o.type === "response_item" && /call$/.test(String(p.type))) {
     // shell / patch tool calls: arguments (function_call) or input (custom_tool_call)
@@ -614,7 +614,7 @@ function codexSum(s: CodexSums, line: string): void {
     }
     if (p.type === "task_complete" || p.type === "turn_aborted") {
       const wrong = (p.error as { message?: unknown } | undefined)?.message;
-      const text = typeof p.last_agent_message === "string" && p.last_agent_message.trim() ? p.last_agent_message.trim().slice(-MOST_SAID) : s.said;
+      const text = typeof p.last_agent_message === "string" && p.last_agent_message.trim() ? codexWrote(p.last_agent_message.trim()).slice(-MOST_SAID) || s.said : s.said;
       const stopped = p.type === "turn_aborted" || typeof wrong === "string";
       s.last = { at: ts, ...(s.began ? { began: s.began } : {}), text: typeof wrong === "string" ? wrong.slice(0, 2_000) : stopped ? "" : text, calls: s.calls, ...(stopped ? { stopped: true as const } : {}) };
       s.openTurn = false;

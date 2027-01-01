@@ -137,6 +137,13 @@ await t("a step of Codex's in words: it stands inside a small program", () => {
   assert.equal(w("await eval(load(\"sh\"))(`Set-Location edit; npm run build`)"), "Running npm run build");
   assert.equal(stepWords("shell_command", { command: "(Get-Content beds.md | Measure-Object).Count" }), "Running Get-Content beds.md | Measure-Object");
   assert.equal(w('await eval(load("listen"))("bell.wav",3)'), "Running its own “listen”");
+  assert.equal(w("await eval(load('im'))('beds.jpg','hens.jpg')"), "Looking at beds.jpg");
+  assert.equal(w("await eval(load('im'))(1,2)"), "Looking at a picture");
+  assert.equal(w('await eval(load("py"))(`print(1)`)'), "Running a small Python program");
+  assert.equal(w('await eval(load("write"))("C:/work/beds.md",`# Beds`)'), "Writing beds.md");
+  assert.equal(w('await eval(load("write"))(`# Beds`)'), "Writing a file");
+  assert.equal(w("await eval(load('progress2'))()"), "Looking how far it is");
+  assert.equal(w("await eval(load('check'))(0,1)"), "Checking its work");
   assert.equal(w('await tools.mcp__node_repl__js({title:"Open the shop page",code:"…"})'), "Open the shop page");
   assert.equal(w('const p = "*** Begin Patch\\n*** Update File: src/till.ts\\n@@"; await tools.apply_patch(p)'), "Changing files");
   assert.equal(w('await tools.apply_patch("*** Begin Patch\\n*** Update File: src/till.ts\\n@@\\n*** Add File: src/bell.ts\\n+x")'), "Changing till.ts and 1 more");
@@ -161,6 +168,14 @@ await t("what a person said, out of what Codex's app puts around it", () => {
   assert.equal(R.codexSaid("# In app browser:\n- The user has 1 tab.\n- Current URL: https://garden.example/\n\n## My request for Codex:\ntry again"), "try again");
   assert.equal(R.codexSaid('<send_user_message_question_reply>\n[{"questionItemId":"a","question":"Which bed?","answer":"The long one"}]\n</send_user_message_question_reply>\n').trim(), "The long one");
   for (const same of ["## My request:\nas a heading of their own", "# In app browser:\nno words of theirs", "<send_user_message_question_reply>no list</send_user_message_question_reply>", "Plant the beans"]) assert.equal(R.codexSaid(same), same);
+});
+await t("what Codex wrote, without the marks its app turns into cards", () => {
+  assert.equal(R.codexWrote('::browser-complete{title="Sent the \\"Beds\\" form"}'), 'Done in the browser: Sent the "Beds" form');
+  assert.equal(R.codexWrote('The beds are in.\n\n::git-stage{cwd="C:/work/garden"}\n::git-create-pr{cwd="C:/work/garden" url="https://garden.example/pull/3" isDraft=false}'), "The beds are in.\n\nhttps://garden.example/pull/3");
+  assert.equal(R.codexWrote('::code-comment{title="Too deep" body="Ten centimetres is enough." file="beds.md" start=4}'), "Too deep: Ten centimetres is enough.");
+  assert.equal(R.codexWrote('::git-commit{cwd="C:/work/garden"}'), "");
+  for (const same of ["Plant the beans", "std::vector<int>{1}", "```\n::note{title=\"kept\"}\n```", 'In the text ::note{title="x"} stays']) assert.equal(R.codexWrote(same), same);
+  const long = `::note{${'a="b" '.repeat(20_000)}}`; const t0 = Date.now(); R.codexWrote(long); assert.ok(Date.now() - t0 < 500, "quick on a long line");
 });
 await t("the files a step changed, for the session's note", () => {
   assert.deepEqual(R.filesChanged("apply_patch", "*** Begin Patch\n*** Update File: src/a.ts\n*** Delete File: old.ts\n*** Add File: b.md\n"), ["src/a.ts", "b.md"]);

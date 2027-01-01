@@ -6055,6 +6055,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       closed goes on the ordinary way. Gemini CLI and ZCode read no messages: `answers: false` in lib/sessionTools.ts, `onlyFollowed()` is the refusal, `START_TOOL_IDS` are the tools work can be started in, and their
       questions carry `onlyThere` (answered at that machine; the card has no box).
     - Codex writes its steps as small programs: `inCode` in lib/stepWords.ts reads the step out of them. What a person said is `codexSaid`: the app puts files and browser pages before "## My request for Codex:".
+      What Codex wrote is `codexWrote`: lines its app turns into cards (`::browser-complete{title="…"}`, `::git-commit{…}`) say their title, or are left out. Every reader of its replies goes through it.
     - The shared memory gets them by the ordinary way: `turnsOf` (lib/sessionDigest.ts) and `scanDirect` (lib/sessionIndex.ts) feed the session notes, `textsOfDirect` the search.
     - Chats on a website or a phone are on no machine: only ChatGPT's and Claude's come in, by their export (/import). The Sessions page says so under "What is followed".
     Test: scripts/test-direct-sessions.mjs.
