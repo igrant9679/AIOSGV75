@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "31 December 2026",
-  version: "6.37",
+  version: "6.38",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "The Email page on a phone (31 Dec)",
+    intro: "On a phone, **Email → Today** was several screens of buttons: three to six under every email. What waited for your Yes stood below what didn't (rule 335). Built and tested on 31 December, not released yet.",
+    items: [
+      { name: "One or two buttons, the rest behind more", date: "31 Dec", what: "An important email shows **Done**, a question shows **Yes** and **No**, an invite shows **Accept** and **Decline**. **more** opens the others: Always, Never, Another folder…, Make a rule, Add to LevelUp, Tell me next time, Dismiss." },
+      { name: "What needs you comes first", date: "31 Dec", what: "Important mail, invites and **Waiting for your OK** stand at the top. Then what may need a look, what was asked of you, what is due, what is over and what was paid. A list with nothing in it isn't shown, and the last report is folded." },
+      { name: "Days in words", date: "31 Dec", what: "\"by 2027-01-04\" is now \"by Mon, Jan 4\", and a payment you have scheduled says \"goes out by itself Mon, Jan 4\"." },
+      { name: "Messages that aren't cut off", date: "31 Dec", what: "When a mail server or an antivirus got in the way, the message under the folder list ended in the middle of a sentence. It is shown whole now." },
+    ],
+  },
   {
     title: "Alerts that are over leave by themselves (31 Dec)",
     intro: "Five of the 19 cards in your Inbox were emails of one monitoring service: two for each time a website was down, because it writes again when the website is back. Both waited for a Done (rule 334). Built and tested on 31 December, not released yet.",
@@ -2145,6 +2155,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "31 Dec 2026", change: "6.38: on the Email page each email shows one or two buttons and the rest behind more; what waits for a Yes stands near the top (rule 335)." },
   { date: "31 Dec 2026", change: "6.37: an alert that a later email calls solved leaves the Inbox by itself; several emails about one matter are one card that says what they say (rule 334)." },
   { date: "31 Dec 2026", change: "6.36: Work opens with its tasks and folds its settings below them; shorter Flow and Sessions; a bill's card names the right day; the waiting list was checked against the machines (rule 333)." },
   { date: "31 Dec 2026", change: "6.35: a machine short of memory names the projects' test servers that hold it, tells the session, and offers to stop them (rule 332)." },

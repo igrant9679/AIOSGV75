@@ -10,9 +10,12 @@ import FolderPicker, { useMailFolders, type FolderLists } from "./FolderPicker";
 import MailRulesTab, { type RuleRun, type RuleSeed } from "./MailRulesTab";
 import type { SuggestView } from "./MailSuggestions";
 import { howMany } from "@/lib/mailHabitRules";
+import { payDay, shortDay } from "@/lib/spendRules";
 import { MailLooks, MailMended, MailOver, MailPending, MailTrials, MailTroubles, addr, type Look, type Mended, type MailTroubleRow, type OverRow, type Pending } from "./MailToday";
+import MailRow, { FirstFew } from "./MailRow";
 import { SmallButton } from "./SessionPanel";
 import Choices from "../ui/Choices";
+import Nothing from "../ui/Nothing";
 
 type Policy = "auto" | "ask" | "off";
 type Account = { id: string; label: string; provider: "gmail" | "icloud" | "microsoft"; address: string; enabled: boolean; lastRun?: number; lastError?: string; signedIn: boolean; trial?: boolean; calendar?: boolean; behind?: boolean };
@@ -231,142 +234,160 @@ export default function MailSection() {
               setTab("activity");
             }}
           />
-          <div className="panel flex flex-col p-0" style={v?.important?.length ? { borderColor: "var(--ac-rose)" } : undefined}>
+          {!!v.important?.length && (
+          <div className="panel flex flex-col p-0" style={{ borderColor: "var(--ac-rose)" }}>
             <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
-              <p className="min-w-0 flex-1 basis-64 text-sm font-semibold text-ink">Important</p>
-              {(v?.important?.length ?? 0) > 2 && (
+              <p className="min-w-0 flex-1 basis-40 text-sm font-semibold text-ink">Important</p>
+              {v.important.length > 2 && (
                 <SmallButton disabled={busy === "iall"} onClick={() => void run("iall", { action: "important", id: v!.important![0].id, ids: v!.important!.flatMap((x) => x.ids ?? [x.id]), status: "done" }, () => "All off the list. The emails stay where they are.")}>
                   {`Done with all ${v!.important!.length}`}
                 </SmallButton>
               )}
             </div>
-            {!v?.important?.length ? (
-              <p className="px-4 py-3 text-[13px] text-ink-faint">Nothing important is open. Important mail stays in your inbox (unless a rule of yours files it) and you&apos;re told on your phone and Telegram{s && !s.alerts ? " (alerts are off in Settings)" : ""}.</p>
-            ) : (
-              v.important.map((x) => (
-                <div key={x.id} className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 last:border-b-0">
-                  <div className="min-w-0 flex-1 basis-64">
+            <FirstFew
+              list={v.important}
+              first={8}
+              row={(x) => (
+                <MailRow
+                  key={x.id}
+                  meta={`${when(x.at)} · ${addr(x.from)} · ${name(x.account)}${x.levelup ? " · in LevelUp" : ""}`}
+                  main={<SmallButton disabled={busy === `i${x.id}`} onClick={() => void run(`i${x.id}`, { action: "important", id: x.id, ids: x.ids, status: "done" }, () => "Marked done.")}>Done</SmallButton>}
+                  rest={
+                    <>
+                      {lu && !x.levelup && (
+                        <SmallButton disabled={busy === `lui${x.id}`} onClick={() => void run(`lui${x.id}`, { action: "to-levelup", what: x.ask ? "followup" : "important", id: x.ask?.id ?? x.id }, (j) => String(j.said ?? "Added to LevelUp."))}>
+                          Add to LevelUp
+                        </SmallButton>
+                      )}
+                      <SmallButton title="Make a rule by sender, subject, recipient or words" onClick={() => makeRule(x.from, x.subject)}>Make a rule</SmallButton>
+                      <SmallButton onClick={() => void run(`ix${x.id}`, { action: "important", id: x.id, ids: x.ids, status: "dismissed" }, () => "Dismissed.")}>Dismiss</SmallButton>
+                    </>
+                  }
+                >
                     <p className="text-[13px] text-ink">
                       <b>{x.subject || "(no subject)"}</b>
                       {x.says ? ` · ${x.says}` : x.why && !x.went ? ` · ${x.why}` : ""}
                       {x.vip && <span className="ml-2 rounded border border-line px-1.5 py-0.5 text-[11px] text-ink-faint">always important</span>}
                     </p>
-                    {x.ask && <p className="text-[13px] text-ink"><span className="text-ink-faint">Asked of you: </span>{x.ask.text}{x.ask.by ? ` · by ${x.ask.by}` : ""}</p>}
-                    <p className="truncate font-mono text-[11px] text-ink-faint">
-                      {when(x.at)} · {addr(x.from)} · {name(x.account)}
-                    </p>
+                    {x.ask && <p className="text-[13px] text-ink"><span className="text-ink-faint">Asked of you: </span>{x.ask.text}{x.ask.by ? ` · by ${shortDay(x.ask.by)}` : ""}</p>}
                     {(x.went || (x.says && x.why) || (x.ids?.length ?? 1) > 1) && (
                       <p className="text-[12px] text-ink-faint">{[x.went ? `in ${x.went}${x.why.startsWith("your rule: ") ? ` by ${x.why}` : ""}` : x.says ? x.why : "", (x.ids?.length ?? 1) > 1 ? `with ${x.ids!.length - 1} earlier about the same, since ${when(x.first ?? x.at)}` : ""].filter(Boolean).join(" · ")}</p>
                     )}
-                  </div>
-                  <SmallButton onClick={() => void run(`i${x.id}`, { action: "important", id: x.id, ids: x.ids, status: "done" }, () => "Marked done.")}>Done</SmallButton>
-                  {lu && !x.levelup && (
-                    <SmallButton disabled={busy === `lui${x.id}`} onClick={() => void run(`lui${x.id}`, { action: "to-levelup", what: x.ask ? "followup" : "important", id: x.ask?.id ?? x.id }, (j) => String(j.said ?? "Added to LevelUp."))}>
-                      Add to LevelUp
-                    </SmallButton>
-                  )}
-                  {x.levelup && <span className="text-[11px] text-ink-faint">in LevelUp</span>}
-                  <SmallButton title="Make a rule by sender, subject, recipient or words" onClick={() => makeRule(x.from, x.subject)}>Make a rule</SmallButton>
-                  <SmallButton onClick={() => void run(`ix${x.id}`, { action: "important", id: x.id, ids: x.ids, status: "dismissed" }, () => "Dismissed.")}>Dismiss</SmallButton>
-                </div>
-              ))
-            )}
+                </MailRow>
+              )}
+            />
           </div>
-          <MailLooks list={v?.looks ?? []} busy={busy} run={run} name={name} makeRule={makeRule} />
-          <MailOver list={v?.over ?? []} busy={busy} run={run} name={name} />
-          {(!!v?.invites?.length || !!v?.answeredInvites?.length) && (
-            <div className="panel flex flex-col p-0" style={v?.invites?.length ? { borderColor: "var(--page-accent, var(--ac-cyan))" } : undefined}>
+          )}
+          {!!v?.invites?.length && (
+            <div className="panel flex flex-col p-0" style={{ borderColor: "var(--page-accent, var(--ac-cyan))" }}>
               <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Meeting invites</p>
-              {(v?.invites ?? []).map((x) => (
-                <div key={x.id} className="flex flex-col gap-1.5 border-b border-line px-4 py-2.5 last:border-b-0">
+              {v.invites.map((x) => (
+                <MailRow
+                  key={x.id}
+                  meta={`from ${x.organizer?.name || x.organizer?.email || addr(x.from)} · ${name(x.account)}${x.levelup ? " · on your LevelUp calendar" : ""}`}
+                  main={
+                    <>
+                      <SmallButton disabled={!!busy} title={lu ? "Accept, and put it on your LevelUp calendar" : undefined} onClick={() => void run(`ia${x.id}`, { action: "invite", id: x.id, answer: "accept", levelup: true }, (j) => String(j.said ?? "Accepted."))}>
+                        Accept
+                      </SmallButton>
+                      <SmallButton disabled={!!busy} onClick={() => confirm(`Decline "${x.title}"? The organizer is told.`) && void run(`id${x.id}`, { action: "invite", id: x.id, answer: "decline" }, (j) => String(j.said ?? "Declined."))}>
+                        Decline
+                      </SmallButton>
+                    </>
+                  }
+                  rest={
+                    <>
+                      {lu && (
+                        <SmallButton disabled={!!busy} onClick={() => void run(`ia${x.id}`, { action: "invite", id: x.id, answer: "accept", levelup: false }, (j) => String(j.said ?? "Accepted."))}>
+                          Accept only
+                        </SmallButton>
+                      )}
+                      {lu && !x.levelup && (
+                        <SmallButton disabled={!!busy} onClick={() => void run(`il${x.id}`, { action: "invite", id: x.id, answer: "levelup" }, (j) => String(j.said ?? "Added to LevelUp."))}>
+                          Only add to LevelUp
+                        </SmallButton>
+                      )}
+                      <SmallButton disabled={!!busy} title="It leaves this list; nobody is told" onClick={() => void run(`ix${x.id}`, { action: "invite", id: x.id, answer: "dismiss" }, () => "Dismissed: nobody is told.")}>
+                        Dismiss
+                      </SmallButton>
+                    </>
+                  }
+                >
                   <p className="text-[13px] text-ink">
                     <b>{x.title || x.subject || "(no title)"}</b> · {x.when}
                     {x.location ? ` · ${x.location}` : ""}
                   </p>
-                  <p className="truncate font-mono text-[11px] text-ink-faint">
-                    from {x.organizer?.name || x.organizer?.email || addr(x.from)} · {name(x.account)}
-                    {x.levelup ? " · on your LevelUp calendar" : ""}
-                  </p>
                   {x.unknownZone && <p className="text-[12px]" style={{ color: "var(--ac-amber)" }}>{`Its time zone (${x.unknownZone}) wasn't recognised, so the time is read as UTC: check it before you accept.`}</p>}
                   {x.error && <p className="text-[12px]" style={{ color: "var(--ac-rose)" }}>{x.error}</p>}
-                  <div className="flex flex-wrap gap-2">
-                    <SmallButton disabled={!!busy} onClick={() => void run(`ia${x.id}`, { action: "invite", id: x.id, answer: "accept", levelup: true }, (j) => String(j.said ?? "Accepted."))}>
-                      {lu ? "Accept + add to LevelUp" : "Accept"}
-                    </SmallButton>
-                    {lu && (
-                      <SmallButton disabled={!!busy} onClick={() => void run(`ia${x.id}`, { action: "invite", id: x.id, answer: "accept", levelup: false }, (j) => String(j.said ?? "Accepted."))}>
-                        Accept only
-                      </SmallButton>
-                    )}
-                    <SmallButton disabled={!!busy} onClick={() => confirm(`Decline "${x.title}"? The organizer is told.`) && void run(`id${x.id}`, { action: "invite", id: x.id, answer: "decline" }, (j) => String(j.said ?? "Declined."))}>
-                      Decline
-                    </SmallButton>
-                    {lu && !x.levelup && (
-                      <SmallButton disabled={!!busy} onClick={() => void run(`il${x.id}`, { action: "invite", id: x.id, answer: "levelup" }, (j) => String(j.said ?? "Added to LevelUp."))}>
-                        Only add to LevelUp
-                      </SmallButton>
-                    )}
-                    <SmallButton disabled={!!busy} onClick={() => void run(`ix${x.id}`, { action: "invite", id: x.id, answer: "dismiss" }, () => "Dismissed: nobody is told.")}>
-                      Dismiss
-                    </SmallButton>
-                  </div>
-                </div>
+                </MailRow>
               ))}
-              {!v?.invites?.length && <p className="px-4 py-3 text-[13px] text-ink-faint">No invites to answer.</p>}
-              {!!v?.answeredInvites?.length && (
-                <p className="border-t border-line px-4 py-2 text-[12px] text-ink-faint">
-                  Answered lately: {v.answeredInvites.slice(0, 5).map((a) => `${a.title} (${a.status}${a.how ? `, ${a.how}` : ""}${a.levelup ? ", in LevelUp" : ""})`).join(" · ")}
-                </p>
-              )}
-              <p className="border-t border-line px-4 py-2 text-[12px] text-ink-faint">Accept and Decline send your answer to the organizer, only when you press them. Dismiss tells nobody.</p>
+              <p className="border-t border-line px-4 py-2 text-[12px] text-ink-faint">Accept and Decline send your answer to the organizer, only when you press them.{lu ? " Accept also puts it on your LevelUp calendar." : ""} Dismiss tells nobody.</p>
             </div>
           )}
           <MailTrials list={(v?.accounts ?? []).filter((a) => a.trial)} busy={busy} run={run} />
           <MailPending list={v?.pending ?? []} busy={busy} run={run} name={name} makeRule={makeRule} post={post} reload={load} say={setMsg} otherFolder={v?.otherFolder} />
-          {(["due", "asked", "paid"] as const).map((k) => {
+          <MailLooks list={v?.looks ?? []} busy={busy} run={run} name={name} makeRule={makeRule} />
+          {(["asked", "due", "over", "paid"] as const).map((k) => {
+            if (k === "over") return <MailOver key={k} list={v?.over ?? []} busy={busy} run={run} name={name} />;
             const list = (v?.followups ?? []).filter((f) => f.kind === k);
+            if (!list.length) return null;
             return (
               <div key={k} className="panel flex flex-col p-0">
                 <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">{k === "due" ? "Due" : k === "asked" ? "Asked of you" : "Paid"}</p>
-                {!list.length ? (
-                  <p className="px-4 py-3 text-[13px] text-ink-faint">Nothing open.</p>
-                ) : (
-                  list.slice(0, 40).map((f) => (
-                    <div key={f.id} className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 last:border-b-0">
-                      <div className="min-w-0 flex-1 basis-64">
+                <FirstFew
+                  list={list.slice(0, 40)}
+                  first={k === "paid" ? 3 : 8}
+                  row={(f) => (
+                    <MailRow
+                      key={f.id}
+                      meta={`${when(f.at)} · ${addr(f.from)} · ${f.subject}${f.levelup ? " · reminder in LevelUp" : ""}`}
+                      main={<SmallButton disabled={busy === `f${f.id}`} onClick={() => void run(`f${f.id}`, { action: "followup", id: f.id, status: "done" }, () => "Marked done.")}>Done</SmallButton>}
+                      rest={
+                        <>
+                          {lu && !f.levelup && k !== "paid" && (
+                            <SmallButton disabled={busy === `luf${f.id}`} onClick={() => void run(`luf${f.id}`, { action: "to-levelup", what: "followup", id: f.id }, (j) => String(j.said ?? "Added to LevelUp."))}>
+                              Add to LevelUp
+                            </SmallButton>
+                          )}
+                          <SmallButton title="Make a rule by sender, subject, recipient or words" onClick={() => makeRule(f.from, f.subject)}>Make a rule</SmallButton>
+                          <SmallButton onClick={() => void run(`x${f.id}`, { action: "followup", id: f.id, status: "dismissed" }, () => "Dismissed.")}>Dismiss</SmallButton>
+                        </>
+                      }
+                    >
                         <p className="text-[13px] text-ink">
                           {f.text}
                           {f.amount ? ` · ${f.amount}` : ""}
-                          {f.by ? ` · by ${f.by}` : ""}
+                          {k === "due" ? (payDay(f) ? ` · ${payDay(f)}` : "") : f.by ? ` · by ${shortDay(f.by)}` : ""}
                           {f.repeats ? ` · ${f.repeats}` : ""}
-                          {f.autopay ? " · charged automatically" : ""}
                           {f.stranger && <span className="ml-2 rounded border border-line px-1.5 py-0.5 text-[11px] text-ink-faint" title="You haven't written to this sender, so it isn't on the Board or in the morning report.">new sender</span>}
                         </p>
-                        <p className="truncate font-mono text-[11px] text-ink-faint">
-                          {when(f.at)} · {addr(f.from)} · {f.subject}
-                          {f.levelup ? " · reminder in LevelUp" : ""}
-                        </p>
                         {f.levelupError && !f.levelup && <p className="text-[11px]" style={{ color: "var(--ac-amber)" }}>{`LevelUp: ${f.levelupError}`}</p>}
-                      </div>
-                      <SmallButton onClick={() => void run(`f${f.id}`, { action: "followup", id: f.id, status: "done" }, () => "Marked done.")}>Done</SmallButton>
-                      {lu && !f.levelup && k !== "paid" && (
-                        <SmallButton disabled={busy === `luf${f.id}`} onClick={() => void run(`luf${f.id}`, { action: "to-levelup", what: "followup", id: f.id }, (j) => String(j.said ?? "Added to LevelUp."))}>
-                          Add to LevelUp
-                        </SmallButton>
-                      )}
-                      <SmallButton title="Make a rule by sender, subject, recipient or words" onClick={() => makeRule(f.from, f.subject)}>Make a rule</SmallButton>
-                      <SmallButton onClick={() => void run(`x${f.id}`, { action: "followup", id: f.id, status: "dismissed" }, () => "Dismissed.")}>Dismiss</SmallButton>
-                    </div>
-                  ))
-                )}
+                    </MailRow>
+                  )}
+                />
               </div>
             );
           })}
-          {!!v?.reports?.length && (
-            <div className="panel flex flex-col gap-2 p-4">
-              <p className="text-sm font-semibold text-ink">Last report · {when(v.reports[0].at)}</p>
-              <pre className="whitespace-pre-wrap font-sans text-[13px] text-ink-dim">{v.reports[0].text}</pre>
+          {!v.important?.length && !v.invites?.length && !v.pending?.length && !v.looks?.length && !v.followups?.length && (
+            <div className="panel p-0">
+              <Nothing of={{ icon: "check", hue: "violet" }} seed="no email waits" className="px-4 py-3 text-[13px] text-ink-faint">{v.accounts?.length ? "Nothing in your mail waits for you." : "No mailbox is connected yet. Add one under Mailboxes & settings."}</Nothing>
             </div>
+          )}
+          {!!v.reports?.length && (
+            <details className="panel px-4 py-2.5">
+              <summary className="cursor-pointer text-sm font-semibold text-ink">Last report · {when(v.reports[0].at)}</summary>
+              <pre className="whitespace-pre-wrap pt-2 font-sans text-[13px] text-ink-dim">{v.reports[0].text}</pre>
+            </details>
+          )}
+          {(v.answeredInvites?.length || s?.alerts === false) && (
+            <p className="px-1 text-[12px] text-ink-faint [overflow-wrap:anywhere]">
+              {[
+                v.answeredInvites?.length ? `Invites answered lately: ${v.answeredInvites.slice(0, 5).map((a) => `${a.title} (${a.status}${a.how ? `, ${a.how}` : ""}${a.levelup ? ", in LevelUp" : ""})`).join(" · ")}.` : "",
+                s?.alerts === false ? "Your phone isn't told of important mail: alerts are off under Mailboxes & settings." : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            </p>
           )}
         </>
       )}

@@ -1,4 +1,5 @@
 import { counted } from "./countWords";
+import { clip } from "./notifyLogRules";
 import { modelFor } from "./aiModels";
 import crypto from "crypto";
 import fsp from "fs/promises";
@@ -1240,7 +1241,7 @@ export async function tryRule(input: unknown, days?: number): Promise<RuleTry> {
         out.items.push({ at: m.date, account: a.id, from: m.from, subject: m.subject.slice(0, 200), ...(first ? { takenBy: ruleLabel(first) } : {}), ...(kept ? { kept } : {}) });
       }
     } catch (e) {
-      out.errors.push(`${a.label}: ${(e as Error).message}`.slice(0, 300));
+      out.errors.push(clip(`${a.label}: ${(e as Error).message}`, 400));
     } finally {
       await conn?.close().catch(() => {});
     }
@@ -1302,7 +1303,7 @@ export async function runRule(id: string, days?: number): Promise<string> {
           const failed = st.activity.filter((x) => x.kind === "failed").length - failedBefore;
           if (failed > 0) errors.push(`${a.label}: ${failed} couldn't be done (see What it did)`);
         } catch (e) {
-          errors.push(`${a.label}: ${(e as Error).message}`.slice(0, 200));
+          errors.push(clip(`${a.label}: ${(e as Error).message}`, 400));
         } finally {
           await saveState(st).catch(() => {});
           await conn?.close().catch(() => {});
@@ -1395,7 +1396,7 @@ export async function mailFolders(fresh = false): Promise<{ folders: string[]; e
         try {
           l ??= await readFolderList(a);
         } catch (e) {
-          errors.push(`${a.label}: ${(e as Error).message}`.slice(0, 200));
+          errors.push(clip(`${a.label}: ${(e as Error).message}`, 400));
           l = had;
           if (!l) return null;
         }

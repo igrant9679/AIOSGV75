@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { groupPending, type PendingGroup } from "@/lib/mailRules";
 import { spanWords } from "@/lib/mailMatterRules";
-import Nothing from "../ui/Nothing";
 import FolderPicker, { useMailFolders, type FolderLists } from "./FolderPicker";
+import MailRow, { FirstFew } from "./MailRow";
 import { SmallButton } from "./SessionPanel";
 
 /** The Email page's Today lists of rule 244: mailboxes that aren't read, mail that may need a look, questions in groups. */
@@ -110,33 +110,37 @@ export function MailLooks({ list, busy, run, name, makeRule }: Common & { list: 
           </SmallButton>
         )}
       </div>
-      {list.map((x) => (
-        <div key={x.id} className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 last:border-b-0">
-          <div className="min-w-0 flex-1 basis-64">
+      <FirstFew
+        list={list}
+        first={6}
+        row={(x) => (
+          <MailRow
+            key={x.id}
+            meta={`${when(x.at)} · ${addr(x.from)} · ${name(x.account)}`}
+            main={<SmallButton disabled={busy === `l${x.id}`} onClick={() => void run(`l${x.id}`, { action: "look-done", ids: [x.id] }, said)}>Done</SmallButton>}
+            rest={
+              <>
+                {x.kind === "failed" && named(x.from) && (
+                  <SmallButton disabled={busy === `lt${x.id}`} title={`Phone and Telegram, as soon as ${addr(x.from)} reports a failure again`} onClick={() => void run(`lt${x.id}`, { action: "look-tell", id: x.id }, said)}>
+                    Tell me next time
+                  </SmallButton>
+                )}
+                <SmallButton title="Make a rule by sender, subject, recipient or words" onClick={() => makeRule(x.from, x.subject)}>
+                  Make a rule
+                </SmallButton>
+              </>
+            }
+          >
             <p className="text-[13px] text-ink">
               <span className="mr-2 rounded border border-line px-1.5 py-0.5 text-[11px]" style={{ color: LOOK[x.kind].color ?? "var(--color-ink-faint)" }}>{LOOK[x.kind].label}</span>
               <b>{x.subject || "(no subject)"}</b>
               {x.why ? ` · ${x.why}` : ""}
             </p>
-            <p className="truncate font-mono text-[11px] text-ink-faint">
-              {when(x.at)} · {addr(x.from)} · {name(x.account)}
-            </p>
             {x.kind === "unknown" && <p className="text-[12px] text-ink-faint">It says it is important, but you have never written to this sender: check the address before you act on it.</p>}
             {x.kind === "unsorted" && !x.why && <p className="text-[12px] text-ink-faint">Claude gave no answer for this one, so it stayed where it is.</p>}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <SmallButton disabled={busy === `l${x.id}`} onClick={() => void run(`l${x.id}`, { action: "look-done", ids: [x.id] }, said)}>Done</SmallButton>
-            {x.kind === "failed" && named(x.from) && (
-              <SmallButton disabled={busy === `lt${x.id}`} title={`Phone and Telegram, as soon as ${addr(x.from)} reports a failure again`} onClick={() => void run(`lt${x.id}`, { action: "look-tell", id: x.id }, said)}>
-                Tell me next time
-              </SmallButton>
-            )}
-            <SmallButton title="Make a rule by sender, subject, recipient or words" onClick={() => makeRule(x.from, x.subject)}>
-              Make a rule
-            </SmallButton>
-          </div>
-        </div>
-      ))}
+          </MailRow>
+        )}
+      />
       <p className="border-t border-line px-4 py-2 text-[12px] text-ink-faint">These stay in your inbox and never ring. An email you move or delete leaves this list by itself.</p>
     </div>
   );
@@ -145,37 +149,34 @@ export function MailLooks({ list, busy, run, name, makeRule }: Common & { list: 
 export type OverRow = { id: string; at: number; account: string; from: string; subject: string; overAt: number; says: string };
 /** Rule 334: what a later email settled. Nothing to do here; each leaves after three days. */
 export function MailOver({ list, busy, run, name }: Omit<Common, "makeRule"> & { list: OverRow[] }) {
-  const [all, setAll] = useState(false);
   if (!list.length) return null;
-  const shown = all ? list : list.slice(0, 3);
   return (
     <div className="panel flex flex-col p-0">
       <div className="border-b border-line px-4 py-2.5">
         <p className="text-sm font-semibold text-ink">Over by itself</p>
         <p className="text-[12px] text-ink-faint">A later email said so, so these left your lists. Each goes from here after three days.</p>
       </div>
-      {shown.map((x) => (
-        <div key={x.id} className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5 last:border-b-0">
-          <div className="min-w-0 flex-1 basis-64">
+      <FirstFew
+        list={list}
+        first={3}
+        row={(x) => (
+          <MailRow
+            key={x.id}
+            meta={`${when(x.overAt)}, after ${spanWords(x.overAt - x.at)} · ${addr(x.from)} · ${name(x.account)}`}
+            main={
+              <SmallButton disabled={busy === `no${x.id}`} title="Back on its list, until you press Done" onClick={() => void run(`no${x.id}`, { action: "not-over", id: x.id }, said)}>
+                Open it again
+              </SmallButton>
+            }
+          >
             <p className="text-[13px] text-ink-dim">
               <span aria-hidden="true" style={{ color: "var(--ac-lime)" }}>✓ </span>
               <b className="text-ink">{x.subject || "(no subject)"}</b>
               {x.says ? ` · ${x.says}` : ""}
             </p>
-            <p className="truncate font-mono text-[11px] text-ink-faint">
-              {`${when(x.overAt)}, after ${spanWords(x.overAt - x.at)} · ${addr(x.from)} · ${name(x.account)}`}
-            </p>
-          </div>
-          <SmallButton disabled={busy === `no${x.id}`} title="Back on its list, until you press Done" onClick={() => void run(`no${x.id}`, { action: "not-over", id: x.id }, said)}>
-            Open it again
-          </SmallButton>
-        </div>
-      ))}
-      {list.length > 3 && (
-        <button type="button" className="px-4 py-2 text-left text-[12px] text-ink-faint underline" onClick={() => setAll(!all)}>
-          {all ? "Show fewer" : `Show the other ${list.length - 3}`}
-        </button>
-      )}
+          </MailRow>
+        )}
+      />
     </div>
   );
 }
@@ -230,30 +231,28 @@ export function MailPending({ list, busy, run, name, makeRule, post, reload, say
       reload();
     }
   };
+  if (!list.length) return null;
   const working = (key: string) => (doing?.startsWith(`${key}|`) ? doing.slice(key.length + 1) : null);
 
   const one = (p: Pending) => (
-    <div key={p.id} className="border-b border-line last:border-b-0">
-      <div className="flex flex-wrap items-center gap-2 px-4 py-2.5">
-        <div className="min-w-0 flex-1 basis-64">
-          <p className="truncate text-[13px] text-ink">
-            <b>{what(p.action)}</b> · {p.subject || "(no subject)"}
-          </p>
-          <p className="truncate font-mono text-[11px] text-ink-faint">
-            {addr(p.from)} · {name(p.account)} · {p.action.why}
-            {p.trial ? " · trial: it would have done this by itself" : ""}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+    <MailRow
+      key={p.id}
+      meta={`${addr(p.from)} · ${name(p.account)} · ${p.action.why}${p.trial ? " · trial: it would have done this by itself" : ""}`}
+      main={
+        <>
           <SmallButton disabled={busy === p.id} title="Do it for this email only" onClick={() => void run(p.id, { action: "decide", id: p.id, yes: true }, said)}>
             Yes
           </SmallButton>
+          <SmallButton disabled={busy === `n${p.id}`} onClick={() => void run(`n${p.id}`, { action: "decide", id: p.id, yes: false }, () => "Left as it is.")}>No</SmallButton>
+        </>
+      }
+      rest={
+        <>
           {named(p.from) && (
             <SmallButton disabled={busy === `a${p.id}`} title={`Do it now, and from now on do the same with mail from ${addr(p.from)} without asking`} onClick={() => void run(`a${p.id}`, { action: "decide", id: p.id, yes: true, remember: "always" }, said)}>
               Always
             </SmallButton>
           )}
-          <SmallButton onClick={() => void run(`n${p.id}`, { action: "decide", id: p.id, yes: false }, () => "Left as it is.")}>No</SmallButton>
           {otherFolder && p.action.kind !== "unsubscribe" && <SmallButton title="Move it to a folder you pick" onClick={() => setMoving(moving === p.id ? null : p.id)}>Another folder…</SmallButton>}
           <SmallButton title="Make a rule by sender, subject, recipient or words" onClick={() => makeRule(p.from, p.subject, p.action.folder)}>
             Make a rule
@@ -263,20 +262,26 @@ export function MailPending({ list, busy, run, name, makeRule, post, reload, say
               Never
             </SmallButton>
           )}
-        </div>
-      </div>
-      {moving === p.id && (
-        <Elsewhere
-          count={1}
-          account={p.account}
-          lists={lists}
-          sender={named(p.from) ? addr(p.from) : undefined}
-          busy={busy === `o${p.id}`}
-          go={(folder, always) => void run(`o${p.id}`, { action: "decide", id: p.id, yes: true, folder, ...(always ? { remember: "always" } : {}) }, (j) => (setMoving(null), said(j)))}
-          close={() => setMoving(null)}
-        />
-      )}
-    </div>
+        </>
+      }
+      below={
+        moving === p.id && (
+          <Elsewhere
+            count={1}
+            account={p.account}
+            lists={lists}
+            sender={named(p.from) ? addr(p.from) : undefined}
+            busy={busy === `o${p.id}`}
+            go={(folder, always) => void run(`o${p.id}`, { action: "decide", id: p.id, yes: true, folder, ...(always ? { remember: "always" } : {}) }, (j) => (setMoving(null), said(j)))}
+            close={() => setMoving(null)}
+          />
+        )
+      }
+    >
+      <p className="line-clamp-2 text-[13px] text-ink">
+        <b>{what(p.action)}</b> · {p.subject || "(no subject)"}
+      </p>
+    </MailRow>
   );
 
   const group = (g: PendingGroup<Pending>) => {
@@ -285,12 +290,12 @@ export function MailPending({ list, busy, run, name, makeRule, post, reload, say
     const now = working(g.key);
     return (
       <div key={g.key} className="border-b border-line last:border-b-0">
-        <div className="flex flex-wrap items-center gap-2 px-4 py-2.5">
-          <div className="min-w-0 flex-1 basis-64">
+        <div className="flex flex-col gap-x-3 gap-y-1.5 px-4 py-2.5 sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1">
             <p className="text-[13px] text-ink">
               <b>{what({ kind: g.kind, folder: g.folder })}</b> · {emails(g.items.length)}
             </p>
-            <p className="truncate font-mono text-[11px] text-ink-faint">
+            <p className={`font-mono text-[11px] leading-4 text-ink-faint [overflow-wrap:anywhere] ${shown ? "" : "line-clamp-2"}`}>
               {name(g.account)} · {senders.slice(0, 3).join(", ")}
               {senders.length > 3 ? ` and ${senders.length - 3} more` : ""}
             </p>
@@ -298,10 +303,9 @@ export function MailPending({ list, busy, run, name, makeRule, post, reload, say
           {now ? (
             <span className="font-mono text-[11px] text-ink-faint">{now}</span>
           ) : (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <SmallButton disabled={!!doing} onClick={() => void answer(g.key, g.items, true)}>{`Yes to all ${g.items.length}`}</SmallButton>
               <SmallButton disabled={!!doing} onClick={() => void answer(g.key, g.items, false)}>No to all</SmallButton>
-              {otherFolder && g.kind !== "unsubscribe" && <SmallButton disabled={!!doing} title="Move them to a folder you pick" onClick={() => setMoving(moving === g.key ? null : g.key)}>Another folder…</SmallButton>}
               <SmallButton
                 onClick={() => {
                   const n = new Set(open);
@@ -312,6 +316,7 @@ export function MailPending({ list, busy, run, name, makeRule, post, reload, say
               >
                 {shown ? "Hide them" : "Show them"}
               </SmallButton>
+              {shown && otherFolder && g.kind !== "unsubscribe" && <SmallButton disabled={!!doing} title="Move them to a folder you pick" onClick={() => setMoving(moving === g.key ? null : g.key)}>Another folder…</SmallButton>}
             </div>
           )}
         </div>
@@ -334,14 +339,8 @@ export function MailPending({ list, busy, run, name, makeRule, post, reload, say
             </SmallButton>
           ))}
       </div>
-      {!list.length ? (
-        <Nothing of={{ icon: "check", hue: "violet" }} seed="no email waits" className="px-4 py-3 text-[13px] text-ink-faint">Nothing waits for you.</Nothing>
-      ) : (
-        <>
-          {groups.map(group)}
-          {single.map(one)}
-        </>
-      )}
+      {groups.map(group)}
+      <FirstFew list={single} first={8} row={one} />
     </div>
   );
 }

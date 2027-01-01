@@ -99,6 +99,14 @@ t("a payment that goes out by itself is no bill to pay (rule 334)", () => {
     assert.match(due({ subject }).text, /is due Monday, January 4\.$/, subject);
   }
 });
+t("a payment's day in a list (rule 335)", () => {
+  assert.equal(R.payDay({ by: "2027-01-04" }), "by Mon, Jan 4");
+  assert.equal(R.payDay({ by: "2027-01-04", autopay: true }), "goes out by itself Mon, Jan 4");
+  assert.equal(R.payDay({ by: "2027-01-04", subject: "Your payment of $40.00 is scheduled" }), "goes out by itself Mon, Jan 4");
+  assert.equal(R.payDay({ autopay: true }), "goes out by itself");
+  assert.equal(R.payDay({ by: "Jan 4" }), "by Jan 4", "no year: the weekday would be a guess");
+  assert.equal(R.payDay({}), "");
+});
 t("monthly total leaves out what's marked to cancel", () => {
   const subs = R.findSubscriptions([pay("Netflix", 30, "$10"), pay("Netflix", 0, "$10"), pay("Spotify", 30, "$5"), pay("Spotify", 0, "$5")]);
   assert.deepEqual(R.subscriptionTotals(subs), { USD: 15 });

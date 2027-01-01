@@ -94,7 +94,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `rollout.ts` + `rolloutRules.ts` (rule 128: Update all as a staged rollout, the biggest machine first),
   `workHoursRules.ts` (in which hours each session was at work, and what the fleet did: days, machines, projects, hours; rule 331; the page part is
   `components/FleetWork.tsx`),
-  `mailMatterRules.ts` (which emails are about one matter, and what settles what; rule 334),
+  components/hub/MailRow.tsx (a row of the Email page; rule 335), `mailMatterRules.ts` (which emails are about one matter, and what settles what; rule 334),
   `mailNameRules.ts` (emails whose sender couldn't be read, and how their rows get it back; rule 330),
   `mailFilterRules.ts` (the owner's own rules for their mail: sender, recipient, subject, words; rule 243; what stays, what is listed and what is told: `mailRules.ts`, rule 244),
   `mailIdeas.ts` + `mailIdeaRules.ts` (what a mail rule could be: whole rules, words for its fields, folders to make; rule 328; the form is
@@ -5903,6 +5903,14 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       `auto` on its flag: no card, no alert, not counted as a bill due.
     - What only a rule of the owner's has told is news: after two days it leaves the Inbox and the brief (`waitingMail`), not the Email page.
     Tests: scripts/test-mail-matter.mjs, scripts/test-gmail-order.mjs (part 10, the real agent), scripts/test-agent-waiting.mjs.
+335. **A row shows the email, not its buttons.** (2026-12-31: on a phone the Email page's Today tab was five screens long, with three to six
+    buttons under every email, and what waited for a Yes stood below what didn't.)
+    - components/hub/MailRow.tsx: what it is, then who it is from with the one or two buttons the row is there for (Done; Yes and No; Accept and
+      Decline) beside it, the rest behind **more**. A new button on a row goes behind more unless most people press it most times.
+    - Today's order: Important, invites, Waiting for your OK, May need a look, Asked of you, Due, Over by itself, Paid. A list with nothing in it
+      isn't shown; with nothing at all there is one line. The last report is folded.
+    - Long lists show their first few (`FirstFew`). A day is written for people (`shortDay`, `payDay` in lib/spendRules.ts), never 2027-01-04.
+    - What a mail server answered is told whole (`clip` at 400): cut at 200 it ended in "Your password was not".
 
 ## Dev cycle (production server auto-starts at login)
 

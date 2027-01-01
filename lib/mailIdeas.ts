@@ -1,3 +1,4 @@
+import { clip } from "./notifyLogRules";
 import { connectedAccounts, graphToken, habitState, imapFor, mailFolders, type MailAccount } from "./mailAgent";
 import { modelFor } from "./aiModels";
 import { fromAnywhere, inboxBriefs } from "./mailGraph";
@@ -150,7 +151,7 @@ export async function ruleIdeas(from: unknown): Promise<Ideas> {
     const parts = await Promise.all(
       accounts.map((a) =>
         (a.provider === "microsoft" ? outlook(a, want) : imap(a, want)).catch((e: Error): Part => {
-          errors.push(`${a.label}: ${e.message}`.slice(0, 200));
+          errors.push(clip(`${a.label}: ${e.message}`, 400));
           return { mails: [], recent: [], partial: false };
         }),
       ),

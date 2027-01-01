@@ -221,6 +221,17 @@ export function dueWords(at: number, now: number): string {
   const days = Math.round((new Date(at).setHours(12, 0, 0, 0) - new Date(now).setHours(12, 0, 0, 0)) / DAY);
   return days === 0 ? "is due today" : days === 1 ? `is due tomorrow (${longDay(at)})` : days < 0 ? `was due ${longDay(at)}` : `is due ${longDay(at)}`;
 }
+/** "2027-01-04" in a list: "Mon, Jan 4". A day it can't be sure of stays as it was written. */
+export function shortDay(by: string | undefined): string {
+  const at = by && /^\d{4}-\d{2}-\d{2}/.test(by.trim()) ? dueDay(by) : null;
+  return at === null ? (by ?? "") : new Date(at).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+/** A payment's day in a list: "by Mon, Jan 4", "goes out by itself Mon, Jan 4". */
+export function payDay(f: { by?: string; autopay?: boolean; subject?: string; text?: string }): string {
+  const day = shortDay(f.by);
+  if (f.autopay || paysItself(f.subject, f.text)) return `goes out by itself${day ? ` ${day}` : ""}`;
+  return day ? `by ${day}` : "";
+}
 /** "goes out by itself Monday, January 4". */
 function outWords(at: number, now: number): string {
   const days = Math.round((new Date(at).setHours(12, 0, 0, 0) - new Date(now).setHours(12, 0, 0, 0)) / DAY);
