@@ -5059,6 +5059,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       exact call, for hovering.
     - A description is what Claude SAYS a command does. A permission request, a refused step (rule 284) and the "Looping?" warning keep
       the exact call (`summarize`): what is allowed or refused is the command. Never show the description alone where the owner decides.
+    - A command without a description keeps its addresses and short paths readable (`shortPaths`, 2027-01-01): a web address becomes "site/…/last part", never with a name, password or question in it; only a path of
+      more than three parts is cut to its last one. (The first version cut in the middle of names: "approute.ts", "https:/health".) Compare old and new on real commands before changing it.
     Test: scripts/test-step-words.mjs.
 289. **A list begins with what is news, and is short until someone asks for more.** (2026-12-30, from looking at the live pages at phone
     width.) On a day of eleven releases the Inbox's "Finished in the last day" was eleven times "Daedalus updated to …" and nothing a
@@ -6330,17 +6332,25 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     ChatGPT (codex) on any of the fleet machines?", "I also run Gemini, and GLM jobs directly on these machines sometimes.") Codex's were listed, but without what they were doing, a message when they
     asked something, their pictures, or a way into an open window; Gemini CLI's and ZCode's (GLM) not at all.
     - READ ONLY from what each program keeps: Codex ~/.codex/sessions (lib/codexFile.ts), Gemini CLI ~/.gemini/tmp/<project>/chats (lib/geminiChats.ts; a diary of changes: `$set`, `$rewindTo`, a line
-      again = its newer version), ZCode ~/.zcode/cli/db/db.sqlite (lib/zcodeSessions.ts, opened read-only). Helpers' conversations are left out. Never touch what these programs own, nor their settings.
+      again = its newer version), ZCode ~/.zcode/cli/db/db.sqlite (lib/zcodeSessions.ts, opened read-only). Helpers' conversations are left out (`codexHelper`; whose file it is stands in its FIRST `session_meta`: a copied
+      session holds the other one's too). Never touch what these programs own, nor their settings.
     - `directStatus` (lib/directRules.ts) says what one is doing. Codex holds a lock file per open session (~/.codex/thread-writer-locks; Windows refuses to read a held one): `codexOpen()`. Without
       a lock only time tells: 5 quiet minutes, 45 while a step has no result.
-    - A session in which Codex looks at pictures grows by a megabyte a minute, so everything reads it on (`overCodex`, rule 287); a packed one (.zst) rests and is read whole.
+    - A session in which Codex looks at pictures grows by a megabyte a minute, so everything reads it on (`overCodex`, rule 287); a packed one (.zst) rests and is unpacked piece by piece, a line at a time
+      (`packedLines`): whole, a long one is more than fits into one text.
     - `directTurnsTick` (every 30 s, lib/directTurns.ts) tells each ended turn once through `ingestHook`: a question, an offer, done, or stopped. Nothing that ended before following began, no background
       runs, and not what Codex's own hook told (`toldByHook`: that message comes AFTER the turn's end; one from before is about the turn before). Gemini CLI writes a step down when it is over, so its turn counts
-      as ended after two quiet minutes (`unsure`).
+      as ended after two quiet minutes (`unsure`: its last words), or 45 when those announce a step (`announcesStep`: "I will run the build now"). If more comes of that turn, the later end takes the
+      first one's place in the events (one id a turn, from `turn-began`).
+      An ended turn with an error is `turn-failed` and waits for the owner; `turn-stopped` was the owner's. Codex's `request_user_input_async` asks in a card and works on: the question stands at the turn's end (`asks`) unless
+      it was answered. ZCode's `question` tool stands in its window at once. A PERMISSION one of these programs asks for is written down by none of them: the page says so, and nobody should claim otherwise.
+      What Codex's hook left while Daedalus was away is taken in before the first look (`drainSpool`), and its message about a turn told already is dropped (`toldByWatch`).
+      A session that began as a run (`exec`) and that a window holds 20 s after its turn is somebody's: followed, and it takes messages (`codexOwnRun`).
     - A message to a Codex session that a window has open goes INTO it with `codex queue --thread <id> --message=<text>` (lib/codexWindow.ts; Codex 0.148 on). `codex exec resume` beside an open window fails. One that is
       closed goes on the ordinary way. Gemini CLI and ZCode read no messages: `answers: false` in lib/sessionTools.ts, `onlyFollowed()` is the refusal, `START_TOOL_IDS` are the tools work can be started in, and their
-      questions carry `onlyThere` (answered at that machine; the card has no box).
+      questions carry `onlyThere` (answered at that machine; the card has no box). `codex queue` took the message when it ended with 0, whatever it printed; no answer within a minute means nobody knows, and it says so.
     - Codex writes its steps as small programs: `inCode` in lib/stepWords.ts reads the step out of them. What a person said is `codexSaid`: the app puts files and browser pages before "## My request for Codex:".
+      What Codex wrote is `codexWrote`: lines its app turns into cards (`::browser-complete{title="…"}`, `::git-commit{…}`) say their title, or are left out. Every reader of its replies goes through it.
     - The shared memory gets them by the ordinary way: `turnsOf` (lib/sessionDigest.ts) and `scanDirect` (lib/sessionIndex.ts) feed the session notes, `textsOfDirect` the search.
     - Chats on a website or a phone are on no machine: only ChatGPT's and Claude's come in, by their export (/import). The Sessions page says so under "What is followed".
     Test: scripts/test-direct-sessions.mjs.
@@ -6350,10 +6360,13 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     (`hookSpecificOutput.additionalContext`); all read in their source and tried with the real programs against stand-in servers.
     - `scripts/mc-hook.mjs context <codex|gemini|zcode>` asks /api/hub/session-context with `program`; `sessionContext` says nothing while `startContextOthers` is off. The text leaves out the "ask" tool, which they don't have.
     - The line goes into ANOTHER program's settings file, so only behind a switch of its own, off until the owner presses it (Fleet → Session notes). lib/startMemoryRules.ts (pure) puts it in and takes it out of ~/.codex/hooks.json,
-      ~/.gemini/settings.json and ~/.zcode/cli/config.json; lib/startMemory.ts does it on each machine with the session hooks (`keepStartMemory`, every ten minutes). The owner's own entries stay at their places: Codex knows a hook by its place.
-      A file that isn't plain JSON is never changed; a switch that can't be read changes nothing.
+      ~/.gemini/settings.json and ~/.zcode/cli/config.json; lib/startMemory.ts does it on each machine with the session hooks (`keepStartMemory`, every ten minutes). The owner's own entries stay at their places: Codex knows a hook by its place,
+      so taking ours out leaves an empty group where it stood while one of theirs stands behind it (Codex accepts that, tried), and putting it back takes that place again.
+      A file that isn't plain JSON is never changed; a switch that can't be read, or a vault that isn't there, changes nothing.
+      Switched off, no trace stays: a file that held only ours goes, with its copy.
     - Codex runs a new hook only after its owner approved it on that machine (Review hooks in the app, /hooks in a terminal). That is a safety check: Daedalus READS `hooks.state` in config.toml and never writes it, nor uses
-      `--dangerously-bypass-hook-trust`. A changed line needs a new approval (`stale`).
+      `--dangerously-bypass-hook-trust`. A changed line needs a new approval. Codex keeps an approval under the PLACE: one that stood there before our
+      line came is another's (`stale`), and ours counts again when the same line comes back to the same place (`was`).
     - ZCode runs no hook until `hooks.enabled` is true in its file (tried). It is set with our line only when no hook of the owner's stands there: one that doesn't run now must not begin to because of ours.
     - Every machine shares one word a program (`startMemory` in its summary); Settings → Left to set up names the machines where Codex waits for the owner.
     Test: scripts/test-start-memory.mjs (made-up home; runs the real mc-hook.mjs with what each program really sends).

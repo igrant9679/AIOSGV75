@@ -23,6 +23,20 @@ const siteOf = (v: unknown): string => {
 };
 const quoted = (v: unknown): string => (typeof v === "string" && v.trim() ? `“${clip(flat(v), 60)}”` : "");
 
+/** A long path says nothing on a phone: its last part does. An address keeps its site: "https://github.com/a/b.git" → "github.com/…/b.git". */
+function shortPaths(s: string): string {
+  const sites = s.replace(/\b[a-z][a-z+.-]{1,12}:\/\/([^\s"'`;|()<>]+)/gi, (w, rest: string) => {
+    const parts = rest.replace(/[?#].*$/, "").split("/").filter(Boolean);
+    if (!parts.length) return w;
+    const site = parts[0].slice(parts[0].lastIndexOf("@") + 1); // never a name and password that stand in it
+    return [site, ...(parts.length > 2 ? ["…", parts[parts.length - 1]] : parts.slice(1))].join("/");
+  });
+  return sites.replace(/[^\s"'`;&|()<>,=]+/g, (w) => {
+    const parts = w.split(/[\\/]/);
+    return parts.length > 3 && !/^s\//.test(w) ? parts.filter(Boolean).pop() ?? w : w; // "s/…/…/" is a replacement of sed's, no path
+  });
+}
+
 /** What a command does when nobody described it: without the steps into a folder and the settings that lead it in. */
 function bareCommand(v: unknown): string {
   const raw = Array.isArray(v) ? v.join(" ") : typeof v === "string" ? v : "";
@@ -35,8 +49,7 @@ function bareCommand(v: unknown): string {
   }
   s = s.replace(/\s*-?\s*<<-?\s*['"]?\w+['"]?.*$/, " (a short script)"); // the script itself follows
   s = s.replace(/^\(([^()]+)\)[.\w]*/, "$1").replace(/^(?:[&.]\s+)?[({\s]+(?=[\w.])/, ""); // PowerShell's brackets around the first command say nothing
-  // a long path says nothing on a phone: its last part does
-  return clip(s.replace(/(?:[A-Za-z]:|~)?(?:[\\/][^\\/\s"';&|]+){3,}/g, (p) => p.split(/[\\/]/).pop()!), 80);
+  return clip(shortPaths(s), 80);
 }
 
 /** Other programs' names for the same tools: Gemini CLI's and ZCode's (rule 361). */
@@ -63,9 +76,16 @@ function inCode(code: string): { name: string; input: unknown } | null {
   };
   if (!m) {
     // a helper it made itself earlier on and kept under a name: load("sh"))(`npm test`)
-    const v = new RegExp(`\\bload\\(\\s*["'](\\w{1,30})["']\\s*\\)\\s*\\)\\s*\\(\\s*(${TEXT})`).exec(rest);
+    const v = new RegExp(`\\bload\\(\\s*["'](\\w{1,30})["']\\s*\\)\\s*\\)\\s*\\(\\s*(${TEXT})?`).exec(rest);
     if (!v) return null;
-    return /^(?:sh|cmd|run|exec|bash|ps|shell)$/i.test(v[1]) ? { name: "exec_command", input: { cmd: unquote(v[2]) } } : { name: "js", input: { title: `Running its own “${v[1]}”` } };
+    const first = v[2] ? unquote(v[2]) : "";
+    const says = (title: string) => ({ name: "js", input: { title } });
+    if (/^(?:py|python)$/i.test(v[1])) return says("Running a small Python program");
+    if (/^(?:write|save)$/i.test(v[1])) return { name: "Write", input: { path: /^[^\n]{1,200}\.\w{1,8}$/.test(first) ? first : undefined } };
+    if (/^(?:status|stat|progress|poll)\d*$/i.test(v[1])) return says("Looking how far it is");
+    if (/^(?:check|verify|qc)\d*$/i.test(v[1])) return says("Checking its work");
+    if (/^(?:im|img|image|images|pic|pics|view_image)$/i.test(v[1])) return { name: "view_image", input: { path: first } };
+    return /^(?:sh|cmd|run|exec|bash|ps|shell)$/i.test(v[1]) ? { name: "exec_command", input: { cmd: first } } : says(`Running its own “${v[1]}”`);
   }
   const name = m[1];
   if (name === "apply_patch") return { name, input: rest };
@@ -102,6 +122,7 @@ export function stepWords(name: string, input: unknown): string {
     const c = bareCommand(command);
     return c ? `Running ${c}` : "Running a command";
   }
+  if (/^(?:image_gen|imagegen)|^generate_image$/i.test(plain)) return "Making a picture";
   const file = fileOf(i.file_path ?? i.filePath ?? i.absolute_path ?? i.notebook_path ?? i.path);
   switch (plain) {
     case "Edit":

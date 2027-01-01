@@ -29,6 +29,7 @@ export default function Followed({ sessions }: { sessions: SessionSummary[] }) {
           </ul>
         )}
         <p>Claude Code and Codex (0.148 or newer) take your answer from here, also while their window is open. Gemini CLI and ZCode take no messages from outside: those you answer at that machine.</p>
+        <p>One thing stays in their own windows: when Codex, Gemini CLI or ZCode asks for your permission before a step, none of them writes that down, so Daedalus can’t tell you. A session that stands still for long may be waiting for that.</p>
         <p>
           A new session in one of them can start with what earlier ones did in its project:{" "}
           <Link href="/fleet#session-notes" className="text-ink underline underline-offset-2">

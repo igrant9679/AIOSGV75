@@ -250,8 +250,9 @@ export function readNotesSettings(): NotesSettings {
   }
 }
 
-/** The same for whoever puts something in or takes it out by it: null = it can't be read right now, which is not "switched off". */
+/** The same for whoever puts something in or takes it out by it: null = it can't be read right now, which is not "switched off". Nor is a vault that isn't there. */
 export async function readNotesSwitch(): Promise<NotesSettings | null> {
+  if (!(await fsp.stat(path.dirname(SETTINGS())).catch(() => null))) return null;
   try {
     return cleanNotesSettings(await readSwitch(SETTINGS()));
   } catch {
