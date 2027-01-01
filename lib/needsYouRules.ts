@@ -854,6 +854,9 @@ export interface ToolAsk extends OwnerAsk {
  */
 export const answeredByResult = (tool: string | undefined): boolean => !!tool && !/(?:^|__)wrap_up$/.test(tool);
 
+/** The tools askFromTool (below) reads: their input is kept whole, a cut one couldn't be read. */
+export const asksByTool = (tool: string | undefined): boolean => !!tool && /^(?:AskUserQuestion|ExitPlanMode)$|(?:^|__)(?:wrap_up|propose_branch|request_directory)$/.test(tool);
+
 const questionReason = (q: string): AskReason =>
   APPROVE.test(q) || /^(?:should|shall|can|may) i\b/i.test(q) || /^(?:commit|push|deploy|publish|delete|merge|send|go ahead)\b/i.test(q) ? "approve" : "question";
 

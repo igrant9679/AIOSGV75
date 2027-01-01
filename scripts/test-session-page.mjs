@@ -6,7 +6,8 @@ import { registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";
 registerHooks({ resolve: (s, c, next) => next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c) });
 const { sessionHref, sessionIn } = await import("../lib/sessionAddress.ts");
-const { rowsOf, sameSteps, stepsSay } = await import("../lib/threadStepsRules.ts");
+const { rowAt, rowSeen, rowsOf, sameSteps, stepsSay } = await import("../lib/threadStepsRules.ts");
+const { askFromTool, asksByTool } = await import("../lib/needsYouRules.ts");
 const { changeItHref } = await import("../lib/cardRules.ts");
 const { pageShown } = await import("../lib/peopleRules.ts");
 const { groupOf } = await import("../lib/menuGroups.ts");
@@ -89,5 +90,43 @@ t("a row is drawn again only when one of its steps changed", () => {
   assert.ok(sameSteps(a, [...a]));
   assert.ok(!sameSteps(a, [a[0], { e: { ...a[1].e, output: "ok" }, at: 2 }]), "its result came");
   assert.ok(!sameSteps(a, [...a, { e: tool("c"), at: 3 }]));
+});
+t("what somebody reads is found again, whatever comes or goes above it", () => {
+  // rows of a made-up page: where each ends, and its place
+  const ends = [100, 250, 260, 900, 901];
+  const places = [600, 601, 603, 603.5, 640];
+  const seen = (line) => rowSeen(ends.length, (i) => ends[i], line);
+  assert.deepEqual([0, 99, 100, 255, 260, 900, 5000].map(seen), [0, 0, 1, 2, 3, 4, 4], "the first that reaches below the line, else the last");
+  const row = (at) => rowAt(places.length, (i) => places[i], at);
+  assert.deepEqual([600, 602, 603, 603.5, 639, 640, 900].map(row), [0, 1, 2, 3, 3, 4, 4], "itself, or the one it went into");
+  assert.equal(row(12), 0, "its row is gone: the first of those that are left");
+  assert.deepEqual([rowSeen(0, () => 0, 5), rowAt(0, () => 0, 5), rowAt(1, () => 7, 3)], [-1, -1, 0]);
+});
+
+t("a question is never cut: in the middle of it it couldn't be read as one", () => {
+  const long = "x ".repeat(4000);
+  const asks = {
+    AskUserQuestion: { questions: [{ question: "Which look?", options: [{ label: "The light one", preview: long }, { label: "The dark one", preview: long }] }] },
+    ExitPlanMode: { plan: long },
+    mcp__ccd_turn__wrap_up: { recap: long, ask: "Shall I?", actions: [{ label: "Yes" }] },
+    mcp__x__propose_branch: { suggested: "a" },
+    mcp__x__request_directory: { reason: "For the pictures" },
+  };
+  for (const [name, input] of Object.entries(asks)) {
+    assert.ok(askFromTool(name, JSON.stringify(input)), name);
+    assert.ok(asksByTool(name), `${name}: kept whole`);
+    assert.equal(askFromTool(name, `${JSON.stringify(input).slice(0, 20)} … cut`), null);
+  }
+  for (const name of ["Read", "Bash", "mcp__x__ask", undefined]) assert.ok(!asksByTool(name), String(name));
+  const reader = fs.readFileSync(path.join(root, "lib", "sessionThread.ts"), "utf8");
+  assert.equal((reader.match(/input: inputOf\(/g) ?? []).length, 2, "Claude's and Codex's records");
+});
+
+t("the words in an address are used once, and the page's name is written once", () => {
+  const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
+  assert.match(read("components/hub/SessionPage.tsx"), /onPrefilled=\{\(\) => sameAs\(sessionHref\(key\)\)\}/);
+  assert.match(read("components/hub/SessionsSection.tsx"), /onPrefilled=\{\(\) => setPrefill\(null\)\}/);
+  // compared with what the browser made of it: with what was written, a name of two spaces in a row was written without end
+  assert.match(read("components/usePageName.ts"), /if \(document\.title === stands\) return;/);
 });
 console.log(`\n${n} tests passed`);

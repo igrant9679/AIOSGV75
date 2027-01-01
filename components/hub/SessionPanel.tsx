@@ -397,6 +397,7 @@ function Composer({
   toolName,
   whenFree,
   prefill,
+  onPrefilled,
   keep,
   host,
   going,
@@ -424,6 +425,8 @@ function Composer({
   whenFree?: { available: boolean; busy: boolean; atWork?: boolean };
   /** text to start the box with (a "Suggested next" prompt), replaced when it changes */
   prefill?: string;
+  /** it is in the box: whoever gave it lets go of it, so that it doesn't come back over what was made of it (rule 343) */
+  onPrefilled?: () => void;
   /** the box's name for words that aren't sent yet (rule 342) */
   keep: string;
   /** rule 250: offer to let it keep going after this message; `owner` may also let it put things live */
@@ -431,8 +434,12 @@ function Composer({
 }) {
   const [then, setThen] = useState<GoingPick | "">("");
   const [text, setText, cameBack] = useWords(keep, prefill ?? "");
+  const filled = useRef(onPrefilled);
+  filled.current = onPrefilled;
   useEffect(() => {
-    if (prefill) setText(prefill);
+    if (!prefill) return;
+    setText(prefill);
+    filled.current?.();
   }, [prefill, setText]);
   // The owner's defaults (2026-11-28): may edit files where that is allowed, and wait until the session is
   // free where the machine can hold a reply. Each follows what is possible until the owner picks for themselves.
@@ -761,6 +768,7 @@ export function SessionDetail({
   projectNames,
   onOpenSession,
   prefill,
+  onPrefilled,
   page,
 }: {
   /** on its own page (rule 343): its way back, and what is said beside its state */
@@ -774,6 +782,7 @@ export function SessionDetail({
   onOpenSession: (key: string) => void;
   /** start the reply box with this (a "Suggested next" prompt) */
   prefill?: string;
+  onPrefilled?: () => void;
 }) {
   const m = machineInfo(hub, s.host);
   const me = useMe();
@@ -834,7 +843,7 @@ export function SessionDetail({
   const t = useThread({ s, local: m.local, refresh, jobs, reloadJobs });
   const whole = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState(false);
-  const { away, toEnd } = useEnd(whole, Boolean(page) && (Boolean(t.thread) || t.lan === "down"), s.key, t.thread?.from ?? 0);
+  const { away, toEnd } = useEnd(whole, Boolean(page) && (Boolean(t.thread) || t.lan === "down"), s.key, t.thread);
 
   const manage = (
     <>
@@ -966,6 +975,7 @@ export function SessionDetail({
         placeholder={page ? "Reply…" : `Reply to this session…`}
         going={{ owner: !me || me.role === "owner" }}
         prefill={answer ?? prefill}
+        onPrefilled={() => (answer === undefined ? onPrefilled?.() : setAnswer(undefined))}
         keep={`reply:${s.key}`}
         tool={s.tool}
         toolName={s.tool === "acp" ? s.model : undefined}

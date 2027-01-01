@@ -5996,11 +5996,18 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Steps that follow each other are ONE row (`rowsOf`, lib/threadStepsRules.ts): how many, how many didn't work, the last one's words. A step of an
       add-on is named in plain words (`rowWords`); its exact name is inside.
     - The page opens at the end and follows it only while the reader is there (components/hub/useEnd.ts). Nothing that opens, loads or arrives moves what
-      somebody reads.
+      somebody reads: each row has the class `talk-row` and its place in `data-at`, and the first one in sight is put back where it stood. The
+      browser's own way of doing that is off (app/session.css): an iPhone has none, and two at once move it twice. A new kind of row needs both.
     - The reply box stands at the foot of the screen; what else can be done is behind **More**. Several questions an Autopilot run keeps are one line
       there, unless the run waits for an answer (`asksFolded`): they pushed the newest words off the screen.
     - In a list a session still opens in its place at a desk; on a phone the row leads to the page (`useOwnPage`).
-    - A page about ONE thing names itself in the bar and on the browser's tab: `useNamePage` (components/usePageName.ts).
+    - A page about ONE thing names itself in the bar and on the browser's tab: `useNamePage` (components/usePageName.ts). What a browser
+      makes of a title is compared with what it made of it before, never with what was written: it drops double spaces, and a name that had
+      them was written again without end.
+    - The page Back goes to stands in the browser's own entry of this page (`cameFrom`), so it is right after Back, Forward and a reload.
+    - Words given to a reply box (`prefill`) are used once: whoever gave them lets go (`onPrefilled`), an address through `sameAs`. Otherwise they
+      come back over what was made of them, or after they were sent.
+    - A question asked through a tool is never cut (`asksByTool`): one cut in the middle can't be read as a question, and was folded away as a step.
     Test: scripts/test-session-page.mjs.
 
 ## Dev cycle (production server auto-starts at login)

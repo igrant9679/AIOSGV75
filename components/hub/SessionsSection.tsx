@@ -310,7 +310,7 @@ Click to open the thread with this in the reply box (nothing is sent until you p
                       </div>
                       {open &&
                         (inIndex ? (
-                          <SessionDetail s={s} hub={hub} jobs={jobs} reloadJobs={reloadJobs} reloadHub={reload} projectNames={projectNames} onOpenSession={openSession} prefill={prefill?.key === s.key ? prefill.text : undefined} />
+                          <SessionDetail s={s} hub={hub} jobs={jobs} reloadJobs={reloadJobs} reloadHub={reload} projectNames={projectNames} onOpenSession={openSession} prefill={prefill?.key === s.key ? prefill.text : undefined} onPrefilled={() => setPrefill(null)} />
                         ) : (
                           <p className="px-6 pb-3 font-mono text-[11px] text-ink-faint">This session only just started; its thread opens here within a minute, once {label(s.host)} has indexed it.</p>
                         ))}

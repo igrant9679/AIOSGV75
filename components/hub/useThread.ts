@@ -72,6 +72,7 @@ export function useThread({ s, local, refresh, jobs, reloadJobs }: { s: SessionS
           : null;
       if (!url) {
         setThread(null);
+        setError(null);
         have.current = null;
         return;
       }

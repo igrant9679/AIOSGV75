@@ -7,6 +7,7 @@ import { pageNet } from "@/lib/pageNet";
 /**
  * Rule 342: `useState("")` for a box somebody writes in. What isn't sent yet is still there when the page loads again. `what` names the box:
  * "ask", `reply:<session>`, `card:<id>`; null keeps nothing. Setting "" forgets it, so a box that is emptied after sending needs nothing more.
+ * So is a box that was left while it was being sent: its words went, unless others were written there since.
  * `back`: since when the words had been waiting, when they came back; null as soon as something is typed.
  */
 export function useWords(what: string | null, start = ""): [string, (v: string | ((was: string) => string)) => void, number | null] {
@@ -15,6 +16,8 @@ export function useWords(what: string | null, start = ""): [string, (v: string |
   const now = useRef(start);
   const slot = useRef<string | null>(null);
   const shown = useRef(what);
+  /** where the box had its words, once it is gone */
+  const last = useRef<string | null>(null);
 
   useEffect(() => {
     // the same box for something else now: its words belong to what it was for
@@ -40,6 +43,7 @@ export function useWords(what: string | null, start = ""): [string, (v: string |
     });
     return () => {
       gone = true;
+      last.current = slot.current;
       slot.current = null;
     };
     // `start` is what the box begins with, not something to begin again for
@@ -47,11 +51,13 @@ export function useWords(what: string | null, start = ""): [string, (v: string |
   }, [what]);
 
   const set = useCallback((v: string | ((was: string) => string)) => {
-    const next = typeof v === "string" ? v : v(now.current);
+    const was = now.current;
+    const next = typeof v === "string" ? v : v(was);
     now.current = next;
     put(next);
     setBack(null);
     if (slot.current) leaveHere(slot.current, next);
+    else if (!next && was && last.current && leftHere(last.current)?.text === was) leaveHere(last.current, "");
   }, []);
   return [text, set, back];
 }

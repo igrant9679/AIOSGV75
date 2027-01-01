@@ -21,6 +21,9 @@
 .talk-how { display: flex; flex-direction: column; gap: 0.5rem; max-height: 45dvh; overflow-y: auto; padding: 0.7rem; border: 1px solid var(--tone-line); border-radius: 12px; background: var(--surface-panel); }
 .talk-newest { position: absolute; left: 50%; bottom: calc(100% + 0.6rem); transform: translateX(-50%); min-height: 2.2rem; padding: 0 0.95rem; border: 1px solid var(--tone-line-bright); border-radius: 999px; background: var(--surface-panel); color: var(--ac-violet); font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer; box-shadow: 0 8px 24px rgb(0 0 0 / 0.22); }
 
+/* what is being read is held in place by the page itself (components/hub/useEnd.ts); a browser that did it too would move it twice */
+html:has(.talk) { overflow-anchor: none; }
+
 /* the reply box is the foot of this page: nothing stands under it but a phone's tab bar */
 .deck-frame:has(.talk) { padding-bottom: 0 !important; }
 .deck-frame:has(.talk) .deck-footer { display: none; }

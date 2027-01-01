@@ -1,3 +1,4 @@
+import { asksByTool } from "./needsYouRules";
 import { cleanPromptText, findSessionFile, readCodexText, textOf, type SessionSummary } from "./sessions";
 import { redactSecrets } from "./sessionDigest";
 import { hermesMessages } from "./hermesSessions";
@@ -32,6 +33,8 @@ export interface Thread {
 const MAX_TEXT = 20_000;
 const MAX_TOOL_IN = 4_000;
 const MAX_TOOL_OUT = 6_000;
+/** a question asked through a tool, or a plan to approve: cut in the middle it couldn't be read as one (askFromTool, rule 343) */
+const MAX_ASK_IN = 200_000;
 
 function clip(text: string, max: number): string {
   if (text.length <= max) return text;
@@ -40,6 +43,7 @@ function clip(text: string, max: number): string {
 }
 
 const tidy = (s: string, max: number) => clip(redactSecrets(s), max);
+const inputOf = (name: string, input: unknown) => tidy(stringify(input), asksByTool(name) ? MAX_ASK_IN : MAX_TOOL_IN);
 
 /** One-line description of a tool call, e.g. `Bash: npm run build` or `Edit: lib/foo.ts`. */
 export function summarize(name: string, input: unknown): string {
@@ -240,7 +244,7 @@ function threadLine(t: ThreadSoFar, line: string, ln: number): void {
           id: c.id ?? `${ts}-${t.dropped + out.length}`,
           name: c.name,
           summary: redactSecrets(rowWords(c.name, c.input, summarize(c.name, c.input))),
-          input: tidy(stringify(c.input ?? {}), MAX_TOOL_IN),
+          input: inputOf(c.name, c.input ?? {}),
         };
         if (c.id) tools.set(c.id, call);
         out.push(call);
@@ -295,7 +299,7 @@ async function codexThread(file: string): Promise<ThreadEntry[]> {
         id: p.call_id ?? `${ts}-${out.length}`,
         name,
         summary: redactSecrets(summarize(name, parsed)),
-        input: tidy(stringify(parsed), MAX_TOOL_IN),
+        input: inputOf(name, parsed),
       };
       if (p.call_id) tools.set(p.call_id, t);
       out.push(t);

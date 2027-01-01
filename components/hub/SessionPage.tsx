@@ -8,7 +8,7 @@ import { PREFILL_MAX } from "@/lib/cardRules";
 import { sessionHref, sessionIn } from "@/lib/sessionAddress";
 import type { LiveSession } from "@/lib/sessionLive";
 import type { SessionSummary } from "@/lib/sessions";
-import { cameFrom, useNamePage } from "../usePageName";
+import { cameFrom, sameAs, useNamePage } from "../usePageName";
 import { HubError, useHub } from "./common";
 import { stubFromLive } from "./liveStub";
 import { SessionDetail, useSessionJobs } from "./SessionPanel";
@@ -47,14 +47,8 @@ export default function SessionPage() {
 
   // the page somebody came from in this window; a link opened from an alert came from nowhere
   const [from, setFrom] = useState<string | null>(null);
-  const [first, setFirst] = useState(key);
-  useEffect(() => {
-    const was = cameFrom();
-    setFrom(was && was !== "/session" ? was : null);
-    setFirst(key);
-    // only as the page opens
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  useEffect(() => setFrom(cameFrom()), [key]);
+  const fromName = from && from !== "/session" ? metaForPath(from).title : null;
 
   const all = useMemo(() => (hub?.sessions ?? []).filter((s) => s.key === key).sort((a, b) => b.updatedAt - a.updatedAt), [hub, key]);
   const l = live?.filter((x) => x.key === key).sort((a, b) => b.lastActivity - a.lastActivity)[0];
@@ -65,9 +59,9 @@ export default function SessionPage() {
 
   const backClass = "talk-back";
   const back =
-    from || first !== key ? (
-      <button type="button" className={backClass} onClick={() => router.back()} aria-label={from && first === key ? `Back to ${metaForPath(from).title}` : "Back"}>
-        ← <span>{from && first === key ? metaForPath(from).title : "Back"}</span>
+    from ? (
+      <button type="button" className={backClass} onClick={() => router.back()} aria-label={fromName ? `Back to ${fromName}` : "Back"}>
+        ← <span>{fromName ?? "Back"}</span>
       </button>
     ) : (
       <Link href="/sessions" className={backClass} aria-label="All sessions">
@@ -75,7 +69,8 @@ export default function SessionPage() {
       </Link>
     );
 
-  if (!s) {
+  // which machine is this one comes with the list: until then a session of another machine would be looked for here
+  if (!s || !hub) {
     const looked = hub !== null && live !== null;
     return (
       <div className="talk">
@@ -104,6 +99,8 @@ export default function SessionPage() {
       projectNames={projectNames}
       onOpenSession={(k) => router.push(sessionHref(k))}
       prefill={named?.prompt?.slice(0, PREFILL_MAX)}
+      // once in the box they are the box's: an address that kept them would put them back over what was made of them, and after sending
+      onPrefilled={() => sameAs(sessionHref(key))}
       page={{ back, where: live?.find((x) => x.host === s.host)?.hostLabel ?? hub?.machines.find((m) => m.host === s.host)?.label ?? s.host, step: l?.stuck ?? l?.looping ?? l?.step, since: l?.since }}
     />
   );

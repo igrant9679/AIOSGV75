@@ -31,3 +31,26 @@ export const stepsSay = (list: readonly Step[]): { last: string; bad: number; pi
 
 /** The same steps as at the look before? A row that didn't change isn't drawn again. */
 export const sameSteps = (a: readonly Step[], b: readonly Step[]): boolean => a.length === b.length && a.every((s, i) => s.e === b[i].e && s.at === b[i].at);
+
+/** The first of `n` rows, one under the other, that reaches below `line`; the last one when none does, -1 when there are none. */
+export function rowSeen(n: number, bottom: (i: number) => number, line: number): number {
+  let a = 0;
+  let b = n - 1;
+  while (a < b) {
+    const mid = (a + b) >> 1;
+    if (bottom(mid) > line) b = mid;
+    else a = mid + 1;
+  }
+  return b;
+}
+/** The row that stands for place `at`: itself, or the one it went into (the nearest before it), or the first of those that are left. */
+export function rowAt(n: number, place: (i: number) => number, at: number): number {
+  let a = 0;
+  let b = n - 1;
+  while (a < b) {
+    const mid = (a + b + 1) >> 1;
+    if (place(mid) <= at) a = mid;
+    else b = mid - 1;
+  }
+  return n ? a : -1;
+}

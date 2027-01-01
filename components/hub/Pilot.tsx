@@ -552,6 +552,12 @@ export function PilotBar({ sessionKey, onChanged, beside }: { sessionKey: string
   const [p, setP] = useState<PilotView | null | undefined>(undefined);
   const page = Boolean(beside);
   const [folded, setFolded] = useState<boolean | undefined>(undefined);
+  const [shown, setShown] = useState(false);
+  // it has come to wait for an answer, or one question is left: that one is to be seen
+  const many = !p || asksFolded(p);
+  useEffect(() => {
+    if (!many) setShown(true);
+  }, [many]);
   const [form, setForm] = useState(false);
   const [level, setLevel] = useState<Going>("pc");
   const [keep, setKeep] = useState(KEEP_FIRST);
@@ -609,7 +615,7 @@ export function PilotBar({ sessionKey, onChanged, beside }: { sessionKey: string
           {beside !== "working" && <p className="mt-1 break-words text-[12px] leading-relaxed text-ink-dim">{pilotNow(p, now)}</p>}
           {!beside && <Said p={p} />}
           {folded && p.forMe.length ? (
-            <details className="mt-1">
+            <details className="mt-1" open={shown} onToggle={(e) => setShown(e.currentTarget.open)}>
               <summary className="min-h-[32px] cursor-pointer py-1.5 text-[13px] font-medium" style={{ color: ACCENTS.amber.base }}>
                 {openAsks(p).length ? `It keeps ${counted(openAsks(p).length, "question")} for you` : "What you told it is on its way"}
               </summary>

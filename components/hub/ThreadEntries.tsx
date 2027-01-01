@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import Markdown from "../Markdown";
 import { ThreadImages } from "./ThreadImages";
 import { askFromTool, answeredByResult, actionsFor, ASK_LABEL, tapAnswers, turnAsk, turnSays } from "@/lib/needsYouRules";
@@ -23,9 +23,18 @@ export const when = (ts: number) => (ts ? new Date(ts).toLocaleString(undefined,
 
 // ─── the thread ───
 
+/** What somebody has opened in this conversation, by place: a step alone in its row gets a row around it when the next one comes, and a
+ *  row whose first steps left the page begins at another place; what was open there stays open. */
+interface Opened {
+  steps: Set<number>;
+  /** the places of every step in a row that is open */
+  rows: Set<number>;
+}
+const mark = (set: Set<number> | undefined, at: number, on: boolean) => void (on ? set?.add(at) : set?.delete(at));
+
 /** `step`: where its input and result are asked for, `at`: its place in the whole session (rule 318). */
-const ToolEntry = memo(function ToolEntry({ e, at, onAnswer, imgBase, step }: { e: Extract<LightEntry, { kind: "tool" }>; at: number; onAnswer?: (text: string) => void; imgBase?: string | null; step?: string | null }) {
-  const [opened, setOpened] = useState(false);
+const ToolEntry = memo(function ToolEntry({ e, at, onAnswer, imgBase, step, was, onOpened }: { e: Extract<LightEntry, { kind: "tool" }>; at: number; onAnswer?: (text: string) => void; imgBase?: string | null; step?: string | null; was?: Opened; onOpened?: (open: boolean) => void }) {
+  const [opened, setOpened] = useState(() => was?.steps.has(at) ?? false);
   // a record that lost its oldest lines puts another step in this row: what was fetched for the one before isn't shown under it
   const which = `${e.id} ${e.ts}`;
   const [had, setGot] = useState<{ which: string; input: string; output?: string } | null>(null);
@@ -103,7 +112,16 @@ const ToolEntry = memo(function ToolEntry({ e, at, onAnswer, imgBase, step }: { 
   const failed = bad && <>{bad} <button type="button" className="cursor-pointer underline" onClick={() => setAgain((n) => n + 1)}>Try again</button></>;
   return (
     <>
-    <details className="group rounded-lg border border-line bg-black/[0.06]" onToggle={(ev) => setOpened(ev.currentTarget.open)}>
+    <details
+      className="group rounded-lg border border-line bg-black/[0.06]"
+      open={opened}
+      onToggle={(ev) => {
+        const on = ev.currentTarget.open;
+        setOpened(on);
+        mark(was?.steps, at, on);
+        onOpened?.(on);
+      }}
+    >
       <summary className="flex cursor-pointer list-none items-center gap-2 px-2.5 py-1.5 font-mono text-[10.5px] text-ink-dim hover:text-ink">
         <span className="shrink-0 rounded px-1 py-px text-[9px] font-bold" style={{ background: tone.soft, color: tone.base }}>
           {e.isError ? "ERROR" : "TOOL"}
@@ -249,21 +267,37 @@ const SaidEntry = memo(function SaidEntry({ e, name, imgBase }: { e: Exclude<Lig
   );
 });
 
+/** a question, also when it can't be read as one (an older machine cuts a long one) */
+const ALWAYS_ASKS = new Set(["AskUserQuestion", "ExitPlanMode"]);
 /** how many pictures of a closed row are shown, the newest */
 const PICTURES = 3;
 /**
  * The steps that follow each other: one row, which opens to each of them (rule 343). Its newest pictures are shown without opening it,
- * small (rule 77: a picture stands where it happened).
+ * small (rule 77: a picture stands where it happened). `talk-row` with its place: what stays where it is while the page is read
+ * (components/hub/useEnd.ts); in an opened row that is each step.
  */
 const StepsEntry = memo(
-  function StepsEntry({ list, imgBase, step }: { list: Step[]; imgBase?: string | null; step?: string | null }) {
-    const [open, setOpen] = useState(false);
+  function StepsEntry({ list, imgBase, step, was }: { list: Step[]; imgBase?: string | null; step?: string | null; was: Opened }) {
+    const [open, setOpen] = useState(() => list.some((s) => was.rows.has(s.at)));
+    useEffect(() => {
+      for (const s of list) mark(was.rows, s.at, open);
+    }, [open, list, was]);
     const say = stepsSay(list);
-    if (list.length === 1) return <ToolEntry e={list[0].e} at={list[0].at} imgBase={imgBase} step={step} />;
+    if (list.length === 1)
+      return (
+        <div className="talk-row flex flex-col gap-2" data-at={list[0].at}>
+          <ToolEntry e={list[0].e} at={list[0].at} imgBase={imgBase} step={step} was={was} onOpened={setOpen} />
+        </div>
+      );
     const more = say.pictures.length - PICTURES;
+    const turn = () => {
+      // closed with what was open in it
+      if (open) for (const s of list) was.steps.delete(s.at);
+      setOpen(!open);
+    };
     return (
-      <div className="flex flex-col gap-2">
-        <button type="button" aria-expanded={open} onClick={() => setOpen((x) => !x)} className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-line bg-black/[0.03] px-2.5 py-1.5 text-left font-mono text-[10.5px] text-ink-dim hover:text-ink">
+      <div className={`flex flex-col gap-2 ${open ? "" : "talk-row"}`} data-at={list[0].at}>
+        <button type="button" aria-expanded={open} onClick={turn} data-at={list[0].at - 0.5} className={`${open ? "talk-row " : ""}flex w-full cursor-pointer items-center gap-2 rounded-lg border border-line bg-black/[0.03] px-2.5 py-1.5 text-left font-mono text-[10.5px] text-ink-dim hover:text-ink`}>
           <span className="shrink-0 rounded px-1 py-px text-[9px] font-bold" style={{ background: ACCENTS.cyan.soft, color: ACCENTS.cyan.base }}>
             {counted(list.length, "step").toUpperCase()}
           </span>
@@ -278,7 +312,9 @@ const StepsEntry = memo(
         {open ? (
           <div className="flex flex-col gap-1.5 border-l-2 border-line pl-2">
             {list.map((s) => (
-              <ToolEntry key={s.at} e={s.e} at={s.at} imgBase={imgBase} step={step} />
+              <div key={s.at} className="talk-row flex flex-col gap-2" data-at={s.at}>
+                <ToolEntry e={s.e} at={s.at} imgBase={imgBase} step={step} was={was} />
+              </div>
             ))}
           </div>
         ) : say.pictures.length ? (
@@ -302,17 +338,20 @@ export function ThreadEntries({ thread, tool, running, onAnswer, onTap, imgBase,
   // last lines are written within the same second or two)
   const seenTo = useMemo(() => Math.max(0, ...thread.entries.map((e) => e.ts || 0)) + 2_000, [thread.entries]);
   // rule 343: the steps between two things that were said are one row
-  const rows = useMemo(() => rowsOf(thread.entries, thread.from, (e) => Boolean(askFromTool(e.name, e.input))), [thread.entries, thread.from]);
+  const rows = useMemo(() => rowsOf(thread.entries, thread.from, (e) => ALWAYS_ASKS.has(e.name) || Boolean(askFromTool(e.name, e.input))), [thread.entries, thread.from]);
+  const opened = useRef<{ of: string; was: Opened }>({ of: thread.key, was: { steps: new Set(), rows: new Set() } });
+  if (opened.current.of !== thread.key) opened.current = { of: thread.key, was: { steps: new Set(), rows: new Set() } };
+  const was = opened.current.was;
   return (
     <div className="flex flex-col gap-2">
       {rows.map((r) =>
-        // named by its place in the whole session: an opened row stays open, and the same row, when newer ones come (rule 318)
+        // named by its place in the whole session: the same row when newer ones come (rule 318)
         r.kind === "steps" ? (
-          <StepsEntry key={r.at} list={r.list} imgBase={imgBase} step={step} />
-        ) : r.e.kind === "tool" ? (
-          <ToolEntry key={r.at} e={r.e} at={r.at} onAnswer={onAnswer} imgBase={imgBase} step={step} />
+          <StepsEntry key={r.at} list={r.list} imgBase={imgBase} step={step} was={was} />
         ) : (
-          <SaidEntry key={r.at} e={r.e} name={name} imgBase={imgBase} />
+          <div key={r.at} className="talk-row flex flex-col gap-2" data-at={r.at}>
+            {r.e.kind === "tool" ? <ToolEntry e={r.e} at={r.at} onAnswer={onAnswer} imgBase={imgBase} step={step} was={was} /> : <SaidEntry e={r.e} name={name} imgBase={imgBase} />}
+          </div>
         ),
       )}
       {ask && <WaitingEntry key={seenTo} label={ASK_LABEL[ask.reason]} text={ask.options?.length ? `${ask.text} (${ask.options.join(" / ")})` : ask.text} taps={tapAnswers(ask)} told={told} onTap={onTap && seenTo > 2_000 ? (a, g, t, u) => onTap(a, seenTo, g, t, u) : undefined} />}
