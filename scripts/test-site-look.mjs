@@ -109,7 +109,7 @@ assert.deepEqual(R.siteIn({ subject: "garden.example went down", from: LOOKOUT }
   const s = { host: "garden.example", kind: "cert" };
   const soon = R.afterLook(undefined, s, { ok: false, what: "", until: now + 13 * D }, now);
   assert.ok(!R.isBack(soon));
-  assert.equal(R.siteSays(soon, now), "Daedalus looked at 12:00 PM: its certificate ends Jan 14");
+  assert.equal(R.siteSays(soon, now), "Daedalus looked (12:00 PM): its certificate ends Jan 14");
   assert.ok(!R.isBack(R.afterLook(soon, s, { ok: false, what: "", until: now + 13 * D }, now + D)), "the same one");
   const renewed = R.afterLook(soon, s, { ok: false, what: "", until: now + 40 * D }, now + D);
   assert.ok(R.isBack(renewed));
@@ -121,7 +121,7 @@ assert.deepEqual(R.siteIn({ subject: "garden.example went down", from: LOOKOUT }
   assert.ok(!R.isBack(odd) && /its certificate ends Mar 30, but nobody vouches for it$/.test(R.siteSays(odd, now + D)), R.siteSays(odd, now + D));
   const mail = R.afterLook(undefined, { ...s, part: true }, { ok: false, what: "", until: now + 88 * D, valid: true }, now);
   assert.ok(!R.isBack(mail));
-  assert.equal(R.siteSays(mail, now), "Daedalus looked at the website garden.example at 12:00 PM: its certificate ends Mar 30; the email may be about another certificate");
+  assert.equal(R.siteSays(mail, now), "Daedalus looked at the website garden.example (12:00 PM): its certificate ends Mar 30; the email may be about another certificate");
 }
 
 // 3. when
