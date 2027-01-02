@@ -200,6 +200,18 @@ ok("rule 372: a project's tests at work are one thing, with their start, and not
     p(84, 1, '"C:\\w\\beds\\.venv\\Scripts\\python.exe" "C:\\w\\beds\\.venv\\Scripts\\pytest.exe" tests', 1.5, T0, "python.exe"),
   ]);
   assert.deepEqual(many.map((x) => `${x.project ?? "?"} ${x.tool} ×${x.count} ${x.gb}`), ["hay jest ×2 3", "roof Playwright ×2 2", "? pytest ×1 1.5"]);
+
+  // as npm and npx start them on Windows: through the tool's entry in .bin
+  const bin = (dir, file) => `"C:\\Program Files\\nodejs\\node.exe"  "${dir}\\node_modules\\.bin\\\\..\\${file}"`;
+  const byNpm = R.testRuns([
+    p(90, 1, `${bin("C:\\w\\hay", "jest\\bin\\jest.js")} --watch`, 1, T0),
+    p(91, 90, at("C:\\w\\hay", "jest-worker\\build\\workers\\processChild.js"), 2, T0 + 1000),
+    p(92, 1, `${bin(shop, "vitest\\vitest.mjs")} run`, 1.5, T0),
+    p(93, 1, `${bin("C:\\w\\roof", "@playwright\\test\\cli.js")} test --headed`, 1.2, T0),
+    p(94, 1, `${bin("C:\\w\\roof", "next\\dist\\bin\\next")} build`, 3, T0),
+    p(95, 1, `${bin("C:\\w\\roof", "@playwright\\mcp\\cli.js")}`, 3, T0),
+  ]);
+  assert.deepEqual(byNpm.map((x) => `${x.project} ${x.tool} ×${x.count} ${x.gb}`), ["hay jest ×2 3", "garden-shop vitest ×1 1.5", "roof Playwright ×1 1.2"]);
 });
 
 ok("rule 372: the warning says that tests give their memory back, or that they were left behind", () => {

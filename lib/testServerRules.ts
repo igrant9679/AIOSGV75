@@ -116,11 +116,12 @@ export interface TestRun {
 /**
  * What starts a test run or is its worker: the tool's own file, never its name somewhere in a path. Playwright's MCP server and its
  * Python driver, a folder called playwright-garden and the editor's test panel carry the names too, and run for as long as their program.
+ * npm and npx start a tool on Windows through its entry in .bin: node_modules\.bin\\..\vitest\vitest.mjs.
  */
 const TESTS: [RegExp, string][] = [
-  [/[\\/]node_modules[\\/](?:vitest|tinypool)[\\/]/i, "vitest"],
-  [/[\\/]node_modules[\\/]jest(?:-cli)?[\\/]/i, "jest"],
-  [/[\\/]node_modules[\\/](?:@playwright[\\/]test|playwright)[\\/](?:cli\.js"?\s+test\b|lib[\\/][\w.\\/-]*process\.js)/i, "Playwright"],
+  [/[\\/]node_modules[\\/]+(?:\.bin[\\/]+\.\.[\\/]+)?(?:vitest|tinypool)[\\/]/i, "vitest"],
+  [/[\\/]node_modules[\\/]+(?:\.bin[\\/]+\.\.[\\/]+)?jest(?:-cli)?[\\/]/i, "jest"],
+  [/[\\/]node_modules[\\/]+(?:\.bin[\\/]+\.\.[\\/]+)?(?:@playwright[\\/]test|playwright)[\\/](?:cli\.js"?\s+test\b|lib[\\/][\w.\\/-]*process\.js)/i, "Playwright"],
   [/\s-m\s+pytest\b|[\\/]pytest(?:\.exe|-script\.py|\.py|[\\/]__main__\.py)?"?(?:\s|$)/i, "pytest"],
 ];
 const testTool = (cmd: string | undefined): string | null => (cmd ? (TESTS.find(([re]) => re.test(cmd))?.[1] ?? null) : null);
