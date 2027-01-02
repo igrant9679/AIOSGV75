@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 379, day: "2027-01-02", title: "What each payment was for", say: "Press a month on Subscriptions & spend: under each company stands what you paid for, such as a plan or an item, as its receipts name it. Recent payments say it too. Older receipts are read once more for it, by themselves.", href: "/spend" },
   { rule: 378, day: "2027-01-02", title: "Is Claude costing more than your plan?", say: "Fleet, Accounts says for each Claude login whether usage credits are on, which means that work past the plan's limit is charged on top. While a login is being charged that way you are told once a day.", href: "/fleet#accounts" },
   { rule: 377, day: "2027-01-02", title: "See which company gets the most", say: "Press a month on Subscriptions & spend and the companies open, the most first, with their sum. Many small payments to one company that isn't a subscription now stand under Worth a look, added up. The message on the 1st names who got the most.", href: "/spend" },
   { rule: 376, day: "2027-01-02", title: "Outlook mail is read past its first lines", say: "Until now only the first 255 characters were looked at, so a question, a deadline or a failure further down was missed. Unread mail of the last week gets a second look. Meetings with a call link have a Join the call button.", href: "/mail" },
