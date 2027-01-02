@@ -834,6 +834,11 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     hour, last copy; a try is claimed for 20 minutes so two machines don't race; since rule 254 the repository itself says
     whether the night's copy exists). Not master-only: Raider18 was
     the only machine signed in to GitHub when it was built.
+    Two gaps, found by reading it again (2027-01-01), closed with real copies in a made-up repository (scripts/test-vault-copy.mjs): a note
+    that got another name and a key the same night was "renamed" to git and wasn't looked at (`--no-renames`, and every change but a deletion
+    counts); and a copy that was committed here but couldn't be sent read "No changes since the last copy" at the next try without a
+    connection, which ended that night for every machine. When the newest copy on GitHub can't be read, nothing is copied and nothing is
+    counted; only a repository that answers and is empty (`ls-remote --exit-code` = 2) starts anew.
 62. **Other fleets are managed through the web front, and their data stays theirs.** The owner wants to run
     CommunityForce's machines from here without mixing data. An environment is a separate fleet (its own install,
     vault, cluster, settings). lib/environments.ts keeps, in THIS vault, Cluster/environments.json (id, name, the
