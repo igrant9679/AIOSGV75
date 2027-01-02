@@ -75,7 +75,7 @@ const SECTIONS = [
   },
   {
     title: "No more pages that stand still for 19 seconds (2 Jan)",
-    intro: "Seen while checking the last release: on one computer the data of the Work and Email pages broke off now and then (rule 389). Built and tested on 2 January, not released yet.",
+    intro: "Seen while checking the last release: on one computer the data of the Work and Email pages broke off now and then (rule 389). Built, tested and put live by Autopilot on 2 January (7d1b6d94).",
     items: [
       { name: "Repaired: large answers that got lost inside the computer", date: "2 Jan", what: "On that computer a page sometimes stood still for 19 seconds and then showed nothing, and a second try worked. The cause isn't in Daedalus: when one program hands another on the same computer more than 64 KB in one piece, Windows there sometimes loses it, tries again for 19 seconds and gives up. A tiny test server had the same trouble: 16 of 23 large answers were lost. In small pieces more than 26,000 arrived, one after the other." },
       { name: "It holds for everything Daedalus sends on its own computer", date: "2 Jan", what: "Pages, lists, pictures and clips, what your phone fetches through that computer, and long questions to a local model or to Hermes. What goes to another computer travels as before." },
