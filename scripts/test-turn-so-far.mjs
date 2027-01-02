@@ -70,6 +70,23 @@ t("an amended commit takes the place of the last; a WIP and the same words twice
   assert.deepEqual(steps(read(ran(1, 'git commit -qm "Add the cart"'), ran(3, "git commit -q --amend --no-edit"))), ["Add the cart"]);
   assert.deepEqual(steps(read(ran(1, 'git commit -qm "wip"'), ran(2, 'git commit -qm "A"'), ran(4, 'git commit -qm "A"'))), ["A"]);
 });
+t("a text handed to another command on the same line isn't the commit's", () => {
+  const of = (c) => commitsOf(c).map((x) => x.subject);
+  const file = "\nconst fs = require('fs');\nE";
+  for (const join of ["; ", " && ", " | tee log; ", " || "]) assert.deepEqual(of(`git commit -qm "Add a cart"${join}cat > "f.mjs" <<'E'${file}`), ["Add a cart"], join);
+  assert.deepEqual(of(`git commit -q --amend --no-edit && git log -1; cat > f.mjs <<'E'${file}`), [undefined], "nothing was named: nothing is made up");
+  assert.deepEqual(of(`git commit -q -F - <<'E' && git log -1\nAdd a cart; and a till\n\nBy Nina\nE`), ["Add a cart; and a till"]);
+  assert.deepEqual(of(`git commit -q -F - 2>&1 <<'E'\nAdd a cart\nE`), ["Add a cart"]);
+  assert.deepEqual(of(`git commit -m "$(cat <<'EOF'\nAdd a cart\nEOF\n)"`), ["Add a cart"]);
+  assert.deepEqual(of(`git -c user.name="Nina; Otten" commit --author="A & B <a@b.example>" -F - <<E\nAdd a cart\nE`), ["Add a cart"]);
+});
+t("commits that only keep the books are no step, and take no other one away", () => {
+  const all = (...subjects) => steps(read(...subjects.map((x, i) => ran(i + 1, `git commit ${x.startsWith("~") ? "--amend " : ""}-qm "${x.replace("~", "")}"`))));
+  assert.deepEqual(all("Changes write-up: 1a2b3c4 is live", "Write-up: the days", "chore: bump", "chore(deps)!: bump", "Merge branch 'shop' into main", "Merge pull request #12 from nina/cart", "Add a cart"), ["Add a cart"]);
+  assert.deepEqual(all("Merge the two price lists", "Write-ups can be read on a phone", "Chores have a page", "docs: how to order"), ["Merge the two price lists", "Write-ups can be read on a phone", "Chores have a page", "docs: how to order"]);
+  assert.deepEqual(all("Add a cart", "wip", "~Add a till"), ["Add a cart", "Add a till"], "an amended WIP is a step of its own");
+  assert.deepEqual(all("Add a cart", "~Add the cart", "~wip", "~Add the cart and a till"), ["Add the cart and a till"]);
+});
 t("only this turn, only the session itself, the newest twenty", () => {
   const s = read(ran(-9, 'git commit -qm "Before"'), ran(1, 'git commit -qm "Now"'), [row(2, "assistant", [{ type: "text", text: "A helper's words" }], { isSidechain: true })]);
   assert.deepEqual([steps(s), steps(s, T - 3600_000), soFar(s, T).said], [["Now"], ["Before", "Now"], undefined]);

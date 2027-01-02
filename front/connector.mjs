@@ -108,11 +108,13 @@ export function statusText(j) {
   // rule 381: they come in the Inbox's order, first what holds something up; an older machine doesn't say which those are
   const held = w.filter((i) => i && i.holds).length;
   if (held) lines.push(held < w.length ? `${held} of them ${held === 1 ? "holds" : "hold"} something up (work stands still until you act, or the day is near):` : "Each holds something up:");
-  w.slice(0, 20).forEach((i, n) => {
+  // never "and 1 more": that line would have held the thing itself
+  const shown = w.length === 21 ? 21 : 20;
+  w.slice(0, shown).forEach((i, n) => {
     if (held && n === held) lines.push("The rest:");
     lines.push(`- ${String(i.kindLabel || "")}: ${String(i.title || "").slice(0, 160)}${i.machine ? ` (${i.machine})` : ""}`);
   });
-  if (w.length > 20) lines.push(`- and ${w.length - 20} more`);
+  if (w.length > shown) lines.push(`- and ${w.length - shown} more`);
   // rule 382: the other networks the owner manages, in numbers; the tool reads one in full when it is asked with `network`
   for (const n of Array.isArray(j.elsewhere) ? j.elsewhere.slice(0, 10) : []) lines.push(`In the network ${String(n?.name || "").slice(0, 60)}: ${Number(n?.waiting) || 0} waiting${Number(n?.holds) ? `, ${Number(n.holds)} of them ${Number(n.holds) === 1 ? "holds" : "hold"} something up` : ""}.`);
   return lines.filter(Boolean).join("\n");
