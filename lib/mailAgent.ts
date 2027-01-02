@@ -872,6 +872,7 @@ export async function noteMoney(load: () => Promise<MoneyMail[]>, keys: string[]
   const b = busy();
   if (b.pass || b.rule) return false;
   b.pass = true;
+  b.passAt = Date.now();
   try {
     const mails = (await load()).map((x, i) => ({ ref: `m${i + 1}`, from: x.from, to: "", subject: x.subject, date: x.at, snippet: x.snippet, unsub: null, x }));
     const r = await sortAll(mails, await sorter(await readSettings()));
