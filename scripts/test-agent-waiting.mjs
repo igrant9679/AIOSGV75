@@ -115,12 +115,14 @@ t("agent day: today's meetings still to come, sorted, with others", () => {
   assert.ok(d.lines[0].indexOf("Standup") < d.lines[0].indexOf("Late call"));
   assert.ok(d.lines[0].includes("(with 3 others)") && d.lines[0].includes("(with 1 other)"));
   assert.ok(!d.lines[0].includes("Over already") && !d.lines[0].includes("Tomorrow thing"));
-  assert.equal(d.short, "2 meetings today");
+  assert.equal(d.short, "2 meetings", "it stands after “Today:”");
 });
 t("agent day: evening with today done shows tomorrow; morning with none says so", () => {
   const cal = [{ title: "Tomorrow thing", start: at(10, 0, 1), end: at(11, 0, 1), others: 0 }];
   assert.ok(R.agentDay({ calendar: cal }, at(18)).lines[0].startsWith("📅 Tomorrow: "));
   assert.equal(R.agentDay({ calendar: cal }, at(12)).lines[0], "📅 No more meetings today.");
+  assert.equal(R.agentDay({ calendar: cal }, at(8)).lines[0], "📅 No meetings today.", "rule 383: in the morning there was none to be over");
+  assert.equal(R.agentDay({ calendar: [{ title: "Early", start: at(6), end: at(7), others: 0 }] }, at(8)).lines[0], "📅 No more meetings today.");
   assert.equal(R.agentDay({ calendar: [] }, at(19)).lines[0], "📅 Nothing left on the calendar today or tomorrow.");
 });
 t("agent day: money, sites, and what waits", () => {
@@ -134,7 +136,28 @@ t("agent day: money, sites, and what waits", () => {
   assert.ok(d.lines[0].startsWith("💳 Netflix renews") && d.lines[0].includes("Adobe went up") && !d.lines[0].includes("Old thing"));
   assert.ok(d.lines[1].startsWith("🩺 lsi-media.com: 2 serious problems (Home page is down)") && !d.lines[1].includes("meyousocial"));
   assert.equal(d.lines[2], "✉️ 1 email waits for your OK; client update drafted for LSI Media");
-  assert.equal(d.short, "1 bill or renewal due · 1 site with problems · 2 agent items for you");
+  assert.equal(d.short, "1 bill or renewal due · 1 site with problems", "rule 383: what waits is counted and named before it");
+});
+t("rule 383: what only says that all is well stands last, and nothing is said twice", () => {
+  const d = R.agentDay({
+    calendar: [],
+    sites: [{ id: "s", name: "a", at: at(7), high: 0, medium: 0, first: "" }],
+    incidents: [{ id: "agent:incident:i1:review", kindLabel: "Incident: fix ready", title: "Garden shop: the till is failing", at: at(7), href: "/incidents", actions: [] }],
+    mail: { pending: [{ id: "p", at: at(7), from: "x", subject: "y", why: "z" }], asked: [], report: { at: at(7), line: "Email, the last 24 hours: 7 important, 28 filed, 0 moved to Trash, 0 unsubscribed, 35 waiting for you." } },
+    teams: ["Garden shop updates: a site update is ready for your Yes", "Barn: a Teams update is ready for your Yes"].map((title, i) => ({ id: `t${i}`, kind: "draft", title, detail: "", at: at(7) })),
+  }, at(8));
+  assert.deepEqual(d.lines, [
+    "🚨 1 incident waits on you: Garden shop: the till is failing",
+    "📬 Email, the last 24 hours: 7 important, 28 filed.",
+    "✉️ 1 email waits for your OK; 2 updates wait for your Yes: Garden shop, Barn",
+    "📅 No meetings today.",
+    "🩺 1 site checked, nothing serious",
+  ]);
+  assert.equal(d.short, "");
+  // a quiet night has no email line; a line of another shape stays as it is
+  assert.equal(R.reportLine("Email, the last 24 hours: 0 filed, 0 moved to Trash, 0 unsubscribed, 0 waiting for you."), "");
+  assert.equal(R.reportLine("Email, the last 24 hours: Nina's mail not read (sign in again), 0 filed, 2 waiting for you."), "Email, the last 24 hours: Nina's mail not read (sign in again).");
+  assert.equal(R.reportLine("Nothing came."), "Nothing came.");
 });
 t("agent day: healthy sites are one quiet line", () => {
   const d = R.agentDay({ sites: [{ id: "s", name: "a", at: at(7), high: 0, medium: 3, first: "" }, { id: "t", name: "b", at: at(7), high: 0, medium: 0, first: "" }] }, at(8));
