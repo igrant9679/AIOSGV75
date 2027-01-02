@@ -499,7 +499,7 @@ export async function incidentsPost(b: Record<string, unknown>): Promise<unknown
   switch (b.action) {
     case "report": {
       // the owner pasted an alert (or opened a hand-off from another network)
-      const text = String(b.text ?? "").replace(/\r\n/g, "\n").trim().slice(0, 8000);
+      const text = wholeText(b.text, 8000, "a pasted report");
       if (text.length < 10) throw fail("Paste the alert's text.");
       const [first, ...rest] = text.split("\n");
       const p = parseAlert(first, rest.join("\n")) ?? parseAlert("", text) ?? { appName: "", title: first.slice(0, 160), error: (rest.find((l) => l.trim()) ?? first).slice(0, 300), where: "", count: 1, affected: [] };

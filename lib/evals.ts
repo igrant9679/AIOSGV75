@@ -2,6 +2,7 @@ import fs from "fs/promises";
 import path from "path";
 import { runAgentText } from "./runners";
 import { readStored, replaceFile } from "./safeWrite";
+import { wholeText } from "./wholeText";
 
 /**
  * Eval harness: a saved suite of test prompts run against selected agents,
@@ -86,7 +87,7 @@ export async function addCase(input: { name: string; prompt: string; criteria: s
   data.cases.push({
     id: data.cases.some((c) => c.id === id) ? `${id}-${data.cases.length}` : id,
     name: input.name.slice(0, 60),
-    prompt: input.prompt.slice(0, 3000),
+    prompt: wholeText(input.prompt, 3000, "a test"),
     criteria: input.criteria.slice(0, 1000),
   });
   await save(data);
