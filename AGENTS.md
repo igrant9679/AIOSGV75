@@ -6793,6 +6793,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       line the page counts already (`tellsStory`); else the machines are asked.
     - Who sends no `have` gets everything whole, as before: Claude's connector, Hermes, scripts, another machine, an older page.
     - Hidden pages don't ask; a page that comes to the front asks at once.
+    - Two looks at a time (`looker` in lib/answerPartsRules.ts): each answer is put into what the page had when it asked. Before, a routine look that
+      came in while the page waited for a list made anew had that slow list made twice. Looks that repeat wait for the one before.
     scripts/test-answer-parts.mjs.
 387. **Work that a restart cuts off is ended and done again.** (2027-01-02, seen on the owner's Reports page: two December reports said
     "Writing…", one since the day before. An update had restarted the server while it wrote them, and the plan took "running" for under way:

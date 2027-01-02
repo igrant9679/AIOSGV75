@@ -41,6 +41,26 @@ export const haveOf = (v: object | null | undefined): string =>
 
 export const withHave = (api: string, have: string): string => `${api}${api.includes("?") ? "&" : "?"}have=${encodeURIComponent(have)}`;
 
+/**
+ * One page's looks, also two at a time: each is put into what the page had when it asked, so a look that comes in between costs
+ * nobody a second trip. The one that was asked for last counts; `newest`: this one waited for a list made anew, so it counts whenever it
+ * comes. An error is given back as it is, and what the page has stays good.
+ */
+export function looker<V extends object>(): (ask: (have: string) => Promise<Record<string, unknown>>, newest?: boolean) => Promise<V> {
+  let seen: V | null = null;
+  let asked = 0;
+  let shown = 0;
+  return async (ask, newest = false) => {
+    const base = seen;
+    const n = ++asked;
+    const j = await ask(haveOf(base));
+    if (typeof j.error === "string") return j as V;
+    if (seen && n < shown && !newest) return seen;
+    shown = Math.max(shown, n);
+    return (seen = mergeParts(base, j));
+  };
+}
+
 /** The answer put into what the page has. Nothing changed = the very same object, so nothing is drawn or worked out again. */
 export function mergeParts<V extends object>(have: V | null, answer: Record<string, unknown>): V {
   const p = (answer as Answer)._parts;

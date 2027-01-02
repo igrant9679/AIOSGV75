@@ -125,6 +125,35 @@ assert.equal(V.tellsStory(whole, "ap-abcd12", "PC1", T0 + 99e5), false, "the lis
 assert.equal(V.tellsStory(later, "ap-abcd12", null, T0 + 99e5), true);
 assert.deepEqual([V.tellsStory(whole, "ap-abcd12", "PC2"), V.tellsStory(whole, "ap-other1", "PC1"), V.tellsStory(undefined, "ap-abcd12")], [false, false, false]);
 
+// two looks at a time: nobody asks twice, and the later one counts, but for one that waited for a new list
+const { looker } = await import("../lib/answerPartsRules.ts");
+{
+  const waits = [];
+  const keep = looker();
+  const start = (newest) => keep((have) => new Promise((done) => waits.push({ have, give: (body) => done(partsOf(have, body, tag)) })), newest);
+  const first = start();
+  waits[0].give({ list: ["a", "b"], at: 1 });
+  const one = await first;
+  assert.deepEqual(plain(one), { list: ["a", "b"], at: 1 });
+  const fresh = start(true), tick = start();
+  waits[2].give({ list: ["a", "b"], at: 2 });
+  assert.deepEqual(plain(await tick), { list: ["a", "b"], at: 2 }, "the routine look came first, with the list as it was");
+  waits[1].give({ list: ["b"], at: 3 });
+  assert.deepEqual(plain(await fresh), { list: ["b"], at: 3 }, "the new list counts all the same");
+  assert.equal(waits.length, 3, "and it was asked for once");
+  const slow = start(), quick = start();
+  waits[4].give({ list: ["b", "c"], at: 5 });
+  const now = await quick;
+  waits[3].give({ list: ["b"], at: 4 });
+  assert.equal(await slow, now, "one that was asked for earlier and comes later changes nothing");
+  const bad = start();
+  waits[5].give({ error: "No." });
+  assert.deepEqual(await bad, { error: "No." });
+  const same = start();
+  waits[6].give({ list: ["b", "c"], at: 5 });
+  assert.equal(await same, now, "nothing new: the very same object, also after an error");
+}
+
 // by the minute the brief is the same text: `since` is all that moved
 const { briefFrom, BRIEF_HOURS } = await import("../lib/inboxRules.ts");
 const since = (now) => Math.floor(now / 60_000) * 60_000 - BRIEF_HOURS * 3600e3;

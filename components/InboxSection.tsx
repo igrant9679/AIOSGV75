@@ -643,8 +643,17 @@ export default function InboxSection() {
   // an older list was shown first: look again as soon as the new one can be there
   useEffect(() => {
     if (!view?.checking) return;
-    const t = setInterval(() => void load(), 3_000);
-    return () => clearInterval(t);
+    let on = true;
+    void (async () => {
+      // one after the other: on a slow line the last look may still be on its way
+      while (on) {
+        await new Promise((r) => setTimeout(r, 3_000));
+        if (on) await load();
+      }
+    })();
+    return () => {
+      on = false;
+    };
   }, [view?.checking, load]);
 
   // rule 259: what the notifications of this Inbox said is on the page now, so they leave this device
