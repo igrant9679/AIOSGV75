@@ -17,6 +17,8 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 376, day: "2027-01-02", title: "Outlook mail is read past its first lines", say: "Until now only the first 255 characters were looked at, so a question, a deadline or a failure further down was missed. Unread mail of the last week gets a second look. Meetings with a call link have a Join the call button.", href: "/mail" },
+  { rule: 375, day: "2027-01-02", title: "Your spending adds up", say: "Most receipts in Outlook mailboxes were noted without their amount, so the totals were too low: they are read whole now, older ones too. Refunds, statement credits and payments of a card's own bill no longer count as spending, and orders do.", href: "/spend" },
   { rule: 367, day: "2027-01-02", title: "The email agent asks once, and your answer holds", say: "It asks about unsubscribing once per sender instead of once per email, and a No holds for half a year. Say Yes at three different times to the same sender and folder, and their emails are filed there without asking; Put back ends that.", href: "/mail" },
   { rule: 366, day: "2027-01-02", title: "Play, view or download what a session made", say: "Press a clip, a sound or a PDF a session names and it plays or opens in the Workbench, from your phone too, whichever machine it lies on. Every file there has Download, so a Word file or a zip is one press away.", href: "/workbench" },
   { rule: 365, day: "2027-01-02", title: "Codex's steps in plain words", say: "What a Codex session is doing now reads “Reading beds.md and 2 more” or “Running sourdough.py” instead of a long line of PowerShell. The exact command is still there when you open the step.", href: "/sessions" },
