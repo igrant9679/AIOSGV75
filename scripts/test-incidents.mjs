@@ -105,6 +105,9 @@ t("looksLikeAlert: the app's senders, monitors, the notice's shape; not marketin
   const apps = [app()];
   assert.ok(R.looksLikeAlert({ from: "alerts@example.com", subject: SUBJECT, snippet: "" }, apps));
   assert.ok(R.looksLikeAlert({ from: "noreply@stranger.io", subject: "Something", snippet: "What went wrong: boom" }, []));
+  // rule 376: the small print below a receipt is no failure
+  for (const small of ["If you received this email in error, please ignore it.", "You got this message in error? Tell us."]) assert.ok(!R.looksLikeAlert({ from: "billing@betterstack.com", subject: "Your receipt for December", snippet: `Total: $20.00 ${small}` }, []), small);
+  assert.ok(R.looksLikeAlert({ from: "billing@betterstack.com", subject: "Your checks", snippet: "The last one ended in error." }, []));
   assert.ok(R.looksLikeAlert({ from: "noreply@md.getsentry.com", subject: "New issue: Error in /x", snippet: "" }, []));
   assert.ok(!R.looksLikeAlert({ from: "news@shop.com", subject: "Don't let errors slow you down", snippet: "Big sale" }, apps));
   assert.ok(R.looksLikeAlert({ from: "x@y.com", subject: "ExampleApp failed to deploy", snippet: "" }, apps));
