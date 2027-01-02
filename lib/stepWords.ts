@@ -488,15 +488,19 @@ const STARTING = "Starting the app";
 const INSTALLING = "Installing what it needs";
 /** A program's file that is a test, by its name: "test-beds.mjs", "beds.spec.ts", "beds_test.py". */
 const TEST_FILE = /^(?:test[-_.].+|.+[-_.](?:tests?|spec))\.\w{1,4}$/i;
-/** What a project calls its own scripts: "test:unit", "build", "dev". */
-const scriptSays = (name: string): string =>
-  /(?:^|[:_-])(?:fix|write|update|publish|deploy|release|clean|reset|push|migrate)(?![a-z])/.test(name) ? ""
+/** What a project calls its own scripts: "test:unit", "build", "dev"; "buildAndDeploy" is two words more. */
+const scriptSays = (script: string): string => {
+  const name = script.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
+  return /(?:^|[:_-])(?:fix|write|update|publish|deploy|release|clean|reset|push|migrate)(?![a-z])/.test(name) ? ""
   : /^(?:tests?|e2e|unit)(?![a-z])/.test(name) ? TESTING
   : /^build(?![a-z])/.test(name) ? BUILDING
   : /^(?:dev|start|serve|preview)(?![a-z])/.test(name) ? STARTING
   : /^(?:lint|type-?check|check|tsc|types)(?![a-z])/.test(name) ? CHECKING
   : /^(?:format|fmt)(?![a-z])/.test(name) ? TIDYING
   : "";
+};
+/** "npm run build -- --publish always", "make build push", "msbuild /t:Publish": it does more than its name says, and that reaches others */
+const sendsToo = (w: Word): boolean => (!w.q || w.t[0] === "-") && !/\.\w{1,5}$|\w[\\/]\w/.test(w.t) && /^(?:[-/]+\w*[:=])?[-/]*(?:publish|deploy|push|upload)/i.test(w.t);
 /** The words that are neither a switch, nor a switch's own value, nor where its output goes. */
 const plainOf = (rest: Word[], takes: RegExp): string[] => namesIn(rest, takes);
 const has = (rest: Word[], what: RegExp): boolean => rest.some((w) => !w.q && what.test(w.t));
@@ -523,11 +527,14 @@ function gitLooks(rest: Word[]): Part | null {
 }
 function gitSays(rest: Word[]): string {
   const [sub = "", ...more] = plainOf(rest, GIT_TAKES);
-  const forced = has(rest, /^(?:-f|--force\S*|--discard-changes|--abort|--quit|--mirror|--prune|--delete|-d|-c|--config-env\S*)$/);
+  // a switch counts in quotes as well, and among others: "-uf", "-qf"
+  const given = (what: RegExp): boolean => rest.some((w) => what.test(w.t));
+  const hard = given(/^(?:-[a-zA-Z]*f[a-zA-Z]*|--force\S*|--discard-changes)$/);
+  const forced = hard || given(/^(?:-[a-zA-Z]*[dD][a-zA-Z]*|--abort|--quit|--mirror|--prune|--delete|-c|--config-env\S*)$/);
   if (/^(?:add|commit)$/.test(sub)) return forced && sub === "commit" ? "" : "Saving its work as a commit";
   if (sub === "fetch" || sub === "pull") return "Getting the newest code";
   if (sub === "clone") return "Copying a repository to this computer";
-  if ((sub === "checkout" && has(rest, /^-b$/)) || (sub === "switch" && has(rest, /^(?:-c|--create)$/))) return "Starting a branch";
+  if (!hard && ((sub === "checkout" && has(rest, /^-b$/)) || (sub === "switch" && has(rest, /^(?:-c|--create)$/)))) return "Starting a branch";
   if (forced) return "";
   if (sub === "push") return more.some((x) => /^[+:]/.test(x)) ? "" : "Sending its work to the repository";
   if (sub === "switch" && !has(rest, /^(?:-C|--force-create)$/)) return "Going to another branch";
@@ -539,12 +546,22 @@ function askedOf(rest: Word[]): string {
   const url = rest.map((w) => w.t).find((t) => /^https?:\/\//i.test(t)) ?? rest.map((w) => w.t).find((t) => /^(?:localhost|127\.0\.0\.1|[\w-]+(?:\.[\w-]+)+)(?:[:/]|$)/i.test(t)) ?? "";
   if (/^(?:https?:\/\/)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?=[:/?#]|$)/i.test(url)) return "Asking a program on this computer";
   const site = /[$`]/.test(url.slice(0, 40)) ? "" : siteOf(url);
+  // ".../bot1/sendMessage?text=hi", "...?action=delete": asked for like a page, and it does something there
+  if (/[/_.?&=-](?:send|delete|remove|trigger|cancel|purge|publish|(?:un)?subscribe|(?:web)?hooks?)(?=[A-Z/_.?&=-]|$)/.test(url.replace(/^https?:\/\/[^/?#]*/i, ""))) return `Sending a request to ${site || "a website"}`;
   return site ? `Reading a page on ${site}` : "Reading a web page";
 }
 const WEB = /^(?:curl|wget|invoke-webrequest|iwr|invoke-restmethod|irm)$/;
+/** Does this request of wget's or PowerShell's change or send something? "--method=DELETE", "-Method:Put", "-CustomMethod PURGE", "-Body $b" */
+function sendsOff(rest: Word[]): boolean {
+  return rest.some((w, i) => {
+    if (/^(?:--(?:post|body)-\S*|-(?:b|bo|bod|body|inf\w*|fo|for|form)(?::.*)?)$/i.test(w.t)) return true;
+    const how = /^(?:--method(?:=(.*))?|-(?:me\w*|cu\w*)(?::(.*))?)$/i.exec(w.t);
+    return Boolean(how) && !/^(?:get|head|default)$/i.test(how![1] || how![2] || rest[i + 1]?.t || "");
+  });
+}
 /** A file fetched from the web, "Downloading hens.zip"; "" = not that, or it sends something. */
 function downloads(program: string, rest: Word[]): string {
-  if (has(rest, /^(?:-X|--request|-method)$/i) || has(rest, /^(?:-d|-F|-T|--data\S*|--form\S*|--upload-file|--json|--post-\S*|-body|-infile|-form)$/i) || (program === "curl" && has(rest, /^-[a-zA-Z]*[XdFTK]/))) return "";
+  if ((program !== "curl" && sendsOff(rest)) || has(rest, /^(?:-X|--request)$/i) || has(rest, /^(?:-d|-F|-T|--data\S*|--form\S*|--upload-file|--json|--post-\S*)$/i) || (program === "curl" && has(rest, /^-[a-zA-Z]*[XdFTK]/))) return "";
   const at = rest.findIndex((w) => !w.q && (program === "curl" ? /^(?:-[a-zA-Z]*o|--output)$/ : program === "wget" ? /^(?:-[a-zA-Z]*O|--output-document)$/ : /^-o(?:ut\w*)?$/i).test(w.t));
   const named1 = at >= 0 ? fileOf(rest[at + 1]?.t) : "";
   if (at >= 0) return /^(?:null|nul|\$null|-)$/i.test(named1) ? "" : `Downloading ${plainName(named1) ? named1 : "a file"}`;
@@ -554,6 +571,10 @@ function downloads(program: string, rest: Word[]): string {
 const GH_TAKES = /^(?:-R|--repo|-L|--limit|--json|-q|--jq|-t|--template|-b|--branch|-w|--workflow|-s|--state)$/;
 /** What a command is for, from its own words; "" = they stay. */
 function purpose(all: Word[]): string {
+  const says = purposeOf(all);
+  return [TESTING, CHECKING, TIDYING, BUILDING, STARTING].includes(says) && all.slice(1).some(sendsToo) ? "" : says;
+}
+function purposeOf(all: Word[]): string {
   let ws = all;
   const name = () => programOf(ws[0]?.t ?? "");
   // what only starts another program: "npx tsc", "pnpm exec vitest", "uv run pytest", "python -m pytest"
@@ -591,15 +612,19 @@ function purpose(all: Word[]): string {
   if (p === "uv") return /^(?:sync|add)$/.test(first) || (first === "pip" && second === "install") ? INSTALLING : "";
   if (/^(?:poetry|bundle|composer|pipenv)$/.test(p)) return first === "install" ? INSTALLING : "";
   if (/^(?:cargo|go|dotnet|deno|mvn|mvnw|gradle|gradlew|make)$/.test(p)) {
-    if ([second, ...others].some((x) => /^(?:clean|deploy|publish|install)$/.test(x))) return "";
+    if ([second, ...others].some((x) => /^(?:clean|deploy|publish|install|release)$/.test(x))) return "";
     return /^(?:test|tests)$/.test(first) ? TESTING : /^(?:build|assemble|package|all)$/.test(first) || (p === "make" && !first) ? BUILDING : /^(?:check|clippy|vet|lint)$/.test(first) ? CHECKING : /^(?:fmt|format)$/.test(first) ? TIDYING : "";
   }
   if (p === "gh") return first === "pr" && second === "create" ? "Opening a pull request" : first === "repo" && second === "clone" ? "Copying a repository to this computer" : "";
   if (p === "ffmpeg") {
-    const out = fileOf([...rest].reverse().find((w) => !/^(?:-.*|\d?>.*|\/dev\/null)$/.test(w.t))?.t);
+    const to = [...rest].reverse().find((w) => !/^(?:-.*|\d?>.*|\/dev\/null)$/.test(w.t))?.t ?? "";
+    if (/:\/\//.test(to)) return ""; // "rtmp://…": it goes out live
+    const out = fileOf(to);
     return /\.(?:mp4|mov|webm|mkv|avi|gif|mp3|wav|m4a|aac|ogg|opus|flac|png|jpe?g|webp)$/i.test(out) && plainName(out) ? `Making ${out}` : "Working on a clip";
   }
-  if (/^(?:start-process|saps|start-scheduledtask|start-service)$/.test(p)) return "Starting a program";
+  // what it starts is given something to do, "cmd /c rmdir …", "git push --force": that is what counts
+  if (/^(?:start-process|saps)$/.test(p)) return rest.some((w) => /^-(?:a\w*|verb)(?::.*)?$/i.test(w.t)) || namesIn(rest, /^-(?:windowstyle|workingdirectory|redirect\w*)$/i).length > 1 ? "" : "Starting a program";
+  if (/^(?:start-scheduledtask|start-service)$/.test(p)) return "Starting a program";
   if (/^(?:taskkill|pkill|killall|stop-process|spps|kill)$/.test(p)) return has(rest, /^-(?:0|l|L)$/) ? "" : "Stopping a program";
   return WEB.test(p) ? downloads(p, rest) : "";
 }
@@ -780,7 +805,7 @@ function ownParts(whole: string, ps: boolean, depth: number): Part[] {
   const looks = gives || leads || findOnly || SEARCHES.test(program) || /^(?:head|tail|less|more|nl|wc|get-childitem|gci|ls|dir|tree|get-item|gi|test-path|resolve-path|stat|du|df|get-itemproperty|get-filehash|get-command|gcm|where|which|get-psdrive|get-volume|nvidia-smi|get-process|tasklist|get-nettcpconnection|netstat|ps)$/.test(program);
   const sed = program === "sed" ? sedOf(rest) : null;
   const git = program === "git" ? gitLooks(rest) : null;
-  const asks = WEB.test(program) && (program === "curl" ? askingOnly(head) : !downloads(program, rest) && !has(rest, /^-(?:method|body|infile|form|-post-\S*)$/i)) ? askedOf(rest) : program === "gh" && ghLooks(rest) ? "Looking at GitHub" : "";
+  const asks = WEB.test(program) && (program === "curl" ? askingOnly(head) : !downloads(program, rest) && !sendsOff(rest)) ? askedOf(rest) : program === "gh" && ghLooks(rest) ? "Looking at GitHub" : "";
   const sifts = /^(?:cut|tr|awk|gawk|jq|sort|uniq|column)$/.test(program) && stageShows(head, ps);
   const prints = !!sed?.shows && (sed.quiet || sed.files.length > 0);
   if (shows && into && (looks || git || asks || sifts || prints)) return [writing([into])];
@@ -854,13 +879,18 @@ function ownParts(whole: string, ps: boolean, depth: number): Part[] {
   }
   const from = words[1] ? head.slice(words[1].at) : "";
   // what it was told goes to a small program written there; to a shell, "curl … | bash", it is the command itself that counts
-  const reads = (x: string): boolean => /^(?:node|deno|bun|python[\d.]*|py)$/.test(programOf(wordsOf(x, ps)[0]?.t ?? "")) && /^\S+\s+(?:-(?:e|c|p|pe|-eval|-print)\s|-m\s+json\.tool\b)/.test(x);
+  const acts = /(?<![.\w])(?:exec|eval|compile)\s*\(|\b(?:subprocess|child_process|os\.(?:system|popen)|new Function)\b|(?<!std(?:out|err)\.)\b(?:write\w*|unlink|remove|rmtree|rmdir|rm|rename)(?:Sync)?\s*\(/; // it carries out or writes what it was told
+  const reads = (x: string): boolean => !acts.test(x) && /^(?:node|deno|bun|python[\d.]*|py)$/.test(programOf(wordsOf(x, ps)[0]?.t ?? "")) && /^\S+\s+(?:-(?:e|c|p|pe|-eval|-print)\s|-m\s+json\.tool\b)/.test(x);
   if (asks && !shows && stages.slice(1).every((x) => reads(x) || stageShows(x, ps))) return runIt(head.slice(words[0].at), asks);
   // "Get-NetTCPConnection -LocalPort 3100 | % { Stop-Process … }"
   const stopsIt = ps && looks && stages.length > 1 && stages.slice(1).some((x) => /\bstop-process\b/i.test(x)) && stages.slice(1).every((x) => stageShows(x, ps) || tellsOnly(x.replace(/^(?:stop-process|spps)\b[^;|}]*/i, "$x").replace(/^(?:%|foreach-object|foreach)\s*/i, "").replace(/\bstop-process\b[^;|}]*/gi, "$x").replace(/^\{([^]*)\}$/, "$1")));
   if (stopsIt) return runIt(head.slice(words[0].at), "Stopping a program");
   return runIt(/\.(?:exe|cmd)$/i.test(words[0].t) ? `${programOf(words[0].t)} ${from}` : head.slice(words[0].at));
 }
+
+/** What may not hide behind "and more": something goes away, goes out to others, is moved or is stopped. */
+const WEIGHS = [/^Deleting /, /^(?:Sending|Opening a pull) /, /^(?:Moving|Stopping) /];
+const weighs = (says: string): number => WEIGHS.findIndex((re) => re.test(says)) + 1 || WEIGHS.length + 1;
 
 /** One command line in words; "" = nothing there that says something. */
 function commandWords(v: unknown): string {
@@ -878,9 +908,13 @@ function commandWords(v: unknown): string {
   const run = of("run");
   const changes = of("change");
   const program = of("program");
-  const told = parts.flatMap((p) => (p.how === "run" ? [p.says ?? ""] : p.how === "change" ? [p.says] : []));
+  const told = parts.flatMap((p) => (p.how === "run" ? [p.says ?? ""] : p.how === "change" ? [p.says] : p.how === "program" ? [p.python ? "Running a small Python program" : "Running a small program of its own"] : []));
   const joined = (): string => {
-    const all = [...new Set(told)];
+    const does = [...new Set(told)];
+    // two of them are named, in the order they are carried out: what weighs most, and beside it something of another kind
+    const [most, ...others] = [...does].sort((a, b) => weighs(a) - weighs(b));
+    const two = [most, others.find((x) => weighs(x) !== weighs(most)) ?? others[0]];
+    const all = [...does.filter((x) => two.includes(x)), ...does.filter((x) => !two.includes(x))];
     return clip(all.length === 1 ? all[0] : `${all[0]}, then ${all[1][0].toLowerCase()}${all[1].slice(1)}${all.length > 2 ? " and more" : ""}`, 90);
   };
   if (run.length && told.every(Boolean)) return joined(); // what each of them is for (rule 370); one that isn't known shows them all as they are
@@ -888,6 +922,7 @@ function commandWords(v: unknown): string {
     const text = parts.flatMap((p) => (p.how === "run" || p.how === "change" ? [p.text] : [])).filter(Boolean).join("; ");
     return `Running ${clip(shortPaths(flat(text.slice(0, 4_000).replaceAll(TEXT_HERE, "…").replace(/\s*-?\s*<<\w+/g, " (a short script)").replace(/\s*[\d*&]?[<>]{1,2}\s*(?:&\d|\$null\b|\/dev\/null\b)/gi, ""))), 80)}`;
   }
+  if (program.length && changes.some((p) => weighs(p.says) <= WEIGHS.length)) return joined();
   if (program.length) return program.some((p) => p.python) ? "Running a small Python program" : "Running a small program of its own";
   if (changes.length) return joined();
   const search = of("search");

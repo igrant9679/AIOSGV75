@@ -6524,6 +6524,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       fetched, a clip made, a program stopped. What only starts another program is looked through (`timeout 60`, `npx`, `uv run`).
     - What can lose something or reaches others keeps its own words on purpose: `git reset`, `git checkout beds.md`, `git push --force`, `npm publish`, `gh pr merge`,
       `curl … | bash`, a POST. And one command in a line that isn't known leaves the whole line as it is written. The tests hold both lists; a new phrase needs a line in each.
+      That counts however it is written: `git push -uf`, `npm run build -- --publish always`, `buildAndDeploy`, `-Method:Delete`, `Start-Process git -ArgumentList …`.
+    - Of three things or more two are named, and what goes away, goes out or is stopped comes before the rest (`WEIGHS`): "npm ci && npm run build && rm -rf data" read
+      "Installing what it needs, then building the app and more". A small program written in the line is named too, for nobody can tell what it does.
     - A script's line leaves out what only the shell knows ("$S") and where its words go. A name and password in an address are never shown (`siteOf`).
 
 ## Dev cycle (production server auto-starts at login)
