@@ -61,7 +61,7 @@ import { howMany } from "./mailHabitRules";
 import { alarmOf, byMatter, byRule, heardOver, looksOver, ownAllClear, saidOver, settled, spanWords, TOGETHER, type OverMark } from "./mailMatterRules";
 import { buildNotice, keptSubject } from "./buildNoticeRules";
 import { notSpent, paysItself } from "./spendRules";
-import { hasAmount, looksLikeMoney, moneyText } from "./lookBackRules";
+import { looksLikeMoney, moneyText } from "./lookBackRules";
 import { byPath, type FolderBox } from "./mailFolderRules";
 import { MAX_RULES, cleanRule, cleanRuleList, firstRule, isSenderRule, looksSecurity, mergeSaved, movedRule, needsText, ruleLabel, ruleMatches, ruleOutcome, withSenderRule, type MailRule, type RuleMail } from "./mailFilterRules";
 
@@ -327,6 +327,9 @@ export interface Payment {
   card?: boolean;
   /** rule 375: the whole email was read, and it gives no amount */
   noAmount?: true;
+  /** rule 379: what was paid for, as the email names it; or it was read whole, and doesn't say */
+  what?: string;
+  noWhat?: true;
 }
 /** Rule 145: per sender domain, when mail of each kind last came (so a subscription with only receipts can be asked about). */
 export type DomainSeen = Record<string, { paid?: number; other?: number }>;
@@ -807,25 +810,30 @@ function noteSpend(st: State, a: Pick<MailAccount, "id">, m: Pick<Msg, "ref" | "
   }
   if (!v.paid) return;
   const more = { ...(v.paid.back ? { back: true } : v.paid.card ? { card: true } : {}), ...(m.money !== undefined && !v.paid.amount ? { noAmount: true as const } : {}) };
+  const what = v.paid.what ? { what: v.paid.what } : m.money !== undefined ? { noWhat: true as const } : {};
   // the same email lies under another number in another folder (the look back reads them all): its time and sender say it is the same
   const had = (st.payments ?? []).find((p) => p.ref === m.ref || (p.account === a.id && p.at === m.date && p.domain === domain));
-  if (!had) (st.payments ??= []).unshift({ id: `pay-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, merchant: (v.paid.to ?? domain).slice(0, 100), domain, amount: v.paid.amount, when: v.paid.when, recurring: v.paid.recurring, subject: m.subject.slice(0, 200), ...more });
-  else if (!hasDigit(had.amount)) Object.assign(had, more, v.paid.amount ? { amount: v.paid.amount } : {}, v.paid.recurring ? { recurring: true } : {}); // read whole this time
+  if (!had) (st.payments ??= []).unshift({ id: `pay-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, merchant: (v.paid.to ?? domain).slice(0, 100), domain, amount: v.paid.amount, when: v.paid.when, recurring: v.paid.recurring, subject: m.subject.slice(0, 200), ...more, ...what });
+  else {
+    if (!hasDigit(had.amount)) Object.assign(had, more, v.paid.amount ? { amount: v.paid.amount } : {}, v.paid.recurring ? { recurring: true } : {}); // read whole this time
+    if (!had.what) Object.assign(had, what);
+  }
 }
 /** "unknown" was kept for an amount until 2027-01-02 */
 const hasDigit = (amount?: string): boolean => /\d/.test(amount ?? "");
-/** Rule 375: the payments that were noted without their amount and whose email wasn't read whole yet, newest first. */
-export async function withoutAmount(): Promise<Payment[]> {
-  return ((await readState()).payments ?? []).filter((p) => !hasDigit(p.amount) && !p.noAmount).sort((x, y) => y.at - x.at);
+/** Rules 375, 379: the payments noted without their amount, or without what they were for, whose email wasn't read whole for it yet, newest first. */
+export async function halfKnown(): Promise<Payment[]> {
+  return ((await readState()).payments ?? []).filter((p) => (!hasDigit(p.amount) && !p.noAmount) || (!p.what && !p.noWhat && !notSpent(p))).sort((x, y) => y.at - x.at);
 }
-/** …and these were read now: one that still has no amount, or is gone from the mailbox, isn't read again. */
+/** …and these were read now: what one still doesn't say, or one that is gone from the mailbox, isn't looked for again. */
 export async function amountsRead(ids: string[]): Promise<void> {
   const st = await readState();
   for (const p of st.payments ?? []) if (ids.includes(p.id) && !hasDigit(p.amount)) Object.assign(p, { amount: undefined, noAmount: true });
+  for (const p of st.payments ?? []) if (ids.includes(p.id) && !p.what) p.noWhat = true;
   for (const p of st.payments ?? []) if (ids.includes(p.id) && st.amountTries) delete st.amountTries[p.account];
   await saveState(st);
 }
-/** Claude gave no answer about these that can be used: after the third time they stay without an amount. Its limit and a sign-in that ran out don't count. */
+/** Claude gave no answer about these that can be used: after the third time they stay as they are. Its limit and a sign-in that ran out don't count. */
 export async function amountsFailed(account: string, ids: string[], why: string): Promise<void> {
   if (await claudeWaits(why)) return;
   const st = await readState();
@@ -838,11 +846,11 @@ async function claudeWaits(why: string): Promise<boolean> {
   const [{ isLimitError }, { isAuthExpired }] = await Promise.all([import("./fallbackPlan"), import("./signInRules")]);
   return isLimitError(why) || isAuthExpired(why);
 }
-/** Rule 375: new mail that looks like money is read whole, unless its first lines name the amount: that often stands far below them. */
+/** Rules 375, 379: new mail that looks like money is read whole: the amount and what it was for often stand far below its first lines. */
 async function readMoney(a: MailAccount, imap: Imap | undefined, list: Msg[]): Promise<void> {
   for (const m of list) {
     if (!looksLikeMoney(m.subject, m.from)) continue;
-    const text = imap && hasAmount(m.snippet) ? m.snippet : await fullTextOf(a, imap, m).catch(() => ""); // then the first lines have to do
+    const text = await fullTextOf(a, imap, m).catch(() => ""); // then the first lines have to do
     if (text.trim()) m.money = m.unsub ? moneyText(text) : moneyText(text, SORTED_ON.person, 1150);
   }
 }

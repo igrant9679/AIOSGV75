@@ -85,13 +85,13 @@ class Sock extends EventEmitter {
     // as Gmail does it: what it can is said when asked, not with the sign-in
     if (/^LOGIN/.test(c)) return ok();
     if (/^CAPABILITY/.test(c)) return ok(`* CAPABILITY IMAP4rev1 UIDPLUS MOVE${W.gm ? " X-GM-EXT-1" : ""}\r\n`);
-    if ((m = /^SELECT "?(.*?)"?$/.exec(c))) return W.boxes[m[1]] ? ((this.at = m[1]), ok()) : this.say(`${tag} NO no such folder\r\n`);
+    if ((m = /^SELECT "?(.*?)"?$/.exec(c))) return W.boxes[m[1]] && m[1] !== W.closed ? ((this.at = m[1]), ok()) : this.say(`${tag} NO no such folder\r\n`);
     if (/^LIST/.test(c)) return ok(Object.keys(W.boxes).map((b) => `* LIST (${b.includes("Trash") ? "\\Trash" : b.includes("Sent") ? "\\Sent" : b.includes("All Mail") ? "\\All" : ""}) "/" "${b}"\r\n`).join(""));
     if ((m = /^CREATE "?(.*?)"?$/.exec(c))) return (W.boxes[m[1]] ??= new Map()), ok();
     if (/^SUBSCRIBE|^LOGOUT|^NOOP/.test(c)) return ok();
-    if ((m = /^UID SEARCH SINCE (.*)$/.exec(c))) return ok(`* SEARCH ${[...box()].filter(([, x]) => x.date >= Date.parse(`${m[1]} UTC`) - DAY).map(([u]) => u).join(" ")}\r\n`);
+    if ((m = /^UID SEARCH SINCE (\S+)$/.exec(c))) return ok(`* SEARCH ${[...box()].filter(([, x]) => x.date >= Date.parse(`${m[1]} UTC`) - DAY).map(([u]) => u).join(" ")}\r\n`);
     if ((m = /^UID SEARCH HEADER Message-ID "(.*)"$/i.exec(c))) return ok(`* SEARCH ${[...box()].filter(([, x]) => x.head.includes(m[1])).map(([u]) => u).join(" ")}\r\n`);
-    if ((m = /^UID SEARCH FROM "(.*)"$/.exec(c))) return ok(`* SEARCH ${[...box()].filter(([, x]) => /^From: (.*)$/m.exec(x.head)?.[1].toLowerCase().includes(m[1].toLowerCase())).map(([u]) => u).join(" ")}\r\n`);
+    if ((m = /^UID SEARCH (?:SINCE (\S+) )?FROM "(.*)"$/.exec(c))) return ok(`* SEARCH ${[...box()].filter(([, x]) => (!m[1] || x.date >= Date.parse(`${m[1]} UTC`)) && /^From: (.*)$/m.exec(x.head)?.[1].toLowerCase().includes(m[2].toLowerCase())).map(([u]) => u).join(" ")}\r\n`);
     if ((m = /^UID FETCH (\S+) \((.*)\)$/.exec(c))) {
       const want = m[1].split(",").map(Number);
       const all = [...box()];
@@ -458,7 +458,7 @@ for (const gm of [false, true]) {
 }
 
 // rule 375: the amount stands below what a preview shows. New Outlook mail about money is read whole; what was noted without its amount is
-// found again, in whatever folder it lies, and read once; in Gmail only an email whose first lines give none
+// found again, in whatever folder it lies, and read once. Rule 379: the same for what it was for, in Gmail and iCloud too
 {
   const { amountsStep, amountsWaiting } = await lib("lookBack.ts");
   const real = globalThis.fetch;
@@ -501,8 +501,9 @@ for (const gm of [false, true]) {
   W.answers = (p) => ({
     mail: [...p.matchAll(/<mail ref="([^"]+)">([\s\S]*?)<\/mail>/g)].map(([, ref, t]) => {
       const amount = /(?:paid|Total:) (\$\d+\.00)/.exec(t)?.[1];
+      const what = /Item: (\w+ \w+)/.exec(t)?.[1];
       if (/Lunch/.test(t)) return { ref, kind: "personal", sure: 0.9, summary: "Lunch" };
-      return { ref, kind: "paid", sure: 0.9, summary: "Paid", paid: { to: /Oakline/.test(t) ? "Oakline" : "Fern", ...(amount ? { amount } : {}), ...(/credit/.test(t) ? { back: true } : {}) } };
+      return { ref, kind: "paid", sure: 0.9, summary: "Paid", paid: { to: /Oakline/.test(t) ? "Oakline" : "Fern", ...(amount ? { amount } : {}), ...(what ? { what } : {}), ...(/credit/.test(t) ? { back: true } : {}) } };
     }),
   });
   W.asked = [];
@@ -563,8 +564,20 @@ for (const gm of [false, true]) {
   console.error = () => {};
   const some = (...list) => save("mail-agent-state.json", { ...state(), payments: list });
   some(noted(5, 510), noted(6, 520), noted(8, 530));
+  const now568 = () => [5, 6, 8].map((i) => [of(`pay-${i}`).amount, of(`pay-${i}`).noAmount]);
   await amountsStep();
-  assert.deepEqual([5, 6, 8].map((i) => [of(`pay-${i}`).amount, of(`pay-${i}`).noAmount]), [[undefined, true], [undefined, true], ["$48.00", undefined]]);
+  assert.deepEqual(now568(), [[undefined, undefined], [undefined, true], ["$48.00", undefined]]);
+  assert.deepEqual(await amountsWaiting(), { count: 1, why: (await amountsWaiting()).why });
+  assert.match((await amountsWaiting()).why, /can't be opened/);
+  for (let i = 0; i < 3; i++) {
+    await amountsStep(); // not before half an hour is over
+    assert.equal(of("pay-5").noAmount, undefined, `try ${i + 1}`);
+    globalThis.__mcAmounts.clear();
+    await amountsStep();
+    if (of("pay-5").noAmount) break;
+  }
+  assert.deepEqual(now568()[0], [undefined, true], "after the third time it stays without");
+  assert.equal(await amountsWaiting(), null);
   // Claude's answer can't be used: three times, then they stay without. Its limit doesn't count
   const good = W.answers;
   W.answers = () => ({ nothing: true });
@@ -664,7 +677,7 @@ for (const gm of [false, true]) {
   W.answers = money;
   save("mail-agent.json", { enabled: true, rules: [], reportHour: 23, suggest: false });
 
-  // Gmail: the first lines give the amount: that is enough. They don't: the whole email
+  // Gmail: money mail is read whole there too
   globalThis.fetch = real;
   W.gm = false;
   W.boxes = { INBOX: new Map(), "[Gmail]/Trash": new Map(), "[Gmail]/Sent Mail": new Map() };
@@ -675,7 +688,51 @@ for (const gm of [false, true]) {
   W.log = [];
   await agent.runMail({ force: true });
   assert.deepEqual(state().payments.map((p) => p.amount).sort(), ["$7.00", "$8.00"]);
-  assert.equal(W.log.filter((c) => /BODY\.PEEK\[\]/.test(c)).length, 1);
+  assert.equal(W.log.filter((c) => /BODY\.PEEK\[\]/.test(c)).length, 2);
+  // rule 379: what older receipts were for is read once more, in whatever folder they lie by now: Gmail's one place, or folder after folder
+  for (const gm of [true, false]) {
+    W.gm = gm;
+    W.boxes = { INBOX: new Map(), ...(gm ? { "[Gmail]/All Mail": new Map() } : {}), "Receipts/2026": new Map(), "[Gmail]/Trash": new Map(), "[Gmail]/Sent Mail": new Map() };
+    const far = gm ? "[Gmail]/All Mail" : "Receipts/2026";
+    const fern = "Fern <billing@mail.fern.example>";
+    put("INBOX", email(fern, "Receipt A", 200, { id: "A", text: "Item: Two rakes\r\nTotal: $7.00" }));
+    if (gm) put(far, email(fern, "Receipt A", 200, { id: "A", text: "Item: Two rakes\r\nTotal: $7.00" }));
+    put(far, email(fern, "Receipt B", 900, { id: "B", text: `${"Many words before it. ".repeat(600)}Item: Green hose ${"and more words. ".repeat(60)}Total: $8.00` }));
+    put(far, email(fern, "Receipt C", 901, { id: "C", text: "Total: $9.00" }));
+    put(far, email(fern, "Receipt E", 903, { id: "E", text: "Item: Wrong one\r\nTotal: $1.00" })); // the same second as D, which is gone
+    put(far, email("Fern <billing@fern.example>", "Receipt F", 904, { id: "F", text: "Item: Wrong sender\r\nTotal: $1.00" }));
+    const was = (x, hoursAgo, o = {}) => ({ id: `pay-${x}`, at: now - hoursAgo * 3_600_000, account: "h", ref: `h:before-${x}`, merchant: "Fern", domain: "mail.fern.example", amount: "$5.00", subject: `Receipt ${x}`, ...o });
+    const list = [was("A", 200), was("B", 900, { amount: undefined }), was("C", 901), was("D", 903), was("F", 904), was("G", 905, { back: true }), was("H", 906, { what: "Old spade" })];
+    save("mail-accounts.json", [{ ...account, seenUntil: now }]);
+    save("mail-agent-state.json", { seen: [], activity: [], pending: [], followups: [], reports: [], payments: list });
+    globalThis.__mcAmounts.clear();
+    W.log = [];
+    W.asked = [];
+    assert.deepEqual(await amountsWaiting(), { count: 5, why: undefined }, "money that came back isn't asked about, nor what is known");
+    await amountsStep();
+    const has = (x) => ((p) => [p.amount, p.what, p.noWhat])(of(`pay-${x}`));
+    assert.deepEqual(["A", "B", "C", "D", "F", "G", "H"].map(has), [["$5.00", "Two rakes", undefined], ["$8.00", "Green hose", undefined], ["$5.00", undefined, true], ["$5.00", undefined, true], ["$5.00", undefined, true], ["$5.00", undefined, undefined], ["$5.00", "Old spade", undefined]], `Gmail: ${gm}`);
+    assert.equal(state().payments.length, 7, "no second one");
+    assert.deepEqual([W.asked.length, W.log.filter((c) => /BODY\.PEEK\[\]/.test(c)).length], [1, 3], "only what is theirs is opened, once");
+    assert.ok(!W.log.some((c) => /MOVE|STORE|CREATE/.test(c)), "nothing moved or marked");
+    assert.ok(W.log.filter((c) => /SEARCH/.test(c)).every((c) => /^UID SEARCH SINCE \d+-\w{3}-\d{4} FROM "mail\.fern\.example"$/.test(c)));
+    W.log = [];
+    await amountsStep();
+    assert.deepEqual([await amountsWaiting(), W.log.length], [null, 0], "once");
+  }
+  // one folder can't be opened: what lies in another is read, and the rest waits instead of counting as gone
+  W.boxes.Attic = new Map();
+  W.closed = "Receipts/2026";
+  put("Attic", email("Fern <billing@mail.fern.example>", "Receipt K", 300, { text: "Item: Iron gate\r\nTotal: $4.00" }));
+  const one = (x, hoursAgo) => ({ id: `pay-${x}`, at: now - hoursAgo * 3_600_000, account: "h", ref: `h:before-${x}`, merchant: "Fern", domain: "mail.fern.example", amount: "$4.00", subject: `Receipt ${x}` });
+  save("mail-agent-state.json", { ...state(), payments: [one("K", 300), one("C", 901)] });
+  await amountsStep();
+  assert.deepEqual([of("pay-K").what, of("pay-C").noWhat, (await amountsWaiting()).count], ["Iron gate", undefined, 1]);
+  W.closed = undefined;
+  globalThis.__mcAmounts.clear();
+  await amountsStep();
+  assert.deepEqual([of("pay-C").noWhat, await amountsWaiting()], [true, null]);
+  W.gm = false;
   W.answers = answers;
 }
 
