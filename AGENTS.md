@@ -131,6 +131,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `fileLinkRules.ts` + `components/ui/FileLinks.tsx` (a file named in a session's words opens in the Workbench, at its line; rule 364),
   `clipRules.ts` + `rawFile.ts` + app/api/code/raw + components/workbench/MediaView.tsx (a clip, a sound, a PDF or a big picture played and shown
   there, and any file downloaded; rule 366),
+  `llmImport.ts` + `geminiExportRules.ts` (/import: ChatGPT's, Claude.ai's and the Gemini app's conversations out of their exports; rules 66, 374),
   `threadPartsRules.ts` (the session page's conversation: what is folded away is left out, and only its blocks that changed travel; rule 318),
   `runQuiet.ts` + `onPath.ts` + `computerName.ts` (another program is run, or looked for, without the server waiting for it; rule 295),
   `plainStart.ts` (a program that is given someone's words gets them exactly as they are, with no shell in between; rule 314),
@@ -6563,6 +6564,18 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       once (rule 276) and brings the answers, so nothing is lost by ending.
     - The owner hears what their answer waits for and how long that turn has been going (`laterSay`), and, for an open window on an older panel, that the window
       opened anew reads at once.
+374. **The Gemini app's conversations come through Google Takeout, and only they leave its zip.** (2027-01-02: the owner runs Gemini in its app; no computer keeps
+    those chats, and Google offers no other way.) lib/geminiExportRules.ts (pure), used by lib/llmImport.ts; scripts/test-gemini-export.mjs.
+    - "My Activity → Gemini Apps" is a flat list: a row for each question, its answer as HTML, no conversation names. Google doesn't describe the rows and readers'
+      authors describe them differently, so `turnOf` takes every shape told of (`safeHtmlItem` as a list, an object or words; `Request` / `Response` under
+      `details`) and rows are put together by the id in their address, else by pauses over 30 minutes (`chatsOf`; the id then is the first question's time, so the
+      next export knows it again). **No real export has been read yet**: one that gives nothing says so on Import (`NOT_READ`) with the number of rows.
+    - A Takeout zip may hold mail, photos, searches. `takeGemini` lists it and unpacks only `GEMINI_ONLY`; it is never copied or unpacked whole, in Downloads nor in
+      the exports folder. The form Google makes unless JSON was chosen (a web page) isn't read: Import says what to choose (`AS_A_PAGE`).
+    - The owner leaves the zip and goes away, so one message says what came of it (`broughtIn`: how many are new, or why it can't be read); what couldn't be read
+      stands on Import also when nothing at all was found.
+    - One that can't be opened yet is looked at again at the next pass; a new source of chats needs a name in `chatSource` (sessionReportRules) and `SOURCE_LABEL`
+      (ImportSection).
 
 ## Dev cycle (production server auto-starts at login)
 

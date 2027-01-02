@@ -367,7 +367,8 @@ export function topicTrends(all: MRow[], now: number, days: number): Parts {
   };
 }
 
-/** Web chats: what came in from ChatGPT / Claude.ai exports. */
+/** Web chats: what came in from ChatGPT / Claude.ai / Gemini app exports. */
+const chatSource = (s: string): string => (s === "chatgpt" ? "ChatGPT" : s === "gemini" ? "Gemini app" : "Claude.ai");
 export function webChats(convos: { source: string; title: string; createdAt: number; messageCount: number; processed: boolean }[], historyNotes: number, now: number, days: number): Parts {
   const months = count(convos.filter((c) => c.createdAt), (c) => new Date(c.createdAt).toISOString().slice(0, 7)).sort((a, b) => a.label.localeCompare(b.label)).slice(-18);
   const recent = convos.filter((c) => c.createdAt >= now - days * DAY);
@@ -380,19 +381,19 @@ export function webChats(convos: { source: string; title: string; createdAt: num
       { label: `New in ${days} d`, value: String(recent.length), accent: "amber" },
     ],
     charts: [
-      { title: "Web chats by source", kind: "share", bars: count(convos, (c) => (c.source === "chatgpt" ? "ChatGPT" : "Claude.ai")) },
+      { title: "Web chats by source", kind: "share", bars: count(convos, (c) => chatSource(c.source)) },
       { title: "Web chats by month", kind: "trend", bars: months },
     ],
     tables: [
       {
         title: "Longest web chats",
         columns: ["Title", "Source", "Date", "Messages", "Distilled"],
-        rows: [...convos].sort((a, b) => b.messageCount - a.messageCount).slice(0, 40).map((c) => [c.title.slice(0, 70), c.source === "chatgpt" ? "ChatGPT" : "Claude.ai", day(c.createdAt), c.messageCount, c.processed ? "yes" : "not yet"]),
+        rows: [...convos].sort((a, b) => b.messageCount - a.messageCount).slice(0, 40).map((c) => [c.title.slice(0, 70), chatSource(c.source), day(c.createdAt), c.messageCount, c.processed ? "yes" : "not yet"]),
       },
     ],
     notes: [
       convos.length ? `${convos.length} web chats were imported on this machine; ${historyNotes} distilled History notes are in the shared vault, which the Hub searches.` : `No web chats imported on this machine; the vault holds ${historyNotes} History notes from earlier imports.`,
-      "To add more: in ChatGPT, Settings → Data controls → Export data; in Claude.ai, Settings → Privacy → Export data. Leave the emailed zip in Downloads: it is imported and distilled by itself within half an hour.",
+      "To add more: in ChatGPT, Settings → Data controls → Export data; in Claude.ai, Settings → Privacy → Export data; for the Gemini app, a Google Takeout export as JSON (the steps stand on Import). Leave the zip in Downloads: it is imported and distilled by itself within half an hour.",
     ],
   };
 }

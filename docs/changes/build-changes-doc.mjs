@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 1 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 January 2027",
-  version: "6.76",
+  version: "6.77",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Your Gemini app chats can come in too (1 Jan)",
+    intro: "Conversations in the Gemini app are kept by Google, not on your computers. Google's own export is the way to them, as it is for ChatGPT and Claude (rule 374). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "From Google's export", date: "1 Jan", what: "**Import** lists the steps on Google Takeout. Leave the zip in Downloads and within half an hour its Gemini conversations are brought in and become notes in the shared memory, where the Hub finds them. A message says how many were new, or that the export can't be read and what to choose instead. A later export adds only what is new." },
+      { name: "Only the Gemini part", date: "1 Jan", what: "Such a zip can also hold mail, photos and searches. Daedalus looks at the list of what is in it and takes out the Gemini file alone; nothing else is copied, unpacked or read." },
+      { name: "Not tried with a real export yet", date: "1 Jan", what: "Google doesn't describe its file, so the reader was built from what others report and tested with made-up ones. If yours can't be read, Import says so and how many rows it found; if it was made as a web page instead of JSON, it says what to choose." },
+    ],
+  },
   {
     title: "Your answers to Autopilot don't wait for hours (1 Jan)",
     intro: "Five answers had waited more than five hours, because their session took one step after another in a single turn and can't read anything while it works (rule 373). Built and tested on 1 January, not released yet.",
@@ -2557,6 +2566,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.77: conversations from the Gemini app come in through Google's own export (rule 374)." },
   { date: "1 Jan 2027", change: "6.76: a session on Autopilot that can't read while it works takes one step a turn, so answers reach it sooner (rule 373)." },
   { date: "1 Jan 2027", change: "6.75: a memory warning names the project whose tests hold the memory (rule 372)." },
   { date: "1 Jan 2027", change: "6.74: the Overview lists what the sessions did; text beside buttons on a phone (rule 371)." },

@@ -23,7 +23,7 @@ export const REPORT_DEFS: ReportDef[] = [
   { id: "project-pulse", title: "Project Pulse", tagline: "One line per project: effort, progress, open items", category: "work", accent: "violet", periods: true },
   { id: "machine-activity", title: "Machine Activity", tagline: "Which machines did the work, and when in the day", category: "work", accent: "amber", periods: true },
   { id: "topic-trends", title: "Topics & Trends", tagline: "What the work is about, rising and fading", category: "work", accent: "magenta", periods: true },
-  { id: "web-chats", title: "Web Chats", tagline: "ChatGPT and Claude.ai conversations brought in from exports", category: "work", accent: "cyan", periods: true },
+  { id: "web-chats", title: "Web Chats", tagline: "ChatGPT, Claude.ai and Gemini app conversations brought in from exports", category: "work", accent: "cyan", periods: true },
   { id: "executive-brief", title: "Executive Brief", tagline: "The whole OS on one page", category: "operations", accent: "cyan" },
   { id: "fleet-performance", title: "Fleet Performance", tagline: "Runs, success & speed per agent", category: "operations", accent: "violet" },
   { id: "cost-spend", title: "Cost & Spend", tagline: "Where the dollars go, and the month-end call", category: "operations", accent: "amber" },

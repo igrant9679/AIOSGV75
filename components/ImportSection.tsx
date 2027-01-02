@@ -12,7 +12,7 @@ import { useMission } from "./store";
 
 interface SampleRow {
   id: string;
-  source: "chatgpt" | "claude";
+  source: "chatgpt" | "claude" | "gemini";
   title: string;
   messageCount: number;
   createdAt: number;
@@ -48,7 +48,7 @@ const labelCls = "mb-1 block font-mono text-[10px] tracking-[0.14em] text-ink-fa
 
 const fmtDate = (ms: number) => (ms ? new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "—");
 const fmtNum = (n: number) => n.toLocaleString();
-const SOURCE_LABEL: Record<string, string> = { chatgpt: "ChatGPT", claude: "Claude" };
+const SOURCE_LABEL: Record<string, string> = { chatgpt: "ChatGPT", claude: "Claude", gemini: "Gemini app" };
 
 export default function ImportSection() {
   const { registry, agents, addEvent } = useMission();
@@ -131,11 +131,26 @@ export default function ImportSection() {
       {/* how it works */}
       <Panel title="Import AI Chat History">
         <div className="flex flex-col gap-3 p-5">
+          <p className="text-xs leading-6 text-ink-dim">Fold your past ChatGPT, Claude and Gemini conversations into the brain. First get your data from each of them:</p>
+          <ul className="ml-4 list-disc space-y-1 text-xs leading-6 text-ink-dim">
+            <li>
+              <span className="text-ink">ChatGPT</span>: Settings → Data controls → Export data.
+            </li>
+            <li>
+              <span className="text-ink">Claude</span>: Settings → Privacy → Export data.
+            </li>
+            <li>
+              <span className="text-ink">Gemini app</span>: on{" "}
+              <a href="https://takeout.google.com" target="_blank" rel="noreferrer" className="text-ink underline underline-offset-2">
+                takeout.google.com
+              </a>{" "}
+              press <b>Deselect all</b> and tick <b>My Activity</b>. Under <b>All activity data included</b> choose only <b>Gemini Apps</b>, and under{" "}
+              <b>Multiple formats</b> choose <b>JSON</b> for the activity records. Then make the export as a .zip.
+            </li>
+          </ul>
           <p className="text-xs leading-6 text-ink-dim">
-            Fold your past ChatGPT and Claude conversations into the brain. Export your data from each provider
-            (<span className="text-ink">ChatGPT → Settings → Data Controls → Export</span>;{" "}
-            <span className="text-ink">Claude → Settings → Privacy → Export</span>), then drop the ZIP — or the extracted{" "}
-            <span className="font-mono">conversations.json</span> — into this folder and Scan:
+            Leave the ZIP in Downloads on this computer, and it is brought in by itself within half an hour. Of Google&apos;s ZIP only the Gemini part is taken; mail or
+            photos in it stay unopened. Or put it in this folder and press Scan:
           </p>
           <code className="block truncate rounded-lg border border-line bg-panel-2 px-3 py-2 font-mono text-[12px] text-neon-cyan">
             {sum?.exportsDir ?? "…"}
@@ -155,6 +170,18 @@ export default function ImportSection() {
           </div>
         </div>
       </Panel>
+
+      {/* also when nothing at all was found: that is when it matters most */}
+      {sum && sum.warnings?.length > 0 && (
+        <div role="alert" className="rounded-xl border border-neon-rose/30 bg-neon-rose/10 px-4 py-3">
+          <p className="text-sm text-neon-rose">{counted(sum.warnings.length, "export")} couldn&apos;t be read</p>
+          {sum.warnings.map((w) => (
+            <p key={w} className="break-words pt-1 text-xs leading-5 text-ink-dim">
+              {w}
+            </p>
+          ))}
+        </div>
+      )}
 
       {/* stats + distill */}
       {sum && sum.total > 0 ? (
@@ -190,21 +217,6 @@ export default function ImportSection() {
                   </span>
                 )}
               </div>
-              {sum.warnings?.length > 0 && (
-                <div
-                  role="alert"
-                  className="col-span-2 rounded-lg border border-neon-rose/30 bg-neon-rose/10 px-3 py-2 sm:col-span-4"
-                >
-                  <p className="font-mono text-[10px] tracking-[0.14em] text-neon-rose">
-                    {sum.warnings.length} EXPORT FILE{sum.warnings.length === 1 ? "" : "S"} COULD NOT BE READ
-                  </p>
-                  {sum.warnings.map((w) => (
-                    <p key={w} className="pt-1 font-mono text-[10.5px] leading-4 text-ink-dim">
-                      {w}
-                    </p>
-                  ))}
-                </div>
-              )}
             </div>
           </Panel>
 
@@ -325,14 +337,14 @@ export default function ImportSection() {
             <div className="flex flex-col gap-2 p-5 text-xs leading-6 text-ink-faint">
               <p>Nothing in the exports folder yet. Once your download arrives:</p>
               <ol className="ml-4 list-decimal space-y-1">
-                <li>Unzip it (or leave the .zip — it auto-extracts on Windows).</li>
+                <li>Leave the .zip in Downloads and wait, or:</li>
                 <li>
-                  Put the folder or its <span className="font-mono">conversations.json</span> into{" "}
+                  Put the .zip, or the files in it, into{" "}
                   <span className="font-mono text-neon-cyan">{sum.exportsDir}</span>.
                 </li>
                 <li>Hit <span className="text-ink">Scan exports</span> above.</li>
               </ol>
-              <p>Both ChatGPT and Claude name their file <span className="font-mono">conversations.json</span> — you can drop both; they&apos;re detected automatically.</p>
+              <p>Whose export it is, is recognized by itself.</p>
             </div>
           </Panel>
         )

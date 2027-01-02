@@ -500,7 +500,7 @@ const buildImportCoverage: Builder = async (def) => {
         .map((c) => [c.title.slice(0, 60), c.source, c.messageCount, num(c.wordCount)]),
     },
   ];
-  if (!convos.length) r.notes.push("Nothing scanned yet — drop your ChatGPT/Claude export ZIPs into Documents\\llm-exports and Scan on /import.");
+  if (!convos.length) r.notes.push("Nothing scanned yet — drop your ChatGPT, Claude or Gemini (Google Takeout) export ZIPs into Documents\\llm-exports and Scan on /import.");
   return r;
 };
 

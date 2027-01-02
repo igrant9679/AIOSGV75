@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 /** Folders `folder=` accepts, by plain name: what each holds. */
 const FOLDERS: Record<string, string> = {
-  history: "History", // web chats: ChatGPT and Claude.ai conversations imported from their data exports, distilled
+  history: "History", // web chats: ChatGPT, Claude.ai and Gemini app conversations imported from their data exports, distilled
   web: "History",
   sessions: "Sessions", // the conversation of each Claude Code / Codex / Hermes session (digests)
   notes: "Session Notes", // the notes of what each session did (rule 66)
@@ -16,8 +16,8 @@ const FOLDERS: Record<string, string> = {
 
 /**
  * GET ?q=words[&folder=history|sessions|notes|chats|missions|journal][&k=8] → the best-matching passages in the shared
- * vault (BM25), each with its note's path. folder=history (or web) searches WEB CHATS: ChatGPT and Claude.ai
- * conversations imported from their data exports (Import page; new exports in Downloads are picked up by themselves);
+ * vault (BM25), each with its note's path. folder=history (or web) searches WEB CHATS: ChatGPT, Claude.ai and
+ * Gemini app conversations imported from their data exports (Import page; new exports in Downloads are picked up by themselves);
  * folder=sessions searches session conversations; folder=notes the session notes. Without folder: everything.
  */
 export async function GET(request: Request) {

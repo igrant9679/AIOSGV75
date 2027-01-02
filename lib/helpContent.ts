@@ -369,7 +369,7 @@ export const HOW_TO: { q: string; a: string; href?: string; guide?: string; word
   { q: "Set up Mission Control on a new computer", a: "Run **MissionControlSetup.exe** (Windows) or the Mac installer command from the Guide. It installs everything, finds your vault, joins the machine group and signs in.", guide: "install" },
   { q: "Keep a to-do list", a: "**Tasks** is a board (Pending → In progress → Done; drag cards). **Goals** is a checklist per workspace. Both are notes in your vault, so they sync and you can edit them in Obsidian.", href: "/tasks", guide: "ops-pages" },
   { q: "Write in my journal", a: "**Journal** has one page per day that saves as you type; switch days at the top, or dictate with the mic.", href: "/journal", guide: "goals-journal" },
-  { q: "Bring in my old ChatGPT / Claude history", a: "Export your data from ChatGPT or Claude, drop the ZIP in Documents\\llm-exports, then **Import → Scan** (free) and **Distill** (uses an AI, with a limit you set).", href: "/import", guide: "history-import" },
+  { q: "Bring in my old ChatGPT, Claude or Gemini chats", a: "Export your data from ChatGPT or Claude, or your Gemini activity from Google Takeout as JSON (**Import** has the steps), and leave the ZIP in Downloads: it is brought in by itself within half an hour. Or put it in Documents\\llm-exports, then **Import → Scan** (free) and **Distill** (uses an AI, with a limit you set).", href: "/import", guide: "history-import" },
   { q: "Make images, voice or video", a: "**Studio** (needs an OpenAI, Gemini, ElevenLabs or Replicate key in Settings → API Keys). Results save to the vault.", href: "/studio", guide: "studio" },
   { q: "Write a blog article and publish it", a: "**Content** → type the keyword → pick a writer → it drafts an SEO article with a score. Export it, or push it as a draft to WordPress, Ghost or Webflow (connect them in Settings → Publishing).", href: "/content", guide: "content-pipeline" },
   { q: "See what my AI use costs", a: "**Analytics** shows how full each of your plans is, and when it starts again. Below, **Charged per run** has what agents on an API key were really charged; on a plan a run costs nothing extra.", href: "/analytics", guide: "arena-analytics-evals" },
@@ -543,9 +543,9 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     guide: ["content-pipeline"],
   },
   "/import": {
-    what: "Fold your old ChatGPT and Claude history into the shared brain.",
+    what: "Fold your old ChatGPT, Claude and Gemini chats into the shared brain.",
     useFor: ["Giving your agents the background of everything you've already worked through"],
-    steps: [{ title: "Use it (on one computer only)", items: ["Export your data from ChatGPT and/or Claude (Settings → Data / Privacy → Export).", "Drop the ZIP in Documents\\llm-exports.", "**Scan** (free, local) to preview.", "**Distill** with a writer and a per-run limit; re-run to continue."] }],
+    steps: [{ title: "Use it (on one computer only)", items: ["Export your data from ChatGPT or Claude (Settings → Data / Privacy → Export), or your Gemini activity from Google Takeout (the steps stand on the page).", "Leave the ZIP in Downloads, where it is found by itself, or drop it in Documents\\llm-exports.", "**Scan** (free, local) to preview.", "**Distill** with a writer and a per-run limit; re-run to continue."] }],
     guide: ["history-import"],
   },
   "/conversations": {

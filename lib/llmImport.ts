@@ -8,9 +8,11 @@ import { promisify } from "util";
 import { runAgentText } from "./runners";
 import { vaultInfo, vaultAvailable, todayStamp } from "./vault";
 import { readStored, replaceFile } from "./safeWrite";
+import { broughtIn, AS_A_PAGE, chatsOf, GEMINI_ONLY, geminiIn, isGeminiRow, isTakeout, NOT_READ, turnOf, type GeminiTurn } from "./geminiExportRules";
+import { runQuiet } from "./runQuiet";
 
 /**
- * LLM History Import — ingest ChatGPT / Claude.ai data exports and distill them
+ * LLM History Import — ingest ChatGPT / Claude.ai / Gemini app data exports and distill them
  * into durable topic notes in the vault (Agentic OS/History/), so years of past
  * conversations become part of the shared brain (searchable + RAG'd).
  *
@@ -26,9 +28,10 @@ import { readStored, replaceFile } from "./safeWrite";
  */
 const pexec = promisify(execFile);
 
+export type ChatSource = "chatgpt" | "claude" | "gemini";
 export interface ImportedConversation {
   id: string;
-  source: "chatgpt" | "claude";
+  source: ChatSource;
   title: string;
   createdAt: number;
   messages: { role: "user" | "assistant"; text: string; ts: number }[];
@@ -36,7 +39,7 @@ export interface ImportedConversation {
 
 export interface ConvoMeta {
   id: string;
-  source: "chatgpt" | "claude";
+  source: ChatSource;
   title: string;
   createdAt: number;
   messageCount: number;
@@ -275,6 +278,9 @@ async function forEachConversationInFile(
 ): Promise<{ seen: number; error?: string }> {
   let seen = 0;
   if (await rootIsArray(file)) {
+    // rule 374: Google's list has a row for each question, newest first: they are put together once all are read
+    const turns: GeminiTurn[] = [];
+    let rows = 0;
     try {
       for await (const objText of iterateTopLevelObjects(file)) {
         let obj: Record<string, unknown>;
@@ -283,11 +289,22 @@ async function forEachConversationInFile(
         } catch {
           continue; // one malformed record shouldn't sink the file
         }
+        if (isGeminiRow(obj)) {
+          rows++;
+          const t = turnOf(obj);
+          if (t) turns.push(t);
+          continue;
+        }
         const c = parseOne(obj);
+        if (!c || !c.messages.length) continue;
         seen++;
-        if (c && c.messages.length) onConvo(c);
+        onConvo(c);
       }
-      return { seen };
+      for (const c of chatsOf(turns)) {
+        seen++;
+        onConvo({ ...c, source: "gemini" });
+      }
+      return { seen, ...(rows && !turns.length ? { error: `${path.basename(file)}: ${NOT_READ(rows)}` } : {}) };
     } catch (e) {
       return { seen, error: `${path.basename(file)}: ${(e as Error).message}` };
     }
@@ -314,6 +331,34 @@ async function walkJson(dir: string, acc: string[] = []): Promise<string[]> {
   return acc;
 }
 
+/**
+ * Rule 374: only Gemini's own rows out of a Google Takeout zip. It can hold mail, photos and searches too: none of that is unpacked,
+ * copied or read. False: there are none in it; null: it couldn't be opened (just now). Windows' own tar reads zips (the Mac's does too).
+ */
+async function takeGemini(zip: string, out: string): Promise<boolean | null> {
+  const tar = process.platform === "win32" ? path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
+  const names = await runQuiet(tar, ["-tf", zip], { timeoutMs: 120_000 });
+  if (names.code !== 0) return null;
+  const has = geminiIn(names.out.split("\n"));
+  if (!has.rows && !has.page) return false;
+  await fs.mkdir(out, { recursive: true });
+  // one pattern a run: it ends with an error when a pattern fits nothing
+  for (const only of GEMINI_ONLY) await runQuiet(tar, ["-xf", zip, "-C", out, only], { timeoutMs: 120_000 });
+  return true;
+}
+
+/** Google's page form of the same list, which nothing here reads */
+async function pagesOnly(dir: string): Promise<string[]> {
+  const out: string[] = [];
+  for (const e of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    if (!e.isDirectory() || !isTakeout(`${e.name.replace(/-extracted$/, "")}.zip`)) continue;
+    const names = ((await fs.readdir(path.join(dir, e.name), { recursive: true }).catch(() => [])) as string[]);
+    const has = geminiIn(names);
+    if (has.page && !has.rows) out.push(`${e.name.replace(/-extracted$/, "")}: ${AS_A_PAGE}`);
+  }
+  return out;
+}
+
 /** Best-effort: unzip any *.zip exports in place (Windows) so the user can just drop the ZIP. */
 async function extractZips(dir: string): Promise<void> {
   if (process.platform !== "win32") return;
@@ -327,6 +372,10 @@ async function extractZips(dir: string): Promise<void> {
       continue; // already extracted
     } catch {
       /* extract below */
+    }
+    if (isTakeout(e.name)) {
+      await takeGemini(zip, out);
+      continue;
     }
     try {
       await pexec(
@@ -429,6 +478,7 @@ export async function scanRecords(): Promise<DedupResult> {
     seen += r.seen;
     if (r.error) warnings.push(r.error);
   }
+  warnings.push(...(await pagesOnly(dir)));
 
   // pass 2 — content fingerprint
   const byFp = new Map<string, ScanRec>();
@@ -835,6 +885,7 @@ export function liveJob(job: ImportJob): ImportJob {
  * the vault, with nothing else to do: the owner asked for the Hub to know about web chats too (2026-12-01), and those
  * services offer no other way to read the history. Names only (no zip is opened here; the scan extracts the copy):
  *   Claude.ai: data-YYYY-MM-DD-HH-MM-SS[-batch-NNNN].zip      ChatGPT: <hex>-YYYY-MM-DD-HH-MM-SS-<hex>.zip
+ *   Gemini app: Google's takeout-<time>-….zip, looked into for its Gemini rows; only those are taken out of it (rule 374).
  * Each export once (name + size), files up to 3 GB, from the last 30 days. The distill is capped (40 per pass, the
  * richest first), held by the fleet pause, and runs on this machine (its Claude sign-in). Every 30 minutes.
  */
@@ -844,6 +895,15 @@ const autoG = globalThis as { __mcAutoImportAt?: number };
 
 export function looksLikeChatExport(name: string): boolean {
   return EXPORT_NAME.test(name);
+}
+
+/** Rule 374: the owner left an export in Downloads and went away: one message says what came of it */
+async function tellBroughtIn(old: ImportState, now: ImportState): Promise<void> {
+  const fresh: Record<string, number> = {};
+  for (const [s, n] of Object.entries(now.sources)) fresh[s] = Math.max(0, n - (old.sources[s] ?? 0));
+  const { title, body } = broughtIn(fresh, (now.warnings ?? []).filter((w) => !old.warnings?.includes(w)));
+  await import("./push").then((m) => m.sendPush({ title, body, tag: "chat-import", url: "/import" })).catch(() => {});
+  await import("./telegram").then((m) => m.sendTelegram(`${title}\n${body}`, { pushed: true })).catch(() => {});
 }
 
 export async function autoImportTick(): Promise<void> {
@@ -862,13 +922,21 @@ export async function autoImportTick(): Promise<void> {
   }
   const downloads = path.join(os.homedir(), "Downloads");
   const names = await fs.readdir(downloads).catch(() => [] as string[]);
+  const old = await readState();
   let copied = 0;
   for (const n of names) {
-    if (!looksLikeChatExport(n)) continue;
+    const google = isTakeout(n);
+    if (!google && !looksLikeChatExport(n)) continue;
     const st = await fs.stat(path.join(downloads, n)).catch(() => null);
-    if (!st || !st.isFile() || st.size > 3 * 1024 ** 3 || Date.now() - st.mtimeMs > 30 * 86_400_000) continue;
+    if (!st || !st.isFile() || (!google && st.size > 3 * 1024 ** 3) || Date.now() - st.mtimeMs > 30 * 86_400_000) continue;
     if (st0.seen[n] === st.size) continue;
     await fs.mkdir(exportsDir(), { recursive: true });
+    if (google) {
+      const got = await takeGemini(path.join(downloads, n), path.join(exportsDir(), `${n.replace(/\.zip$/i, "")}-extracted`));
+      if (got) copied++;
+      if (got !== null) st0.seen[n] = st.size; // one that is still being written is looked at again
+      continue;
+    }
     await fs.copyFile(path.join(downloads, n), path.join(exportsDir(), n)).then(() => copied++).catch(() => {});
     st0.seen[n] = st.size;
   }
@@ -878,7 +946,8 @@ export async function autoImportTick(): Promise<void> {
   const daily = waiting > 0 && Date.now() - (st0.lastDistill ?? 0) > 24 * 60 * 60_000;
   if (copied || daily) {
     st0.lastDistill = Date.now();
-    await startDistill("claude", 40).catch(() => {});
+    const now = await startDistill("claude", 40).catch(() => null);
+    if (copied && now) await tellBroughtIn(old, now);
   }
   await replaceFile(AUTO_FILE, JSON.stringify(st0)).catch(() => {});
 }

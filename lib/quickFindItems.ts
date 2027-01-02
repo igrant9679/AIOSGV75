@@ -32,7 +32,7 @@ export const FIND_PAGES: PageItem[] = [
   p("/builds", "Builds", "magenta", "games & apps shelf"),
   p("/studio", "Studio", "magenta", "image · voice · video"),
   p("/content", "Content", "violet", "seo drafts → publish"),
-  p("/import", "Import", "cyan", "bring in old ChatGPT and Claude chats"),
+  p("/import", "Import", "cyan", "bring in old ChatGPT, Claude and Gemini chats"),
   p("/watcher", "YouTube Watcher", "rose", "trend radar"),
   p("/hermes-lab", "Hermes Lab", "amber", "goal mode · control room"),
   p("/missions", "Missions", "cyan", "multi-agent tasks"),

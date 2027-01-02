@@ -38,7 +38,7 @@ export default function Followed({ sessions }: { sessions: SessionSummary[] }) {
           .
         </p>
         <p>
-          Not in this list: chats on a website or a phone (chatgpt.com, claude.ai, gemini.google.com), because no computer of yours keeps them. ChatGPT’s and Claude’s can come into the shared memory through{" "}
+          Not in this list: chats on a website or a phone (chatgpt.com, claude.ai, gemini.google.com), because no computer of yours keeps them. Each can come into the shared memory through{" "}
           <Link href="/import" className="text-ink underline underline-offset-2">
             a data export
           </Link>
