@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 2 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "2 January 2027",
-  version: "6.82",
+  version: "6.83",
 };
 
 const SUMMARY = [
@@ -47,6 +47,14 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "What holds something up stands first (2 Jan)",
+    intro: "The Inbox was newest first, so a sign-in that made every task on a machine fail could stand far below a question nothing waited for (rule 380). Built and tested on 2 January, not released yet.",
+    items: [
+      { name: "Two parts in the Inbox", date: "2 Jan", what: "**These hold something up** stands on top: a session or a run that stands still until you answer, an approval, a sign-in that ran out, an incident nobody works on yet, a bill or renewal on its last day. **The rest** comes under it, the newest first: drafts, emails, questions a session keeps for you while it goes on. The line above the list says how many hold something up." },
+      { name: "The same order everywhere", date: "2 Jan", what: "**Waiting on you** on the Hub shows five things, and begins with these. So do the Board's first column, the list in the morning message and **One at a time**, where sign-ins still come last because each takes a page of its own." },
+    ],
+  },
   {
     title: "What a payment was for (2 Jan)",
     intro: "Subscriptions & spend named the company and the sum. Of several payments to one company you couldn't tell whether they were wanted without opening each email (rule 379). Built and tested on 2 January, not released yet.",
@@ -2422,6 +2430,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "2 Jan 2027", change: "6.83: the Inbox starts with what holds something up (rule 380)." },
   { date: "2 Jan 2027", change: "6.82: a payment says what it was for, and older receipts are read once more for it (rule 379)." },
   { date: "2 Jan 2027", change: "6.81: each Claude login says whether it is charged beyond its plan (rule 378)." },
   { date: "2 Jan 2027", change: "6.80: a month on Subscriptions & spend opens the companies that were paid, and many small payments to one company are added up (rule 377)." },
