@@ -430,7 +430,8 @@ export async function inboxPushTick(): Promise<void> {
       await noteSent("brief", today);
       // the owner's own network has its own brief; this one's isn't passed on
       if (present.has("owner") && !viaHome) {
-        const brief = briefFrom(board, t, undefined, await (await import("./gotDone")).doneLines(board.items, "owner"));
+        const elsewhere = await import("./netWaits").then((m) => m.waitsElsewhere()).catch(() => []);
+        const brief = briefFrom({ ...board, elsewhere }, t, undefined, await (await import("./gotDone")).doneLines(board.items, "owner"));
         brief.agents = await import("./agentWaiting").then((m) => m.agentDayView()).catch(() => null);
         // rule 238: with a written brief, the first things it says stand on the phone; the Inbox shows it whole
         const written = await import("./morning").then((m) => m.todaysBrief()).catch(() => null);
