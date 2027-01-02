@@ -2,7 +2,7 @@ import { counted } from "./countWords";
 import fsp from "fs/promises";
 import path from "path";
 import { lookBackSays, type LookBack } from "./lookBackRules";
-import { findSubscriptions, flagsFor, monthlyTotals, monthWords, subscriptionTotals, totalsWords, type Flag } from "./spendRules";
+import { findSubscriptions, flagsFor, monthlyTotals, monthWords, notSpent, subscriptionTotals, totalsWords, unsaidWords, type Flag } from "./spendRules";
 import { readStored, replaceFile } from "./safeWrite";
 
 /**
@@ -45,10 +45,12 @@ async function compute() {
   return { d, st, subs, flags, months: monthlyTotals(d.payments, 12), perMonth: subscriptionTotals(subs, st.marks) };
 }
 
+/** the page's list of payments; it says how many older ones it leaves out */
+const RECENT = 200;
 export async function spendView() {
   const { subs, flags, months, perMonth, st, d } = await compute();
   const { readSubscriptions } = await import("./connections");
-  const recent = [...d.payments].sort((a, b) => b.at - a.at).slice(0, 80).map((p) => ({ id: p.id, at: p.at, merchant: p.merchant, amount: p.amount, subject: p.subject, account: d.accounts.find((a) => a.id === p.account)?.label }));
+  const recent = [...d.payments].sort((a, b) => b.at - a.at).slice(0, RECENT).map((p) => ({ id: p.id, at: p.at, merchant: p.merchant, amount: p.amount, not: notSpent(p) ?? undefined, subject: p.subject, account: d.accounts.find((a) => a.id === p.account)?.label }));
   return { subscriptions: subs.map((s) => ({ ...s, mark: st.marks[s.key] })), flags, months, perMonth, recent, payments: d.payments.length, mailboxes: d.accounts.length, lookBack: st.lookBack ?? null, aiPlans: readSubscriptions() };
 }
 
@@ -118,6 +120,7 @@ export async function spendTick(): Promise<void> {
   if (!moduleOn("spend") || !moduleOn("mail")) return;
   busy = true;
   try {
+    await import("./lookBack").then((m) => m.amountsStep()).catch((e: Error) => console.error("[spend] the missing amounts wait:", e.message)); // rule 375
     if (await lookBack()) return; // with half a year read, a price "went up" that didn't: what there is to say waits for the whole
     const { flags, st, months } = await compute();
     const fresh = flags.filter((f: Flag) => !st.told[f.key] && !f.auto); // what pays itself stands in the brief
@@ -130,7 +133,7 @@ export async function spendTick(): Promise<void> {
     const now = new Date();
     const last = months[1];
     if (now.getDate() === 1 && now.getHours() >= 9 && st.lastMonthly !== last?.month && last?.count) {
-      await tell(`Spending in ${monthWords(last.month)}`, [`${totalsWords(last.totals)} across ${counted(last.count, "payment")} seen in your mail.`], "spend-month");
+      await tell(`Spending in ${monthWords(last.month)}`, [`${totalsWords(last.totals)} across ${counted(last.count, "payment")} seen in your mail.${last.unsaid ? ` ${unsaidWords(last.unsaid)}` : ""}`], "spend-month");
       const st2 = await read();
       st2.lastMonthly = last.month;
       await write(st2);

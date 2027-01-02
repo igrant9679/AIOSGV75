@@ -17,6 +17,8 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 376, day: "2027-01-02", title: "Outlook mail is read past its first lines", say: "Until now only the first 255 characters were looked at, so a question, a deadline or a failure further down was missed. Unread mail of the last week gets a second look. Meetings with a call link have a Join the call button.", href: "/mail" },
+  { rule: 375, day: "2027-01-02", title: "Your spending adds up", say: "Most receipts in Outlook mailboxes were noted without their amount, so the totals were too low: they are read whole now, older ones too. Refunds, statement credits and payments of a card's own bill no longer count as spending, and orders do.", href: "/spend" },
   { rule: 373, day: "2027-01-02", title: "Your Autopilot answers don't wait for hours", say: "A session that can't read your answers while it works is told to end its turn after each step, and goes on at once with what you said. When you answer, Daedalus tells you what the answer waits for and how long that turn has been going.", href: "/inbox" },
   { rule: 372, day: "2027-01-02", title: "A memory warning says whose tests it is", say: "When a project's tests fill a computer's memory, Health names the project and says that the memory comes back when they end, or that they have run so long that they were probably left behind.", href: "/command" },
   { rule: 371, day: "2027-01-02", title: "The Overview says what really happened", say: "Lately lists what the sessions on every machine did, newest first, with what each said; press one to open it. Before, that place only held lines the page wrote about itself.", href: "/overview" },
