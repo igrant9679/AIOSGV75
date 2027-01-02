@@ -75,9 +75,11 @@ export function parseAmount(s?: string): Money | null {
   return { value: Math.round(value * 100) / 100, currency: currency ?? "USD" };
 }
 
-const BACK = /\bstatement credits?\b|\brefund(?:s|ed)?\b|\bcash ?back (?:payment|reward|deposit|redemption|credit|is|was|has)\b|\bcredits? (?:is|are) on (?:the|its|their) way\b|\bcredited to your\b/i;
+const BACK = /\bstatement credits?\b|(?<!\bnon[- ]?)\brefund(?:s|ed)?\b(?! (?:polic|term|window|request))|\bcash ?back (?:payment|reward|deposit|redemption|credit|is|was|has)\b|\bcredits? (?:is|are) on (?:the|its|their) way\b|\bcredited to your\b/i;
 const ISSUER = /\b(?:american express|amex|bank of america|barclays?|barclaycard|capital one|chase|citi|citibank|comenity|credit union|discover|synchrony|u\.?s\.? bank|wells fargo|credit cards?)\b|\bcard\)?\s*$/i;
 const NO_ISSUER = /\b(?:gift|greeting|post|business|birthday|trading|playing) ?cards?\b/i;
+/** a bank is paid for more than its card: these are spending */
+const OWED = /\b(?:mortgages?|loans?|lending|auto|car|home|rent|lease|escrow|insurance|memberships?|subscriptions?|tuition|premium)\b/i;
 const TOOK = /\b(?:received|got|thanks for|thank you for|posted|processed|confirm\w*|scheduled)\b.{0,30}\bpayment\b|\bpayment\b.{0,40}\b(?:received|posted|processed|confirm\w*|complete\w*|scheduled|credited)\b/i;
 /**
  * Rule 375: a payment in the ledger that isn't spending. "back": the money came to the owner. "card": it pays off their own card, and what was
@@ -85,7 +87,7 @@ const TOOK = /\b(?:received|got|thanks for|thank you for|posted|processed|confir
  */
 export function notSpent(p: Pick<PaymentIn, "merchant" | "subject" | "back" | "card">): "back" | "card" | null {
   if (p.back || BACK.test(p.subject)) return "back";
-  return p.card || (ISSUER.test(p.merchant) && !NO_ISSUER.test(p.merchant) && TOOK.test(p.subject)) ? "card" : null;
+  return p.card || (ISSUER.test(p.merchant) && !NO_ISSUER.test(p.merchant) && TOOK.test(p.subject) && !OWED.test(`${p.merchant} ${p.subject}`)) ? "card" : null;
 }
 
 /** One name per merchant: "Netflix, Inc." / "netflix.com" / "NETFLIX" → "netflix". */
