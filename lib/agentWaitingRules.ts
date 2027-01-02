@@ -34,6 +34,8 @@ export interface AgentItem {
   draft?: string;
   /** rule 275: what it is about when its id changes while it stays the same thing: a snooze goes along */
   about?: string;
+  /** rule 380: something stands still until it is answered, or its day is here. Most of what an agent has can wait. */
+  holds?: true;
   actions: AgentAction[];
   told: true;
 }
@@ -141,6 +143,7 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       detail: t.signIn ? "Its sign-in ended: open Email, Mailboxes & settings, and sign in again. New mail there isn't sorted or watched until then." : t.error.slice(0, 200),
       at: t.since,
       href: t.signIn ? "/mail?tab=settings" : "/mail",
+      ...(t.signIn ? { holds: true as const } : {}), // nothing else can end that; any other trouble is tried again
       actions: [],
     });
   // email: a website that keeps going down, as one matter; its times are on the Email page, to copy
@@ -260,7 +263,9 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
   for (const s of f.spend ?? []) {
     if (s.auto) continue; // it pays itself: a line in the brief, nothing to do
     const id = `agent:spend:${s.key}`;
-    push({ id, kindLabel: s.kind === "due" ? "Bill due" : s.kind === "renews-soon" ? "Renewal soon" : s.kind === "price-up" ? "Price went up" : s.kind === "extra-use" ? "Charged by use" : "Still using it?", title: s.text.slice(0, 160), at: s.since ?? s.at, href: "/spend", actions: [board(id)] });
+    // the last day to pay it, or to stop a plan before it renews
+    const today = (s.kind === "due" || s.kind === "renews-soon") && s.at !== undefined && s.at - now < DAY;
+    push({ id, ...(today ? { holds: true as const } : {}), kindLabel: s.kind === "due" ? "Bill due" : s.kind === "renews-soon" ? "Renewal soon" : s.kind === "price-up" ? "Price went up" : s.kind === "extra-use" ? "Charged by use" : "Still using it?", title: s.text.slice(0, 160), at: s.since ?? s.at, href: "/spend", actions: [board(id)] });
   }
   // site health: a site with serious problems now
   for (const s of f.sites ?? []) {
@@ -287,9 +292,10 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
     push({ id, kindLabel: t.kind === "failed" ? "Update failed" : t.kind === "replies" ? "Members answered" : "Update", title: t.title, detail: t.detail, at: t.at, href: "/teams-updates", ...(t.about ? { about: t.about } : {}), ...(t.kind === "draft" || t.kind === "stale" ? { draft: `update:${t.runId}` } : {}), actions: [...again, board(id)] });
   }
   // rule 191: incidents (shaped by incidentRules: each state's own buttons)
-  for (const c of (f.incidents ?? []).slice(0, 25)) push(c);
+  // nobody works on one until the owner has said whose it is, or what to do; the note to the people it hit can wait
+  for (const c of (f.incidents ?? []).slice(0, 25)) push({ ...c, ...(c.id.endsWith(":note") ? {} : { holds: true as const }) });
   // rule 156: MeYouSocial (shaped by communityRules; its own Dismiss keeps them off until something new happens)
-  for (const c of (f.community ?? []).slice(0, 25)) push(c);
+  for (const c of (f.community ?? []).slice(0, 25)) push({ ...c, ...(c.kindLabel.endsWith(" overdue") ? { holds: true as const } : {}) });
   return out;
 }
 
