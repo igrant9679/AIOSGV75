@@ -5,7 +5,7 @@ import { ALERT_DRAFTS, ALERT_GATHERS, ALERT_WAITS, alertsDraftsSay, alertsGather
 import { isOn, type PilotView } from "@/lib/autopilotViewRules";
 import { doneLines } from "@/lib/gotDone";
 import { actorOf } from "@/lib/people";
-import { byNewest, untilSay } from "@/lib/snoozeRules";
+import { byNeed, byNewest, untilSay } from "@/lib/snoozeRules";
 import { knownPush, ownerDevices, ownerPhones, pushPublicKey, pushView, sayDevice, sendPush, sparedToday, subscribePush, testDevice, unsubscribePush } from "@/lib/push";
 import { ALERTS_TO, alertsToSay, cleanAlertsTo, maybePhone } from "@/lib/alertRouteRules";
 import { telegramRetire } from "@/lib/hermesPushRules";
@@ -55,7 +55,7 @@ export async function GET(req: Request) {
       at: b.at,
       ...(old && now - b.at > 60_000 ? { checking: true } : {}),
       me: { name: me.name, role: me.role },
-      waiting: b.items.filter((i) => i.state === "waiting").sort(byNewest),
+      waiting: b.items.filter((i) => i.state === "waiting").sort(byNeed),
       snoozed: b.items.filter((i) => i.state === "snoozed").sort((x, y) => (x.snooze?.until ?? 0) - (y.snooze?.until ?? 0)),
       failed: b.items.filter((i) => i.state === "failed").slice(0, 20),
       offers: b.items.filter((i) => i.id.startsWith("next:") && (i.back ?? i.at ?? 0) > now - DAY && i.state === "done").sort(byNewest).slice(0, 12),
