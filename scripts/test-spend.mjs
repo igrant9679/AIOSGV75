@@ -62,6 +62,7 @@ t("rule 375: money that came back and the payment of a card's own bill are no sp
   assert.equal(not("Garden shop", "Order 81", { back: true }), "back");
   for (const [m, s] of [["Citi", "We've received your payment"], ["Oakline (Silver card)", "Thank you for your payment"], ["Seed Credit Union", "Payment posted"], ["American Express", "Your payment was processed"]]) assert.equal(not(m, s), "card", m);
   assert.equal(not("Oakline", "Thanks", { card: true }), "card");
+  for (const [m, s] of [["Chase Home Lending", "Your mortgage payment has posted"], ["Wells Fargo Auto", "We received your auto loan payment"], ["Citi", "Your subscription payment was received"], ["Hotel", "Receipt: non-refunded deposit"], ["Hotel", "Receipt, with our refund policy"]]) assert.equal(not(m, s), null, s);
   for (const [m, s] of [["Garden shop", "We've received your payment for 5871"], ["Citi", "Your annual fee receipt"], ["Fern gift cards", "We received your payment"], ["Seed Ltd.", "Your payment has been processed for the invoice 7"], ["Oakline", "Your receipt: refundable deposit"], ["Chasewood Farm", "Payment received"]]) assert.equal(not(m, s), null, `${m}: ${s}`);
   const ps = [pay("Garden", 1, "$10"), pay("Oak", 1, "$3", { subject: "Your statement credit" }), pay("Oak", 8, "$3", { subject: "Your statement credit" }), pay("Oak", 15, "$3", { subject: "Your statement credit" }), pay("Citi", 2, "$500", { subject: "We've received your payment" })];
   assert.deepEqual(R.monthlyTotals(ps, 2, NOW).map((m) => [m.totals, m.count, m.unsaid]), [[{ USD: 10 }, 1, 0], [{}, 0, 0]]);

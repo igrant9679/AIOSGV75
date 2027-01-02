@@ -355,8 +355,10 @@ function harvest(reply: string | undefined, start: RegExp, most = 15): string[] 
     .slice(0, most);
 }
 
+/** The list of tests as Autopilot asks for it: "TESTS:" alone with its list below, or "TESTS: none". "Tests: 212 pass" is a sentence. */
+const TESTS_LIST = /^\s*(?:#+\s*)?(?:\*\*)?TESTS(?:\*\*)?\s*:\s*(?:\*\*)?\s*(?:none\b.*)?$/;
 /** Did it end in the form it was asked for? Then what it needs from the owner stands under FOR ME:, and nothing there means nothing. */
-export const inTheForm = (reply: string | undefined): boolean => String(reply ?? "").split(/\r?\n/).some((l) => TESTS_HEAD.test(l) || FOR_ME_HEAD.test(l));
+export const inTheForm = (reply: string | undefined): boolean => String(reply ?? "").split(/\r?\n/).some((l) => TESTS_LIST.test(l) || FOR_ME_HEAD.test(l));
 
 /** A reply without the lists it was asked to end with: what is left is what it says to the owner. */
 export function withoutLists(reply: string | undefined): string {
