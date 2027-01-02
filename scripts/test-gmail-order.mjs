@@ -462,7 +462,7 @@ for (const gm of [false, true]) {
 // rule 375: the amount stands below what a preview shows. New Outlook mail about money is read whole; what was noted without its amount is
 // found again, in whatever folder it lies, and read once; in Gmail only an email whose first lines give none
 {
-  const { amountsStep } = await lib("lookBack.ts");
+  const { amountsStep, amountsWaiting } = await lib("lookBack.ts");
   const real = globalThis.fetch;
   const from = (who) => ({ emailAddress: { name: who, address: `billing@${who.toLowerCase()}.example` } });
   const LONG = `Thank you.${" \u200c\u034f".repeat(300)} ${"One more line about it. ".repeat(40)}`;
@@ -522,6 +522,7 @@ for (const gm of [false, true]) {
   console.error = () => {};
   down = true;
   await amountsStep();
+  assert.match((await amountsWaiting()).why, /not now/);
   console.error = say;
   down = false;
   asked.length = 0;
@@ -543,6 +544,19 @@ for (const gm of [false, true]) {
   asked.length = 0;
   await amountsStep();
   assert.deepEqual([asked.length, W.asked.length], [0, 1], "once");
+
+  // the mail agent looks each minute in the same second whether there is anything to do: the two don't miss each other
+  save("mail-accounts.json", JSON.parse(fs.readFileSync("data/mail-accounts.json", "utf8")).map((a) => ({ ...a, lastRun: Date.now() })));
+  const five = state().payments;
+  for (let i = 0; i < 8; i++) {
+    save("mail-agent-state.json", { ...state(), payments: [noted(3, 30)], filler: "x".repeat(250_000) });
+    globalThis.__mcAmounts.clear();
+    assert.deepEqual(await amountsWaiting(), { count: 1, why: undefined });
+    await Promise.all([agent.mailTick(), amountsStep()]);
+    assert.ok(of("pay-3").noAmount, "read at the first go");
+    assert.equal(await amountsWaiting(), null);
+  }
+  save("mail-agent-state.json", { ...state(), payments: five, filler: undefined });
 
   // one that can't be opened doesn't hold the others up; one that is gone never gets the amount of its neighbour from the same second
   mail("Oakline", "Your receipt 5", 510, `${LONG} Amount paid $45.00`, { stuck: true });
