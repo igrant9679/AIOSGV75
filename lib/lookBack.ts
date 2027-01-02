@@ -35,7 +35,7 @@ interface Look {
   /** when a sender of receipts last wrote about something else: "nothing but receipts" is judged by it */
   others?: Map<string, number>;
 }
-const kept = globalThis as unknown as { __mcLookBack?: Look; /** mailboxes that didn't answer about the amounts, and when they are asked again */ __mcAmounts?: Map<string, number> };
+const kept = globalThis as unknown as { __mcLookBack?: Look; /** mailboxes that didn't answer about the amounts, and when they are asked again */ __mcAmounts?: Map<string, number>; /** …and why */ __mcAmountsWhy?: Map<string, string> };
 
 async function through(a: MailAccount, since: number, take: (m: Omit<Found, "a" | "key"> & { mid?: string }) => void): Promise<void> {
   if (a.provider === "microsoft") {
@@ -143,6 +143,7 @@ export async function lookBackStep(asked: number): Promise<{ found: number; read
  */
 export async function amountsStep(): Promise<void> {
   const again = (kept.__mcAmounts ??= new Map());
+  const why = (kept.__mcAmountsWhy ??= new Map());
   const missing = await withoutAmount();
   if (!missing.length) return;
   for (const a of await connectedAccounts()) {
@@ -168,11 +169,19 @@ export async function amountsStep(): Promise<void> {
     };
     const done = await noteMoney(load, []).catch(async (e: Error) => {
       console.error(`[spend] the amounts of ${mine.length} receipts wait:`, e.message);
+      why.set(a.id, e.message);
       if (loaded) await amountsFailed(a.id, mine.map((p) => p.id), e.message);
     });
     if (done) await amountsRead(mine.map((p) => p.id));
+    if (done) why.delete(a.id);
     if (done !== undefined) again.delete(a.id); // read, or the mail agent is at work just now
   }
+}
+/** How many receipts still wait to be read for their amount, and why the last try failed: the page says it. */
+export async function amountsWaiting(): Promise<{ count: number; why?: string } | null> {
+  const theirs = new Set((await connectedAccounts()).filter((a) => a.provider === "microsoft").map((a) => a.id));
+  const list = (await withoutAmount()).filter((p) => theirs.has(p.account));
+  return list.length ? { count: list.length, why: list.map((p) => kept.__mcAmountsWhy?.get(p.account)).find(Boolean) } : null;
 }
 /** It has ended: nothing of it stays in memory. */
 export const forgetLookBack = (): void => void delete kept.__mcLookBack;
