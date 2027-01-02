@@ -63,6 +63,10 @@ export interface LookBack {
 export const lookingWords = (lb: LookBack): string =>
   !lb.startedAt ? "Starting within a minute…" : lb.found ? `Reading what looks like money: ${lb.read ?? 0} of ${counted(lb.found, "email")} so far…` : "Looking through 12 months of mail…";
 
+/** Receipts that still wait to be read for their amount, and why the last try failed. */
+export const amountsWords = (w: { count: number; why?: string }): string =>
+  `${counted(w.count, "receipt")} ${w.count === 1 ? "waits" : "wait"} to be read for ${w.count === 1 ? "its" : "their"} amount${w.why ? `. The last try failed and is made again within half an hour: ${w.why.slice(0, 200)}` : ": that goes by itself, within a few minutes."}`;
+
 /** What is said at its end. `left`: older ones not read; `trouble`: mailboxes it couldn't look through, or why it stopped. */
 export function lookBackSays(o: { read: number; found: number; left: number; trouble: string[] }): string {
   const why = o.trouble.map((t) => ` ${t}${/[.!?]$/.test(t) ? "" : "."}`).join("");
