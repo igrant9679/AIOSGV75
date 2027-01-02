@@ -160,7 +160,7 @@ export default function ClientPulseSection() {
                 <input type="checkbox" checked={s.clients.includes(c)} onChange={(e) => void run(`c${c}`, { action: "settings", settings: { clients: e.target.checked ? [...s.clients, c] : s.clients.filter((x) => x !== c) } }, () => "Saved.")} />
                 {c}
               </label>
-              <input className={`${agentInput} max-w-md flex-1`} placeholder="Who gets it (email, comma-separated)" defaultValue={s.recipients[c] ?? ""} onBlur={(e) => { if (e.target.value !== (s.recipients[c] ?? "")) void run(`r${c}`, { action: "settings", settings: { recipients: { [c]: e.target.value } } }, () => "Saved."); }} />
+              <input className={`${agentInput} min-w-[240px] max-w-md flex-1`} placeholder="Who gets it (email, comma-separated)" defaultValue={s.recipients[c] ?? ""} onBlur={(e) => { if (e.target.value !== (s.recipients[c] ?? "")) void run(`r${c}`, { action: "settings", settings: { recipients: { [c]: e.target.value } } }, () => "Saved."); }} />
               {/* rule 391: this client's own sender, where there is a choice */}
               {(v?.senders?.list.length ?? 0) > 1 && (
                 <label className="flex min-w-0 max-w-full items-center gap-2">From

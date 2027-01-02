@@ -36,6 +36,7 @@ export interface PulseDraft {
   facts: number;
   sentAt?: number;
   sentTo?: string;
+  sentFrom?: string;
   edited?: boolean;
 }
 interface Store {
