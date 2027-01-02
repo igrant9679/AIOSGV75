@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 2 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "2 January 2027",
-  version: "6.81",
+  version: "6.82",
 };
 
 const SUMMARY = [
@@ -216,6 +216,15 @@ const SECTIONS = [
       { name: "The email's own words count", date: "1 Jan", what: "When an automated email says that the incident is resolved or the site is back up, it is never listed or rung about as a problem, whatever its subject says. “You are told once it is resolved” is not taken for it: in doubt it stays an alarm." },
       { name: "Also when you were quicker", date: "1 Jan", what: "If you had pressed **Done** on the alarm, the later all-clear had nothing left to settle and became a new card. Now your phone says “Solved after 15 min”, once, and the email stands under Email → Today → **Over by itself** for three days." },
       { name: "Incidents too", date: "1 Jan", what: "The page that opens an incident for an app's failure alert read only the first words of an email, so an all-clear that began with the alarm's words could have opened a new one." },
+    ],
+  },
+  {
+    title: "What a payment was for (2 Jan)",
+    intro: "Subscriptions & spend named the company and the sum. Of several payments to one company you couldn't tell whether they were wanted without opening each email (rule 379). Built and tested on 2 January, not released yet.",
+    items: [
+      { name: "Each company says what you paid for", date: "2 Jan", what: "Press a month under By month: under a company's name stands what its payments were for, as the receipts name it (a plan, an item), the most frequent first. Recent payments say it too, and so does the line under Worth a look that adds up many small payments. A receipt that names nothing adds nothing: nothing is guessed from the sender." },
+      { name: "Older receipts are read once more", date: "2 Jan", what: "Payments that were noted before are found again in your mailboxes, in whatever folder they lie by now, and read once for it, by themselves, a part a minute. Their amounts stay as they are, nothing is moved, and no payment is counted twice. The page says how many still wait." },
+      { name: "Gmail and iCloud receipts are read whole", date: "2 Jan", what: "Until now a receipt there was read to its end only when its first lines gave no amount. What was bought often stands further down, so every receipt is read whole now, as in Outlook." },
     ],
   },
   {
@@ -2584,6 +2593,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "2 Jan 2027", change: "6.82: a payment says what it was for, and older receipts are read once more for it (rule 379)." },
   { date: "2 Jan 2027", change: "6.81: each Claude login says whether it is charged beyond its plan (rule 378)." },
   { date: "2 Jan 2027", change: "6.80: a month on Subscriptions & spend opens the companies that were paid, and many small payments to one company are added up (rule 377)." },
   { date: "2 Jan 2027", change: "6.79: Outlook mail is read past its first lines, and meetings have a Join the call button (rule 376)." },

@@ -52,7 +52,7 @@ const RECENT = 200;
 export async function spendView() {
   const { subs, flags, months, perMonth, st, d } = await compute();
   const { readSubscriptions } = await import("./connections");
-  const recent = [...d.payments].sort((a, b) => b.at - a.at).slice(0, RECENT).map((p) => ({ id: p.id, at: p.at, merchant: p.merchant, amount: p.amount, not: notSpent(p) ?? undefined, subject: p.subject, account: d.accounts.find((a) => a.id === p.account)?.label }));
+  const recent = [...d.payments].sort((a, b) => b.at - a.at).slice(0, RECENT).map((p) => ({ id: p.id, at: p.at, merchant: p.merchant, amount: p.amount, what: p.what, not: notSpent(p) ?? undefined, subject: p.subject, account: d.accounts.find((a) => a.id === p.account)?.label }));
   return { subscriptions: subs.map((s) => ({ ...s, mark: st.marks[s.key] })), flags, months, perMonth, recent, payments: d.payments.length, mailboxes: d.accounts.length, lookBack: st.lookBack ?? null, amounts: await import("./lookBack").then((m) => m.amountsWaiting()).catch(() => null), aiPlans: readSubscriptions() };
 }
 
