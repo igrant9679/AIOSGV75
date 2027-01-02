@@ -2436,7 +2436,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     7 days; receipts only for 90+ days unless marked Keep). Each flag is told once (phone + Telegram); last month's total
     on the 1st after 9:00. **Look back 12 months** is a request (rule 1) that the same instance as the mail tick runs:
     `runMail({ledgerOnly: true, backlogDays: 365})` reads up to 2,000 messages whose subject looks like money (`MONEY_RE`),
-    records the ledger and acts on nothing. Keep / To cancel are notes (data/spend.json). Module "spend", page /spend.
+    records the ledger and acts on nothing. It waits while a mail pass runs (`busy`), and one that a restart cut off goes on by itself
+    (scripts/test-look-back.mjs; until 2027-01-01 the first ended it with nothing read, the second left "Reading 12 months…" for good). Keep / To cancel are notes (data/spend.json). Module "spend", page /spend.
 146. **Client pulse drafts from facts and stays on the Work home; the owner sends.** The owner asked (2026-12-10) for a
     weekly status draft per client. lib/clientPulse.ts (pure parts lib/clientPulseRules.ts, scripts/test-client-pulse.mjs)
     on the agents' home (the Work home, which holds Work and a fresh GitHub report, rule 48). On the owner's day and hour
