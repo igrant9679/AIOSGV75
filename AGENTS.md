@@ -101,7 +101,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `outageRules.ts` + `components/hub/MailKeepsDown.tsx` (a website that keeps going down, as one matter; rule 358),
   `scheduleChangeRules.ts` + `components/hub/ScheduleForm.tsx` (a schedule's time, day, place and text changed where it stands; rule 359),
   `watchWords.ts` (what a watcher waits for, in words), `components/ui/OnOff.tsx` (on or off in a list); rule 360,
-  `mailNameRules.ts` (emails whose sender couldn't be read, and how their rows get it back; rule 330),
+  `mailNameRules.ts` (emails whose sender couldn't be read, and how their rows get it back; rule 330), `lookBack.ts` + `lookBackRules.ts` (Spend's
+  Look back 12 months; rule 145),
   `mailAskRules.ts` (what the email agent asks the owner about, and how long an answer holds; rule 367),
   `missionLogRules.ts` + `components/MissionLog.tsx` (the Mission Log's rows), `hourWords.ts` (`dayTime`: a moment with its day); rule 368,
   `mailFilterRules.ts` (the owner's own rules for their mail: sender, recipient, subject, words; rule 243; what stays, what is listed and what is told: `mailRules.ts`, rule 244),
@@ -2440,10 +2441,17 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     a subscription), `findSubscriptions` (one charge per day per merchant; a single receipt counts only when it says it
     renews), `monthlyTotals` per currency, `flagsFor` (renews within 4 days, 21 for yearly; a price rise; a bill due within
     7 days; receipts only for 90+ days unless marked Keep). Each flag is told once (phone + Telegram); last month's total
-    on the 1st after 9:00. **Look back 12 months** is a request (rule 1) that the same instance as the mail tick runs:
-    `runMail({ledgerOnly: true, backlogDays: 365})` reads up to 2,000 messages whose subject looks like money (`MONEY_RE`),
-    records the ledger and acts on nothing. It waits while a mail pass runs (`busy`), and one that a restart cut off goes on by itself
-    (scripts/test-look-back.mjs; until 2027-01-01 the first ended it with nothing read, the second left "Reading 12 months…" for good). Keep / To cancel are notes (data/spend.json). Module "spend", page /spend.
+    on the 1st after 9:00. **Look back 12 months** is a request (rule 1) that the same instance as the mail tick runs, one step a
+    minute (`lookBackStep`, lib/lookBack.ts): first every mailbox is looked through, the whole year, in every folder but Trash, Spam,
+    Sent and Drafts, by sender and subject alone (`looksLikeMoney`, lib/lookBackRules.ts: an advert counts only when it speaks of
+    something paid); then what looks like money is read newest first, 80 at a time (`noteMoney` in lib/mailAgent.ts), 1,500 at most,
+    and what is left is said. It records the ledger and acts on nothing. New mail goes first (`busy`), and no warning is told while it
+    runs: half a year read makes prices "go up" that didn't. A restart makes it look again and go on (six times at most); an email counts
+    as read by its Message-ID (`ledgerSeen`), or when a payment with its time and sender is known, in whatever folder it lies by then.
+    Until 2027-01-01 it took the newest 2,000 emails of each inbox, filtered those and called it a year: on the owner's mailboxes it
+    reached back two months, and nothing said so. Who cuts a list must say what was cut (rule 18), also in a job's own result. Tests:
+    scripts/test-look-back.mjs; scripts/test-gmail-order.mjs with the real mail agent, Gmail's, a plain and an Outlook mailbox.
+    Keep / To cancel are notes (data/spend.json). Module "spend", page /spend.
 146. **Client pulse drafts from facts and stays on the Work home; the owner sends.** The owner asked (2026-12-10) for a
     weekly status draft per client. lib/clientPulse.ts (pure parts lib/clientPulseRules.ts, scripts/test-client-pulse.mjs)
     on the agents' home (the Work home, which holds Work and a fresh GitHub report, rule 48). On the owner's day and hour
