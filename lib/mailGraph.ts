@@ -124,7 +124,7 @@ export interface GraphMessage {
 export async function inboxSince(token: string, since: number, o: { max: number; text?: boolean; oldest?: boolean; skip?: (id: string) => boolean }): Promise<{ list: GraphMessage[]; more: boolean }> {
   const { max, text } = o;
   const sel = `id,internetMessageId,receivedDateTime,subject,from,toRecipients,ccRecipients,bodyPreview,isRead,internetMessageHeaders,parentFolderId${text ? ",body" : ""}`;
-  let url: string | undefined = `/me/mailFolders/inbox/messages?$select=${sel}&$filter=receivedDateTime ge ${new Date(since).toISOString()}&$orderby=receivedDateTime ${o.oldest ? "asc" : "desc"}&$top=50`;
+  let url: string | undefined = `/me/mailFolders/inbox/messages?$select=${sel}&$filter=receivedDateTime ge ${new Date(since).toISOString()}&$orderby=receivedDateTime ${o.oldest ? "asc" : "desc"}&$top=${Math.min(50, max + 1)}`;
   const out: GraphMessage[] = [];
   let looked = 0;
   // one more than asked for: whether there is another is known then
