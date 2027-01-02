@@ -459,6 +459,148 @@ for (const gm of [false, true]) {
   globalThis.fetch = real;
 }
 
+// rule 375: the amount stands below what a preview shows. New Outlook mail about money is read whole; what was noted without its amount is
+// found again, in whatever folder it lies, and read once; in Gmail only an email whose first lines give none
+{
+  const { amountsStep } = await lib("lookBack.ts");
+  const real = globalThis.fetch;
+  const from = (who) => ({ emailAddress: { name: who, address: `billing@${who.toLowerCase()}.example` } });
+  const LONG = `Thank you.${" \u200c\u034f".repeat(300)} ${"One more line about it. ".repeat(40)}`;
+  const mails = [];
+  const mail = (who, subject, hoursAgo, text, o = {}) => mails.push({ id: `n${mails.length}`, internetMessageId: `<n${mails.length}@mail.example>`, receivedDateTime: new Date(now - hoursAgo * 3_600_000).toISOString(), subject, from: from(who), toRecipients: [], ccRecipients: [], bodyPreview: text.slice(0, 255), internetMessageHeaders: [], parentFolderId: "f1", text, ...o });
+  mail("Oakline", "Your receipt 1", 2, `${LONG} Amount paid $41.00 on the day.`);
+  mail("Fern", "Your statement credit", 3, `${LONG} Total: $3.00`);
+  mail("Seed", "Lunch on Friday?", 4, `${LONG} It was $9.00 last time.`, { from: { emailAddress: { name: "Nina Otten", address: "nina@seed.example" } } });
+  mail("Oakline", "Your receipt 2", 500, `${LONG} Amount paid $42.00`, { parentFolderId: "f6" });
+  mail("Oakline", "Your receipt 3", 600, `${LONG} No sum here.`, { parentFolderId: "f6" });
+  const asked = [];
+  let down = false;
+  let busyNow = true;
+  globalThis.fetch = async (url) => {
+    const u = new URL(url);
+    const at = decodeURIComponent(u.pathname.replace("/v1.0", ""));
+    const say = (status, j) => new Response(JSON.stringify(j), { status });
+    asked.push(`${at}${u.searchParams.get("$select") === "body" ? " whole" : ""}`);
+    if (at === "/me/mailFolders/inbox/messages" || at === "/me/messages") {
+      if (down) return say(400, { error: { message: "not now" } });
+      const f = u.searchParams.get("$filter") ?? "";
+      const [a, b] = [Date.parse(/ge (\S+)/.exec(f)?.[1] ?? 0), Date.parse(/lt (\S+)/.exec(f)?.[1] ?? "9999-01-01")];
+      // rule 376: the bodies come with the list when they are asked for
+      const whole = /(^|,)body(,|$)/.test(u.searchParams.get("$select") ?? "");
+      if (whole) asked.push("bodies");
+      if (whole && busyNow) return say(500, { error: { message: "too much at once" } });
+      return say(200, { value: mails.filter((m) => (at === "/me/messages" || m.parentFolderId === "f1") && Date.parse(m.receivedDateTime) >= a && Date.parse(m.receivedDateTime) < b).map((m) => (whole ? { ...m, body: { content: m.text } } : m)) });
+    }
+    const x = mails.find((y) => at === `/me/messages/${y.id}`);
+    return x ? say(200, { body: { content: x.text } }) : say(404, {});
+  };
+  const office = { id: "o", label: "Office", provider: "microsoft", address: "sam@oak.example", scopes: 2, refresh: "r", access: { token: "t", expiresAt: now + DAY }, addedAt: now - DAY, enabled: true, seenUntil: now - DAY };
+  const noted = (i, hoursAgo) => ({ id: `pay-${i}`, at: now - hoursAgo * 3_600_000, account: "o", ref: `o:before-it-was-moved-${i}`, merchant: "Oakline", domain: "oakline.example", subject: `Your receipt ${i}` });
+  save("mail-accounts.json", [office]);
+  save("mail-agent.json", { enabled: true, rules: [], reportHour: 23, suggest: false });
+  save("mail-agent-state.json", { seen: [], activity: [], pending: [], followups: [], reports: [], payments: [{ ...noted(2, 500), amount: "unknown" }, noted(3, 600), { ...noted(4, 700), account: "h" }] });
+  const answers = W.answers;
+  W.answers = (p) => ({
+    mail: [...p.matchAll(/<mail ref="([^"]+)">([\s\S]*?)<\/mail>/g)].map(([, ref, t]) => {
+      const amount = /(?:paid|Total:) (\$\d+\.00)/.exec(t)?.[1];
+      if (/Lunch/.test(t)) return { ref, kind: "personal", sure: 0.9, summary: "Lunch" };
+      return { ref, kind: "paid", sure: 0.9, summary: "Paid", paid: { to: /Oakline/.test(t) ? "Oakline" : "Fern", ...(amount ? { amount } : {}), ...(/credit/.test(t) ? { back: true } : {}) } };
+    }),
+  });
+  W.asked = [];
+  await agent.runMail({ force: true });
+  assert.deepEqual(asked.filter((x) => /whole/.test(x)), ["/me/messages/n0 whole", "/me/messages/n1 whole"], "the bodies didn't come: read on the preview, and whole only what looks like money");
+  busyNow = false;
+  const of = (id) => state().payments.find((p) => p.id === id);
+  const fresh = state().payments.filter((p) => !/^pay-\d$/.test(p.id)).map((p) => [p.merchant, p.amount, p.back]);
+  assert.deepEqual(fresh.sort(), [["Fern", "$3.00", true], ["Oakline", "$41.00", undefined]]);
+  assert.ok(!W.asked.join().includes("\u200c"), "nothing invisible reaches the sorter");
+  assert.match(state().followups.map((f) => f.text).join(), /Fern \(money back\)/);
+
+  // the mailbox doesn't answer: nothing is lost, and it isn't asked every minute
+  const say = console.error;
+  console.error = () => {};
+  down = true;
+  await amountsStep();
+  console.error = say;
+  down = false;
+  asked.length = 0;
+  await amountsStep();
+  assert.equal(asked.length, 0, "half an hour later");
+  globalThis.__mcAmounts.clear();
+  // the mail agent is at work: a minute later
+  globalThis.__mcMail.pass = true;
+  await amountsStep();
+  globalThis.__mcMail.pass = false;
+  assert.equal(asked.length, 0);
+  W.asked = [];
+  await amountsStep();
+  assert.deepEqual([of("pay-2").amount, of("pay-2").noAmount], ["$42.00", undefined], "found in the folder it was moved to");
+  assert.deepEqual([of("pay-3").amount, of("pay-3").noAmount], [undefined, true], "read whole, and it gives none");
+  assert.equal(of("pay-4").noAmount, undefined, "another mailbox's");
+  assert.equal(state().payments.length, 5, "no second one");
+  assert.equal(W.asked.length, 1);
+  asked.length = 0;
+  await amountsStep();
+  assert.deepEqual([asked.length, W.asked.length], [0, 1], "once");
+
+  // rule 376: mail in Outlook is sorted on what it says, not on the preview; and once, what the preview had hidden in the week before
+  const CAUTION = "CAUTION: This email originated from outside of the organization. Do not click links or open attachments unless you recognize the sender and know the content is safe.\r\n\r\n";
+  const person = (who) => ({ from: { emailAddress: { name: who, address: `${who.split(" ")[0].toLowerCase()}@fern.example` } }, isRead: false });
+  const ASK = `${CAUTION}Hi Sam, ${"one more line about it. ".repeat(20)}Please sign page 9.`;
+  mails.length = 0;
+  mail("", "Lease", 50, ASK, person("Nina Otten"));
+  mail("", "Lease, seen", 51, ASK, { ...person("Tom Reed"), isRead: true });
+  mail("", "Lease, by rule", 52, ASK, person("Rule Lake"));
+  mail("", "Lease news", 53, ASK, { ...person("Ann Moss"), internetMessageHeaders: [{ name: "List-Unsubscribe", value: "<https://fern.example/u>" }] });
+  mail("", "Lease, listed", 54, ASK, person("Kay Lake"));
+  mail("", "Just notes", 55, `${CAUTION}Hi Sam, notes only.`, person("Nina Otten"));
+  mail("", "Lease, old", 24 * 9, ASK, person("Nina Otten"));
+  mail("", "New lease", 2, ASK, person("Nina Otten"));
+  const sorted = mails.slice(0, 7).map((m) => `o:${m.id}`);
+  const money = W.answers;
+  const rules = [{ id: "r-5", on: true, name: "Lake", from: ["rule@fern.example"], action: "leave", at: 1 }];
+  save("mail-accounts.json", [{ ...office, seenUntil: now - 30 * 3_600_000 }]);
+  save("mail-agent.json", { enabled: true, rules, reportHour: 23, suggest: false });
+  save("mail-agent-state.json", { seen: sorted, activity: [], pending: [], reports: [], payments: [], followups: [{ id: "f-1", at: now - 54 * 3_600_000, account: "o", from: "Kay Lake <kay@fern.example>", subject: "Lease, listed", messageId: "<n4@mail.example>", status: "open", kind: "asked", text: "Kay: sign" }] });
+  W.answers = (p) => ({
+    mail: [...p.matchAll(/<mail ref="([^"]+)">([\s\S]*?)<\/mail>/g)].map(([, ref, t]) => {
+      const who = /From: (\w+)/.exec(t)[1];
+      return /page 9/.test(t) ? { ref, kind: "asked", sure: 0.9, summary: "Sign the lease", important: true, why: "Sign page 9", asked: { who, what: "sign page 9" } } : { ref, kind: "work", sure: 0.9, summary: "Notes" };
+    }),
+  });
+  asked.length = 0;
+  W.asked = [];
+  await agent.runMail({ force: true });
+  assert.ok(!asked.some((x) => /whole/.test(x)), "no request of its own for each email");
+  assert.ok(!/CAUTION/.test(W.asked.join()), "the filter's note isn't sorted on");
+  assert.deepEqual(state().followups.filter((f) => f.id !== "f-1").map((f) => f.subject).sort(), ["Lease", "New lease"]);
+  assert.deepEqual(state().important.map((x) => x.subject).sort(), ["Lease", "New lease"]);
+  assert.deepEqual(state().activity, [], "nothing was moved");
+  // once: marked unread again, or listed no more, it isn't taken up a second time
+  const before = state();
+  save("mail-agent-state.json", { ...before, followups: [], important: [] });
+  W.asked = [];
+  await agent.runMail({ force: true });
+  assert.deepEqual([W.asked.length, state().followups.length, state().important.length], [0, 0, 0]);
+  W.answers = money;
+  save("mail-agent.json", { enabled: true, rules: [], reportHour: 23, suggest: false });
+
+  // Gmail: the first lines give the amount: that is enough. They don't: the whole email
+  globalThis.fetch = real;
+  W.gm = false;
+  W.boxes = { INBOX: new Map(), "[Gmail]/Trash": new Map(), "[Gmail]/Sent Mail": new Map() };
+  put("INBOX", email("Fern <billing@fern.example>", "Receipt one", 3, { text: "Total: $7.00 for the seeds" }));
+  put("INBOX", email("Fern <billing@fern.example>", "Receipt two", 2, { text: `${"Many words before it. ".repeat(600)}Total: $8.00` }));
+  save("mail-accounts.json", [{ ...account, seenUntil: now - DAY }]);
+  save("mail-agent-state.json", { seen: [], activity: [], pending: [], followups: [], reports: [] });
+  W.log = [];
+  await agent.runMail({ force: true });
+  assert.deepEqual(state().payments.map((p) => p.amount).sort(), ["$7.00", "$8.00"]);
+  assert.equal(W.log.filter((c) => /BODY\.PEEK\[\]/.test(c)).length, 1);
+  W.answers = answers;
+}
+
 // 10. rule 334: an alert and its all-clear. The sorter says what is over; the agent finds what it settles, tells the phone
 // once, and nothing is left to press. Whichever of the two emails is handled first.
 W.gm = false;

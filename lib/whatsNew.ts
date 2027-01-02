@@ -17,6 +17,8 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 376, day: "2027-01-02", title: "Outlook mail is read past its first lines", say: "Until now only the first 255 characters were looked at, so a question, a deadline or a failure further down was missed. Unread mail of the last week gets a second look. Meetings with a call link have a Join the call button.", href: "/mail" },
+  { rule: 375, day: "2027-01-02", title: "Your spending adds up", say: "Most receipts in Outlook mailboxes were noted without their amount, so the totals were too low: they are read whole now, older ones too. Refunds, statement credits and payments of a card's own bill no longer count as spending, and orders do.", href: "/spend" },
   { rule: 355, day: "2027-01-02", title: "A website said to be down is looked at first", say: "When an email says that a website is down, Daedalus opens it itself before your phone rings, and keeps looking while the alert is open. The card says whether it answers now, and once it does the alert leaves by itself.", href: "/mail" },
   { rule: 354, day: "2027-01-02", title: "“It works again” no longer rings as an alarm", say: "A monitoring service writes under the same subject when a website is back, so your phone could still say that it went down. Now it says “Solved after 15 min”, and the email stands under Over by itself, also when you had pressed Done on the alarm.", href: "/mail" },
   { rule: 353, day: "2027-01-02", title: "Command tells what is wrong on which machine", say: "Press a machine under Health to read what is wrong there and how to put it right; before, it was only a number. Each open session stands there once, and your plans, the Team and the pause are a line each that opens.", href: "/command" },
