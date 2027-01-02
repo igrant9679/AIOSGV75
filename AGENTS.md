@@ -6576,7 +6576,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - `untilFooter(f, late)`: such a session is told the truth, and to end its turn when a step is done, after about an hour at the latest. The next message follows at
       once (rule 276) and brings the answers, so nothing is lost by ending.
     - The owner hears what their answer waits for and how long that turn has been going (`laterSay`), and, for an open window on an older panel, that the window
-      opened anew reads at once.
+      opened anew reads at once. Those are only words: the answer is kept also when they can't be worked out (a busy file must never cost an answer).
 
 375. **A total counts what was spent, all of it, and says what it doesn't know.** (2027-01-02. On the owner's spend page 19 of 29 payments had no amount, all but
     two of them from an Outlook mailbox, three statement credits and two payments of a card's own bill stood in the ledger as spending, and nothing said so.)

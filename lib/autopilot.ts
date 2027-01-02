@@ -494,7 +494,8 @@ export async function autopilotTell(b: { id?: unknown; what?: unknown; item?: un
   // rule 293: a session that can read while it works has this at its next step
   const soon = Boolean(at?.key?.startsWith("claude:")) && (await (await import("./sessionInbox")).takesNow(at!.key!.slice("claude:".length)));
   // rule 373: …any other when its turn is over: how long it has been at it, and whether its window only has to be opened anew
-  const held = soon || !at ? { worked: "", old: false } : await waitsFor(at);
+  // (only words: an answer is kept also when that can't be read right now)
+  const held = soon || !at ? { worked: "", old: false } : await waitsFor(at).catch(() => ({ worked: "", old: false }));
   const reply = await mutate((all) => {
     const r = all.find((x) => x.id === b.id);
     if (!r || !live(r)) throw Object.assign(new Error(GONE_SAYS.stopped), { status: 409 });
