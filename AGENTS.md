@@ -6421,15 +6421,18 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       "recurring" on a receipt that had always had it.
 380. **What holds something up stands first.** (2027-01-02. The Inbox was newest first: a question that a run only keeps while it goes on stood on top, and a
     sign-in that had run out, without which every task sent to that machine failed, far below it. Nothing told the two apart.)
-    lib/snoozeRules.ts (`holdsUp`, `byNeed`, `holdSay`; pure, no imports), lib/board.ts (`withNeed`), lib/agentWaitingRules.ts, lib/autopilotViewRules.ts,
-    components/InboxSection.tsx (`PartHead`), components/hub/HubNow.tsx; scripts/test-holds-up.mjs.
+    lib/snoozeRules.ts (`holdsUp`, `byNeed`, `boardOrder`, `holdSay`; pure, no imports), lib/board.ts (`withNeed`), lib/agentWaitingRules.ts (`untilDay`),
+    lib/autopilotViewRules.ts, components/InboxSection.tsx (`PartHead`), components/hub/HubNow.tsx; scripts/test-holds-up.mjs.
     - The Board writes `holds` on what waits, once, for every list. It means: something stands still or fails until the owner has answered, or its time is
       within a day. By kind: a session's question, a permission, an approval, a card to confirm, a plan, a request nothing starts, a machine's own warning
       (not one of something that works for more than a day, nor one that rings no phone because others take its work).
     - Whoever makes a card knows better than its kind, and says so with `holds`: a run that waits for an answer or can't go on (not one that rests to spare the
-      plan, nor a question it keeps while it goes on), a mailbox whose sign-in ended, a bill or renewal on its last day, an incident (nobody works on it
-      until its question is answered; the note to the people it hit can wait), a first reply that is overdue. A new kind of card: decide this for it.
-    - `byNeed` is the order of everything that WAITS (Inbox, Hub, Board, the morning message's list); `byNewest` stays the order of each part and of every
+      plan, nor a question it keeps while it goes on), a mailbox whose sign-in ended, an overdue bill, an incident (nobody works on it until its question is
+      answered; the note to the people it hit can wait), a first reply that is overdue. A new kind of card: decide this for it.
+    - An agent's card with a day carries it as `ends`: a bill, a renewal, what an email asks for by a date, a meeting one is invited to. Today's and tomorrow's
+      hold something up, and none can be snoozed past its day (rule 275). A date in words ("Friday") is no day: nothing is guessed.
+    - `byNeed` is the order of everything that WAITS, and the Board's items already have it (`boardOrder`, at the end of every build): the phone's alert names
+      three, the office draws ten and the panel in the Claude app shows eight as they come. `byNewest` stays the order of each part and of every
       other list. One at a time has the same order, sign-ins last all the same: each takes a page of its own.
     - The Inbox says how many they are, and has two headings while both parts are there and no filter is chosen. The second never says "no hurry": an email
       about a bill may stand there, and all that is known is that nothing stands still for it. The brief's sentence has the number too.
