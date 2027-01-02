@@ -31,7 +31,7 @@ const lib = (f) => new URL(`../lib/${f}.ts`, import.meta.url).href;
 const [spendUrl, rulesUrl] = [lib("spend"), lib("lookBackRules")];
 process.chdir(dir);
 const { spendTick } = await import(spendUrl);
-const { looksLikeMoney, lookBackSays } = await import(rulesUrl);
+const { looksLikeMoney, lookBackSays, lookingWords } = await import(rulesUrl);
 
 let n = 0;
 const test = async (name, fn) => {
@@ -108,6 +108,7 @@ await test("its words", () => {
   assert.equal(says({}), "Nothing new: what your mail of the last 12 months says about money was read before.");
   assert.equal(says({ read: 1, found: 1 }), "Read 1 email that looks like money from the last 12 months.");
   assert.equal(says({ read: 1500, found: 1500, left: 212 }), "Read 1500 emails that look like money from the last 12 months. 212 older ones are left: press it again to go on.");
+  assert.deepEqual([{ requestedAt: 1 }, { startedAt: 1 }, { startedAt: 1, found: 820 }, { startedAt: 1, found: 820, read: 160 }].map(lookingWords), ["Starting within a minute…", "Looking through 12 months of mail…", "Reading what looks like money: 0 of 820 emails so far…", "Reading what looks like money: 160 of 820 emails so far…"]);
   assert.equal(says({ trouble: ["Home couldn't be looked through to the end: no answer"] }), "No emails about money were found. Home couldn't be looked through to the end: no answer.");
 });
 

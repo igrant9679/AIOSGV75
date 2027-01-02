@@ -2,7 +2,7 @@
 
 import { counted } from "@/lib/countWords";
 import Link from "next/link";
-import type { LookBack } from "@/lib/lookBackRules";
+import { lookingWords, type LookBack } from "@/lib/lookBackRules";
 import { agentGlyph } from "@/lib/glyphRules";
 import { knownMonths } from "@/lib/spendRules";
 import Nothing from "../ui/Nothing";
@@ -43,15 +43,16 @@ export default function SpendSection() {
         <p className="max-w-3xl leading-relaxed">
           What you pay, from the receipts, invoices and bills in your mail. A few days before a renewal you are told (three weeks for a yearly one). Nothing is ever paid or cancelled for you.{v?.home && !v.home.isThis ? ` It runs on ${v.home.label}.` : ""}
         </p>
-        {v && !v.error && !!v.mailboxes && !lb?.finishedAt && (
+        {v && !v.error && !!v.mailboxes && !lb?.requestedAt && (
           <p className="max-w-3xl leading-relaxed text-ink">
             So far it has only seen mail that came in lately. <b>Look back 12 months</b> reads the older receipts too: that is how it finds your subscriptions. It looks in every folder but Trash and Spam, reads only mail that looks like money, and moves nothing.
           </p>
         )}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <SmallButton accent={!!v?.mailboxes && !lb?.requestedAt} disabled={!!busy || lbRunning || !v?.mailboxes} onClick={() => void run("lb", { action: "look-back" }, () => "Started. It goes on by itself, a part every minute, also when you leave this page.")}>
-            {!lbRunning ? "Look back 12 months" : !lb?.startedAt ? "Starting…" : lb.found ? `Reading ${lb.read ?? 0} of ${lb.found}…` : "Looking through 12 months…"}
+          <SmallButton accent={!!v?.mailboxes && !lb?.requestedAt} disabled={!!busy || lbRunning || !v?.mailboxes} onClick={() => void run("lb", { action: "look-back" }, () => "It goes on by itself, also when you leave this page.")}>
+            Look back 12 months
           </SmallButton>
+          {lbRunning && <span className="text-[12px] text-ink">{lookingWords(lb!)}</span>}
           <span className="text-[12px] text-ink-faint" hidden={!v}>{`${v?.payments ?? 0} payment${v?.payments === 1 ? "" : "s"} seen in ${v?.mailboxes ?? 0} mailbox${v?.mailboxes === 1 ? "" : "es"}`}{lb?.finishedAt ? ` · last look-back ${ago(lb.finishedAt)}: ${lb.result ?? ""}` : ""}</span>
           {msg && <span className="text-[12px] text-ink">{msg}</span>}
         </div>

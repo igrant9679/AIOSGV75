@@ -33,6 +33,10 @@ export interface LookBack {
   looks?: number;
 }
 
+/** What the page says while it runs. */
+export const lookingWords = (lb: LookBack): string =>
+  !lb.startedAt ? "Starting within a minute…" : lb.found ? `Reading what looks like money: ${lb.read ?? 0} of ${counted(lb.found, "email")} so far…` : "Looking through 12 months of mail…";
+
 /** What is said at its end. `left`: older ones not read; `trouble`: mailboxes it couldn't look through, or why it stopped. */
 export function lookBackSays(o: { read: number; found: number; left: number; trouble: string[] }): string {
   const why = o.trouble.map((t) => ` ${t}${/[.!?]$/.test(t) ? "" : "."}`).join("");
