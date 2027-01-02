@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Asked what waits on you, it answers from your Inbox (2 Jan)",
-    intro: "“What is waiting on me?” is an example in the guide, but no answer was given the Inbox's list, and “What should I do first?” went to a chat model that knows nothing of your machines (rule 381). Built and tested on 2 January, not released yet.",
+    intro: "“What is waiting on me?” is an example in the guide, but no answer was given the Inbox's list, and “What should I do first?” went to a chat model that knows nothing of your machines (rule 381). Built, tested and put live by Autopilot on 2 January (7e2f5379).",
     items: [
       { name: "The answer is your Inbox", date: "2 Jan", what: "Ask the Hub, Talos on Telegram, or Claude through the connector **What should I do first?**, **What is waiting on me?** or **What needs my attention?**. The answer says how many wait, names what holds something up first, and the rest in short, in the Inbox's own order. To-do lists from Work and GitHub are left out unless you ask for them." },
       { name: "Auto knows where to ask", date: "2 Jan", what: "On the Hub such a question goes to Fleet by itself, and the line under the box says why before you send it. **What should I do first?** is the first of the example questions there." },
@@ -57,7 +57,7 @@ const SECTIONS = [
   },
   {
     title: "What holds something up stands first (2 Jan)",
-    intro: "The Inbox was newest first, so a sign-in that made every task on a machine fail could stand far below a question nothing waited for (rule 380). Built and tested on 2 January, not released yet.",
+    intro: "The Inbox was newest first, so a sign-in that made every task on a machine fail could stand far below a question nothing waited for (rule 380). Built, tested and put live by Autopilot on 2 January (7e2f5379).",
     items: [
       { name: "Two parts in the Inbox", date: "2 Jan", what: "**These hold something up** stands on top: a session or a run that stands still until you answer, an approval, a sign-in that ran out, an incident nobody works on yet, and what is due today or tomorrow: a bill, a renewal, something an email asks of you, a meeting invite. **The rest** comes under it, the newest first: drafts, emails, questions a session keeps for you while it goes on. The line above the list says how many hold something up." },
       { name: "The same order everywhere", date: "2 Jan", what: "**Waiting on you** on the Hub shows five things, and begins with these. So do the Board's first column, the list in the morning message and **One at a time**, where sign-ins still come last because each takes a page of its own. An alert about several things names these first." },
