@@ -1,8 +1,7 @@
 import { slowJson } from "@/lib/slowJson";
-import { TALOS_GUIDE, askFleet, buildManual, cardText, commandFleet, confirmCard, doRoutine, findCard, makeCard, readLocalDoor, recentCards, saveLocalDoor, talosGet } from "@/lib/talos";
+import { TALOS_GUIDE, askFleet, buildManual, cardText, commandFleet, confirmCard, doRoutine, findCard, makeCard, readLocalDoor, recentCards, saveLocalDoor, talosGet, wholePicture } from "@/lib/talos";
 import { localDoor, relayed } from "@/lib/routineRules";
 import { askGoesToDoor } from "@/lib/frontDoorRules";
-import { buildSnapshot } from "@/lib/fleetSnapshot";
 import { readTalosSettings, saveTalosSettings } from "@/lib/talosNotify";
 import { keepAsked, noteCardState } from "@/lib/hubHistory";
 import { actorOf } from "@/lib/people";
@@ -66,7 +65,7 @@ export async function GET(req: Request) {
   try {
     if (what === "guide") return Response.json({ guide: TALOS_GUIDE });
     if (what === "manual") return Response.json({ guide: TALOS_GUIDE, endpoints: buildManual() });
-    if (what === "snapshot") return Response.json(await buildSnapshot());
+    if (what === "snapshot") return Response.json(await wholePicture());
     if (what === "cards") return Response.json({ cards: await recentCards() });
     if (what === "card") {
       const c = await findCard(String(new URL(req.url).searchParams.get("id") ?? ""));
