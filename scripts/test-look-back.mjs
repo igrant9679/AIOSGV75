@@ -32,7 +32,7 @@ const lib = (f) => new URL(`../lib/${f}.ts`, import.meta.url).href;
 const [spendUrl, rulesUrl] = [lib("spend"), lib("lookBackRules")];
 process.chdir(dir);
 const { spendTick } = await import(spendUrl);
-const { hasAmount, looksLikeMoney, lookBackSays, lookingWords, moneyText, amountsWords } = await import(rulesUrl);
+const { looksLikeMoney, lookBackSays, lookingWords, moneyText, amountsWords } = await import(rulesUrl);
 
 let n = 0;
 const test = async (name, fn) => {
@@ -51,8 +51,7 @@ await test("what looks like money: receipts, bills, renewals; an advert only whe
 });
 
 await test("rule 375: what the sorter reads of a receipt: how it begins, and where it says the total", () => {
-  for (const s of ["$12.99", "Total 12,50 €", "USD 1,200.00", "£5", "40 EUR paid"]) assert.ok(hasAmount(s), s);
-  for (const s of ["Order 1054", "3 items", "EUROPE 2026", "usdt"]) assert.ok(!hasAmount(s), s);
+  for (const s of ["$12.99", "12,50 €", "USD 1,200.00", "£5", "40 EUR"]) assert.ok(moneyText(`${"word ".repeat(300)}Total ${s}`).includes(s), s);
   assert.equal(moneyText("Receipt from Seed Ltd.\r\n\u200c\u00ad\u034f \u200c Amount paid  $40.00 <https://seed.example/r?id=12345>"), "Receipt from Seed Ltd. Amount paid $40.00 seed.example");
   // a preview filled with characters nobody sees, twelve items, then the total
   const items = Array.from({ length: 30 }, (_, i) => `Garden hose number ${i + 1}, green, twelve metres $${i + 1}.00`).join("\n");
@@ -65,6 +64,11 @@ await test("rule 375: what the sorter reads of a receipt: how it begins, and whe
   assert.equal(moneyText("word ".repeat(400)).length, 900);
   // a great many totals stay within the measure
   assert.ok(moneyText(`${"x ".repeat(300)}${"Total $1.00 and so on and on. ".repeat(300)}`).length <= 900);
+  // rule 379: and where it names what was bought, far below its beginning and far above the total
+  const receipt = `Receipt from Seed Ltd.\n${"How to read this receipt, and whom to ask. ".repeat(20)}\nReceipt number 2101-4768\nGrower plan\nDec 30 - Jan 30\nQty 1\n$37.80\n${"A line about tax. ".repeat(20)}\nTotal $40.07\nAmount paid $40.07\n${"Our terms. ".repeat(200)}`;
+  assert.match(moneyText(receipt), /Grower plan Dec 30 - Jan 30 Qty 1.*Total \$40\.07/);
+  assert.match(moneyText(receipt.replace(/Grower plan[\s\S]*Qty 1/, "Item: Two rakes")), /Item: Two rakes/);
+  assert.ok(moneyText(receipt.repeat(5)).length <= 900);
   // a person's email keeps more of its beginning: what they want to know stands there
   const asks = `${"We talked about the barn. ".repeat(24)}I need your decision by Thursday.${" And so on.".repeat(80)} Total: $9,000.00`;
   assert.match(moneyText(asks, 1600, 1150), /I need your decision by Thursday\..*Total: \$9,000\.00/);
@@ -146,8 +150,8 @@ await test("its words", () => {
   assert.equal(says({ read: 1, found: 1 }), "Read 1 email that looks like money from the last 12 months.");
   assert.equal(says({ read: 1500, found: 1500, left: 212 }), "Read 1500 emails that look like money from the last 12 months. 212 older ones are left: press it again to go on.");
   assert.deepEqual([{ requestedAt: 1 }, { startedAt: 1 }, { startedAt: 1, found: 820 }, { startedAt: 1, found: 820, read: 160 }].map(lookingWords), ["Starting within a minute…", "Looking through 12 months of mail…", "Reading what looks like money: 0 of 820 emails so far…", "Reading what looks like money: 160 of 820 emails so far…"]);
-  assert.equal(amountsWords({ count: 17 }), "17 receipts wait to be read for their amount: that goes by itself, within a few minutes.");
-  assert.equal(amountsWords({ count: 1, why: "Microsoft Graph 503: not now" }), "1 receipt waits to be read for its amount. The last try failed and is made again within half an hour: Microsoft Graph 503: not now");
+  assert.equal(amountsWords({ count: 17 }), "17 receipts wait to be read once more, for the amount and what they were for: that goes by itself, within a few minutes.");
+  assert.equal(amountsWords({ count: 1, why: "Microsoft Graph 503: not now" }), "1 receipt waits to be read once more, for the amount and what it was for. The last try failed and is made again within half an hour: Microsoft Graph 503: not now");
   assert.equal(says({ trouble: ["Home couldn't be looked through to the end: no answer"] }), "No emails about money were found. Home couldn't be looked through to the end: no answer.");
 });
 
