@@ -60,7 +60,10 @@ export class Imap {
   made = new Set<string>();
   private trashName: string | null = null;
 
-  constructor(private cfg: ImapConfig) {}
+  private cfg: ImapConfig;
+  constructor(cfg: ImapConfig) {
+    this.cfg = cfg;
+  }
 
   async connect(): Promise<void> {
     const port = this.cfg.port ?? 993;
