@@ -2,7 +2,7 @@
 
 import { counted } from "@/lib/countWords";
 import Link from "next/link";
-import { lookingWords, type LookBack } from "@/lib/lookBackRules";
+import { amountsWords, lookingWords, type LookBack } from "@/lib/lookBackRules";
 import { agentGlyph } from "@/lib/glyphRules";
 import { inMoneyOf, knownMonths, moneyWords, totalsWords, unsaidWords, type Month } from "@/lib/spendRules";
 import FewFirst from "../ui/FewFirst";
@@ -24,6 +24,8 @@ type View = {
   payments?: number;
   mailboxes?: number;
   lookBack?: LookBack | null;
+  /** rule 375: receipts that still wait to be read for their amount */
+  amounts?: { count: number; why?: string } | null;
   aiPlans?: { id: string; name: string; plan?: string; monthly: number; renewDay?: number }[];
 };
 const fmt = totalsWords;
@@ -61,6 +63,7 @@ export default function SpendSection() {
           <span className="text-[12px] text-ink-faint" hidden={!v}>{`${v?.payments ?? 0} payment${v?.payments === 1 ? "" : "s"} seen in ${v?.mailboxes ?? 0} mailbox${v?.mailboxes === 1 ? "" : "es"}`}{lb?.finishedAt ? ` · last look-back ${ago(lb.finishedAt)}: ${lb.result ?? ""}` : ""}</span>
           {msg && <span className="text-[12px] text-ink">{msg}</span>}
         </div>
+        {v?.amounts && !lbRunning && <p className="text-[12px] text-ink">{amountsWords(v.amounts)}</p>}
         {v && !v.error && !v.mailboxes && (
           <p className="text-[12px]" style={AMBER}>
             No mailbox is connected yet: connect one in <Link className="underline" href="/mail?tab=settings">Email</Link> first.
