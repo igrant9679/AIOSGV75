@@ -6503,7 +6503,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       too: found by their sender's mail since that day, then by second and subject, in Gmail in its one place, else folder after folder. An amount that is known
       stays as it is, and there is never a second payment. Money that came back and a card's own bill are left alone.
     - A company in a month says what its payments were for, the most frequent first (`whatWords`: three, and how many others); so does its line under
-      "Worth a look". A receipt and its invoice are one charge, whichever of the two names it. The spend agent gets it too, for questions in the Hub.
+      "Worth a look". A receipt and its invoice are one charge, whichever of the two names it; a receipt that names
+      nothing never takes another receipt's. The spend agent gets it too, for questions in the Hub.
     - A change to what the sorter is asked is measured on made-up receipts before and after, several runs each: one added clause made it forget
       "recurring" on a receipt that had always had it.
 
