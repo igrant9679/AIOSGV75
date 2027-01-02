@@ -349,14 +349,16 @@ async function takeGemini(zip: string, out: string): Promise<boolean | null> {
 
 /** Google's page form of the same list, which nothing here reads */
 async function pagesOnly(dir: string): Promise<string[]> {
-  const out: string[] = [];
+  const pages: string[] = [];
+  let good = ""; // the newest that could be read (Google puts the date first in the name): what came before it is settled
   for (const e of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
-    if (!e.isDirectory() || !isTakeout(`${e.name.replace(/-extracted$/, "")}.zip`)) continue;
-    const names = ((await fs.readdir(path.join(dir, e.name), { recursive: true }).catch(() => [])) as string[]);
-    const has = geminiIn(names);
-    if (has.page && !has.rows) out.push(`${e.name.replace(/-extracted$/, "")}: ${AS_A_PAGE}`);
+    const name = e.name.replace(/-extracted$/, "");
+    if (!e.isDirectory() || !isTakeout(`${name}.zip`)) continue;
+    const has = geminiIn((await fs.readdir(path.join(dir, e.name), { recursive: true }).catch(() => [])) as string[]);
+    if (has.rows) good = name > good ? name : good;
+    else if (has.page) pages.push(name);
   }
-  return out;
+  return pages.filter((n) => n > good).map((n) => `${n}: ${AS_A_PAGE}`);
 }
 
 /** Best-effort: unzip any *.zip exports in place (Windows) so the user can just drop the ZIP. */

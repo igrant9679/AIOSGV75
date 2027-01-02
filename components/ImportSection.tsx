@@ -131,7 +131,7 @@ export default function ImportSection() {
       {/* how it works */}
       <Panel title="Import AI Chat History">
         <div className="flex flex-col gap-3 p-5">
-          <p className="text-xs leading-6 text-ink-dim">Fold your past ChatGPT, Claude and Gemini conversations into the brain. First get your data from each of them:</p>
+          <p className="text-xs leading-6 text-ink-dim">Fold your past ChatGPT, Claude and Gemini conversations into the shared memory. First get your data from each of them:</p>
           <ul className="ml-4 list-disc space-y-1 text-xs leading-6 text-ink-dim">
             <li>
               <span className="text-ink">ChatGPT</span>: Settings → Data controls → Export data.
@@ -332,7 +332,8 @@ export default function ImportSection() {
           </Panel>
         </>
       ) : (
-        sum && (
+        sum &&
+        !sum.warnings?.length && (
           <Panel title="No exports found yet" delay={0.05}>
             <div className="flex flex-col gap-2 p-5 text-xs leading-6 text-ink-faint">
               <p>Nothing in the exports folder yet. Once your download arrives:</p>

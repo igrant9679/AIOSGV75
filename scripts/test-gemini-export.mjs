@@ -148,6 +148,8 @@ if (canZip) {
     const s = await again();
     assert.deepEqual(s.warnings, [`takeout-20270104T120000Z-1-001: ${R.AS_A_PAGE}`]);
     assert.deepEqual([globalThis.__told.at(-1).title, globalThis.__told.at(-1).body], ["Your chat export can't be read", R.AS_A_PAGE]);
+    zip("takeout-20270104T130000Z-1-001.zip", { "Takeout/My Activity/Gemini Apps/MyActivity.json": JSON.stringify([row(900, "Where does the hay lie in winter, and who carries it there?", "In the loft.")]) });
+    assert.deepEqual((await again()).warnings, [], "made again as JSON: the page before it is settled");
   });
   await t("one that can't be opened yet is looked at again", async () => {
     const f = path.join(downloads, "takeout-20270105T120000Z-1-001.zip");

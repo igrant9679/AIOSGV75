@@ -6574,7 +6574,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - A Takeout zip may hold mail, photos, searches. `takeGemini` lists it and unpacks only `GEMINI_ONLY`; it is never copied or unpacked whole, in Downloads nor in
       the exports folder. The form Google makes unless JSON was chosen (a web page) isn't read: Import says what to choose (`AS_A_PAGE`).
     - The owner leaves the zip and goes away, so one message says what came of it (`broughtIn`: how many are new, or why it can't be read); what couldn't be read
-      stands on Import also when nothing at all was found.
+      stands on Import also when nothing at all was found, until a later export from Google could be read.
     - One that can't be opened yet is looked at again at the next pass; a new source of chats needs a name in `chatSource` (sessionReportRules) and `SOURCE_LABEL`
       (ImportSection).
 
