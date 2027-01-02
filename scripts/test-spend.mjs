@@ -75,6 +75,74 @@ t("rule 375: a payment without an amount is counted as one, unless its invoice s
   assert.equal(R.unsaidWords(1), "1 more payment doesn't say how much in the email.");
   assert.equal(R.unsaidWords(3), "3 more payments don't say how much in the email.");
 });
+t("rule 377: a month says who got it, the most first", () => {
+  const ps = [pay("Garden", 1, "$10"), pay("Seed, PBC", 2, "$40", { domain: "seed.example" }), pay("Seed", 5, "$41.50", { domain: "seed.example" }), pay("Barn", 3, "€12.50"), pay("Ferry", 4), pay("Oak", 1, "$3", { subject: "Refund issued" }), pay("Seed", 33, "$7", { domain: "seed.example" })];
+  const m = R.monthlyTotals(ps, 3, NOW);
+  assert.deepEqual(m[0].who.map((c) => [c.name, c.totals, c.count, c.unsaid]), [["Seed, PBC", { USD: 81.5 }, 2, 0], ["Garden", { USD: 10 }, 1, 0], ["Barn", { EUR: 12.5 }, 1, 0], ["Ferry", {}, 0, 1]], "one company, whatever it calls itself; the newest spelling stands");
+  for (const x of m) {
+    assert.equal(x.who.reduce((a, c) => a + c.count, 0), x.count, "the companies add up to the month");
+    assert.equal(x.who.reduce((a, c) => a + c.unsaid, 0), x.unsaid);
+  }
+  const all = R.together(m);
+  assert.deepEqual([all.totals, all.count, all.unsaid], [{ USD: 98.5, EUR: 12.5 }, 5, 1]);
+  assert.deepEqual(all.who[0], { key: "seed", name: "Seed, PBC", totals: { USD: 88.5 }, count: 3, unsaid: 0 });
+  assert.equal(m[0].who[0].count, 2, "adding them up changes no month");
+});
+t("rule 377: two receipts of one day are two charges, a receipt and its invoice one", () => {
+  const on = (subject, amount = "$40", o = {}) => pay("Seed", 1, amount, { subject, ...o });
+  const count = (...ps) => R.monthlyTotals(ps, 1, NOW)[0].count;
+  assert.equal(count(on("Your receipt from Seed #2840-0050"), on("Your receipt from Seed #2840-0051")), 2);
+  assert.equal(count(on("Your receipt from Seed #2840-0050"), on("Your Seed tax invoice S2027000587")), 1);
+  assert.equal(count(on("Your receipt #1"), on("Your invoice #7"), on("Your receipt #2"), on("Your invoice #8")), 2, "two receipts and their two invoices");
+  assert.equal(count(on("Your invoice #7"), on("Your invoice #8"), on("Your receipt #1"), on("Your receipt #2")), 2);
+  assert.equal(count(on("Your receipt #1"), on("Your receipt #1")), 1, "the same email in two mailboxes");
+  assert.equal(count(on("Your receipt #1"), on("Your receipt #2", "$41")), 2);
+});
+t("rule 377: many small payments to one company are said, and only on the page", () => {
+  const some = (n, from, amount = "$40", who = "Seed") => Array.from({ length: n }, (_, i) => pay(who, from + i * 1.3, amount, { subject: `Your receipt #${from}-${i}` }));
+  const flags = (ps, subs = []) => R.addsUp(R.monthlyTotals(ps, 12, NOW), subs);
+  const both = flags([...some(5, 0.5), ...some(4, 12), pay("Oakline", 2, "$200")]);
+  assert.deepEqual(both.map((f) => [f.kind, f.here, f.text]), [["adds-up", true, "Seed: 5 payments in December, $200.00 together (November: 4, $160.00)."]]);
+  assert.deepEqual(flags(some(3, 0.5)), [], "three are no crowd");
+  assert.deepEqual(flags([...some(5, 0.5, "$1"), pay("Oakline", 2, "$200")]), [], "five dollars of two hundred: nothing to say");
+  assert.deepEqual(flags(some(5, 0.5), [{ key: "seed", cadence: "weekly" }]), [], "a weekly subscription has its own row");
+  assert.equal(flags(some(4, 12))[0].text, "Seed: 4 payments in November, $160.00 together.", "last month still, without one before it");
+  assert.deepEqual(flags(some(6, 45)), [], "two months ago is over");
+});
+t("rule 378: a login that is charged by use is said once a day", () => {
+  const at = new Date(2026, 11, 10, 9).getTime();
+  const key = (ms) => R.chargedFlags([{ account: "claude:abc", label: "Nina's login", at: ms }])[0].key;
+  const f = R.chargedFlags([{ account: "claude:abc", label: "Nina's login", at }])[0];
+  assert.match(f.text, /^Nina's login is past its plan and charged by use now\./);
+  assert.equal(f.here, undefined, "this one rings");
+  assert.match(f.text, /: Settings, Usage\.$/);
+  const team = R.chargedFlags([{ account: "claude:abc", label: "Nina's login", plan: "Team", at }])[0].text;
+  assert.match(team, /: Organization settings, Usage \(an owner of the team\)\.$/, "a member has no such page");
+  assert.ok(team.length <= 160, "a card shows 160 signs of it");
+  assert.equal(key(at), key(at + 3 * 3_600_000));
+  assert.equal(key(at), key(at + 22 * 3_600_000), "still going on at seven the next morning: not told again in the night");
+  assert.notEqual(key(at), key(at + DAY));
+  assert.deepEqual(R.chargedFlags([]), []);
+});
+t("rule 377: amounts in different money are never compared as numbers", () => {
+  const who = (...ps) => R.monthlyTotals(ps, 1, NOW)[0].who.map((c) => c.name);
+  assert.deepEqual(who(pay("Won", 1, "KRW 15000"), pay("Yen", 1, "JPY 1200"), pay("Big", 1, "$900"), pay("Small", 1, "$5")), ["Big", "Small", "Yen", "Won"], "the money most was paid in goes first");
+  assert.equal(who(pay("Won", 1, "KRW 15000"), pay("Big", 1, "$900"))[0], "Big");
+});
+t("rule 377: what a company and a month say in words", () => {
+  const c = (count, unsaid, totals) => R.companyWords({ count, unsaid, totals });
+  assert.equal(c(7, 0, { USD: 84.5 }), "$84.50 · 7 payments");
+  assert.equal(c(1, 0, { USD: 40 }), "$40.00");
+  assert.equal(c(1, 1, { USD: 40 }), "$40.00 · 2 payments, 1 without an amount");
+  assert.equal(c(0, 2, {}), "2 payments, no amount");
+  assert.equal(c(0, 1, {}), "1 payment, no amount");
+  const month = (...ps) => R.mostWords(R.monthlyTotals(ps, 1, NOW)[0]);
+  assert.equal(month(), "");
+  assert.equal(month(pay("Ferry", 1)), "");
+  assert.equal(month(pay("Seed Ltd.", 1, "$40")), "All of it went to Seed Ltd.");
+  assert.equal(month(pay("Seed Ltd.", 1, "$40"), pay("Seed Ltd.", 3, "$41"), pay("Oakline", 1, "$12")), "It went to Seed Ltd. ($81.00 in 2 payments) and Oakline ($12.00).");
+  assert.equal(month(pay("A", 1, "$40"), pay("B", 1, "$30"), pay("C", 1, "$20"), pay("D", 1, "$10")), "The largest: A ($40.00), B ($30.00) and C ($20.00).");
+});
 t("rule 375: two plans with one company are no price that goes up every time", () => {
   const two = (amounts) => R.findSubscriptions(amounts.map((a, i) => pay("Oakline", (amounts.length - i) * 30, a)))[0].priceUp;
   assert.equal(two(["$10", "$20", "$10", "$20"]), undefined);

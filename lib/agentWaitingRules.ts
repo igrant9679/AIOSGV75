@@ -260,7 +260,7 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
   for (const s of f.spend ?? []) {
     if (s.auto) continue; // it pays itself: a line in the brief, nothing to do
     const id = `agent:spend:${s.key}`;
-    push({ id, kindLabel: s.kind === "due" ? "Bill due" : s.kind === "renews-soon" ? "Renewal soon" : s.kind === "price-up" ? "Price went up" : "Still using it?", title: s.text.slice(0, 160), at: s.since ?? s.at, href: "/spend", actions: [board(id)] });
+    push({ id, kindLabel: s.kind === "due" ? "Bill due" : s.kind === "renews-soon" ? "Renewal soon" : s.kind === "price-up" ? "Price went up" : s.kind === "extra-use" ? "Charged by use" : "Still using it?", title: s.text.slice(0, 160), at: s.since ?? s.at, href: "/spend", actions: [board(id)] });
   }
   // site health: a site with serious problems now
   for (const s of f.sites ?? []) {
@@ -324,10 +324,10 @@ export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
       lines.push(tomorrow.length ? `📅 Tomorrow: ${tomorrow.slice(0, 4).map(meet).join("; ")}${tomorrow.length > 4 ? `; and ${tomorrow.length - 4} more` : ""}` : "📅 Nothing left on the calendar today or tomorrow.");
     } else lines.push("📅 No more meetings today.");
   }
-  const money = (f.spend ?? []).filter((s) => s.kind === "due" || s.kind === "renews-soon" || s.kind === "price-up");
+  const money = (f.spend ?? []).filter((s) => s.kind === "due" || s.kind === "renews-soon" || s.kind === "price-up" || s.kind === "extra-use");
   if (money.length) {
     lines.push(`💳 ${money.slice(0, 5).map((s) => s.text.replace(/\.$/, "")).join("; ")}${money.length > 5 ? `; and ${money.length - 5} more on the Spend page` : ""}`);
-    const due = money.filter((s) => s.kind !== "price-up" && !s.auto).length;
+    const due = money.filter((s) => s.kind !== "price-up" && s.kind !== "extra-use" && !s.auto).length;
     if (due) short.push(many(due, "bill or renewal due", "bills or renewals due"));
   }
   if (f.sites) {
