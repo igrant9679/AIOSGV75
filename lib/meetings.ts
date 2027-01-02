@@ -5,6 +5,7 @@ import { draftHref } from "./draftRules";
 import crypto from "crypto";
 import fsp from "fs/promises";
 import path from "path";
+import { realLinks, shownText } from "./mailRules";
 import { briefPrompt, briefWhy, followUpPrompt, meetingLink, othersIn, parseDraft, parseIcs, seriesOf, wantsBrief, type BriefChoice, type CalEvent, type Person } from "./meetingRules";
 
 /**
@@ -141,6 +142,7 @@ function fromGraph(e: import("./mailGraph").GraphEvent, source: string): CalEven
   const st = e.start?.dateTime ? Date.parse(`${e.start.dateTime.replace(/Z?$/, "")}Z`) : NaN;
   const en = e.end?.dateTime ? Date.parse(`${e.end.dateTime.replace(/Z?$/, "")}Z`) : NaN;
   if (!Number.isFinite(st)) return null;
+  const text = realLinks(e.body?.content?.trim() || e.bodyPreview || "");
   const p = (x?: { emailAddress?: { name?: string; address?: string } }): Person => ({ name: x?.emailAddress?.name?.slice(0, 80), email: x?.emailAddress?.address?.toLowerCase().slice(0, 120) });
   return {
     key: `${e.id}|${st}`,
@@ -150,10 +152,10 @@ function fromGraph(e: import("./mailGraph").GraphEvent, source: string): CalEven
     end: Number.isFinite(en) ? en : st,
     allDay: Boolean(e.isAllDay),
     location: e.location?.displayName?.slice(0, 300),
-    description: e.bodyPreview?.slice(0, 3000),
+    description: shownText(text).slice(0, 3000) || undefined,
     organizer: e.organizer ? p(e.organizer) : undefined,
     attendees: (e.attendees ?? []).map((a): Person => ({ ...p(a), ...(a.status?.response === "declined" ? { no: true as const } : {}) })).filter((x) => x.email || x.name).slice(0, 60),
-    link: e.onlineMeeting?.joinUrl || meetingLink(e.bodyPreview, e.location?.displayName),
+    link: meetingLink(e.onlineMeeting?.joinUrl, realLinks(e.location?.displayName ?? ""), text),
     cancelled: Boolean(e.isCancelled),
     ...(e.responseStatus?.response === "declined" ? { declined: true } : {}),
     source,
@@ -168,7 +170,7 @@ async function refresh(): Promise<void> {
   const cals = await readCals();
   for (const c of cals.filter((x) => x.enabled)) {
     try {
-      const evs = parseIcs(await getIcs(c.url), from, to, c.name);
+      const evs = parseIcs(await getIcs(c.url), from, to, c.name).map((x) => (x.link ? x : { ...x, link: meetingLink(realLinks(x.location ?? ""), realLinks(x.description ?? "")) }));
       events.push(...evs);
       c.lastOk = Date.now();
       c.lastError = undefined;
