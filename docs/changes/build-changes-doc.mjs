@@ -195,7 +195,7 @@ const SECTIONS = [
   },
   {
     title: "Alerts that read like a sentence (1 Jan)",
-    intro: "Alerts on the phone showed raw formatting signs, stopped in the middle of a word, or said “Important email” for one that only followed a rule (rule 363). Built and tested on 1 January, not released yet.",
+    intro: "Alerts on the phone showed raw formatting signs, stopped in the middle of a word, or said “Important email” for one that only followed a rule (rule 363). Built and tested on 1 January, put live by Autopilot on 2 January (272dbd8d).",
     items: [
       { name: "Plain words", date: "1 Jan", what: "Every alert to a phone or Telegram loses its formatting signs and is cut where a word ends. Amounts read “$0.44” and months “December 2026”. What you are asked to allow or send stays letter for letter." },
       { name: "It says what it is about", date: "1 Jan", what: "An email that rings because one of your rules says “tell me” is headed with that rule's name, a website that is down with the website. “Important email” is kept for the ones judged important by themselves." },
@@ -204,7 +204,7 @@ const SECTIONS = [
   },
   {
     title: "Nothing is deleted at one tap (1 Jan)",
-    intro: "In 34 places one press on a small bin, ✕ or Remove deleted something for good, easily done with a finger on a phone (rule 360). Built and tested on 1 January, not released yet.",
+    intro: "In 34 places one press on a small bin, ✕ or Remove deleted something for good, easily done with a finger on a phone (rule 360). Built and tested on 1 January, put live by Autopilot on 2 January (272dbd8d).",
     items: [
       { name: "Every bin asks first", date: "1 Jan", what: "The first press turns it into a red question, the second one does it. A double tap doesn't count, and left alone it goes back after four seconds. It covers articles, pictures, test cases, watchers, models, agents, workspaces, stored keys, publishing connections, chats, teammates, people an update is emailed to, passkeys, test accounts and the devices that get notifications." },
       { name: "It says when it didn't work", date: "1 Jan", what: "When something couldn't be deleted, a line at the foot of the screen says so and why. Before, the row just stayed, and on two pages it left the list although it was still there." },
