@@ -8,7 +8,7 @@
  * network): no line. `null` = it couldn't be read just now: said as such, never as "to do".
  */
 export interface SetupFacts {
-  /** the network is looked after from another one: what belongs to the owner (phone, mail, calendars…) is set up there */
+  /** the network is looked after from another one: what belongs to the owner (phone, calendars…) is set up there; a mailbox is each network's own */
   managed: boolean;
   /** the machine the agents live on, by name */
   home: string;
@@ -70,7 +70,7 @@ export function setupItems(f: SetupFacts, skips: string[] = [], now = Date.now()
     href: "/inbox#notifications", link: "Open the Inbox",
   });
 
-  const mail = own(f.mail);
+  const mail = f.mail;
   const out1 = (mail ?? []).filter((m) => !m.signedIn).map((m) => m.label);
   if (out1.length)
     add(mail, { id: "mail-sign-in", when: "now", done: false, title: `Sign in again: ${names(out1)}`, why: "The Email agent can't read it until then.", how: "On the Email page: sign in to it again (Microsoft), or give it a new app password (Gmail, Apple).", href: "/mail?tab=settings", link: "Open Email" });
@@ -96,9 +96,9 @@ export function setupItems(f: SetupFacts, skips: string[] = [], now = Date.now()
 
   add(mail, {
     id: "mail", done: Boolean(mail?.length),
-    title: "Your mailboxes",
-    why: "Mail sorted into folders, junk cleared, and what needs you put in one place.",
-    how: `Add each one on the Email page: Microsoft with a sign-in code; Gmail and Apple with an app password, typed on one of your machines.`,
+    title: f.managed ? "A mailbox for this network" : "Your mailboxes",
+    why: f.managed ? "Updates, follow-ups and notes written here are emailed from it. Until there is one, no email can go out from here." : "Mail sorted into folders, junk cleared, and what needs you put in one place.",
+    how: `Add ${f.managed ? "it" : "each one"} on the Email page: Microsoft with a sign-in code; Gmail and Apple with an app password, typed on one of ${f.managed ? "its" : "your"} machines.${f.managed ? " Is the address connected in your own network too? Then set what may happen by itself to Never here, or its mail is sorted twice." : ""}`,
     href: "/mail?tab=settings", link: "Open Email", atMachine: true,
   });
   const trial = (mail ?? []).filter((m) => m.signedIn && m.trial).map((m) => m.label);

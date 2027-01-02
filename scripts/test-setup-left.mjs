@@ -60,8 +60,9 @@ assert.equal(by({ testerLogins: undefined }).tester, undefined);
 assert.equal(by({ calendars: null }).calendars.state, "unknown");
 assert.equal(by({ mail: null }).mail.state, "unknown");
 
-// a managed network: what belongs to the owner is set up in their own network
-assert.deepEqual(setupItems({ ...full, ...empty, managed: true }, [], now).map((i) => i.id).sort(), ["assistants", "auto-install", "backup", "power-cut", "project-homes", "start-memory", "tester"]);
+// a managed network: what belongs to the owner is set up in their own network; its emails go from a mailbox of its own (rule 393)
+assert.equal(setupItems({ ...full, ...empty, managed: true }, [], now).find((i) => i.id === "mail").title, "A mailbox for this network");
+assert.deepEqual(setupItems({ ...full, ...empty, managed: true }, [], now).map((i) => i.id).sort(), ["assistants", "auto-install", "backup", "mail", "power-cut", "project-homes", "start-memory", "tester"]);
 
 assert.deepEqual(cleanSkips({ skips: ["tester", "tester", "../x", 5] }), ["tester"]);
 assert.deepEqual(cleanSkips(null), []);

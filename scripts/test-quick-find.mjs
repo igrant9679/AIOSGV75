@@ -17,8 +17,8 @@ registerHooks({
     return next(s, c);
   },
 });
-const { askedWords, deeperLink, findNamed, isQuestion, quickFind, readItems, stem, worthAsking } = await import("../lib/quickFindRules.ts");
-const { FIND_PAGES, answerOf, knownItems } = await import("../lib/quickFindItems.ts");
+const { aboutNetwork, askedWords, deeperLink, findNamed, isQuestion, quickFind, readItems, stem, worthAsking } = await import("../lib/quickFindRules.ts");
+const { FIND_PAGES, answerOf, findPlaces, knownItems } = await import("../lib/quickFindItems.ts");
 const { SETTING_PLACES } = await import("../lib/settingsIndex.ts");
 
 let n = 0;
@@ -62,6 +62,33 @@ test("a question in the owner's words finds its answer among the first three", (
     ["cost and spend report", /Cost & Spend/],
   ];
   for (const [q, want] of asked) assert.ok(find(q).some((x) => want.test(x.label)), `${q}\n   got: ${find(q).map((x) => x.label).join(" | ")}`);
+});
+
+test("a question about another network finds the same place, and says which network (rule 393)", () => {
+  const nets = [{ id: "home", name: "Seed" }, { id: "barn", name: "Barn Friends" }, { id: "office", name: "Office" }, { id: "plan", name: "Plan" }];
+  const at = (q) => aboutNetwork(q, nets);
+  for (const q of ["Where do I add the email account for the Barn Friends network?", "where do I add the email account for barnfriends?", "add an email account in BARN FRIENDS"]) {
+    assert.equal(at(q).net?.id, "barn", q);
+    assert.match(find(at(q).q)[0].label, /^(Add an email account|Your mailboxes)/, q);
+  }
+  assert.equal(at("Where do I add the email sender for the Barn Friends network?").net.id, "barn");
+  assert.ok(find(at("Where do I add the email sender for the Barn Friends network?").q).some((x) => x.href === "/mail?tab=settings"));
+  assert.ok(isQuestion(at("barn friends: how do I add one?").q) && isQuestion(at("where do I add one in Barn Friends").q));
+  assert.deepEqual(at("Barn Friends"), { q: "Barn Friends" }, "the name alone is what is looked for");
+  assert.deepEqual(at("update all"), { q: "update all" });
+  assert.equal(at("how much of my plan is used").net, undefined, "an everyday word is no network");
+  assert.equal(at("add a mailbox in the plan network").net?.id, "plan", "unless it says so");
+});
+
+test("the search in Settings takes a question, plurals and other words (rule 393)", () => {
+  const first = (q) => findPlaces(q)[0]?.label;
+  for (const q of ["Where do I add the email account?", "email accounts", "add email account", "where do I add a mailbox"]) assert.equal(first(q), "Your mailboxes", q);
+  assert.equal(first("where do I add the email sender?"), "Who your emails come from");
+  assert.equal(findPlaces("email model")[0].href, "/settings#daedalus-s-own-work");
+  assert.equal(first("folder machine"), "Project homes");
+  assert.equal(first("claude sign in"), "Claude's sign-in on each machine");
+  assert.ok(findPlaces("dark").some((s) => s.label === "Look and menu"), "what every word stands in is still found");
+  assert.deepEqual(findPlaces("zzz"), []);
 });
 
 test("a word or two finds the page or setting of that name first", () => {

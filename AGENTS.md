@@ -6873,6 +6873,18 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       updates page of 1.4 MB asks for almost none of it again.
     - Tests: scripts/test-live-list.mjs.
 
+393. **A question finds its place in every search, also about another network.** (2027-01-02, the owner, for the second time that day:
+    "Where do I add the email account for the … network?" Typed in Settings it found nothing, as every word had to stand in one entry;
+    Ctrl+K put an unrelated answer first because the network's name stands in it.)
+    - `findPlaces` (lib/quickFindItems.ts) is the search of Settings: the engine of rule 296 over SETTING_PLACES, and a place that holds
+      every word as typed (`findSettings`) counts more. For a question, or when nothing fits, it hands the words to Ctrl+K.
+    - `aboutNetwork` (lib/quickFindRules.ts) takes a network's name out of a question and hands it back. components/netList.ts knows the
+      names (NetworkSwitcher keeps them there), and `openIn` opens the place in that network: on the web front in the same tab, from a
+      machine on the front in a new one. A new search uses these two.
+    - A mailbox belongs to its network (rule 391), so "left to set up" asks for one in a managed network too. Calendars, phone alerts and
+      updates stay with the owner's own network.
+    - Tests: scripts/test-quick-find.mjs, scripts/test-setup-left.mjs.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

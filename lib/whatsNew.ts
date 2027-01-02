@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 393, day: "2027-01-02", title: "Ask where something is, also in another network", say: "The search at the top of Settings now takes a whole question, such as where you add an email account. Name another network in it, there or in Ctrl+K, and the answer opens in that network. A network you look after lists a mailbox of its own under what is left to set up.", href: "/settings" },
   { rule: 392, day: "2027-01-02", title: "Missions and Runs are light to keep open", say: "While the Missions or the Runs page is open, it now fetches only what changed. Each used to fetch the whole list again every few seconds, about 90 MB an hour.", href: "/runs" },
   { rule: 391, day: "2027-01-02", title: "You see and choose who an email comes from", say: "Every draft that is emailed now shows From under who it goes to, and you can pick another of your mailboxes before your Yes. Email, Mailboxes & settings has your usual sender. Where a network has no mailbox yet, the draft says so and brings you there.", href: "/mail?tab=settings" },
   { rule: 390, day: "2027-01-02", title: "Asked what waits, every question counts", say: "When you ask the Hub what waits on you, it now says how many questions each session on Autopilot keeps for you, and what the most pressing one asks. Of six it used to see two.", href: "/" },

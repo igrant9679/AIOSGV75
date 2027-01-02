@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 2 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "2 January 2027",
-  version: "6.95",
+  version: "6.96",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Ask where something is, also in another network (2 Jan)",
+    intro: "You asked twice where the email account for a second network goes, so your own question was typed into the searches (rule 393). Built and tested on 2 January, not released yet.",
+    items: [
+      { name: "The search in Settings takes a question", date: "2 Jan", what: "It found nothing for “Where do I add the email account?”, and nothing for “email accounts” either, because every word had to stand in one entry. It now understands a whole question, plurals and other words for the same thing. **Look in the whole app** hands the words to the search behind **Ctrl+K**, with the answers from the manual." },
+      { name: "A network in the question", date: "2 Jan", what: "With a network's name in it, **Ctrl+K** put an unrelated answer first. The name now says where to look: what is found stands under **In** and that network's name, and opens there." },
+      { name: "A mailbox on the list of what is left", date: "2 Jan", what: "For a network you look after, **Settings → Left to set up** didn't mention that it has no mailbox, although no email can go out from there without one. It now asks for one, with the way there; **Not for me** puts it away." },
+    ],
+  },
   {
     title: "Missions and Runs are light to keep open (2 Jan)",
     intro: "After the Inbox, the Hub and the Board, twenty more pages were weighed for a minute each (rule 392). Built and tested on 2 January, not released yet.",
@@ -2739,6 +2748,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "2 Jan 2027", change: "6.96: the searches take a whole question, also about another network, and a network you look after asks for its own mailbox (rule 393)." },
   { date: "2 Jan 2027", change: "6.95: the Missions and Runs pages fetch only what changed while they are open (rule 392)." },
   { date: "2 Jan 2027", change: "6.94: every draft that is emailed shows who it comes from and lets you choose; a usual sender; a network without a mailbox says so (rule 391)." },
   { date: "2 Jan 2027", change: "6.93: asked what waits on you, the Hub counts every question a session on Autopilot keeps for you, and takes no settled sign-in from a to-do list (rule 390)." },

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useNetSettings } from "./useNetSettings";
 import { useModules } from "./useModules";
 import { pageNet, pickNet } from "@/lib/pageNet";
+import { keepNets, type Net, type NetState as State } from "./netList";
 
 /**
  * The network switcher at the top left, under the logo (rule 62: the owner's word for an environment is a
@@ -14,9 +15,6 @@ import { pageNet, pickNet } from "@/lib/pageNet";
  *    the front on it in a new tab (/_front/env/<id>; sign in there).
  * Hidden when the "environments" module is off.
  */
-type Net = { id: string; name: string; machines: number | null };
-type State = { front: boolean; current: string; nets: Net[]; frontUrl: string | null };
-
 const HOME = "home";
 
 export default function NetworkSwitcher() {
@@ -70,6 +68,9 @@ export default function NetworkSwitcher() {
       clearInterval(t);
     };
   }, [homeName]);
+
+  // the searches know the networks by name from here (rule 393)
+  useEffect(() => keepNets(hidden.has("/environments") ? null : s), [s, hidden]);
 
   useEffect(() => {
     if (!open) return;

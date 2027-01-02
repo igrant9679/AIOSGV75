@@ -4,10 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import { FIND_KIND as KIND, FIND_PAGES, answerOf, chatItems, knownItems, type PageItem } from "@/lib/quickFindItems";
-import { isQuestion, quickFind, readItems, worthAsking, type FindIndex, type FindItem } from "@/lib/quickFindRules";
+import { aboutNetwork, isQuestion, quickFind, readItems, worthAsking, type FindIndex, type FindItem } from "@/lib/quickFindRules";
 import { pageShown } from "@/lib/peopleRules";
 import Markdown from "./Markdown";
 import { openHelp } from "./HelpDrawer";
+import { netsNow, openIn, otherNet } from "./netList";
 import { useMission } from "./store";
 import { brandText, useProductName } from "./useNetSettings";
 import { useMe } from "./hub/PeoplePanel";
@@ -80,23 +81,26 @@ export default function CommandPalette() {
 
   const rows = useMemo(() => {
     const q = query.trim();
-    if (!known) return { list: [] as FindItem[], head: new Map<string, string>() };
+    if (!known) return { list: [] as FindItem[], head: new Map<string, string>(), there: undefined };
     const head = new Map<string, string>();
     if (!q) {
       const seen = new Set(recent.map((r) => r.href));
       const pages = EVERYDAY.map((h) => FIND_PAGES.find((p) => p.href === h)).filter((p): p is PageItem => !!p && !seen.has(p.href) && pageShown(me?.role, p.href!));
       if (recent.length) head.set(recent[0].id, "Opened last");
       if (pages.length && recent.length) head.set(pages[0].id, "Pages");
-      return { list: [...recent, ...pages], head };
+      return { list: [...recent, ...pages], head, there: undefined };
     }
-    const found = quickFind(known, q, 8);
+    // "… for the Garden network": the same place, over there (rule 393)
+    const about = aboutNetwork(q, netsNow()?.nets ?? []);
+    const there = otherNet(about.net);
+    const found = quickFind(known, about.q, 8);
     const mine = [...named.projects, ...named.sessions];
     const first = found.map((f) => f.item);
     // the name of something of the owner's, and nothing here goes by it: theirs first
     const theirs = mine.length > 0 && !isQuestion(q) && (found[0]?.score ?? 0) < 6.5;
     if (mine.length) head.set(mine[0].id, "Yours");
-    if (mine.length && first.length && theirs) head.set(first[0].id, "In the app");
-    return { list: theirs ? [...mine, ...first] : [...first, ...mine], head };
+    if (first.length && (there || (mine.length && theirs))) head.set(first[0].id, there ? `In ${there.name}` : "In the app");
+    return { list: theirs ? [...mine, ...first] : [...first, ...mine], head, there };
   }, [known, query, named, recent, me?.role]);
 
   const q = query.trim();
@@ -114,6 +118,11 @@ export default function CommandPalette() {
 
   const goTo = useCallback(
     (href: string, item?: FindItem) => {
+      if (item && rows.there && (item.kind === "page" || item.kind === "setting" || item.kind === "how")) {
+        const there = rows.there;
+        close();
+        return openIn(there, href);
+      }
       if (item) {
         const kept = [{ id: item.id, kind: item.kind, label: item.label, hint: item.hint, href }, ...readRecent().filter((r) => r.href !== href)].slice(0, 5);
         try {
@@ -129,7 +138,7 @@ export default function CommandPalette() {
       router.push(href);
       if (hash && path === pathname) setTimeout(() => window.dispatchEvent(new HashChangeEvent("hashchange")), 60);
     },
-    [close, pathname, router]
+    [close, pathname, router, rows.there]
   );
 
   const press = useCallback(
@@ -171,7 +180,7 @@ export default function CommandPalette() {
     const onOpen = (e: Event) => {
       // with words of its own from a page that wasn't found (rule 300)
       const q = (e as CustomEvent<{ q?: unknown } | null>).detail?.q;
-      show(typeof q === "string" ? q.slice(0, 80) : "");
+      show(typeof q === "string" ? q.slice(0, 200) : "");
       setOpen(true);
     };
     window.addEventListener("mc-open-palette", onOpen);
@@ -262,7 +271,7 @@ export default function CommandPalette() {
                     <Markdown>{brandText(answer, product)}</Markdown>
                     {item.href && (
                       <button type="button" onClick={() => goTo(item.href!, item)} className="find-go">
-                        {item.hint ? `Open ${item.hint}` : "Open it"}
+                        {`${item.hint ? `Open ${item.hint}` : "Open it"}${rows.there ? ` in ${rows.there.name}` : ""}`}
                       </button>
                     )}
                   </div>

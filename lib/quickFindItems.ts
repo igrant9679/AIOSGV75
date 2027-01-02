@@ -1,7 +1,7 @@
 import { HOW_TO, PAGE_HELP } from "./helpContent";
-import { SETTING_PLACES } from "./settingsIndex";
+import { SETTING_PLACES, findSettings, type SettingPlace } from "./settingsIndex";
 import { REPORT_DEFS, reportHref } from "./reportList";
-import { deeperLink, type FindItem } from "./quickFindRules";
+import { deeperLink, quickFind, readItems, type FindIndex, type FindItem } from "./quickFindRules";
 import type { Accent } from "./accents";
 
 /**
@@ -133,6 +133,18 @@ const settingItems = (): FindItem[] => SETTING_PLACES.filter((s) => !samePage(s)
 
 // each ready-made report opens at an address of its own (rule 357)
 const reportItems = (): FindItem[] => REPORT_DEFS.map((d) => ({ id: `report:${d.id}`, kind: "page" as const, label: d.title, hint: `Reports · ${d.tagline}`, href: reportHref(d.id), body: d.tagline, words: "report" }));
+
+let places: FindIndex | null = null;
+/**
+ * The settings that answer what was typed, best first, for the search at the top of Settings (rule 393): a question in a
+ * sentence, "email accounts" for "account", and other words for the same. One that holds every word as typed counts more.
+ */
+export function findPlaces(q: string): SettingPlace[] {
+  places ??= readItems(SETTING_PLACES.map((s, i) => ({ id: String(i), kind: "setting", label: s.label, hint: s.where, body: s.what, words: s.words })));
+  const score = new Map(quickFind(places, q, 40).map((f) => [SETTING_PLACES[Number(f.item.id)], f.score]));
+  for (const s of findSettings(q)) score.set(s, (score.get(s) ?? 0) + 3);
+  return [...score].sort((a, b) => b[1] - a[1]).map(([s]) => s);
+}
 
 let all: FindItem[] | null = null;
 /** Everything that is known by heart; made once. */

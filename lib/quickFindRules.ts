@@ -117,6 +117,32 @@ export function askedWords(q: string): string[] {
 /** Is this a question or a wish in a sentence, rather than the name of something? */
 export const isQuestion = (q: string): boolean => /\?\s*$/.test(q) || /^\s*(?:how|where|what|which|who|why|when|can|could|do|does|did|is|are|should|will|i (?:want|need|can|don)|give me|show me|tell me)\b/i.test(q);
 
+/**
+ * A question that names a network ("add the email account for the Garden network") asks about the same place, there. The
+ * name used to pull up whatever text happens to hold it. So it is taken out of the question, with the word "network"
+ * beside it, and handed back (rule 393). A name that is an everyday word here ("Office") counts only beside "network".
+ */
+export function aboutNetwork<N extends { name: string }>(q: string, nets: N[]): { q: string; net?: N } {
+  const said = split(q);
+  for (const net of [...nets].sort((a, b) => b.name.length - a.name.length)) {
+    const name = split(net.name).join("");
+    if (name.length < 3) continue;
+    for (let i = 0; i < said.length; i++) {
+      let to = i;
+      let w = "";
+      while (to < said.length && w.length < name.length) w += said[to++];
+      if (w !== name) continue;
+      const beside = said[to] === "network" ? 1 : 0;
+      if (!beside && to - i === 1 && (STOP.has(name) || GROUP.has(stem(name)))) continue;
+      const rest = [...said.slice(0, i), ...said.slice(to + beside)].filter((x) => x.length > 1 || x === "i");
+      // nothing else was asked: the name itself is what is looked for
+      if (!rest.some((x) => x.length > 1 && !STOP.has(x))) return { q };
+      return { q: `${rest.join(" ")}${/\?\s*$/.test(q) ? "?" : ""}`, net };
+    }
+  }
+  return { q };
+}
+
 interface Read {
   item: FindItem;
   label: Set<string>;
