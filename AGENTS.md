@@ -6554,6 +6554,15 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       behind (`testsSay`). A test server that holds much is named first: that one can be stopped.
     - The list of what holds the memory uses the same names as the one for the processor (`useLabel`, lib/machineLoad.ts): the tool, not its helper's file name, and
       Windows' own programs by what they are for.
+373. **A session that hears nothing while it works takes one step a turn.** (2027-01-01: a session's window stood open from before rule 293's panel. Its Autopilot
+    message said "my answer can reach you while you still work"; five answers waited more than five hours for the end of one turn that took step after step.)
+    - `readsLate` (lib/midTurnRules.ts, pure, scripts/test-mid-turn.mjs) judges between two turns, by the marks the panel leaves when it asks: a fresh `.steps` reads
+      while it works; an open window without it, a program that isn't Claude Code, or an unattended session whose whole last turn left no mark doesn't. Nothing is held
+      against a first turn. `answersLate` (lib/sessionInbox.ts) reads the marks, `stepUntil` passes it on as `late`.
+    - `untilFooter(f, late)`: such a session is told the truth, and to end its turn when a step is done, after about an hour at the latest. The next message follows at
+      once (rule 276) and brings the answers, so nothing is lost by ending.
+    - The owner hears what their answer waits for and how long that turn has been going (`laterSay`), and, for an open window on an older panel, that the window
+      opened anew reads at once.
 
 ## Dev cycle (production server auto-starts at login)
 

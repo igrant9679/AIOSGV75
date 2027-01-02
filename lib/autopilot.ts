@@ -52,6 +52,8 @@ import {
 } from "./autopilotRules";
 import { ANSWERED_SHOWN, GONE_SAYS, type PilotView } from "./autopilotViewRules";
 import { readOn, rests } from "./growingFile";
+import { spanWords } from "./mailMatterRules";
+import { laterSay } from "./midTurnRules";
 import { mustRead, readStored, replaceFile } from "./safeWrite";
 import { inFolder } from "./testServerRules";
 import { freshSoFar, SO_FAR_WANT, soFar, takeSoFar, writtenSince, type SoFar } from "./turnSoFarRules";
@@ -490,6 +492,8 @@ export async function autopilotTell(b: { id?: unknown; what?: unknown; item?: un
   const at = (await readRuns()).find((x) => x.id === b.id);
   // rule 293: a session that can read while it works has this at its next step
   const soon = Boolean(at?.key?.startsWith("claude:")) && (await (await import("./sessionInbox")).takesNow(at!.key!.slice("claude:".length)));
+  // rule 373: …any other when its turn is over: how long it has been at it, and whether its window only has to be opened anew
+  const held = soon || !at ? { worked: "", old: false } : await waitsFor(at);
   const reply = await mutate((all) => {
     const r = all.find((x) => x.id === b.id);
     if (!r || !live(r)) throw Object.assign(new Error(GONE_SAYS.stopped), { status: 409 });
@@ -501,7 +505,7 @@ export async function autopilotTell(b: { id?: unknown; what?: unknown; item?: un
       if (!text) return spares ? `It goes on now and uses the rest of your plan. When the plan resets, it leaves you ${r.until?.keep ?? 0}% as before.` : "It goes on now.";
       r.answers = [...(r.answers ?? []), { q: "", a: text, say: true }].slice(-FOR_ME_KEEP);
       note(r, `You wrote: ${text.slice(0, 120)}`);
-      return r.rest ? "Sent. It goes on with that." : soon ? "Sent. It reads this at its next step." : "Kept. It gets this with its next message, when this turn is over.";
+      return r.rest ? "Sent. It goes on with that." : soon ? "Sent. It reads this at its next step." : laterSay("this", held.worked, held.old);
     }
     if (b.what === "rest") {
       if (r.rest?.kind !== "plan") throw Object.assign(new Error("It isn't resting any more."), { status: 409 });
@@ -568,10 +572,17 @@ export async function autopilotTell(b: { id?: unknown; what?: unknown; item?: un
     }
     r.answers = [...(r.answers ?? []).filter((x) => x !== waits), { q, a: text, item: item.id, ...(say ? { say: true } : {}), ...(was !== undefined ? { was } : {}), ...(forAll ? { all: true as const } : stood ? { ended: true as const } : {}), ...(stood ? { stood } : {}) }].slice(-FOR_ME_KEEP);
     note(r, `${was !== undefined || waits ? "You changed your answer" : "You answered"}: ${text.slice(0, 120)}${forAll ? " (and for every question like it)" : ""}`);
-    return r.rest?.kind === "plan" ? "Kept. It gets your answer when it goes on." : r.rest ? "Sent. It goes on with your answer." : soon ? "Sent. It reads your answer at its next step." : "Kept. It gets your answer with its next message, when this turn is over.";
+    return r.rest?.kind === "plan" ? "Kept. It gets your answer when it goes on." : r.rest ? "Sent. It goes on with your answer." : soon ? "Sent. It reads your answer at its next step." : laterSay("your answer", held.worked, held.old);
   });
   void autopilotTick().catch(() => {});
   return { reply };
+}
+/** What the owner's words wait for in a session that can't read while it works. */
+async function waitsFor(run: AutopilotRun): Promise<{ worked: string; old: boolean }> {
+  const job = run.lastJobId ? (await (await import("./sessionActions")).listJobs()).find((j) => j.id === run.lastJobId) : undefined;
+  const at = job && !run.rest && (await lastTurn(job, run.key)).status === "running" ? turnStart(job) + SLACK_MS : 0;
+  const old = run.key?.startsWith("claude:") ? await (await import("./sessionInbox")).oldWindow(run.key.slice("claude:".length)) : false;
+  return { worked: at && Date.now() - at >= 5 * 60_000 ? spanWords(Date.now() - at) : "", old };
 }
 /** as many as there can be questions, and more: an answer must never be pushed out by the ones after it */
 const FOR_ME_KEEP = 60;
@@ -973,6 +984,7 @@ async function stepUntil(
     worked: over && job ? await workedSince(run.key, (job.startedAt ?? job.createdAt) - SLACK_MS).catch(() => undefined) : undefined,
     resetsAt: last?.status === "error" ? (await import("./accountUsage")).parseClaudeLimit(last.error ?? "", last.finishedAt ?? Date.now()).resetsAt : undefined,
     answers: run.answers,
+    late: await (await import("./sessionInbox")).answersLate(run.key ?? `${run.tool}:`, job ? turnStart(job) : 0).catch(() => false),
   };
   const now = Date.now();
   /** what is kept for the owner after this turn; the next message shows it to the session (rule 282) */

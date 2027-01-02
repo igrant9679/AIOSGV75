@@ -23,6 +23,21 @@ export function takesMidTurn(version: string | undefined | null): boolean {
   return true;
 }
 
+/**
+ * Rule 373: do the owner's words reach this session only when its turn is over? Judged between two turns, by the marks its panel
+ * leaves when it asks (ms, 0 = never): `steps` from a Claude Code that reads while it works, `listen` from an open window.
+ * `turn`: when its last turn began (0: it had none yet, so nothing is known against it). `fresh`: how old a mark of now may be.
+ */
+export function readsLate(o: { claude: boolean; steps: number; listen: number; turn: number; now: number; fresh: number }): boolean {
+  if (!o.claude) return true; // no other program takes words while it works
+  if (o.now - o.steps < o.fresh) return false;
+  if (o.now - o.listen < o.fresh) return true; // its window is open, with a panel or a Claude Code that can't
+  return o.turn > 0 && o.steps < o.turn; // unattended: its whole last turn left no mark
+}
+/** What the owner hears when their words have to wait. `worked`: how long that turn has been going; `old`: a window opened anew could read them. */
+export const laterSay = (what: string, worked: string, old: boolean): string =>
+  `Kept. It gets ${what} when this turn is over${worked ? `; it has been at it for ${worked}` : ""}.${old ? ` Opened anew after that (Claude Code ${MID_TURN_SINCE} or newer), this session reads what you write while it works.` : ""}`;
+
 /** Only a line with this in it can hold such words. */
 export const QUEUED_MARK = '"queued_command"';
 

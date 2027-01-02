@@ -2,7 +2,7 @@ import crypto from "crypto";
 import fsp from "fs/promises";
 import os from "os";
 import path from "path";
-import { enteredIds, takesMidTurn } from "./midTurnRules";
+import { enteredIds, readsLate, takesMidTurn } from "./midTurnRules";
 import { readStored, replaceFile } from "./safeWrite";
 
 /**
@@ -67,6 +67,20 @@ async function unattendedNow(sessionId: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** when its panel last left that mark, 0 = never */
+const markedAt = async (sessionId: string, mark: "steps" | "listen"): Promise<number> => (await fsp.stat(path.join(DIR, `${sessionId}.${mark}`)).catch(() => null))?.mtimeMs ?? 0;
+/** Rule 373: between two turns: do the owner's words reach this session only when its next turn is over? `turn`: when its last one began. */
+export async function answersLate(key: string, turn: number): Promise<boolean> {
+  const id = key.startsWith("claude:") ? key.slice("claude:".length) : "";
+  const known = SESSION_ID_RE.test(id);
+  const [steps, listen] = known ? await Promise.all([markedAt(id, "steps"), markedAt(id, "listen")]) : [0, 0];
+  return readsLate({ claude: key.startsWith("claude:"), steps, listen, turn: known ? turn : 0, now: Date.now(), fresh: LISTEN_MS });
+}
+/** Its window is open, and can't take words while it works (an older panel, or an older Claude Code). */
+export async function oldWindow(sessionId: string): Promise<boolean> {
+  return SESSION_ID_RE.test(sessionId) && Date.now() - (await markedAt(sessionId, "listen")) < LISTEN_MS && !(await takesNow(sessionId));
 }
 
 /** Can this session be told something while it works, right now? Its own panel asked just now, on a Claude Code that can. */

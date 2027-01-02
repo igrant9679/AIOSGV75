@@ -540,6 +540,8 @@ export interface TurnFacts {
   worked?: boolean;
   /** the owner's answers to what was kept for them, not yet passed on */
   answers?: { q: string; a: string; say?: boolean; was?: string; /** it holds for every question like it (rule 325), or no longer does */ all?: true; ended?: true }[];
+  /** what the owner says reaches this session only when its turn is over (rule 373) */
+  late?: boolean;
   /** the limit of the plan that has passed what is this run's to use (lib/planUseRules.ts pastShare); null: there is room; undefined: not known */
   spent?: { used: number; words: string; resetsAt?: number } | null;
 }
@@ -658,8 +660,13 @@ const PERSON_TOO = "What only a person can do gets what it takes at its end: “
 const TESTS_LEFT = `Before you end the turn, try what you built yourself, the way the people who use it would, as far as you can. End your reply with a line \`TESTS:\` and under it only what you couldn't try, one per line starting with \`- \`, the most important first, three at most. ${PERSON_TOO} Nothing left to try: \`TESTS: none\`.`;
 const TESTS_FOR_TESTER = `End your reply with a line \`TESTS:\` and under it what a tester should try in a browser because of this turn, one per line starting with \`- \`, the most important first, five at most (or \`TESTS: none\`). ${PERSON_TOO}`;
 
-/** What every message of such a run ends with. */
-export function untilFooter(f: Pick<RunFacts, "goal" | "done" | "turns" | "until" | "forMe" | "standing" | "tester">): string {
+const WHILE_AT_WORK = "In a long turn, write that as soon as you know it, in a message between two steps: I see it at once, and my answer can reach you while you still work.";
+/** Rule 373: five answers had waited five hours for the end of a turn that took one step after another. */
+const SHORT_TURNS =
+  "In a long turn, write that as soon as you know it, in a message between two steps: I see it at once. But what I answer or write reaches you only when your turn is over. So take one step a turn: end it when that step is done, and after about an hour at the latest, also when something is still running in the background. You are told to go on right away, and my answers come along.";
+
+/** What every message of such a run ends with. `late`: the owner's words reach it only between two turns. */
+export function untilFooter(f: Pick<RunFacts, "goal" | "done" | "turns" | "until" | "forMe" | "standing" | "tester">, late = false): string {
   return [
     `${FOOT}, turn ${f.turns + 1}, until I stop you ---`,
     f.goal.trim() ? `Goal: ${clean(f.goal, 1500)}` : "",
@@ -670,7 +677,7 @@ export function untilFooter(f: Pick<RunFacts, "goal" | "done" | "turns" | "until
       : "Build, test, fix and commit as you go, but don't push, publish or release anything unless I say so.",
     "Never without me: what costs money, reaches other people (an email, a post, a message), deletes something or can't be undone, changes a sign-in, a key or a safety setting, or is a choice only I can make. Keep to this project's own rules.",
     SAY_DONE,
-    "Don't stop to ask. Put what you need from me under a line `FOR ME:`, one per line starting with `- `, each clear enough to answer by itself, and go on with something that doesn't need it. Ask one thing at a time, so that yes or no answers it; is it a choice, write the answers out at its end: “Which colour? [the blue one | the red one]”. I get them as buttons. You know the matter better than I do: say at the end of the line what you would choose, with the reason in a few words (“I'd say yes: its one contact works there.”), unless you have no view. Does one have to be done by a certain time? Say so in it (“before 5 PM ET on Friday”): then I'm reminded in time. In a long turn, write that as soon as you know it, in a message between two steps: I see it at once, and my answer can reach you while you still work.",
+    "Don't stop to ask. Put what you need from me under a line `FOR ME:`, one per line starting with `- `, each clear enough to answer by itself, and go on with something that doesn't need it. Ask one thing at a time, so that yes or no answers it; is it a choice, write the answers out at its end: “Which colour? [the blue one | the red one]”. I get them as buttons. You know the matter better than I do: say at the end of the line what you would choose, with the reason in a few words (“I'd say yes: its one contact works there.”), unless you have no view. Does one have to be done by a certain time? Say so in it (“before 5 PM ET on Friday”): then I'm reminded in time. " + (late ? SHORT_TURNS : WHILE_AT_WORK),
     stillMine(f.forMe),
     standingText(f.standing),
     whatCame(f.forMe),
@@ -712,7 +719,7 @@ function decideUntil(f: RunFacts, last: LastTurn | null, checks: CheckFacts, now
   const look = f.tester || checks.failed.length || tried.length || last?.status !== "done" ? [] : toLookThrough(f.tests, f.turns);
   const send = (prompt: string, why: string, n: { checkFails?: number; errors?: number; idle?: number } = {}): Decision => ({
     action: "nudge",
-    prompt: [answered ? answersText(x.answers!) : "", prompt, triedText(tried), lookText(look), untilFooter(f)].filter(Boolean).join("\n\n"),
+    prompt: [answered ? answersText(x.answers!) : "", prompt, triedText(tried), lookText(look), untilFooter(f, x.late)].filter(Boolean).join("\n\n"),
     why,
     checkFails: n.checkFails ?? 0,
     errors: n.errors ?? 0,

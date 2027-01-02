@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 1 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 January 2027",
-  version: "6.75",
+  version: "6.76",
 };
 
 const SUMMARY = [
@@ -47,6 +47,14 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Your answers to Autopilot don't wait for hours (1 Jan)",
+    intro: "Five answers had waited more than five hours, because their session took one step after another in a single turn and can't read anything while it works (rule 373). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "One step a turn", date: "1 Jan", what: "A session on Autopilot that can't read your words while it works is now told so, and asked to end its turn when a step is done, after about an hour at the latest. It is sent on again at once, with your answers. Sessions that can read while they work go on as before." },
+      { name: "What your answer waits for", date: "1 Jan", what: "When you answer such a session, Daedalus says that it gets the answer when its turn is over and how long that turn has been going; if opening its window anew would let it read at once, it says that too." },
+    ],
+  },
   {
     title: "A memory warning says whose tests it is (1 Jan)",
     intro: "A machine at 94% of its memory named \"process.js ×19\" as the cause, which told nobody anything (rule 372). Built and tested on 1 January, not released yet.",
@@ -2549,6 +2557,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.76: a session on Autopilot that can't read while it works takes one step a turn, so answers reach it sooner (rule 373)." },
   { date: "1 Jan 2027", change: "6.75: a memory warning names the project whose tests hold the memory (rule 372)." },
   { date: "1 Jan 2027", change: "6.74: the Overview lists what the sessions did; text beside buttons on a phone (rule 371)." },
   { date: "1 Jan 2027", change: "6.73: what a session does in words instead of commands (rule 370)." },

@@ -47,7 +47,7 @@ const stubs = {
   "./sessionEvents": `const w = globalThis.__w; export const recordSessionNote = async (n) => { w.notes.push(n); }; export const eventsOfSession = async (k) => ({ events: w.events.filter((e) => e.key === k) });`,
   "./codeOps": `export const resolveFolder = async (f) => f; export const isRepo = async () => false; export const codeStatus = async () => ({}); export const codeBranch = async () => ({});`,
   "./planUse": `const w = globalThis.__w; export const planOf = async (tool, fresh) => { w.planAsked.push([tool, fresh]); await w.gate; if (w.planFails) throw new Error("no"); return w.plan; };`,
-  "./sessionInbox": `const w = globalThis.__w; export const sessionMovedOn = async () => w.moved === true; export const takesNow = async () => w.takesNow === true;`,
+  "./sessionInbox": `const w = globalThis.__w; export const sessionMovedOn = async () => w.moved === true; export const takesNow = async () => w.takesNow === true; export const oldWindow = async () => w.oldWindow === true; export const answersLate = async (key, turn) => { (w.lateAsked ??= []).push([key, turn]); return w.late === true; };`,
 };
 registerHooks({
   resolve: (s, c, next) => (s in stubs && !(s === "./sessions" && /accountUsage/.test(c.parentURL ?? "")) ? { url: `stub:${s}`, shortCircuit: true } : c.parentURL?.startsWith("stub:") && s === "./liveReplyRules" ? { url: new URL(`file:///${path.join(LIB, "liveReplyRules.ts").replace(/\\/g, "/")}`).href, shortCircuit: true } : next(/^\.{1,2}\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c)),
@@ -403,6 +403,14 @@ await t("rule 292: a question already answered isn't kept again when the session
   assert.equal(R.mergeForMe(had, [q], 1, now, () => "f-2", [{ q: q.text }]).filter((x) => !x.done).length, 0);
   assert.match(R.untilFooter({ goal: "", turns: 0, until: { live: false } }), /In a long turn, write that as soon as you know it, in a message between two steps: I see it at once, and my answer can reach you while you still work\./);
 });
+await t("rule 373: a session that hears nothing while it works is told to take one step a turn", () => {
+  const late = R.untilFooter({ goal: "", turns: 3, until: { live: true } }, true);
+  assert.match(late, /I see it at once\. But what I answer or write reaches you only when your turn is over\. So take one step a turn: end it when that step is done, and after about an hour at the latest/);
+  assert.doesNotMatch(late, /my answer can reach you while you still work/);
+  assert.match(late, /then I'm reminded in time\. In a long turn/);
+  assert.match(decide({}, said("Built the filter."), { worked: true, late: true }).prompt, /So take one step a turn/);
+  assert.doesNotMatch(decide({}, said("Built the filter."), { worked: true }).prompt, /So take one step a turn/);
+});
 await t("another machine's answer: only what is known, under that machine's name", () => {
   const [p] = V.cleanPilots([{ ...pilot({ host: "Evil", label: "Evil" }), secret: 1, forMe: [{ id: "f-abcd1", text: "Q", at: 1, say: ["yes", 4, "x".repeat(99)] }, { id: "../x", text: "no" }] }], "PC2", "Desk");
   assert.deepEqual([p.host, p.label, "secret" in p, p.forMe], ["PC2", "Desk", false, [{ id: "f-abcd1", text: "Q", at: 1, say: ["yes"] }]]);
@@ -535,7 +543,7 @@ await t("rule 292 in the engine: a long turn in its window shows its commits and
   assert.deepEqual([v.sofar.steps.map((x) => x.text), v.forMe.map((x) => x.text), v.turns, jobs().length], [["Add the cart"], ["Which price should the small box have?"], 1, 1]);
   assert.equal(v.sofar.said.text, "The cart works. On to the prices.", "the question stands on the list, not here too");
   // answered while it still works: the same lines in its record don't bring it back, nor does the end of the turn
-  assert.match((await A.autopilotTell({ id: v.id, what: "answer", item: v.forMe[0].id, text: "12 euro" })).reply, /when this turn is over/);
+  assert.match((await A.autopilotTell({ id: v.id, what: "answer", item: v.forMe[0].id, text: "12 euro" })).reply, /^Kept\. It gets your answer when this turn is over; it has been at it for 1\d min\.$/);
   await pass(5 * MIN);
   assert.equal((await view()).forMe.length, 0);
   commit("t2", "Round the prices");

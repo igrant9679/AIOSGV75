@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { asMessage, ENTERED_ID, enteredIds, QUEUED_MARK, queuedWords, STEP_LATER, STEP_SENT, stepRead, takesMidTurn } from "../lib/midTurnRules.ts";
+import { asMessage, ENTERED_ID, enteredIds, laterSay, MID_TURN_SINCE, QUEUED_MARK, queuedWords, readsLate, STEP_LATER, STEP_SENT, stepRead, takesMidTurn } from "../lib/midTurnRules.ts";
 import { handedOver, settleHanded, unreadOf } from "../lib/liveReplyRules.ts";
 
 // Rule 293: words for a session that is at work, and what the owner typed into one.
@@ -86,6 +86,21 @@ t("one that couldn't be read then is judged as before: the next turn answers it"
   const later = { ...job, nextStep: false, reply: STEP_LATER };
   assert.equal(settleHanded(later, [end(5 * min, { message: "The old work." })], [{ key, status: "running", since: T + 5 * min }], T + 6 * min).status, "running");
   assert.equal(settleHanded(later, [end(5 * min, { message: "The old work." }), end(8 * min, { turnMs: 2 * min })], [], T + 9 * min).reply, "The box is blue now.");
+});
+t("rule 373: does a session hear the owner only when its turn is over? By the marks its panel left", () => {
+  const at = (x) => readsLate({ claude: true, steps: 0, listen: 0, turn: T - 60 * min, now: T, fresh: 40_000, ...x });
+  assert.equal(at({ steps: T - 5_000, listen: T - 5_000 }), false, "its window reads while it works");
+  assert.equal(at({ listen: T - 5_000 }), true, "its window is open, on an older panel");
+  assert.equal(at({ listen: T - 5_000, steps: T - 30 * min }), true, "another window had it then");
+  assert.equal(at({ steps: T - 2 * min }), false, "unattended: its last turn could");
+  assert.equal(at({}), true, "unattended, and its last turn left no mark: no panel there");
+  assert.equal(at({ steps: T - 90 * min }), true, "the turn before that one could, the last one couldn't");
+  assert.equal(at({ turn: 0 }), false, "its first turn: nothing is known against it");
+  assert.equal(at({ claude: false, steps: T, turn: 0 }), true, "no other program takes words while it works");
+});
+t("rule 373: an answer that has to wait says for what, for how long, and how the next one needn't", () => {
+  assert.equal(laterSay("your answer", "", false), "Kept. It gets your answer when this turn is over.");
+  assert.equal(laterSay("this", "5 h", true), `Kept. It gets this when this turn is over; it has been at it for 5 h. Opened anew after that (Claude Code ${MID_TURN_SINCE} or newer), this session reads what you write while it works.`);
 });
 t("no imports", () => assert.doesNotMatch(fs.readFileSync(new URL("../lib/midTurnRules.ts", import.meta.url), "utf8"), /^import /m));
 console.log(`\n${n} tests passed`);
