@@ -4,6 +4,7 @@ import { startMissionAwaited } from "./missions";
 import { readGoals, readMemory } from "./vault";
 import { sendTelegram } from "./telegram";
 import { mustRead, readStored, replaceFile } from "./safeWrite";
+import { wholeText } from "./wholeText";
 
 /**
  * Event-driven automations: the scheduler tick checks each watcher's trigger
@@ -66,7 +67,7 @@ export async function createWatcher(input: {
     name: input.name.slice(0, 60),
     type: input.type,
     config: input.config,
-    prompt: input.prompt.slice(0, 2000),
+    prompt: wholeText(input.prompt, 2000, "what a watcher does"),
     agentId: input.agentId,
     notify: input.notify,
     enabled: true,

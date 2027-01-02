@@ -86,6 +86,7 @@ import {
   editStream,
   type StreamEdit,
 } from "./teamsUpdatesRules";
+import { wholeText } from "./wholeText";
 
 /**
  * Rule 185: Teams updates. Recurring announcement and how-to posts to Microsoft Teams group chats (the owner's request,
@@ -1065,7 +1066,7 @@ export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name
     case "question": {
       // a question for members, from the owner's gist (the site only): drafted by the scheduler's pass, then the same Yes
       const sid = String(b.stream ?? "");
-      const gist = typeof b.gist === "string" ? b.gist.replace(/\r\n?/g, "\n").trim().slice(0, 3000) : "";
+      const gist = wholeText(b.gist, 3000, "what to ask");
       if (gist.length < 10) throw err("Say in a sentence or two what you want to ask members.");
       const st = readSync().streams.find((x) => x.id === sid);
       if (!st) throw err("No such stream.", 404);
@@ -1103,7 +1104,7 @@ export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name
       });
     }
     case "edit": {
-      const text = typeof b.text === "string" ? b.text.replace(/\r\n?/g, "\n").trim().slice(0, 12_000) : "";
+      const text = wholeText(b.text, 12_000, "an update");
       if (!text) throw err("The text is empty.");
       const s0 = readSync();
       const r0 = s0.runs.find((x) => x.id === id);

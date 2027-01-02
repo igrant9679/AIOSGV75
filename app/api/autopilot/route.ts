@@ -3,6 +3,7 @@ import { currentBoard, dropBoard } from "@/lib/boardCache";
 import { actorOf } from "@/lib/people";
 import { answerParts } from "@/lib/answerParts";
 import { lightRun, tellsStory } from "@/lib/autopilotViewRules";
+import { wholeText } from "@/lib/wholeText";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 240;
@@ -69,7 +70,7 @@ export async function POST(req: Request) {
     const fleet = await import("@/lib/autopilotFleet");
     if (b.action === "start") {
       if (typeof b.key !== "string" || !KEY_RE.test(b.key)) return Response.json({ error: "bad key" }, { status: 400 });
-      const r = await fleet.pilotSession({ key: b.key, live: b.live === true, ...(typeof b.keep === "number" ? { keep: b.keep } : {}), say: typeof b.say === "string" ? b.say.trim().slice(0, 20_000) : undefined, answers: typeof b.answers === "number" ? b.answers : undefined });
+      const r = await fleet.pilotSession({ key: b.key, live: b.live === true, ...(typeof b.keep === "number" ? { keep: b.keep } : {}), say: wholeText(b.say, 20_000, "a message") || undefined, answers: typeof b.answers === "number" ? b.answers : undefined });
       dropBoard();
       return Response.json({ said: r.reply });
     }
@@ -79,11 +80,11 @@ export async function POST(req: Request) {
     const of = { host: (b.host as string) || os.hostname(), id: b.id, ...(typeof b.item === "string" ? { item: b.item } : {}) };
     if (b.action === "tried" && (!of.item || !["open", "passed", "failed"].includes(String(b.status)))) return Response.json({ error: "item and status required" }, { status: 400 });
     if (b.action === "tried" || b.action === "app") {
-      const r = await fleet.pilotTried(b.action === "app" ? { host: of.host, id: of.id, url: String(b.url ?? "").slice(0, 500), live: b.live !== false } : { host: of.host, id: of.id, item: of.item!, status: String(b.status), ...(typeof b.note === "string" ? { note: b.note.slice(0, 1000) } : {}) });
+      const r = await fleet.pilotTried(b.action === "app" ? { host: of.host, id: of.id, url: String(b.url ?? "").slice(0, 500), live: b.live !== false } : { host: of.host, id: of.id, item: of.item!, status: String(b.status), ...(typeof b.note === "string" ? { note: wholeText(b.note, 1000, "a note on a test") } : {}) });
       dropBoard();
       return Response.json(r);
     }
-    const r = b.action === "shut" ? await fleet.shutWindow(of) : b.action === "back" ? await fleet.backPilot(of) : b.action === "ask-again" ? await fleet.endStanding(of) : what ? await fleet.tellPilot({ ...of, what, ...(typeof b.text === "string" ? { text: b.text } : {}), ...(typeof b.asked === "string" ? { asked: b.asked.slice(0, 900) } : {}), ...(what === "answer" && b.all === true ? { all: true as const } : {}), ...(b.now === true ? { now: true } : {}) }) : await fleet.untellPilot(of);
+    const r = b.action === "shut" ? await fleet.shutWindow(of) : b.action === "back" ? await fleet.backPilot(of) : b.action === "ask-again" ? await fleet.endStanding(of) : what ? await fleet.tellPilot({ ...of, what, ...(typeof b.text === "string" ? { text: wholeText(b.text, 4000, "an answer") } : {}), ...(typeof b.asked === "string" ? { asked: b.asked.slice(0, 900) } : {}), ...(what === "answer" && b.all === true ? { all: true as const } : {}), ...(b.now === true ? { now: true } : {}) }) : await fleet.untellPilot(of);
     dropBoard();
     return Response.json(r);
   } catch (e) {

@@ -37,6 +37,7 @@ import {
   type Incident,
   type Settings,
 } from "./incidentRules";
+import { wholeText } from "./wholeText";
 
 /**
  * Rule 191: incidents, on the agents' home (`agentHome`: the Work home, else the master), like the other agents.
@@ -578,7 +579,7 @@ export async function incidentsPost(b: Record<string, unknown>): Promise<unknown
         const i = x.incidents.find((y) => y.id === id);
         if (!i?.note) throw fail("There's no note to change.");
         if (typeof b.subject === "string" && b.subject.trim()) i.note.subject = b.subject.trim().slice(0, 140);
-        if (typeof b.text === "string" && b.text.trim()) i.note.text = b.text.replace(/\r\n/g, "\n").trim().slice(0, 3000);
+        i.note.text = wholeText(b.text, 3000, "a note to the affected customer") || i.note.text;
         if (typeof b.to === "string") i.note.to = mailTo(b.to);
         if (typeof b.account === "string") i.note.account = b.account.slice(0, 40) || undefined;
       });

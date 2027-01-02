@@ -6,6 +6,7 @@ import crypto from "crypto";
 import fsp from "fs/promises";
 import path from "path";
 import { cleanPulseSettings, draftError, ownClients, parsePulse, pulseNote, PULSE_DEFAULTS, pulseDue, pulsePrompt, quietWeek, weekKey, type PulseFacts, type PulseSettings } from "./clientPulseRules";
+import { wholeText } from "./wholeText";
 
 /**
  * Rule 146: client pulse. Once a week (the owner's day and hour, Friday 16:00 by default), on the agents' home (the
@@ -220,7 +221,7 @@ export async function clientPulsePost(b: Record<string, unknown>): Promise<unkno
         if (!d) throw Object.assign(new Error("No such draft."), { status: 404 });
         if (d.sentAt) throw Object.assign(new Error("It was sent already."), { status: 409 });
         if (typeof b.subject === "string") d.subject = b.subject.trim().slice(0, 200);
-        if (typeof b.text === "string") d.text = b.text.replace(/\r\n?/g, "\n").slice(0, 8000);
+        if (typeof b.text === "string") d.text = wholeText(b.text, 8000, "a client update");
         d.edited = true;
       });
       return { ok: true, said: "Saved." };
@@ -239,7 +240,7 @@ export async function clientPulsePost(b: Record<string, unknown>): Promise<unkno
         }
         const to = String(b.to ?? s.settings.recipients[d.client] ?? "").split(",").map((x) => x.trim()).filter((x) => /^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(x)).slice(0, 10).join(", ");
         const subject = String(b.subject ?? d.subject ?? "").trim().slice(0, 200);
-        const text = String(b.text ?? d.text ?? "").trim().slice(0, 8000);
+        const text = wholeText(b.text ?? d.text, 8000, "a client update");
         if (!to || !subject || !text) throw Object.assign(new Error("A recipient, a subject and the text are all needed."), { status: 400 });
         const { sendAsOwner } = await import("./mailAgent");
         await sendAsOwner({ to, subject, text: text.replace(/\*\*(.+?)\*\*/g, "$1") });

@@ -27,6 +27,7 @@ import {
   type WatchState,
   type WebWatch,
 } from "./webWatchRules";
+import { wholeText } from "./wholeText";
 
 /**
  * Rule 140: the website watcher. Watches live on ONE machine, the agents' home (`keyHome`: the Work home, Legion7,
@@ -342,7 +343,7 @@ async function patchDraft(changeId: string, p: Partial<Draft>): Promise<WatchCha
 /** The words of a waiting draft, changed by the owner (rule 247). */
 export async function editDraft(changeId: string, b: { subject?: unknown; text?: unknown }): Promise<WatchChange> {
   const d = await waitingDraft(changeId);
-  const text = typeof b.text === "string" ? b.text.replace(/\r\n?/g, "\n").trim().slice(0, 8000) : d.text;
+  const text = typeof b.text === "string" ? wholeText(b.text, 8000, "a draft") : d.text;
   if (!text) throw Object.assign(new Error("A draft needs some text."), { status: 400 });
   return patchDraft(changeId, { text, ...(typeof b.subject === "string" ? { subject: b.subject.trim().slice(0, 200) } : {}) });
 }
