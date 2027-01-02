@@ -36,6 +36,7 @@ import {
   recipientsOf,
   groupPending,
   lookFor,
+  beginning,
   mailTroubles,
   parseVerdicts,
   planFor,
@@ -60,7 +61,8 @@ import { alarmOf, byMatter, byRule, heardOver, looksOver, matterOf, ownAllClear,
 import { alertKind, afterLook, backWords, isBack, lookDue, mayBeBack, siteIn, siteSays, timesDown, type SiteAsked, type SiteLook } from "./siteLookRules";
 import { fromMonitor } from "./incidentRules";
 import { buildNotice, keptSubject } from "./buildNoticeRules";
-import { paysItself } from "./spendRules";
+import { notSpent, paysItself } from "./spendRules";
+import { hasAmount, looksLikeMoney, moneyText } from "./lookBackRules";
 import { byPath, type FolderBox } from "./mailFolderRules";
 import { MAX_RULES, cleanRule, cleanRuleList, firstRule, isSenderRule, looksSecurity, mergeSaved, movedRule, needsText, ruleLabel, ruleMatches, ruleOutcome, withSenderRule, type MailRule, type RuleMail } from "./mailFilterRules";
 
@@ -329,6 +331,11 @@ export interface Payment {
   when?: string;
   recurring?: boolean;
   subject: string;
+  /** rule 375: neither is spending: it came to the owner, or it only pays off their own card */
+  back?: boolean;
+  card?: boolean;
+  /** rule 375: the whole email was read, and it gives no amount */
+  noAmount?: true;
 }
 /** Rule 145: per sender domain, when mail of each kind last came (so a subscription with only receipts can be asked about). */
 export type DomainSeen = Record<string, { paid?: number; other?: number }>;
@@ -358,6 +365,8 @@ interface State {
   seen: string[];
   /** rule 330: per mailbox, the emails that were sorted while their sender couldn't be read */
   mends?: Record<string, Mend>;
+  /** rule 376: per Microsoft mailbox, how often the one second look was tried (AGAIN.tries = that was it) */
+  again?: Record<string, number>;
   /** rule 151: Message-IDs the owner put back: never moved again */
   keep?: string[];
   lastReport?: number;
@@ -561,6 +570,12 @@ interface Msg {
   subject: string;
   date: number;
   snippet: string;
+  /** rule 375: an email about money, read whole: what the sorter gets of it in place of the snippet */
+  money?: string;
+  /** Microsoft: the whole message, when it came with the list (rule 376) */
+  whole?: string;
+  /** Microsoft: nobody opened it yet */
+  unread?: boolean;
   /** the message itself, read only when one of the owner's rules looks for words in it */
   text?: string;
   unsub: ReturnType<typeof parseUnsub>;
@@ -589,19 +604,26 @@ export async function graphToken(a: MailAccount): Promise<string> {
 /**
  * A mailbox's inbox mail since a time, in the order it came. Of more than `max`: the newest, or with `oldest` the
  * oldest, so that nothing in between is passed over; `more` says there are others. `skip` leaves out what was read
- * before (it doesn't count for `max`); `text` = with the messages themselves.
+ * before (it doesn't count for `max`); `text` = with the messages themselves; `sort` = to be sorted: more than Outlook's
+ * preview of 255 characters is needed then (rule 376).
  */
-async function readNew(a: MailAccount, o: { since: number; max: number; text?: boolean; oldest?: boolean; skip?: (ref: string) => boolean }): Promise<{ msgs: Msg[]; more: boolean; close: () => Promise<void>; imap?: Imap }> {
+async function readNew(a: MailAccount, o: { since: number; max: number; text?: boolean; sort?: boolean; oldest?: boolean; skip?: (ref: string) => boolean }): Promise<{ msgs: Msg[]; more: boolean; close: () => Promise<void>; imap?: Imap }> {
   const { since, max, text = false } = o;
   const skip = (id: string | number) => !!o.skip?.(`${a.id}:${id}`);
   if (a.provider === "microsoft") {
     const token = await graphToken(a);
-    const { list, more } = await inboxSince(token, since, { max, text, oldest: o.oldest, skip });
+    const ask = (whole: boolean) => inboxSince(token, since, { max, text: whole, oldest: o.oldest, skip });
+    // Microsoft can't hand out that much at once: sorted on the preview, as good as nothing would be read otherwise
+    const { list, more } = await ask(text || !!o.sort).catch((e: { graphStatus?: number }) => {
+      if (text || !o.sort || (e.graphStatus ?? 504) < 500) throw e;
+      return ask(false);
+    });
     const msgs = list.map((m): Msg => {
       const h = (n: string) => m.internetMessageHeaders?.find((x) => x.name.toLowerCase() === n)?.value;
       // Outlook shows an alias as the mailbox's main address: the headers still have the one the sender wrote to
       const rcpt = [...[...(m.toRecipients ?? []), ...(m.ccRecipients ?? [])].map((r) => `${r.emailAddress?.name ?? ""} <${r.emailAddress?.address ?? ""}>`), ...RCPT_HEADERS.map((n) => decodeWords(h(n) ?? ""))].filter(Boolean).join(", ");
-      return { ref: `${a.id}:${m.id}`, id: m.id, rcpt, ...(text ? { text: (m.body?.content ?? "").slice(0, 40_000) } : {}), from: `${m.from?.emailAddress?.name ?? ""} <${m.from?.emailAddress?.address ?? ""}>`, to: (m.toRecipients ?? []).map((r) => r.emailAddress?.address).join(", "), subject: m.subject ?? "", date: Date.parse(m.receivedDateTime) || Date.now(), snippet: m.bodyPreview ?? "", unsub: parseUnsub(h("list-unsubscribe"), h("list-unsubscribe-post")), messageId: m.internetMessageId, graphType: m["@odata.type"] };
+      const whole = (m.body?.content ?? "").slice(0, 40_000);
+      return { ref: `${a.id}:${m.id}`, id: m.id, rcpt, ...(text ? { text: whole } : {}), ...(whole.trim() ? { whole } : {}), unread: m.isRead === false, from: `${m.from?.emailAddress?.name ?? ""} <${m.from?.emailAddress?.address ?? ""}>`, to: (m.toRecipients ?? []).map((r) => r.emailAddress?.address).join(", "), subject: m.subject ?? "", date: Date.parse(m.receivedDateTime) || Date.now(), snippet: beginning(whole.trim() ? whole : m.bodyPreview ?? ""), unsub: parseUnsub(h("list-unsubscribe"), h("list-unsubscribe-post")), messageId: m.internetMessageId, graphType: m["@odata.type"] };
     });
     return { msgs: o.oldest ? msgs : msgs.reverse(), more, close: async () => {} };
   }
@@ -733,6 +755,7 @@ async function sendFrom(a: MailAccount, m: OutMail): Promise<void> {
 
 /** Rule 191: a message's whole text (an alert's facts are below the preview). */
 async function fullTextOf(a: MailAccount, imap: Imap | undefined, m: Msg): Promise<string> {
+  if (m.whole) return m.whole;
   if (a.provider === "microsoft") return messageText(await graphToken(a), m.id);
   if (!imap) return m.snippet;
   const { mimeText } = await import("./incidentRules");
@@ -781,7 +804,7 @@ function pruneDomains(d: DomainSeen): DomainSeen {
   return Object.fromEntries(keep.sort((a, b) => Math.max(b[1].paid ?? 0, b[1].other ?? 0) - Math.max(a[1].paid ?? 0, a[1].other ?? 0)).slice(0, 4000));
 }
 /** Rule 145: what a verdict adds to the spend ledger and the per-sender record. */
-function noteSpend(st: State, a: Pick<MailAccount, "id">, m: Pick<Msg, "ref" | "from" | "subject" | "date">, v: MailVerdict): void {
+function noteSpend(st: State, a: Pick<MailAccount, "id">, m: Pick<Msg, "ref" | "from" | "subject" | "date" | "money">, v: MailVerdict): void {
   const domain = domainOf(addressOf(m.from));
   if (domain) {
     st.domains ??= {};
@@ -789,9 +812,31 @@ function noteSpend(st: State, a: Pick<MailAccount, "id">, m: Pick<Msg, "ref" | "
     const k = v.kind === "paid" ? "paid" : "other";
     if (!d[k] || d[k]! < m.date) d[k] = m.date;
   }
+  if (!v.paid) return;
+  const more = { ...(v.paid.back ? { back: true } : v.paid.card ? { card: true } : {}), ...(m.money !== undefined && !v.paid.amount ? { noAmount: true as const } : {}) };
   // the same email lies under another number in another folder (the look back reads them all): its time and sender say it is the same
-  if (v.paid && !(st.payments ?? []).some((p) => p.ref === m.ref || (p.account === a.id && p.at === m.date && p.domain === domain))) {
-    (st.payments ??= []).unshift({ id: `pay-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, merchant: (v.paid.to ?? domain).slice(0, 100), domain, amount: v.paid.amount, when: v.paid.when, recurring: v.paid.recurring, subject: m.subject.slice(0, 200) });
+  const had = (st.payments ?? []).find((p) => p.ref === m.ref || (p.account === a.id && p.at === m.date && p.domain === domain));
+  if (!had) (st.payments ??= []).unshift({ id: `pay-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, merchant: (v.paid.to ?? domain).slice(0, 100), domain, amount: v.paid.amount, when: v.paid.when, recurring: v.paid.recurring, subject: m.subject.slice(0, 200), ...more });
+  else if (!hasDigit(had.amount)) Object.assign(had, more, v.paid.amount ? { amount: v.paid.amount } : {}, v.paid.recurring ? { recurring: true } : {}); // read whole this time
+}
+/** "unknown" was kept for an amount until 2027-01-02 */
+const hasDigit = (amount?: string): boolean => /\d/.test(amount ?? "");
+/** Rule 375: the payments that were noted without their amount and whose email wasn't read whole yet, newest first. */
+export async function withoutAmount(): Promise<Payment[]> {
+  return ((await readState()).payments ?? []).filter((p) => !hasDigit(p.amount) && !p.noAmount).sort((x, y) => y.at - x.at);
+}
+/** …and these were read now: one that still has no amount, or is gone from the mailbox, isn't read again. */
+export async function amountsRead(ids: string[]): Promise<void> {
+  const st = await readState();
+  for (const p of st.payments ?? []) if (ids.includes(p.id) && !hasDigit(p.amount)) Object.assign(p, { amount: undefined, noAmount: true });
+  await saveState(st);
+}
+/** Rule 375: new mail that looks like money is read whole, unless its first lines name the amount: that often stands far below them. */
+async function readMoney(a: MailAccount, imap: Imap | undefined, list: Msg[]): Promise<void> {
+  for (const m of list) {
+    if (!looksLikeMoney(m.subject, m.from)) continue;
+    const text = imap && hasAmount(m.snippet) ? m.snippet : await fullTextOf(a, imap, m).catch(() => ""); // then the first lines have to do
+    if (text.trim()) m.money = moneyText(text);
   }
 }
 /** Mail that looks like money (receipts, invoices, renewals), for the ledger-only look-back: only these are classified. */
@@ -815,10 +860,10 @@ interface Pass {
 }
 
 /** Claude reads these emails and says what each one is. */
-async function sorter(s: MailSettings): Promise<(part: Pick<Msg, "ref" | "from" | "to" | "subject" | "date" | "snippet" | "unsub">[]) => Promise<MailVerdict[]>> {
+async function sorter(s: MailSettings): Promise<(part: Pick<Msg, "ref" | "from" | "to" | "subject" | "date" | "snippet" | "money" | "unsub">[]) => Promise<MailVerdict[]>> {
   const { claudeNoTools, extractJson } = await import("./githubReport");
   return async (part) => {
-    const items: MailInput[] = part.map((m) => ({ ref: m.ref, from: m.from, to: m.to, subject: m.subject, date: m.date, snippet: m.snippet, hasUnsub: !!m.unsub }));
+    const items: MailInput[] = part.map((m) => ({ ref: m.ref, from: m.from, to: m.to, subject: m.subject, date: m.date, snippet: m.money ?? m.snippet, hasUnsub: !!m.unsub }));
     const r = await claudeNoTools(classifyPrompt(items, s.folders), modelFor("email"));
     if (r.error) throw new Error(`Claude couldn't sort the new mail: ${r.error}`); // a limit or a sign-in, not an answer: the mail is read at the next pass
     let j: unknown = null;
@@ -839,7 +884,8 @@ export interface MoneyMail {
   at: number;
   from: string;
   subject: string;
-  snippet: string;
+  /** what the sorter gets of it (`moneyText`) */
+  money: string;
 }
 /** Which of them were read before: in an earlier look back, or as a payment when they came in. */
 export async function moneyKnown(): Promise<(key: string, account: string, at: number, from: string) => boolean> {
@@ -857,7 +903,7 @@ export async function noteMoney(load: () => Promise<MoneyMail[]>, keys: string[]
   if (b.pass || b.rule) return false;
   b.pass = true;
   try {
-    const mails = (await load()).map((x, i) => ({ ref: `m${i + 1}`, from: x.from, to: "", subject: x.subject, date: x.at, snippet: x.snippet, unsub: null, x }));
+    const mails = (await load()).map((x, i) => ({ ref: `m${i + 1}`, from: x.from, to: "", subject: x.subject, date: x.at, snippet: "", money: x.money, unsub: null, x }));
     const r = await sortAll(mails, await sorter(await readSettings()));
     if (r.silent) throw new Error("Claude's answer about these emails couldn't be read.");
     const st = await readState();
@@ -916,6 +962,7 @@ async function readMailbox(p: Pass, a: MailAccount): Promise<void> {
     await refreshWroteTo(a, st);
     await mendNames(p, a).catch((e) => console.error("[mail] the emails without a sender wait for the next pass:", (e as Error).message));
     await dropGone(p, a).catch(() => {}); // tidying the lists must not keep the mail from being read
+    await lookAgain(p, a).catch((e) => console.error("[mail] the second look waits for the next pass:", (e as Error).message));
   }
   if (o.backlogDays) {
     const r = await readPart(p, a, Date.now() - o.backlogDays * 86_400_000);
@@ -943,6 +990,7 @@ async function readPart(p: Pass, a: MailAccount, since: number): Promise<{ until
     since: isNew ? since - OVERLAP : since,
     max: o.ledgerOnly ? 2000 : isNew ? PART : 400,
     text: !o.ledgerOnly && needsText(s.rules),
+    sort: !o.ledgerOnly,
     oldest: isNew,
     ...(o.ledgerOnly ? {} : { skip: (ref: string) => seen.has(ref) }),
   });
@@ -992,6 +1040,7 @@ async function readPart(p: Pass, a: MailAccount, since: number): Promise<{ until
       for (const m of fresh) if (await inc.takeMailAlert({ account: a.id, ref: m.ref, from: m.from, subject: m.subject, snippet: m.snippet, date: m.date }, () => fullTextOf(a, conn.imap, m)).catch(() => false)) take(m);
       fresh = fresh.filter((m) => !seen.has(m.ref));
     }
+    await readMoney(a, conn.imap, fresh);
     for (let i = 0; i < fresh.length; i += 20) {
       const batch = fresh.slice(i, i + 20);
       const r = await sortAll(batch, p.ask);
@@ -1026,7 +1075,7 @@ async function handle(p: Pass, a: MailAccount, imap: Imap | undefined, m: Msg, v
   const known = knownSender(m.from, { wroteTo: st.wroteTo?.[a.id]?.addrs ?? null, own: [a.address], protectedSenders: s.protectedSenders });
   noteFollowUp(st, a, m, v, !known);
   // rule 334: which earlier email it settles is looked up when the whole mailbox has been read (settleOver)
-  if (v.over || v.paid?.amount) (st.overs ??= []).unshift({ id: `o-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, from: m.from, subject: m.subject.slice(0, 200), messageId: m.messageId, says: v.summary.slice(0, 160), ...(v.over ? {} : { amount: v.paid!.amount }), ...(o.backlogDays ? { toldAt: 0 } : {}) });
+  if (v.over || (v.paid?.amount && !v.paid.back)) (st.overs ??= []).unshift({ id: `o-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, from: m.from, subject: m.subject.slice(0, 200), messageId: m.messageId, says: v.summary.slice(0, 160), ...(v.over ? {} : { amount: v.paid!.amount }), ...(o.backlogDays ? { toldAt: 0 } : {}) });
   const vip = isVip(m.from, s.vips);
   const alert = alertFor(v, { vip, known, protectedSender: isProtected(m.from, s.protectedSenders), tellFailed: isVip(m.from, s.tellFailed) });
   // rule 243: the owner's own rule for it, the first that fits
@@ -1064,6 +1113,51 @@ async function handle(p: Pass, a: MailAccount, imap: Imap | undefined, m: Msg, v
       if (isGone(e)) break; // the owner was quicker
       st.activity.unshift(row({ account: a.id, ref: m.ref, from: m.from, subject: m.subject, kind: "failed", detail: `${act.kind}: ${(e as Error).message}`.slice(0, 300), how: "auto" }));
     }
+  }
+}
+
+/** Rule 376: the second look: how many days back, the most emails, and how often it is tried. */
+const AGAIN = { days: 7, most: 150, tries: 3 };
+/**
+ * Rule 376: until 2 January 2027 mail in Outlook was sorted on its first 255 characters, so what stood below them was missed. Once per mailbox,
+ * what came in the week before and still lies unread in the inbox is read again, whole: what somebody asks, what is due, what failed. It is
+ * listed like new mail, and nothing is moved. Left out: newsletters, what one of the owner's rules takes, and what is on a list already.
+ */
+async function lookAgain(p: Pass, a: MailAccount): Promise<void> {
+  const { st, s, seen } = p;
+  if (a.provider !== "microsoft") return;
+  const again = (st.again ??= {});
+  const tries = again[a.id] ?? 0;
+  if (tries >= AGAIN.tries) return;
+  if (!a.seenUntil) return void (again[a.id] = AGAIN.tries); // connected just now: all of it is read whole the first time
+  try {
+    const conn = await readNew(a, { since: Date.now() - AGAIN.days * 86_400_000, max: AGAIN.most, text: needsText(s.rules), sort: true, skip: (ref) => !seen.has(ref) });
+    const key = (x: { messageId?: string; from: string; subject: string }) => x.messageId || `${addressOf(x.from)} ${x.subject}`;
+    const listed = new Set([...(st.important ?? []), ...(st.looks ?? []), ...st.pending, ...st.followups, ...(st.invites ?? [])].filter((x) => x.account === a.id).map(key));
+    const list = conn.msgs.filter((m) => m.unread && !m.unsub && !listed.has(key(m)) && !(m.messageId && st.keep?.includes(m.messageId)) && !firstRule(s.rules, ruleMail(a, m)));
+    for (let i = 0; i < list.length; i += 20) {
+      const batch = list.slice(i, i + 20);
+      const r = await sortAll(batch, p.ask);
+      if (r.silent) throw new Error("no readable answer");
+      for (const said of r.verdicts) {
+        const m = batch.find((x) => x.ref === said.ref)!;
+        const v = heardOver(said, m);
+        const known = knownSender(m.from, { wroteTo: st.wroteTo?.[a.id]?.addrs ?? null, own: [a.address], protectedSenders: s.protectedSenders });
+        noteFollowUp(st, a, m, { ...v, paid: undefined }, !known);
+        const vip = isVip(m.from, s.vips);
+        const alert = alertFor(v, { vip, known, protectedSender: isProtected(m.from, s.protectedSenders), tellFailed: isVip(m.from, s.tellFailed) });
+        const look = lookFor(v, { alert: alert.alert, at: m.date });
+        if (alert.alert) {
+          (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: alert.why.slice(0, 200), ...(v.summary && v.summary !== alert.why ? { says: v.summary.slice(0, 160) } : {}), ...(vip ? { vip: true } : {}), status: "open", heard: true, messageId: m.messageId, ...(await siteOf(a, undefined, m, isVip(m.from, s.tellFailed))) });
+          p.out.important++;
+        } else if (look?.list) await noteLook(p, a, undefined, m, look.kind, look.why);
+      }
+      await saveState(st);
+    }
+    again[a.id] = AGAIN.tries;
+  } catch (e) {
+    if (!(e as Error).message.startsWith("Claude couldn't sort")) again[a.id] = tries + 1; // its limit is no try
+    throw e;
   }
 }
 
@@ -1655,7 +1749,7 @@ async function refreshWroteTo(a: MailAccount, st: State): Promise<void> {
 
 function noteFollowUp(st: State, a: MailAccount, m: Msg, v: MailVerdict, stranger = false): void {
   const base = { id: `f-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, from: m.from, subject: m.subject, status: "open" as const, ...(m.messageId ? { messageId: m.messageId } : {}) };
-  if (v.paid) st.followups.unshift({ ...base, kind: "paid", text: `${v.paid.to ?? domainOf(addressOf(m.from))}${v.paid.when ? ` (${v.paid.when})` : ""}`, amount: v.paid.amount });
+  if (v.paid) st.followups.unshift({ ...base, kind: "paid", text: `${v.paid.to ?? domainOf(addressOf(m.from))}${v.paid.back ? " (money back)" : v.paid.when ? ` (${v.paid.when})` : ""}`, amount: v.paid.amount });
   if (v.due) st.followups.unshift({ ...base, kind: "due", text: v.due.what, amount: v.due.amount, by: v.due.by, ...(v.due.to ? { to: v.due.to } : {}), ...(v.due.repeats ? { repeats: v.due.repeats } : {}), ...(v.due.autopay || paysItself(m.subject, v.due.what) ? { autopay: true } : {}) });
   if (v.asked && !v.cold) st.followups.unshift({ ...base, kind: "asked", text: `${v.asked.who}: ${v.asked.what}`, by: v.asked.by, ...(stranger ? { stranger: true } : {}) });
 }
@@ -2266,7 +2360,7 @@ async function syncLevelupMoney(st: State, s: MailSettings, accounts: MailAccoun
   }
   const rows: MoneyRow[] = [
     ...st.followups.filter((f) => f.kind === "due" && f.status !== "dismissed" && !f.stranger && Date.now() - f.at < 120 * 86_400_000).map((f) => dueRow(f, label(f.account))),
-    ...(st.payments ?? []).filter((p) => Date.now() - p.at < 90 * 86_400_000).map((p) => paidRow(p, label(p.account))),
+    ...(st.payments ?? []).filter((p) => Date.now() - p.at < 90 * 86_400_000 && notSpent(p) !== "back").map((p) => paidRow(p, label(p.account))),
   ].slice(0, 300);
   const hash = hash16(JSON.stringify(rows));
   const last = st.moneySent;
