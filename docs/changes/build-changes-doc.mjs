@@ -55,6 +55,7 @@ const SECTIONS = [
       { name: "Three questions first", date: "1 Jan", what: "A session on Autopilot that keeps many questions for you shows the first three, and Show all has the rest. One at a time still brings them up one after another." },
       { name: "Fewer buttons on an email", date: "1 Jan", what: "Done, Open and Snooze stay; Add to LevelUp, Make a rule, Tell me next time and Dismiss are behind more, as on the Email page." },
       { name: "Sessions on Autopilot in a few lines", date: "1 Jan", what: "Each says how far it is and what it wrote last. Press it for what it got done, what to try, Stop and Open." },
+      { name: "The nightly copy of your notes on GitHub has no gaps", date: "1 Jan", what: "Two rare cases are closed. A note that you renamed and that got a key in it the same night was not looked through for keys; now it is, and it stays out. And after two tries without an internet connection the night counted as copied; now it is tried again until the copy really stands there." },
     ],
   },
   {
