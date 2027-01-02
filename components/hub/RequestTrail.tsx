@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { sessionHref } from "@/lib/sessionAddress";
 import { dayTime } from "@/lib/hourWords";
+import { plainText } from "@/lib/plainAlertRules";
 import Link from "next/link";
 import type { FlowRequest, FlowStage, StepState } from "@/lib/flowRules";
 
@@ -58,7 +59,7 @@ export function RequestTrail({ r, compact }: { r: FlowRequest; compact?: boolean
       {(r.result?.text || r.result?.error) && (
         <p className="line-clamp-4 whitespace-pre-line text-[12px] leading-4" style={{ color: r.result.error && r.stage === "failed" ? "var(--ac-rose)" : "var(--color-ink-dim)" }}>
           <span className="text-ink-faint">{r.result.error && r.stage === "failed" ? "Error: " : "Result: "}</span>
-          {r.stage === "failed" && r.result.error ? r.result.error : r.result.text}
+          {plainText((r.stage === "failed" && r.result.error ? r.result.error : r.result.text) ?? "")}
         </p>
       )}
       <div className="flex flex-wrap gap-3 text-[11px]">

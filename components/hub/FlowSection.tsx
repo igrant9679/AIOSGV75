@@ -32,10 +32,10 @@ function Chip({ r, sel, onPick, wide, ended }: { r: FlowRequest; sel: boolean; o
         {mark}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="flex items-baseline gap-1.5">
-          <span className="min-w-0 flex-1 truncate text-ink">{r.title}</span>
-          {ended && r.times && <span className="shrink-0 text-[10px] text-ink-faint">×{r.times}</span>}
-          {ended && <span className="shrink-0 text-[10px] text-ink-faint">{dayTime(r.at, Date.now())}</span>}
+        {/* the name keeps its place: where both don't fit, the time goes under it */}
+        <span className={`flex items-baseline gap-x-1.5 ${ended ? "flex-wrap" : ""}`}>
+          <span className={`min-w-0 truncate text-ink ${ended ? "flex-[1_1_9rem]" : "flex-1"}`}>{r.title}</span>
+          {ended && <span className="shrink-0 text-[10px] text-ink-faint">{r.times ? `×${r.times} · ` : ""}{dayTime(r.at, Date.now())}</span>}
         </span>
         {came && <span className="mt-0.5 line-clamp-2 leading-4" style={{ color: r.stage === "failed" ? "var(--ac-rose)" : "var(--color-ink-dim)" }}>{came}</span>}
         {wide && (r.liveStep || r.waitingOn) && <span className="block truncate font-mono text-[10px]" style={{ color }}>{r.needsYou ? `needs you: ${r.liveStep}` : (r.liveStep ?? `waiting for ${r.waitingOn}`)}</span>}
@@ -50,7 +50,7 @@ function Lane({ l, sel, onPick }: { l: FlowLane; sel: string | null; onPick: (id
   const empty = <span className="font-mono text-[10px] text-ink-faint">—</span>;
   return (
     <div className="border-b border-line py-2.5 last:border-b-0">
-      <div className="grid grid-cols-1 gap-2 md:grid-cols-[130px_minmax(0,0.8fr)_minmax(0,1.2fr)_minmax(0,1.5fr)] md:items-start">
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-[130px_minmax(0,0.8fr)_minmax(0,1.2fr)_minmax(0,1.5fr)] lg:items-start">
         <div>
           <p className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
             <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: l.online ? "var(--ac-lime)" : "var(--color-ink-faint)" }} title={l.online ? "online" : "off or unreachable"} />
@@ -61,16 +61,16 @@ function Lane({ l, sel, onPick }: { l: FlowLane; sel: string | null; onPick: (id
           </p>
         </div>
         {/* on a phone a part with nothing in it isn't named at all */}
-        <div className={`flex-wrap gap-1 ${l.queue.length ? "flex" : "hidden md:flex"}`}>
-          <span className="w-full font-mono text-[9px] uppercase tracking-wider text-ink-faint md:hidden">Line</span>
+        <div className={`flex-wrap gap-1 ${l.queue.length ? "flex" : "hidden lg:flex"}`}>
+          <span className="w-full font-mono text-[9px] uppercase tracking-wider text-ink-faint lg:hidden">Line</span>
           {l.queue.length ? l.queue.map((r) => <Chip key={r.id} r={r} sel={sel === r.id} onPick={onPick} />) : empty}
         </div>
-        <div className={`flex-col gap-1 ${l.running.length ? "flex" : "hidden md:flex"}`}>
-          <span className="font-mono text-[9px] uppercase tracking-wider text-ink-faint md:hidden">Running</span>
+        <div className={`flex-col gap-1 ${l.running.length ? "flex" : "hidden lg:flex"}`}>
+          <span className="font-mono text-[9px] uppercase tracking-wider text-ink-faint lg:hidden">Running</span>
           {l.running.length ? l.running.map((r) => <Chip key={r.id} r={r} sel={sel === r.id} onPick={onPick} wide />) : <span className="font-mono text-[10px] text-ink-faint">idle</span>}
         </div>
-        <div className={`flex-wrap gap-1 ${l.recent.length ? "flex" : "hidden md:flex"}`}>
-          <span className="w-full font-mono text-[9px] uppercase tracking-wider text-ink-faint md:hidden">Results</span>
+        <div className={`flex-wrap gap-1 ${l.recent.length ? "flex" : "hidden lg:flex"}`}>
+          <span className="w-full font-mono text-[9px] uppercase tracking-wider text-ink-faint lg:hidden">Results</span>
           {l.recent.length ? l.recent.map((r) => <Chip key={r.id} r={r} sel={sel === r.id} onPick={onPick} ended />) : empty}
         </div>
       </div>
@@ -309,7 +309,7 @@ export default function FlowSection() {
       )}
 
       <div className="panel px-4 py-2">
-        <div className={`hidden grid-cols-[130px_minmax(0,0.8fr)_minmax(0,1.2fr)_minmax(0,1.5fr)] gap-2 border-b border-line pb-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-faint ${busy.length ? "md:grid" : ""}`}>
+        <div className={`hidden grid-cols-[130px_minmax(0,0.8fr)_minmax(0,1.2fr)_minmax(0,1.5fr)] gap-2 border-b border-line pb-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-faint ${busy.length ? "lg:grid" : ""}`}>
           <span>Machine</span>
           <span>Line (in order)</span>
           <span>Running now</span>

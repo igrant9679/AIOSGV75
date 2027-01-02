@@ -6755,7 +6755,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - `cameOf` (lib/cameOfRules.ts, pure, scripts/test-flow.mjs): the first whole sentences of the answer up to 160 characters, or why it failed;
       without Markdown's signs, without a first line that only repeats the name. Nothing for what was stopped on purpose, and nothing when the
       answer is only the name again: then the chip stays one line.
-    - It goes only on the chips of the last results (`ended`), with `times` and when. What waits or runs has its own second line.
+    - It goes only on the chips of the last results (`ended`), with `times` and when. What waits or runs has its own second line. The four columns
+      stand from 1024 px on: on a phone held sideways the time had pushed the name out of its chip. The trail's answer goes through `plainText` too.
 
 ## Dev cycle (production server auto-starts at login)
 
