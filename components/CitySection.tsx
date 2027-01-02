@@ -10,7 +10,7 @@ import { ACCENTS } from "@/lib/accents";
 import { glyphOf } from "@/lib/glyphRules";
 import FewFirst from "./ui/FewFirst";
 import Glyph from "./ui/Glyph";
-import { byNeed, byNewest, untilSay } from "@/lib/snoozeRules";
+import { byNeed, byNewest, firstSay, untilSay } from "@/lib/snoozeRules";
 
 /**
  * The Board (/city, rule 49): everything the fleet is doing or waiting on, two ways.
@@ -21,7 +21,7 @@ import { byNeed, byNewest, untilSay } from "@/lib/snoozeRules";
  */
 
 const STATES: { key: BoardState; label: string; hint: string; color: string }[] = [
-  { key: "waiting", label: "Waiting on you", hint: "Needs your OK before it goes on", color: "var(--ac-amber)" },
+  { key: "waiting", label: "Waiting on you", hint: "Your OK, your answer, or a look", color: "var(--ac-amber)" },
   { key: "snoozed", label: "Snoozed", hint: "Put off by you: back by itself", color: "var(--ac-cyan)" },
   { key: "pending", label: "Pending", hint: "In line, not started yet", color: "var(--color-ink-faint)" },
   { key: "running", label: "Running", hint: "Being worked on right now", color: "var(--ac-violet)" },
@@ -199,7 +199,7 @@ export default function CitySection() {
                   <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
                     <span className="inline-block h-2 w-2 rounded-full" style={{ background: s.color }} /> {s.label} <span className="ml-auto text-ink-faint">{list.length}</span>
                   </p>
-                  <p className="text-[11px] text-ink-faint">{s.hint}</p>
+                  <p className="text-[11px] text-ink-faint">{(s.key === "waiting" && firstSay(list)) || s.hint}</p>
                   {s.key === "done" && foldedSay(board?.folded) && (
                     <p className="text-[11px] text-ink-faint">
                       {foldedSay(board?.folded)} <Link href="/flow" className="underline">Flow lists every request</Link>
