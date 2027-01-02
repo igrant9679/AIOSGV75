@@ -392,7 +392,7 @@ await t("what is read to be changed and saved is read with readStored", () => {
     "abacusSessions.ts file", "alertRing.ts FILE", "buildShare.ts meta", "cpuLook.ts FILE()", "environments.ts reportFile(id)",
     "environments.ts FRONT_STATUS", "githubReport.ts REPORT", "githubReport.ts PROGRESS", "giveWay.ts FILE()", "hermesPush.ts FILE",
     "hermesWebapp.ts FILE", "keepAwake.ts FILE()", "levelup.ts STATUS", "machineLoad.ts FILE", "netAlerts.ts ASKED()",
-    "netAlerts.ts stateFile(id)", "nousModels.ts CACHE", "ollamaAdmin.ts PROGRESS", "repoTasks.ts SMART_LAST", "restarts.ts FILE()",
+    "netAlerts.ts stateFile(id)", "netWaits.ts file(id)", "nousModels.ts CACHE", "ollamaAdmin.ts PROGRESS", "repoTasks.ts SMART_LAST", "restarts.ts FILE()",
     "semanticIndex.ts META", "sessionShare.ts STATE_FILE", "siteHealth.ts PROGRESS", "terminalFront.ts FILE", "wake.ts INFO_FILE()",
     "webFront.ts STATE",
     // written by another machine or program, looked at and taken away: one that can't be read now is read at the next look
