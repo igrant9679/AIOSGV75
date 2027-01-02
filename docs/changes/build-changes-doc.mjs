@@ -192,8 +192,9 @@ const SECTIONS = [
     title: "What holds something up stands first (2 Jan)",
     intro: "The Inbox was newest first, so a sign-in that made every task on a machine fail could stand far below a question nothing waited for (rule 380). Built and tested on 2 January, not released yet.",
     items: [
-      { name: "Two parts in the Inbox", date: "2 Jan", what: "**These hold something up** stands on top: a session or a run that stands still until you answer, an approval, a sign-in that ran out, an incident nobody works on yet, a bill or renewal on its last day. **The rest** comes under it, the newest first: drafts, emails, questions a session keeps for you while it goes on. The line above the list says how many hold something up." },
-      { name: "The same order everywhere", date: "2 Jan", what: "**Waiting on you** on the Hub shows five things, and begins with these. So do the Board's first column, the list in the morning message and **One at a time**, where sign-ins still come last because each takes a page of its own." },
+      { name: "Two parts in the Inbox", date: "2 Jan", what: "**These hold something up** stands on top: a session or a run that stands still until you answer, an approval, a sign-in that ran out, an incident nobody works on yet, and what is due today or tomorrow: a bill, a renewal, something an email asks of you, a meeting invite. **The rest** comes under it, the newest first: drafts, emails, questions a session keeps for you while it goes on. The line above the list says how many hold something up." },
+      { name: "The same order everywhere", date: "2 Jan", what: "**Waiting on you** on the Hub shows five things, and begins with these. So do the Board's first column, the list in the morning message and **One at a time**, where sign-ins still come last because each takes a page of its own. An alert about several things names these first." },
+      { name: "A bill can't be snoozed past its day", date: "2 Jan", what: "**Snooze** on a bill, a renewal, a meeting invite or an email that asks for something by a date offers only times before that day is over, and brings the card back in time, as it did for sign-ins that end." },
     ],
   },
   {
