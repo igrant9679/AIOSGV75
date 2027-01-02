@@ -2,7 +2,7 @@ import { counted } from "./countWords";
 import fsp from "fs/promises";
 import path from "path";
 import { lookBackSays, type LookBack } from "./lookBackRules";
-import { findSubscriptions, flagsFor, monthlyTotals, notSpent, subscriptionTotals, unsaidWords, type Flag } from "./spendRules";
+import { addsUp, chargedFlags, findSubscriptions, flagsFor, monthlyTotals, monthWords, mostWords, notSpent, subscriptionTotals, totalsWords, unsaidWords, type Flag } from "./spendRules";
 import { readStored, replaceFile } from "./safeWrite";
 
 /**
@@ -41,8 +41,10 @@ async function compute() {
   const [d, st] = await Promise.all([spendData(), read()]);
   const subs = findSubscriptions(d.payments);
   const dues = d.dues.map((f) => ({ id: f.id, at: f.at, text: f.text, amount: f.amount, by: dayOf(f.by, f.at) ?? f.by, from: f.from, status: f.status, autopay: f.autopay, subject: f.subject }));
-  const flags = flagsFor(subs, dues, d.domains, st.marks);
-  return { d, st, subs, flags, months: monthlyTotals(d.payments, 12), perMonth: subscriptionTotals(subs, st.marks) };
+  const months = monthlyTotals(d.payments, 12);
+  const charged = await import("./planUse").then((m) => m.chargedNow()).catch((e: Error) => (console.error("[spend] extra usage can't be looked up:", e.message), []));
+  const flags = [...chargedFlags(charged), ...flagsFor(subs, dues, d.domains, st.marks), ...addsUp(months, subs)];
+  return { d, st, subs, flags, months, perMonth: subscriptionTotals(subs, st.marks) };
 }
 
 /** the page's list of payments; it says how many older ones it leaves out */
@@ -72,7 +74,6 @@ export async function spendPost(b: Record<string, unknown>): Promise<unknown> {
   throw Object.assign(new Error("Unknown action."), { status: 400 });
 }
 
-const money = (t: Record<string, number>) => Object.entries(t).map(([c, v]) => `${c} ${v.toFixed(2)}`).join(" + ") || "nothing";
 
 async function tell(title: string, lines: string[], tag: string): Promise<void> {
   await import("./push").then((m) => m.sendPush({ title, body: lines.join(" ").slice(0, 280), tag, url: "/spend" })).catch(() => {});
@@ -124,17 +125,18 @@ export async function spendTick(): Promise<void> {
     await import("./lookBack").then((m) => m.amountsStep()).catch((e: Error) => console.error("[spend] the missing amounts wait:", e.message)); // rule 375
     if (await lookBack()) return; // with half a year read, a price "went up" that didn't: what there is to say waits for the whole
     const { flags, st, months } = await compute();
-    const fresh = flags.filter((f: Flag) => !st.told[f.key] && !f.auto); // what pays itself stands in the brief
+    const fresh = flags.filter((f: Flag) => !st.told[f.key] && !f.auto && !f.here); // what pays itself stands in the brief
     if (fresh.length) {
       await tell(fresh.length === 1 ? "Spending: one thing to look at" : `Spending: ${fresh.length} things to look at`, fresh.slice(0, 8).map((f) => f.text), "spend");
-      for (const f of fresh) st.told[f.key] = Date.now();
-      await write(st);
+      const then = await read(); // looking took a while: Keep, To cancel or a look back pressed meanwhile stays
+      for (const f of fresh) then.told[f.key] = Date.now();
+      await write(then);
     }
     // on the 1st, after 9:00: last month's total
     const now = new Date();
     const last = months[1];
     if (now.getDate() === 1 && now.getHours() >= 9 && st.lastMonthly !== last?.month && last?.count) {
-      await tell(`Spending in ${last.month}`, [`${money(last.totals)} across ${counted(last.count, "payment")} seen in your mail.${last.unsaid ? ` ${unsaidWords(last.unsaid)}` : ""}`], "spend-month");
+      await tell(`Spending in ${monthWords(last.month)}`, [`${totalsWords(last.totals)} across ${counted(last.count, "payment")} seen in your mail. ${mostWords(last)}${last.unsaid ? ` ${unsaidWords(last.unsaid)}` : ""}`], "spend-month");
       const st2 = await read();
       st2.lastMonthly = last.month;
       await write(st2);
