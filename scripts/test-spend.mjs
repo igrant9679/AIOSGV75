@@ -56,6 +56,30 @@ t("months add up per currency, duplicates once", () => {
   assert.deepEqual(m[1].totals, { USD: 3 });
   assert.equal(m.length, 3);
 });
+t("rule 375: money that came back and the payment of a card's own bill are no spending", () => {
+  const not = (merchant, subject, extra = {}) => R.notSpent({ merchant, subject, ...extra });
+  for (const s of ["Your $0.50 statement credit is on the way!", "Refund issued for order #81", "You've been refunded", "Your cash back reward has posted", "$12 was credited to your account"]) assert.equal(not("Oak Card", s), "back", s);
+  assert.equal(not("Garden shop", "Order 81", { back: true }), "back");
+  for (const [m, s] of [["Citi", "We've received your payment"], ["Oakline (Silver card)", "Thank you for your payment"], ["Seed Credit Union", "Payment posted"], ["American Express", "Your payment was processed"]]) assert.equal(not(m, s), "card", m);
+  assert.equal(not("Oakline", "Thanks", { card: true }), "card");
+  for (const [m, s] of [["Garden shop", "We've received your payment for 5871"], ["Citi", "Your annual fee receipt"], ["Fern gift cards", "We received your payment"], ["Seed Ltd.", "Your payment has been processed for the invoice 7"], ["Oakline", "Your receipt: refundable deposit"], ["Chasewood Farm", "Payment received"]]) assert.equal(not(m, s), null, `${m}: ${s}`);
+  const ps = [pay("Garden", 1, "$10"), pay("Oak", 1, "$3", { subject: "Your statement credit" }), pay("Oak", 8, "$3", { subject: "Your statement credit" }), pay("Oak", 15, "$3", { subject: "Your statement credit" }), pay("Citi", 2, "$500", { subject: "We've received your payment" })];
+  assert.deepEqual(R.monthlyTotals(ps, 2, NOW).map((m) => [m.totals, m.count, m.unsaid]), [[{ USD: 10 }, 1, 0], [{}, 0, 0]]);
+  assert.deepEqual(R.findSubscriptions(ps), [], "three credits, a week apart each");
+});
+t("rule 375: a payment without an amount is counted as one, unless its invoice says it", () => {
+  const ps = [pay("A", 1, undefined), pay("A", 1.1, "$10"), pay("B", 1), pay("C", 33), pay("Oak", 1, undefined, { subject: "Refund issued" })];
+  assert.deepEqual(R.monthlyTotals(ps, 3, NOW).map((m) => [m.count, m.unsaid]), [[1, 1], [0, 1], [0, 0]]);
+  assert.equal(R.knownMonths(R.monthlyTotals(ps, 3, NOW)).length, 2, "a month of which only that is known has its line");
+  assert.equal(R.unsaidWords(1), "1 more payment doesn't say how much in the email.");
+  assert.equal(R.unsaidWords(3), "3 more payments don't say how much in the email.");
+});
+t("rule 375: two plans with one company are no price that goes up every time", () => {
+  const two = (amounts) => R.findSubscriptions(amounts.map((a, i) => pay("Oakline", (amounts.length - i) * 30, a)))[0].priceUp;
+  assert.equal(two(["$10", "$20", "$10", "$20"]), undefined);
+  assert.deepEqual(two(["$10", "$20", "$10", "$25"]), { from: 10, to: 25 });
+  assert.deepEqual(two(["$10", undefined, "$12"]), { from: 10, to: 12 });
+});
 t("rule 340: no lines for the months before the first payment seen", () => {
   const ps = [pay("A", 0, "$10"), pay("C", 62, "$3")];
   const m = R.knownMonths(R.monthlyTotals(ps, 12, NOW));
