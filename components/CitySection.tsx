@@ -10,7 +10,7 @@ import { ACCENTS } from "@/lib/accents";
 import { glyphOf } from "@/lib/glyphRules";
 import FewFirst from "./ui/FewFirst";
 import Glyph from "./ui/Glyph";
-import { byNewest, untilSay } from "@/lib/snoozeRules";
+import { byNeed, byNewest, untilSay } from "@/lib/snoozeRules";
 
 /**
  * The Board (/city, rule 49): everything the fleet is doing or waiting on, two ways.
@@ -115,7 +115,7 @@ export default function CitySection() {
   };
 
   const items = useMemo(() => (board?.items ?? []).filter((i) => (!machine || i.machine === machine || i.machines?.includes(machine)) && (!q || `${i.title} ${i.kindLabel} ${i.machine ?? i.machines?.join(" ") ?? ""} ${i.engine ?? ""} ${i.area ?? ""}`.toLowerCase().includes(q.toLowerCase()))), [board, q, machine]);
-  const waits = useMemo(() => (board?.items ?? []).filter((i) => i.state === "waiting").sort(byNewest), [board]);
+  const waits = useMemo(() => (board?.items ?? []).filter((i) => i.state === "waiting").sort(byNeed), [board]);
   const selected = board?.items.find((i) => i.id === sel) ?? null;
   // nothing snoozed, pending or failed is the usual case: those columns are there when they hold something
   const cols = STATES.filter((s) => !["snoozed", "pending", "failed"].includes(s.key) || items.some((i) => i.state === s.key));
@@ -192,7 +192,7 @@ export default function CitySection() {
           </div>
           <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 15rem), 1fr))" }}>
             {cols.map((s) => {
-              const list = items.filter((i) => i.state === s.key).sort(byNewest);
+              const list = items.filter((i) => i.state === s.key).sort(s.key === "waiting" ? byNeed : byNewest);
               const canGo = list.filter((i) => i.actions?.some(inBulk));
               return (
                 <div key={s.key} className="panel board-col gap-2 p-3" data-shown={shown === s.key}>

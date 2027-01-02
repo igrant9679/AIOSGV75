@@ -128,6 +128,37 @@ const byEnd = (a: Placed, b: Placed): number => {
  */
 export const byNewest = (a: Placed, b: Placed): number => byEnd(a, b) || (b.soon ? 1 : 0) - (a.soon ? 1 : 0) || (a.soon && b.soon ? (a.due ?? 0) - (b.due ?? 0) : 0) || (b.back ?? b.at ?? 0) - (a.back ?? a.at ?? 0);
 
+// ─── what holds something up (rule 380) ───
+
+/** A waiting item, as much of it as this needs. */
+export interface Holding {
+  kind: string;
+  /** whoever makes the card knows better than its kind does */
+  holds?: boolean;
+  /** its agent said it already, or nothing waits for it: no phone rings */
+  told?: boolean;
+  soon?: boolean;
+  ends?: number;
+}
+/** Asked by something that stands still until it is answered: a session, an AI's step, a plan, a card to confirm, a request nothing starts. */
+const STANDS_STILL = new Set(["session", "permission", "approval", "card", "run", "job"]);
+/**
+ * Rule 380: does something stand still, or fail, until the owner has answered this; or is its time within a day? Everything
+ * else on the list is there for when they get to it: a draft, an email to sort, a question a run keeps while it goes on.
+ * A machine's own warnings count (tasks sent there fail), not one of something that still works for days.
+ */
+export function holdsUp(i: Holding, now: number): boolean {
+  if (i.soon) return true;
+  if (i.holds !== undefined) return i.holds;
+  if (i.told) return false;
+  if (i.kind === "fleet") return i.ends === undefined || i.ends - now < DAY;
+  return STANDS_STILL.has(i.kind);
+}
+/** What waits on the owner: first what holds something up (`holds`, written by the Board), and each part in the order it had. */
+export const byNeed = (a: Placed & { holds?: boolean }, b: Placed & { holds?: boolean }): number => (b.holds ? 1 : 0) - (a.holds ? 1 : 0) || byNewest(a, b);
+/** "4 hold something up", or nothing when none does, or all do: it says nothing then. */
+export const holdSay = (n: number, of: number): string => (n > 0 && n < of ? `${n} ${n === 1 ? "holds" : "hold"} something up` : "");
+
 // ─── until when ───
 
 /** An AI's permission request runs out in ten minutes: putting that off is saying no. */
