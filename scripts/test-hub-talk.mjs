@@ -6,7 +6,7 @@ import path from "node:path";
 import { registerHooks } from "node:module";
 
 registerHooks({ resolve: (x, c, next) => next(/^\.\.?\//.test(x) && !/\.\w+$/.test(x) ? `${x}.ts` : x, c) });
-const { ANSWER_MS, TALK_MS, TEXT_MOST, TURNS_MOST, WAITS_MS, fromHistory, loose, openTalk, packTalk, stillOn } = await import("../lib/hubTalkRules.ts");
+const { ANSWER_LOOKS, TALK_MS, TEXT_MOST, TURNS_MOST, WAITS_MS, fromHistory, loose, openTalk, packTalk, stillOn } = await import("../lib/hubTalkRules.ts");
 const words = await import("../lib/keptWords.ts");
 
 const now = 1_900_000_000_000;
@@ -124,5 +124,5 @@ assert.equal(fromHistory({ answer: "", job: job("running") }, "h1").job.id, "j1"
       }
   }
 }
-assert.ok(ANSWER_MS > 5 * 60e3, "longer than an old answer may take");
+assert.ok(ANSWER_LOOKS * 4000 > 5 * 60e3, "longer than an old answer may take");
 console.log("hub talk: all passed");

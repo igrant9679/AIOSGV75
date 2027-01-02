@@ -41,8 +41,13 @@ export const WAITS_MS = 24 * HOUR;
 /** kept in the browser: so many turns, and so much of one answer */
 export const TURNS_MOST = 30;
 export const TEXT_MOST = 20_000;
-/** a question whose answer no machine has after this has none */
-export const ANSWER_MS = 6 * 60e3;
+/** So often is it looked for, 4 seconds apart: longer than an old answer may take. Counted in looks and not by the clock, for that goes on
+ *  while a phone sleeps, and a page that wakes has to look once more before it gives up. */
+export const ANSWER_LOOKS = 90;
+/** the same for Hermes: every second at first, then every three, for a quarter of an hour */
+export const HERMES_LOOKS = 320;
+/** asked longer ago than this, a question Hermes failed at isn't put to somebody else without being asked to */
+export const ASK_ON_MS = 15 * 60e3;
 
 const ENDED = new Set(["done", "error", "expired"]);
 export const ended = (status: string): boolean => ENDED.has(status);

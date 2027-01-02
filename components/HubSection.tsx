@@ -11,7 +11,7 @@ import Emblem from "./Emblem";
 import { hubRoute, type HubRoute } from "@/lib/hubRoute";
 import { mentionsMachine, parseTargets, targetsText, type Targets } from "@/lib/machineTargets";
 import { isSignInFailure } from "@/lib/fleetAgentRules";
-import { ANSWER_MS, ended, fromHistory, type Loose, type TalkJob, type TalkTurn } from "@/lib/hubTalkRules";
+import { ANSWER_LOOKS, ASK_ON_MS, HERMES_LOOKS, ended, fromHistory, type Loose, type TalkJob, type TalkTurn } from "@/lib/hubTalkRules";
 import { addTurn, askedAs, historyChanged, setBusy, setHermes, setTurns, startOver, talkNow, useTalk } from "./hub/hubTalk";
 import { stallStep, stallWhy } from "@/lib/hubFollowRules";
 import type { Board } from "@/lib/board";
@@ -341,9 +341,9 @@ export default function HubSection() {
   /** The answer to a question whose page was closed, or whose line broke: the machine that was asked puts it into the history (rule 385). */
   const answerKept = async (q: string, hid?: string) => {
     const round = talkNow().round;
-    const until = Date.now() + ANSWER_MS;
     let none = 0;
-    for (; hid && none < 3 && Date.now() < until; await new Promise((r) => setTimeout(r, 4000))) {
+    for (let look = 0; hid && none < 3 && look < ANSWER_LOOKS; look++) {
+      if (look) await new Promise((r) => setTimeout(r, 4000));
       if (talkNow().round !== round) return;
       const r = (await fetch(`/api/hub/history?id=${encodeURIComponent(hid)}`).then((x) => x.json()).catch(() => null)) as { entry?: HubEntry | null; working?: boolean } | null;
       if (!r || r.entry === undefined) continue; // that machine can't be asked just now
@@ -398,7 +398,7 @@ export default function HubSection() {
   };
   const followHermes = async (job: TalkJob, { who, label, on, from: started }: NonNullable<TalkJob["door"]>, q: string, hid: string | undefined, history: Said[], way?: HubRoute) => {
     const round = talkNow().round;
-    do {
+    for (let look = 0; look < HERMES_LOOKS; look++) {
       // rule 203: Hermes answers over an open line, so a short answer is there in seconds; look often at first
       await new Promise((res) => setTimeout(res, Date.now() - started < 30_000 ? 1000 : 3000));
       if (talkNow().round !== round) return;
@@ -417,7 +417,9 @@ export default function HubSection() {
           }
           // it failed: take its line away and give the old answer in its place
           setTurns((x) => x.filter((t) => t.job?.id !== job.id));
-          return hermesCant(q, hid, history, who, label, String(cur.error ?? cur.status), way);
+          const why = String(cur.error ?? cur.status);
+          if (way && Date.now() - started > ASK_ON_MS) return pushTurn({ who: "mc", text: `${who} on ${label} couldn't answer this: ${why.replace(/\s+/g, " ").slice(0, 200)}`, again: q }, hid);
+          return hermesCant(q, hid, history, who, label, why, way);
         }
         const steps = cur?.progress?.steps ?? [];
         const written = (cur?.progress?.text ?? "").trim();
@@ -426,7 +428,7 @@ export default function HubSection() {
       } catch {
         /* next round */
       }
-    } while (Date.now() - started < 15 * 60_000);
+    }
     setTurns((x) => x.map((t) => (t.job?.id === job.id && !ended(t.job.status) ? { ...t, text: `${who} has been at it for more than 15 minutes. Its answer will stand under Recent questions, and here when you open the Hub again.` } : t)));
   };
   /** Loaded anew: what was running is followed again, and the last question gets its answer (rule 385). */
