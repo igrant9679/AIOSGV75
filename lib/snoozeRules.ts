@@ -148,16 +148,23 @@ const STANDS_STILL = new Set(["session", "permission", "approval", "card", "run"
  * A machine's own warnings count (tasks sent there fail), not one of something that still works for days.
  */
 export function holdsUp(i: Holding, now: number): boolean {
-  if (i.soon) return true;
+  if (i.soon || (i.ends !== undefined && i.ends > now && i.ends - now < DAY)) return true;
   if (i.holds !== undefined) return i.holds;
   if (i.told) return false;
-  if (i.kind === "fleet") return i.ends === undefined || i.ends - now < DAY;
+  if (i.kind === "fleet") return i.ends === undefined || i.ends <= now;
   return STANDS_STILL.has(i.kind);
 }
 /** What waits on the owner: first what holds something up (`holds`, written by the Board), and each part in the order it had. */
 export const byNeed = (a: Placed & { holds?: boolean }, b: Placed & { holds?: boolean }): number => (b.holds ? 1 : 0) - (a.holds ? 1 : 0) || byNewest(a, b);
+/** The Board's items as everybody gets them: what waits first, in that order. Some lists only take the first few as they come: the phone's alert, the office, the panel in the Claude app. */
+export const boardOrder = <T extends Placed & { state: string; holds?: boolean }>(items: T[]): T[] => [...items.filter((i) => i.state === "waiting").sort(byNeed), ...items.filter((i) => i.state !== "waiting")];
 /** "4 hold something up", or nothing when none does, or all do: it says nothing then. */
 export const holdSay = (n: number, of: number): string => (n > 0 && n < of ? `${n} ${n === 1 ? "holds" : "hold"} something up` : "");
+/** …where the list is right under it: "4 hold something up, and stand first". */
+export const firstSay = (items: { holds?: boolean }[]): string => {
+  const n = items.filter((i) => i.holds).length, say = holdSay(n, items.length);
+  return say && `${say}, and ${n === 1 ? "stands" : "stand"} first`;
+};
 
 // ─── until when ───
 
