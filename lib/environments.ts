@@ -255,6 +255,8 @@ export async function environmentsTick(isMaster: boolean): Promise<void> {
   if (!(await import("./modules")).moduleOn("environments")) return; // the module is switched off (rule 53)
   // rule 200: the managed networks' Claude sign-in problems, for the owner's own Inbox (every 15 minutes, master only)
   void import("./signIns").then((m) => m.signInsTick(isMaster)).catch(() => {});
+  // rule 382: how much waits on the owner there, for their own Inbox and Hub (every 3 minutes, master only)
+  void import("./netWaits").then((m) => m.netWaitsTick(isMaster)).catch(() => {});
   let asked = false;
   try {
     asked = fs.existsSync(ASK);
