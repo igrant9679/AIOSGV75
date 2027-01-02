@@ -231,10 +231,11 @@ function endsIt(subject: string, text: string): boolean {
 /** Is this message worth reading in full as a possible alert? (Cheap: sender, subject and the preview.) */
 export function looksLikeAlert(m: { from: string; subject: string; snippet: string }, apps: App[]): boolean {
   if (saysOver(m.subject, m.snippet)) return false;
-  if (apps.some((a) => a.senders.length && senderMatches(m.from, a.senders))) return FAIL.test(`${m.subject} ${m.snippet}`) || /alert|incident|monitor/i.test(m.subject);
-  if (fromMonitor(m.from)) return FAIL.test(`${m.subject} ${m.snippet}`) || /\bdown\b/i.test(m.subject);
+  const snippet = m.snippet.replace(/\b(?:received|receive|got|get|getting|sent|reached)\b.{0,40}?\bin error\b/gi, " "); // "If you received this email in error, …"
+  if (apps.some((a) => a.senders.length && senderMatches(m.from, a.senders))) return FAIL.test(`${m.subject} ${snippet}`) || /alert|incident|monitor/i.test(m.subject);
+  if (fromMonitor(m.from)) return FAIL.test(`${m.subject} ${snippet}`) || /\bdown\b/i.test(m.subject);
   // the shape of an app's own failure notice: "What went wrong:" / "Where:" lines, or "X is failing for people using Y"
-  const both = `${m.subject}\n${m.snippet}`;
+  const both = `${m.subject}\n${snippet}`;
   if (/what went wrong\s*:/i.test(both) || /\bis failing for (?:people|users)\b/i.test(both)) return true;
   return apps.some((a) => a.words.some((w) => hasWord(m.subject, w))) && FAIL.test(m.subject);
 }
