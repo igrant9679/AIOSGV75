@@ -17,6 +17,8 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 378, day: "2027-01-02", title: "Is Claude costing more than your plan?", say: "Fleet, Accounts says for each Claude login whether usage credits are on, which means that work past the plan's limit is charged on top. While a login is being charged that way you are told once a day.", href: "/fleet#accounts" },
+  { rule: 377, day: "2027-01-02", title: "See which company gets the most", say: "Press a month on Subscriptions & spend and the companies open, the most first, with their sum. Many small payments to one company that isn't a subscription now stand under Worth a look, added up. The message on the 1st names who got the most.", href: "/spend" },
   { rule: 376, day: "2027-01-02", title: "Outlook mail is read past its first lines", say: "Until now only the first 255 characters were looked at, so a question, a deadline or a failure further down was missed. Unread mail of the last week gets a second look. Meetings with a call link have a Join the call button.", href: "/mail" },
   { rule: 375, day: "2027-01-02", title: "Your spending adds up", say: "Most receipts in Outlook mailboxes were noted without their amount, so the totals were too low: they are read whole now, older ones too. Refunds, statement credits and payments of a card's own bill no longer count as spending, and orders do.", href: "/spend" },
   { rule: 355, day: "2027-01-02", title: "A website said to be down is looked at first", say: "When an email says that a website is down, Daedalus opens it itself before your phone rings, and keeps looking while the alert is open. The card says whether it answers now, and once it does the alert leaves by itself.", href: "/mail" },

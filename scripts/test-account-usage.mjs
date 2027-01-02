@@ -5,7 +5,7 @@ import path from "node:path";
 // Unit test for lib/accountUsage.ts (Fleet → Accounts, and account-wide limits in run placement).
 // Run: node scripts/test-account-usage.mjs   (Node 23.6+ reads the .ts file directly)
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { accountUsage, windowMinutes, withAccountLimits, parseClaudeLimit, projectFull, windowGone, usedByReset, windowWords } = await import(pathToFileURL(path.join(here, "..", "lib", "accountUsage.ts")).href);
+const { accountUsage, newestExtra, windowMinutes, withAccountLimits, parseClaudeLimit, projectFull, windowGone, usedByReset, windowWords } = await import(pathToFileURL(path.join(here, "..", "lib", "accountUsage.ts")).href);
 
 const NOW = Date.UTC(2026, 10, 26, 18, 0); // 26 Nov 2026 18:00 UTC = 1pm New York
 const H = 3_600_000;
@@ -25,6 +25,12 @@ t("same login on two machines = one account, tokens added", () => {
   assert.equal(a[0].tokens7d, 1500);
   assert.equal(a[0].machines.length, 2);
   assert.equal(a[0].known, true);
+});
+
+t("rule 378: a plan that is full doesn't fill any more", () => {
+  const at = (used) => accountUsage([machine("raider", [meter({ account: "aaa", status: "near", usedPercent: used, observedAt: NOW - 60_000, resetsAt: NOW + 2 * H, windowLabel: "5h window" })])], NOW)[0].projectedFullAt;
+  assert.ok(at(90) > NOW - 60_000);
+  assert.equal(at(100), undefined);
 });
 
 t("different logins stay apart; no fingerprint = per machine", () => {
@@ -125,6 +131,29 @@ t("parse: a reset time earlier in the day means tomorrow", () => {
   const ts = Date.UTC(2026, 10, 26, 23, 0); // 6pm EST
   const r = parseClaudeLimit("You've hit your session limit · resets 1am (America/New_York)", ts);
   assert.equal(r.resetsAt, Date.UTC(2026, 10, 27, 6, 0));
+});
+
+t("rule 378: the runs of a login and its own switch, put together", () => {
+  const run = (says, ago) => ({ says, at: NOW - ago * H });
+  const set = (says, ago) => ({ says, at: NOW - ago * H, switch: true });
+  const says = (...list) => newestExtra(list, NOW)?.says;
+  assert.equal(says(), undefined);
+  assert.equal(says(undefined, set("on", 50)), "on", "known before anything ran there");
+  assert.equal(says(run("off", 9), run("on", 1)), "on", "the newest run");
+  assert.equal(says(run("using", 2), run("on", 1)), "using", "another model's call wasn't charged: that doesn't end it");
+  assert.equal(says(run("using", 2), run("off", 1)), "off");
+  assert.equal(says({ ...run("using", 2), until: NOW - H }), "on", "the limit has started again: the plan pays");
+  assert.equal(says({ ...run("using", 2), until: NOW + H }, run("on", 1)), "using");
+  assert.equal(says({ says: "maybe", at: NOW }, { says: "on", at: "x" }, null, run("off", 3)), "off", "a newer version's word is left out");
+  assert.equal(says(run("using", 5), set("on", 1)), "using", "the switch doesn't know that it is charged now");
+  assert.equal(says(run("using", 7), set("on", 1)), "on", "nobody repeated it for six hours");
+  assert.equal(says(run("empty", 30), set("on", 1)), "empty", "nor that the credit is used up");
+  assert.equal(says(run("using", 2), set("off", 1)), "off", "switched off since");
+  assert.equal(says(run("on", 1), set("off", 5)), "on", "switched on again since");
+  assert.equal(says(run("off", 3), set("on", 1)), "off", "a run knows better why it was refused");
+  assert.equal(says(run("off", 40), set("on", 1)), "on", "…but not for ever");
+  const of = (extra) => meter({ account: "aaa", extra });
+  assert.equal(accountUsage([machine("raider", [of(set("on", 1))]), machine("legion", [of(run("using", 2))])], NOW)[0].extra.says, "using", "also from two machines");
 });
 
 t("parse: weekly limit with a date", () => {

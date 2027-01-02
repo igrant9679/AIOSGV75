@@ -6,6 +6,7 @@ import { accountsSay } from "@/lib/fleetSaysRules";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import { accountUsage, type AccountUsage } from "@/lib/accountUsage";
 import type { HubSnapshot } from "@/lib/activity";
+import { extraWords } from "@/lib/planUseRules";
 import { SourcePill, ago, fmtTokens, until } from "./common";
 
 /**
@@ -106,6 +107,10 @@ function AccountRow({ a }: { a: AccountUsage }) {
         </>
       ) : (
         <p className="pt-1.5 font-mono text-[10px] text-ink-faint">Limit not reported. {a.tool === "claude" ? "Claude Code only records the moment a limit is hit." : ""}</p>
+      )}
+
+      {a.extra && (
+        <p className={`pt-1.5 text-[11px] leading-4 ${a.extra.says === "using" ? "text-neon-rose" : a.extra.says === "on" ? "text-neon-amber" : "text-ink-faint"}`}>{extraWords(a.extra)}</p>
       )}
 
       <div className="flex flex-wrap gap-x-3 gap-y-0.5 pt-1.5 font-mono text-[10px] text-ink-faint">

@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 2 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "2 January 2027",
-  version: "6.79",
+  version: "6.81",
 };
 
 const SUMMARY = [
@@ -65,6 +65,24 @@ const SECTIONS = [
       { name: "The email's own words count", date: "1 Jan", what: "When an automated email says that the incident is resolved or the site is back up, it is never listed or rung about as a problem, whatever its subject says. “You are told once it is resolved” is not taken for it: in doubt it stays an alarm." },
       { name: "Also when you were quicker", date: "1 Jan", what: "If you had pressed **Done** on the alarm, the later all-clear had nothing left to settle and became a new card. Now your phone says “Solved after 15 min”, once, and the email stands under Email → Today → **Over by itself** for three days." },
       { name: "Incidents too", date: "1 Jan", what: "The page that opens an incident for an app's failure alert read only the first words of an email, so an all-clear that began with the alarm's words could have opened a new one." },
+    ],
+  },
+  {
+    title: "Is Claude costing more than its plan? (2 Jan)",
+    intro: "With usage credits switched on, a Claude login goes on past its plan's limit and is charged by use. Claude says so each time it runs, and Daedalus didn't pass it on (rule 378). Built and tested on 2 January, not released yet.",
+    items: [
+      { name: "Each login says it", date: "2 Jan", what: "Fleet, Accounts now has a line for each Claude login: usage credits are off (at the limit work stops), on (past the limit work is charged on top of the plan), used up or at their cap, or being charged now. It is known from the login itself, also before anything ran there. How full your plans are, on Analytics, says it when it is on." },
+      { name: "You are told when it starts to cost", date: "2 Jan", what: "While a login is past its plan and charged by use, the spend agent tells you once a day on your phone and Telegram, with a card on the Board. To stop it, switch off Usage credits on claude.ai, under Settings, Usage (a team's owner: Organization settings, Usage); nothing there is changed for you." },
+    ],
+  },
+  {
+    title: "Who got a month's money (2 Jan)",
+    intro: "Many small payments to one company can come to a large part of a month. Without a rhythm they are no subscription, so the page said nowhere what they come to (rule 377). Built and tested on 2 January, not released yet.",
+    items: [
+      { name: "A month opens its companies", date: "2 Jan", what: "Under By month on Subscriptions & spend, each month is a button. It opens the companies that were paid, the most first, with the sum and the number of payments; payments whose email gives no amount are named as such. All months together does the same for everything seen. The newest month with more than one company stands open." },
+      { name: "Many small payments are added up", date: "2 Jan", what: "Four or more payments to one company in this month or the last, together a tenth of the month or more, get a line under Worth a look with their sum and the month before. It shows on that page only: no message, no card." },
+      { name: "The message on the 1st says who got the most", date: "2 Jan", what: "Last month's total now comes with the three companies that got the most. The Hub can answer what was paid to a company in a month, too." },
+      { name: "Repaired: a second payment of the same amount on one day", date: "2 Jan", what: "Two receipts from one company on one day with the same amount were taken for one payment. Two different receipt numbers are two payments now; a receipt and its invoice are still one." },
     ],
   },
   {
@@ -2414,6 +2432,8 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "2 Jan 2027", change: "6.81: each Claude login says whether it is charged beyond its plan (rule 378)." },
+  { date: "2 Jan 2027", change: "6.80: a month on Subscriptions & spend opens the companies that were paid, and many small payments to one company are added up (rule 377)." },
   { date: "2 Jan 2027", change: "6.79: Outlook mail is read past its first lines, and meetings have a Join the call button (rule 376)." },
   { date: "1 Jan 2027", change: "6.78: receipts are read to their total, and money back and card payments are no spending (rule 375)." },
   { date: "1 Jan 2027", change: "6.65: a new Codex, Gemini CLI or ZCode session can be told what earlier sessions did in its project, behind a switch (rule 362)." },

@@ -1,6 +1,7 @@
 import fsp from "fs/promises";
 import path from "path";
-import { cleanWindows, mergeWindows, readRateEvent, type PlanWindow } from "./planUseRules";
+import { cleanExtra, cleanWindows, mergeWindows, readExtra, readRateEvent, type ExtraUse, type PlanWindow } from "./planUseRules";
+import { newestExtra } from "./accountUsage";
 import { readStored } from "./safeWrite";
 
 /**
@@ -13,12 +14,13 @@ const G = globalThis as unknown as { __mcPlanUse?: { chain: Promise<unknown> } }
 const g = (G.__mcPlanUse ??= { chain: Promise.resolve() });
 
 type Kept = Record<string, PlanWindow[]>;
-async function readAll(): Promise<Kept> {
+async function readAll(): Promise<{ accounts: Kept; extra: Record<string, ExtraUse> }> {
   try {
-    const v = await readStored(FILE) as { accounts?: Record<string, unknown> };
-    return Object.fromEntries(Object.entries(v?.accounts ?? {}).slice(0, 20).map(([k, w]) => [k, cleanWindows(w)]));
+    const v = await readStored(FILE) as { accounts?: Record<string, unknown>; extra?: Record<string, unknown> };
+    const extra = Object.entries(v?.extra ?? {}).slice(0, 20).flatMap(([k, x]) => ((e) => (e ? [[k, e] as const] : []))(cleanExtra(x)));
+    return { accounts: Object.fromEntries(Object.entries(v?.accounts ?? {}).slice(0, 20).map(([k, w]) => [k, cleanWindows(w)])), extra: Object.fromEntries(extra) };
   } catch {
-    return {};
+    return { accounts: {}, extra: {} };
   }
 }
 
@@ -26,14 +28,16 @@ async function readAll(): Promise<Kept> {
 export function noteRate(event: unknown): Promise<void> {
   const now = Date.now();
   const seen = readRateEvent(event, now);
-  if (!seen.length) return Promise.resolve();
+  const extra = readExtra(event, now); // rule 378
+  if (!seen.length && !extra) return Promise.resolve();
   const p = g.chain.then(async () => {
     const account = (await (await import("./sessions")).claudeAccountLabel()).account;
     if (!account) return;
     const all = await readAll();
-    all[account] = mergeWindows([all[account], seen], now);
+    all.accounts[account] = mergeWindows([all.accounts[account], seen], now);
+    if (extra) all.extra[account] = newestExtra([all.extra[account], extra], now) ?? extra; // "charged now" outlives the next small call
     await fsp.mkdir(path.dirname(FILE), { recursive: true });
-    await (await import("./safeWrite")).replaceFile(FILE, JSON.stringify({ accounts: all }, null, 1));
+    await (await import("./safeWrite")).replaceFile(FILE, JSON.stringify(all, null, 1));
   });
   g.chain = p.catch(() => {});
   return g.chain as Promise<void>;
@@ -41,7 +45,18 @@ export function noteRate(event: unknown): Promise<void> {
 
 /** What this machine knows of that account's limits now. */
 export async function planWindows(account: string | undefined): Promise<PlanWindow[]> {
-  return account ? mergeWindows([(await readAll())[account]], Date.now()) : [];
+  return account ? mergeWindows([(await readAll()).accounts[account]], Date.now()) : [];
+}
+/** Rule 378: what this machine knows of that account's extra usage. */
+export async function planExtra(account: string | undefined): Promise<ExtraUse | undefined> {
+  return account ? (await readAll()).extra[account] : undefined;
+}
+/** Rule 378: the logins of this network that are past their plan and charged by use now. */
+export async function chargedNow(): Promise<{ account: string; label: string; plan?: string; at: number }[]> {
+  const [{ sessionsSnapshot }, { mergeRemoteSessions }, { accountUsage }] = await Promise.all([import("./sessions"), import("./sessionShare"), import("./accountUsage")]);
+  const [mine, { remote }] = await Promise.all([sessionsSnapshot(), mergeRemoteSessions([])]);
+  const all = accountUsage([{ host: "", label: "", subs: mine.subscriptions }, ...remote.map((m) => ({ host: m.host, label: m.label, subs: m.subscriptions }))]);
+  return all.flatMap((a) => (a.known && a.extra?.says === "using" ? [{ account: a.key, label: a.label, ...(a.plan ? { plan: a.plan } : {}), at: a.extra.at }] : []));
 }
 
 /**
