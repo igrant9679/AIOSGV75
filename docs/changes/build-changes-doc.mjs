@@ -36,7 +36,7 @@ const META = {
   title: "Mission Control: what changed this week",
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "1 January 2027",
+  updated: "2 January 2027",
   version: "6.78",
 };
 
@@ -58,7 +58,7 @@ const SECTIONS = [
   },
   {
     title: "Settings says how things stand (1 Jan)",
-    intro: "On a phone the Settings page was fourteen screens tall, with every form standing open, and what needed you was somewhere in between. It is now two screens: a search field, then one line for each part (rule 352). Built and tested on 1 January, not released yet.",
+    intro: "On a phone the Settings page was fourteen screens tall, with every form standing open, and what needed you was somewhere in between. It is now two screens: a search field, then one line for each part (rule 352). Built and tested on 1 January, put live by Autopilot on 2 January (74e1de5).",
     items: [
       { name: "Find a setting", date: "1 Jan", what: "The field at the top finds any setting of the whole app by a word, also those on other pages, and opens the place it is in. Eleven things Settings holds that the search did not know yet are in it now." },
       { name: "A line for each part", date: "1 Jan", what: "Hermes, Claude & Codex, keys, this network, phone access and the rest each say how they stand before you open them. Amber means something needs you there: a Bot whose Google sign-in ran out, a machine signed out of Claude, a model without a key." },
