@@ -6222,6 +6222,21 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Every machine shares one word a program (`startMemory` in its summary); Settings → Left to set up names the machines where Codex waits for the owner.
     Test: scripts/test-start-memory.mjs (made-up home; runs the real mc-hook.mjs with what each program really sends).
 
+375. **A total counts what was spent, all of it, and says what it doesn't know.** (2027-01-02. On the owner's spend page 19 of 29 payments had no amount, all but
+    two of them from an Outlook mailbox, three statement credits and two payments of a card's own bill stood in the ledger as spending, and nothing said so.)
+    lib/spendRules.ts, lib/lookBackRules.ts (pure), lib/mailAgent.ts; scripts/test-spend.mjs, test-look-back.mjs, test-mail.mjs, test-gmail-order.mjs.
+    - Outlook gives a preview of 255 characters, and receipts begin with hundreds of characters nobody sees. So new mail that looks like money is read whole before
+      it is sorted (`readMoney`; in Gmail only when its first lines give no amount), and the sorter gets `moneyText`: how it begins, and the places further down
+      that say a total. `readable` takes the invisible characters out of everything the sorter reads, and leaves of a link its site.
+    - What was noted without an amount is read whole ONCE, by itself (`amountsStep`, lib/lookBack.ts, from the spend agent's tick): found again by the second it
+      came in (`cameAt`), because a moved email has another id. `noAmount` = the whole email gives none. A mailbox that fails is asked again in half an hour.
+    - `notSpent`: "back" (a refund, a statement credit) and "card" (it pays off the owner's own card: what was bought has its own receipts) are in no total and
+      no subscription; the list says why. The sorter says so itself (`paid.back`, `paid.card`); what was noted before is told by its words. Money back isn't sent
+      to LevelUp as a payment, and settles no bill.
+    - The confirmation of a new order that names its total is a payment too; a delivery never is. An amount without a number ("unknown") is none.
+    - A payment whose email gives no amount is counted beside the total (`unsaid`), on the page and in the message on the 1st.
+    - A price "went up" only when it is higher than each of the three before it: two plans with one company are no price that rises every time.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

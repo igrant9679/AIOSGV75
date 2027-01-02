@@ -705,7 +705,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
       { title: "Start", items: ["Connect a mailbox in **Email**. New receipts are noted as they arrive.", "**Look back 12 months** reads a year of mail that looks like money (and nothing else), moving nothing, to fill in the history."] },
       { title: "Your answers", items: ["**Keep** silences the *only receipts* warning for that subscription.", "**To cancel** is your note to cancel it; it is left out of the monthly total. Cancelling is yours to do with them: nothing is ever paid or cancelled for you."] },
     ],
-    tips: ["Each warning is told once by phone and Telegram; on the 1st you get last month's total.", "Amounts in different currencies are added up separately."],
+    tips: ["Each warning is told once by phone and Telegram; on the 1st you get last month's total.", "Amounts in different currencies are added up separately.", "Refunds, statement credits and payments of a card's own bill are listed, but not counted as spending.", "Some receipts don't say how much: the page tells how many, and they are in no total."],
     guide: ["second-brain"],
   },
   "/selftest": {

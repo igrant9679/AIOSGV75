@@ -37,7 +37,7 @@ const META = {
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 January 2027",
-  version: "6.65",
+  version: "6.78",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Your spending adds up (1 Jan)",
+    intro: "The spend page's totals were wrong in both directions: most receipts from Outlook mailboxes had no amount, and money that came back counted as spent (rule 375). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "Receipts read to their total", date: "1 Jan", what: "Of an Outlook email the agent only saw the first 255 characters, and the amount stands below them. Mail about money is now read whole. Payments already noted without an amount are found again and filled in by themselves, once." },
+      { name: "Only what was spent", date: "1 Jan", what: "Refunds and statement credits, and payments of a credit card's own bill, stay in the list with the reason beside them, and are in no total and no subscription. The confirmation of a new order with its total counts, a delivery notice doesn't." },
+      { name: "It says what it doesn't know", date: "1 Jan", what: "Some receipts give no amount at all. The page, and the message on the 1st of the month, say how many those are. The list of payments goes on past the newest forty." },
+    ],
+  },
   {
     title: "Settings says how things stand (1 Jan)",
     intro: "On a phone the Settings page was fourteen screens tall, with every form standing open, and what needed you was somewhere in between. It is now two screens: a search field, then one line for each part (rule 352). Built and tested on 1 January, not released yet.",
@@ -2360,6 +2369,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.78: receipts are read to their total, and money back and card payments are no spending (rule 375)." },
   { date: "1 Jan 2027", change: "6.65: a new Codex, Gemini CLI or ZCode session can be told what earlier sessions did in its project, behind a switch (rule 362)." },
   { date: "1 Jan 2027", change: "6.64: sessions run directly in Codex, Gemini CLI and ZCode are followed like Claude Code's, and noted in the shared memory (rule 361)." },
   { date: "1 Jan 2027", change: "6.55: Settings opens with a search field and one line per part that says how it stands; forms open when wanted (rule 352)." },

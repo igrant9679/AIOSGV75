@@ -314,6 +314,13 @@ export async function throughMail(token: string, since: number, each: (m: GraphM
   }
 }
 
+/** Rule 375: what came at this very second, in whatever folder it lies by now (a moved email has another id). */
+export async function cameAt(token: string, at: number): Promise<GraphMessage[]> {
+  const second = Math.floor(at / 1000) * 1000;
+  const iso = (ms: number) => new Date(ms).toISOString();
+  return (await g<{ value?: GraphMessage[] }>(token, `/me/messages?$select=id,receivedDateTime,subject,from&$filter=receivedDateTime ge ${iso(second)} and receivedDateTime lt ${iso(second + 1000)}&$top=50`)).value ?? [];
+}
+
 /** Rule 245: sender, recipients, subject and place of all the mail since a time, in every folder (no text), newest first. */
 export async function allSince(token: string, since: number, max: number): Promise<(GraphMessage & { isDraft?: boolean })[]> {
   let url: string | undefined = `/me/messages?$select=id,internetMessageId,receivedDateTime,subject,from,toRecipients,ccRecipients,isRead,isDraft,parentFolderId&$filter=receivedDateTime ge ${new Date(since).toISOString()}&$orderby=receivedDateTime desc&$top=500`;
