@@ -6329,6 +6329,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - A company in a month says what its payments were for, the most frequent first (`whatWords`: three, and how many others); so does its line under
       "Worth a look". A receipt and its invoice are one charge, whichever of the two names it; a receipt that names
       nothing never takes another receipt's. The spend agent gets it too, for questions in the Hub.
+    - A name that only says the company again is left out (`whatFor`): the sorter compares it with the name in that email, and the page may show another.
     - A change to what the sorter is asked is measured on made-up receipts before and after, several runs each: one added clause made it forget
       "recurring" on a receipt that had always had it.
 380. **What holds something up stands first.** (2027-01-02. The Inbox was newest first: a question that a run only keeps while it goes on stood on top, and a
