@@ -214,7 +214,7 @@ const SECTIONS = [
   },
   {
     title: "Change a schedule where it stands (1 Jan)",
-    intro: "The Schedule page showed when things run by themselves, but another time meant deleting the schedule and making it again on Missions (rule 359). Built and tested on 1 January, not released yet.",
+    intro: "The Schedule page showed when things run by themselves, but another time meant deleting the schedule and making it again on Missions (rule 359). Built and tested on 1 January, put live by Autopilot on 2 January (f5af0758).",
     items: [
       { name: "Change, on every card", date: "1 Jan", what: "How often it runs, the day, the time, where its result goes and what it does. The line beside **Save** says in words when it will run. Its name, its agents and its last result stay. It works from any machine and from a phone; the change is made on the machine that runs the schedules." },
       { name: "Deleting asks first", date: "1 Jan", what: "On Missions, one press on the small ✕ deleted a schedule for good. Now a bin there, and on the Schedule page, asks before it deletes." },
@@ -224,7 +224,7 @@ const SECTIONS = [
   },
   {
     title: "A website that keeps going down (1 Jan)",
-    intro: "One of the monitored websites went down six times in three days. Each outage was short and its alert left by itself, so nothing showed that they belong together (rule 358). Built and tested on 1 January, not released yet.",
+    intro: "One of the monitored websites went down six times in three days. Each outage was short and its alert left by itself, so nothing showed that they belong together (rule 358). Built and tested on 1 January, put live by Autopilot on 2 January (f5af0758).",
     items: [
       { name: "Told as one matter", date: "1 Jan", what: "After three outages within a week, Daedalus says so once, when the last one is over: how often it was, since when and for how long. It is one item in the Inbox and a line in the morning brief, however many emails the monitoring service sent." },
       { name: "The times, ready to hand on", date: "1 Jan", what: "Email, Today, **Keeps going down** lists every outage with its beginning and end. **Copy the times** gives you a text for whoever hosts the website, who can look up in the server's log what happened then. Daedalus sends it to nobody." },
