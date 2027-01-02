@@ -474,8 +474,9 @@ async function checkBilling(): Promise<HealthCheck> {
       impact: "CLI runs on this machine may be charged per token.",
     };
   }
+  const own = present.includes("ANTHROPIC_API_KEY") ? " If it is set for all of Windows, a Claude you open yourself in a terminal uses ANTHROPIC_API_KEY and is charged by use." : ""; // rule 378
   const kept = present.length
-    ? ` ${present.join(", ")} ${present.length === 1 ? "is" : "are"} set here but kept away from the agent CLIs.`
+    ? ` ${present.join(", ")} ${present.length === 1 ? "is" : "are"} set here but kept away from the agent CLIs.${own}`
     : "";
   return {
     ...base,
