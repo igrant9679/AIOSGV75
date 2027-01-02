@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Is that website really down? (1 Jan)",
-    intro: "Cards that one website “Went Down” stood in your Inbox for up to two days, and when Daedalus was made to look, the website answered. The card couldn't say so, and an “it works again” email doesn't always settle it. Now Daedalus looks at the website itself (rule 355). Built and tested on 1 January, not released yet.",
+    intro: "Cards that one website “Went Down” stood in your Inbox for up to two days, and when Daedalus was made to look, the website answered. The card couldn't say so, and an “it works again” email doesn't always settle it. Now Daedalus looks at the website itself (rule 355). Built and tested on 1 January, put live by Autopilot on 2 January (85dee671).",
     items: [
       { name: "Looked at before your phone rings", date: "1 Jan", what: "When a monitoring service, or a sender you want to hear of, writes that a website is down, Daedalus opens its front page once. The alert then says “garden.example doesn't answer Daedalus either (no answer in 12 seconds, 7:46 AM)”. If it does answer, your phone waits a minute for a second look, and when that is good too you only hear that it answers again." },
       { name: "And while the card is open", date: "1 Jan", what: "Every 5 minutes in the first hour, then less and less often for a week. After two good looks in a row the card leaves the Inbox by itself and stands under Email → Today → **Over by itself** for three days, whether the service writes again or not. If your phone had rung, it says once that the website answers again." },
@@ -60,7 +60,7 @@ const SECTIONS = [
   },
   {
     title: "“It works again” is no alarm (1 Jan)",
-    intro: "On 1 January your phone rang at 7:06 because a website “Went Down”. It had been back since 6:17, and the email it rang for was the one that said so: the monitoring service sends both under the same subject (rule 354). Built and tested on 1 January, not released yet.",
+    intro: "On 1 January your phone rang at 7:06 because a website “Went Down”. It had been back since 6:17, and the email it rang for was the one that said so: the monitoring service sends both under the same subject (rule 354). Built and tested on 1 January, put live by Autopilot on 2 January (85dee671).",
     items: [
       { name: "The email's own words count", date: "1 Jan", what: "When an automated email says that the incident is resolved or the site is back up, it is never listed or rung about as a problem, whatever its subject says. “You are told once it is resolved” is not taken for it: in doubt it stays an alarm." },
       { name: "Also when you were quicker", date: "1 Jan", what: "If you had pressed **Done** on the alarm, the later all-clear had nothing left to settle and became a new card. Now your phone says “Solved after 15 min”, once, and the email stands under Email → Today → **Over by itself** for three days." },
