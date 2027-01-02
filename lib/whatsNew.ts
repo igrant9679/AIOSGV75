@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 380, day: "2027-01-02", title: "What holds something up stands first", say: "The Inbox was newest first. Now it starts with what something waits for: a session's question, a sign-in that ran out, a bill on its last day. Under The rest stands what nothing waits for. The Hub, the Board and One at a time begin the same way.", href: "/inbox" },
   { rule: 379, day: "2027-01-02", title: "What each payment was for", say: "Press a month on Subscriptions & spend: under each company stands what you paid for, such as a plan or an item, as its receipts name it. Recent payments say it too. Older receipts are read once more for it, by themselves.", href: "/spend" },
   { rule: 378, day: "2027-01-02", title: "Is Claude costing more than your plan?", say: "Fleet, Accounts says for each Claude login whether usage credits are on, which means that work past the plan's limit is charged on top. While a login is being charged that way you are told once a day.", href: "/fleet#accounts" },
   { rule: 377, day: "2027-01-02", title: "See which company gets the most", say: "Press a month on Subscriptions & spend and the companies open, the most first, with their sum. Many small payments to one company that isn't a subscription now stand under Worth a look, added up. The message on the 1st names who got the most.", href: "/spend" },
