@@ -22,7 +22,7 @@ import { handedOver, settleHanded, type HandedJob } from "./liveReplyRules";
 import { CODEX_CARD_RE } from "./codexSignInRules";
 import { actionsFor, answerOptions, ASK_LABEL, checkFixPrompt, opening } from "./needsYouRules";
 import type { SessionEvent } from "./sessionEvents";
-import { unsnoozed } from "./snoozeRules";
+import { holdsUp, unsnoozed } from "./snoozeRules";
 import { isOn, openAsks, pilotItems, type AskPart, type PilotView } from "./autopilotViewRules";
 import { deadlineOf, dueOn } from "./deadlineRules";
 import { againBody, askedAgain, askedSince, cardAsk, cardCanRetry, cardStands, cardView, pressUntil, changeItHref, nothingDone, type FullText } from "./cardRules";
@@ -121,6 +121,8 @@ export interface BoardItem {
   ends?: number;
   /** `ends` is the first moment it may be, not the last (rule 346) */
   endsFirst?: boolean;
+  /** rule 380: something stands still, or fails, until it is answered, or its time is within a day (`holdsUp`) */
+  holds?: boolean;
   /** rule 301: on the page only, one at a time: this is one question of a card that holds several */
   part?: AskPart;
   /** rule 299: it has to be answered by then; `soon`: within a day; `remind`: the phone is told once more, once for each `at` */
@@ -239,7 +241,7 @@ export async function buildBoard(): Promise<Board> {
   for (const w of snap.work ?? []) {
     yours += w.byWho?.you ?? 0;
     for (const t of w.levelupWaitingApproval ?? [])
-      items.push({ id: `work:${t.id}`, kind: "levelup", kindLabel: "LevelUp hand-off", title: t.title, detail: `Plan: ${t.who}. Approve to start it.`, state: "waiting", machine: machineOf(t.who), engine: engineOf(t.who), area: t.area, href: "/work", actions: [{ label: "Approve", style: "primary", method: "POST", path: "/api/work", body: { action: "approve", id: t.id } }] });
+      items.push({ id: `work:${t.id}`, kind: "levelup", kindLabel: "LevelUp hand-off", title: t.title, detail: `Plan: ${t.who}. Approve to start it.`, state: "waiting", holds: true, machine: machineOf(t.who), engine: engineOf(t.who), area: t.area, href: "/work", actions: [{ label: "Approve", style: "primary", method: "POST", path: "/api/work", body: { action: "approve", id: t.id } }] });
     for (const t of w.review ?? [])
       items.push({ id: `work:${t.id}`, kind: t.source === "levelup" ? "levelup" : "work", kindLabel: t.source === "levelup" ? "LevelUp hand-off" : "Work task", title: t.title, detail: `${t.who} finished: review the result${t.source === "levelup" ? " (accept or send back in LevelUp, or here)" : ""}.`, state: "waiting", machine: machineOf(t.who), engine: engineOf(t.who), area: t.area, href: "/work", actions: [{ label: "Accept", style: "primary", method: "POST", path: "/api/work", body: { action: "update", id: t.id, status: "done" } }, workDismiss(t.id)] });
     for (const t of w.doing ?? []) items.push({ id: `work:${t.id}`, kind: t.source === "levelup" ? "levelup" : "work", kindLabel: t.source === "levelup" ? "LevelUp hand-off" : "Work task", title: t.title, detail: t.repo && t.repo !== "levelup" ? t.repo : undefined, state: "running", machine: machineOf(t.who), engine: engineOf(t.who), area: t.area, href: "/work" });
@@ -519,7 +521,7 @@ export async function buildBoard(): Promise<Board> {
   const now = Date.now();
   return snoozedBoard({
     at: now,
-    items: unique.map((i) => withDue(i, now)),
+    items: unique.map((i) => withNeed(withDue(i, now), now)),
     counts: { waiting: 0, snoozed: 0, pending: 0, running: 0, done: 0, failed: 0 }, // counted there
     machines: (snap.machines ?? []).map((m: Any) => ({ host: m.host, label: m.label, online: m.online, noSync: m.oneDriveNotSyncing === true || undefined, master: m.master, cpu: m.load?.cpu, mem: m.load?.commitUsed ?? m.load?.memUsed, version: m.version })),
     yours,
@@ -534,6 +536,9 @@ function withDue(i: BoardItem, now: number): BoardItem {
   const d = dueOn(asks, now, !i.pilot);
   return d.due ? { ...i, ...d, ends: Math.min(i.ends ?? d.due, d.due) } : i;
 }
+
+/** Rule 380: said here once, for every list of what waits. */
+const withNeed = (i: BoardItem, now: number): BoardItem => (i.state !== "waiting" ? i : { ...i, holds: holdsUp(i, now) || undefined });
 
 /** Rule 241: a reply that went into a session's open window, with what the session answered (or that it is still at it). */
 export async function settledReplies<J extends HandedJob>(jobs: J[]): Promise<J[]> {
