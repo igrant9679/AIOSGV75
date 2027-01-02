@@ -3,6 +3,7 @@ import { morningCarries, badStatus, isMorningBrief, standing, waitForBrief, week
 import { markedText, type PointMarks } from "./briefPointRules";
 import { runWaits } from "./scheduleRules";
 import { newBetween } from "./whatsNew";
+import { byNeed } from "./snoozeRules";
 
 /**
  * Rule 238: what the morning message and the brief at its top are made from (lib/morningRules.ts has the words). Runs on
@@ -31,7 +32,7 @@ export async function morningNow(since: number, snapIn?: Any): Promise<{ facts: 
     facts: {
       now,
       since,
-      waiting: board.items.filter((i) => i.state === "waiting").sort((a, b) => (b.at ?? 0) - (a.at ?? 0)),
+      waiting: board.items.filter((i) => i.state === "waiting").sort(byNeed), // six of them are named: first what holds something up (rule 380)
       snoozed: board.items.filter((i) => i.state === "snoozed" && i.snooze?.was === "waiting"),
       worked: workedOn(rows, events, since),
       pilots: pilotLines([...new Map(board.items.flatMap((i) => (i.pilot ? [[i.pilot.id, i.pilot] as const] : []))).values()], now),
