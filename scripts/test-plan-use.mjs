@@ -68,6 +68,28 @@ await t("the line of a run, in every shape seen: shares, several limits, an olde
   assert.deepEqual(P.readRateEvent(event(null, { utilization: 0.5, rateLimitType: "five_hour" }), now).map((w) => [w.label, w.used]), [["5h window", 50]]);
   for (const e of [null, {}, { type: "result" }, event(null), event({ seven_day: {} }), event({ "../x": { utilization: 0.5 } }), { type: "rate_limit_event" }]) assert.deepEqual(P.readRateEvent(e, now), []);
 });
+await t("rule 378: what the same line says about extra usage", () => {
+  const says = (more) => P.readExtra(event(null, more), now)?.says;
+  assert.equal(says({ overageStatus: "rejected", overageDisabledReason: "org_level_disabled" }), "off");
+  assert.equal(says({ overageStatus: "rejected" }), "off");
+  assert.equal(says({ overageStatus: "rejected", overageDisabledReason: "out_of_credits" }), "empty");
+  assert.equal(says({ overageStatus: "rejected", overageDisabledReason: "org_level_disabled_until" }), "empty", "a spending cap was reached");
+  for (const why of ["overage_not_provisioned", "seat_tier_level_disabled", "member_zero_credit_limit", "a later version's word"]) assert.equal(says({ overageStatus: "rejected", overageDisabledReason: why }), "off");
+  for (const why of ["unknown", "fetch_error"]) assert.equal(says({ overageStatus: "rejected", overageDisabledReason: why }), undefined, "it couldn't find out: nothing is claimed");
+  assert.equal(P.readExtra(event(null, { isUsingOverage: true, resetsAt: sec(now + H) }), now).until, sec(now + H) * 1000);
+  assert.equal(says({ overageStatus: "allowed" }), "on");
+  assert.equal(says({ overageStatus: "allowed_warning" }), "on");
+  assert.equal(says({ overageStatus: "allowed", isUsingOverage: true }), "using");
+  assert.equal(says({}), undefined, "an older version doesn't say");
+  for (const e of [null, {}, { type: "result" }, { type: "rate_limit_event" }, { type: "rate_limit_event", rate_limit_info: "x" }]) assert.equal(P.readExtra(e, now), null);
+  for (const x of [null, "off", { says: "maybe", at: 1 }, { says: "on" }]) assert.equal(P.cleanExtra(x), undefined);
+  assert.deepEqual(P.cleanExtra({ says: "on", at: 5, more: "x" }), { says: "on", at: 5 });
+  for (const x of ["off", "on", "using", "empty"]) assert.match(P.extraWords({ says: x, at: 1 }), /\.$/);
+  // the switch in the login's own profile, known before anything ran here
+  assert.deepEqual(P.switchOf({ hasExtraUsageEnabled: true, profileFetchedAt: 7 }), { says: "on", at: 7, switch: true });
+  assert.deepEqual(P.cleanExtra(P.switchOf({ hasExtraUsageEnabled: false, profileFetchedAt: 7 })), { says: "off", at: 7, switch: true });
+  for (const x of [undefined, null, {}, { hasExtraUsageEnabled: null, profileFetchedAt: 7 }, { hasExtraUsageEnabled: true }]) assert.equal(P.switchOf(x), undefined);
+});
 await t("readings put together: the newest of each limit, without those that have started again", () => {
   const w = (label, used, at, resetsAt) => ({ label, used, at, ...(resetsAt ? { resetsAt } : {}) });
   assert.deepEqual(P.mergeWindows([[w("weekly", 40, now - H, now + H), w("5h window", 90, now - 6 * H, now - H)], undefined, [w("weekly", 44, now, now + H)]], now), [w("weekly", 44, now, now + H)]);
@@ -95,6 +117,24 @@ await t("a small call: the answer as before, and the plan's figure kept on the w
   await new Promise((x) => setTimeout(x, 150));
   assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).accounts.abc123.map((w) => [w.label, w.used]), [["weekly", 31]]);
   assert.doesNotMatch(fs.readFileSync(file, "utf8"), /@/);
+});
+await t("rule 378: extra usage is kept beside the figures, and neither loses the other", async () => {
+  await U.noteRate(event(null, { overageStatus: "allowed", isUsingOverage: true }));
+  assert.equal((await U.planExtra("abc123")).says, "using", "also from a line without a figure");
+  assert.equal((await U.planWindows("abc123"))[0].used, 31);
+  await U.noteRate(event({ seven_day: { utilization: 0.31, resetsAt: sec(now + 90 * H) } }));
+  assert.equal((await U.planExtra("abc123")).says, "using", "a line that doesn't say changes nothing");
+  await U.noteRate(event(null, { overageStatus: "allowed", isUsingOverage: false }));
+  assert.equal((await U.planExtra("abc123")).says, "using", "nor does the next small call, which wasn't charged");
+  await U.noteRate(event(null, { overageStatus: "rejected", overageDisabledReason: "org_level_disabled" }));
+  assert.equal((await U.planExtra("abc123")).says, "off");
+  assert.equal(await U.planExtra("other"), undefined);
+  assert.equal(await U.planExtra(undefined), undefined);
+  W.subs = [{ tool: "claude", account: "abc123", label: "Claude", accountLabel: "Nina's login", tokens5h: 0, tokens7d: 0, status: "ok", note: "", extra: { says: "off", at: now - H } }];
+  W.remote = [{ host: "PC2", label: "Office PC", subscriptions: [{ ...W.subs[0], extra: { says: "using", at: now } }] }, { host: "PC3", label: "Shed PC", subscriptions: [{ ...W.subs[0], account: "zzz", extra: { says: "using", at: now - 9 * H } }] }];
+  assert.deepEqual(await U.chargedNow(), [{ account: "claude:abc123", label: "Nina's login", at: now }], "the newest of the login's machines counts; nine hours ago is over");
+  W.subs = [];
+  W.remote = [];
 });
 await t("an error stays an error, and plain words are still read", async () => {
   say({ type: "result", is_error: true, result: "Claude usage limit reached.", session_id: "s2" });
