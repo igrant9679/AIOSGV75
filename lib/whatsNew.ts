@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 383, day: "2027-01-02", title: "Your phone's morning brief says what comes first", say: "On a day without a written brief, a weekend for instance, the morning brief on your phone now names what to do first, up to three lines, instead of only counting. Then come your other networks and what today holds.", href: "/inbox" },
   { rule: 382, day: "2027-01-02", title: "See what waits in your other networks", say: "Your Inbox and the Hub now say how much waits on you in another network you manage, how much of it holds something up, and of which kinds. Press the line to open the Inbox there. What the things are about stays in that network.", href: "/inbox" },
   { rule: 381, day: "2027-01-02", title: "Ask what you should do first", say: "Ask the Hub “What should I do first?” or “What is waiting on me?”, also on Telegram or through Claude. The answer now comes from your Inbox, in its order: what holds something up first, then the rest in short.", href: "/" },
   { rule: 380, day: "2027-01-02", title: "What holds something up stands first", say: "The Inbox was newest first. Now it starts with what something waits for: a session's question, a sign-in that ran out, a bill due tomorrow. Under The rest stands what nothing waits for. The Hub, the Board and One at a time begin the same way.", href: "/inbox" },
