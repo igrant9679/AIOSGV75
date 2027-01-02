@@ -75,7 +75,7 @@ const SECTIONS = [
   },
   {
     title: "What a payment was for (2 Jan)",
-    intro: "Subscriptions & spend named the company and the sum. Of several payments to one company you couldn't tell whether they were wanted without opening each email (rule 379). Built and tested on 2 January, not released yet.",
+    intro: "Subscriptions & spend named the company and the sum. Of several payments to one company you couldn't tell whether they were wanted without opening each email (rule 379). Built, tested and put live by Autopilot on 2 January (dd00986f).",
     items: [
       { name: "Each company says what you paid for", date: "2 Jan", what: "Press a month under By month: under a company's name stands what its payments were for, as the receipts name it (a plan, an item), the most frequent first. Recent payments say it too, and so does the line under Worth a look that adds up many small payments. A receipt that names nothing adds nothing: nothing is guessed from the sender." },
       { name: "Older receipts are read once more", date: "2 Jan", what: "Payments that were noted before are found again in your mailboxes, in whatever folder they lie by now, and read once for it, by themselves, a part a minute. Their amounts stay as they are, nothing is moved, and no payment is counted twice. The page says how many still wait." },
