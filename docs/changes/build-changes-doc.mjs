@@ -65,6 +65,8 @@ const SECTIONS = [
     items: [
       { name: "What stands further down is found", date: "2 Jan", what: "Each new email now comes with its whole text, and the sorter reads as much of it as in Gmail. In a trial with made-up emails the old way missed a decision to make, a contract to sign and a failed backup; the new way found all three, and left the two harmless ones alone." },
       { name: "A second look at the last week", date: "2 Jan", what: "Once per mailbox, unread emails of the last seven days are read again and listed if somebody asks something, something is due or something failed. Nothing is moved, and emails over a day old don't ring." },
+      { name: "Repaired: a question that was none", date: "2 Jan", what: "An Autopilot report that only mentioned that a sign-in had run out put that sentence on your list, as if it asked you something. What a session needs from you stands in its own list; the rest of its report is news." },
+      { name: "Repaired: a model called missing before it was asked for", date: "2 Jan", what: "Under Settings → Hermes the model chosen for the Hub read \"not offered there\" while the page was still asking. It now waits for the answer, and says why another model answers: the chosen one isn't in the plan of the Hermes that answers just now." },
       { name: "Join the call", date: "2 Jan", what: "The link to a Zoom, Teams, Google Meet, Webex, Whereby or GoTo call is now found anywhere in a calendar entry, also where Microsoft has wrapped it, and the meeting and its brief have a button that opens it. Only links to those services are accepted." },
     ],
   },
