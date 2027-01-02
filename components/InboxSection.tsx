@@ -5,7 +5,7 @@ import Link from "next/link";
 import CardLink from "./hub/CardLink";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ACCENTS } from "@/lib/accents";
-import { askByAsk, isBlocked, isSparing, isStuck, type PilotView } from "@/lib/autopilotViewRules";
+import { askByAsk, isBlocked, isSparing, isStuck, putRuns, type PilotView } from "@/lib/autopilotViewRules";
 import { SOON_MS } from "@/lib/deadlineRules";
 import type { BoardItem } from "@/lib/board";
 import { askedIn, roundIn, type Brief } from "@/lib/inboxRules";
@@ -37,6 +37,7 @@ import { SnoozeButton, SnoozedList, type SnoozeMsg } from "./hub/SnoozeButton";
 import { AskedCard, Waiting } from "./hub/WaitingCard";
 import { useMe } from "./hub/PeoplePanel";
 import { useSettled } from "./hub/promptsOnPage";
+import { useParts } from "./hub/useParts";
 import { parseRef } from "@/lib/draftRules";
 import { alertsElsewhere, deviceBypassed, deviceSays, deviceState, isPhoneLabel, type AlertsTo } from "@/lib/alertRouteRules";
 import { deviceLabel, deviceTouch, takeInboxAlertsAway } from "./deviceSelf";
@@ -512,7 +513,10 @@ function PartHead({ first }: { first: boolean }) {
 }
 
 export default function InboxSection() {
-  const [view, setView] = useState<View | null>(null);
+  const [got, setGot] = useState<View | null>(null);
+  // rule 386: a card names its Autopilot run, and the runs stand once in the answer
+  const view = useMemo(() => got && { ...got, waiting: putRuns(got.waiting, got.pilots), snoozed: got.snoozed && putRuns(got.snoozed, got.pilots), failed: putRuns(got.failed, got.pilots) }, [got]);
+  const look = useParts<View>("/api/inbox", "the Inbox");
   const me = useMe();
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<SnoozeMsg | null>(null);
@@ -612,18 +616,11 @@ export default function InboxSection() {
   const [gone, setGone] = useState<string[]>([]);
 
   const load = useCallback(async (fresh = false) => {
-    try {
-      const r = await fetch(fresh ? "/api/inbox?fresh=1" : "/api/inbox");
-      const j = (await r.json()) as View;
-      if (j.error) setErr(j.error);
-      else {
-        setView(j);
-        setErr(null);
-      }
-    } catch (e) {
-      setErr((e as Error).message);
-    }
-  }, []);
+    const j = await look(fresh ? "?fresh=1" : "");
+    if (j.error) return setErr(j.error);
+    setGot(j);
+    setErr(null);
+  }, [look]);
   useEffect(() => {
     let on = true;
     const tick = async () => {
@@ -646,9 +643,9 @@ export default function InboxSection() {
   // an older list was shown first: look again as soon as the new one can be there
   useEffect(() => {
     if (!view?.checking) return;
-    const t = setTimeout(() => void load(), 3_000);
-    return () => clearTimeout(t);
-  }, [view, load]);
+    const t = setInterval(() => void load(), 3_000);
+    return () => clearInterval(t);
+  }, [view?.checking, load]);
 
   // rule 259: what the notifications of this Inbox said is on the page now, so they leave this device
   const listAt = view && !view.checking ? view.at : 0;

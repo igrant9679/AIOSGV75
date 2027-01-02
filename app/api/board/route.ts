@@ -1,6 +1,7 @@
 import { boardFor, dismissItems } from "@/lib/board";
 import { currentBoard, dropBoard, freshBoard, rebuildBoard } from "@/lib/boardCache";
 import { actorOf } from "@/lib/people";
+import { answerParts } from "@/lib/answerParts";
 import { foldBoard } from "@/lib/inboxRules";
 import { doneToday } from "@/lib/gotDone";
 import { waitsElsewhere } from "@/lib/netWaits";
@@ -17,6 +18,7 @@ export const dynamic = "force-dynamic";
  * GET ?done=1    → { groups[] {id, key?, title, machine, on, lines[] {at, text, steps?, n?}}, other[], upkeep[], total }  what sessions got done in the last
  *                  24 hours in their own words, a block for each, also of runs that ended (rule 345)
  * GET ?fresh=1   → waits for a board built after this call (the Board page, right after an action)
+ * GET ?have=<tags>  the pages' own way (rules 286, 386): only the parts that changed since what the page has, and no Autopilot run on an item (they don't show it)
  * Each item carries its own action buttons (calls to the API its page already uses).
  * POST { action: "dismiss", ids[] }   take failed items off the board on every machine (nothing else changes)
  * POST { action: "dismiss-failed" }   every failed item on the board now
@@ -31,7 +33,8 @@ export async function GET(req: Request) {
     if (q.get("done") === "1") return Response.json(await doneToday(b.items, role));
     if (q.get("count") === "1") return Response.json({ waiting: b.counts.waiting, running: b.counts.running });
     const elsewhere = role === "owner" ? await waitsElsewhere().catch(() => []) : [];
-    return Response.json({ ...foldBoard(b), ...(elsewhere.length ? { elsewhere } : {}) });
+    const all = { ...foldBoard(b), ...(elsewhere.length ? { elsewhere } : {}) };
+    return answerParts(req, q.get("have") === null ? all : { ...all, items: all.items.map((i) => (i.pilot ? { ...i, pilot: undefined } : i)) });
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
   }

@@ -42,6 +42,8 @@ export interface PilotView {
   /** rule 308: what it built, to be tried: how many are open, worked, didn't, need a person; the address the tester opens (or those the session names) */
   tests?: { open: number; worked: number; failed: number; person: number; app?: { url: string; live?: true; login?: true; /** its work isn't at that address before the run stops */ after?: true }; sites?: string[]; trying?: number };
   log: { at: number; text: string }[];
+  /** rule 386: on a page `did`, `log` and the steps of `sofar` are left out; so many lines they make, so much it got done, and the newest line's time */
+  story?: { lines: number; done: number; at: number };
   /** rule 297: its machine doesn't answer now; all of this is what it said then */
   quiet?: number;
   /** rule 297: what the owner told the run itself (stop, go on, let it rest) and its machine hasn't got yet */
@@ -253,7 +255,7 @@ export function pilotBrief(p: PilotView, now: number): { how: string; text: stri
 }
 
 /** How much it got done: a turn counts for what it committed, the one that runs as well as those that ended. */
-export const pilotDone = (p: Pick<PilotView, "did" | "sofar">): number => p.did.reduce((n, d) => n + (d.made ?? (d.steps?.length || 1)), p.sofar?.steps.length ?? 0);
+export const pilotDone = (p: Pick<PilotView, "did" | "sofar" | "story">): number => p.story?.done ?? p.did.reduce((n, d) => n + (d.made ?? (d.steps?.length || 1)), p.sofar?.steps.length ?? 0);
 
 /**
  * What it got done, newest first: the commits of the turn that runs, then one line a turn with what it committed (`steps`);
@@ -265,6 +267,31 @@ export function pilotStory(p: Pick<PilotView, "did" | "log" | "rest" | "sofar">)
   if (!pilotDone(p) && log.length < 2) return [];
   // a turn that made one commit said the same in its own line
   return [...news.map((x) => ({ at: x.at, text: x.text, done: true })), ...p.did.map((d) => ({ at: d.at, text: d.text, done: true, ...((d.steps?.length ?? 0) > 1 ? { steps: d.steps, ...(d.made ? { made: d.made } : {}) } : {}) })), ...log.map((l) => ({ at: l.at, text: l.text, done: false }))].sort((a, b) => b.at - a.at);
+}
+
+/**
+ * Rule 386: a run as a list of a page carries it: without the lines of what it got done, which stand folded there and are most of its weight
+ * (17 turns with their commits: 11 of 16 KB). Opened, they are asked for: GET /api/autopilot?story=<id>&host=.
+ */
+export function lightRun(p: PilotView): PilotView {
+  if (p.story) return p;
+  const lines = pilotStory(p);
+  return { ...p, did: [], log: [], ...(p.sofar ? { sofar: { ...p.sofar, steps: [] } } : {}), story: { lines: lines.length, done: pilotDone(p), at: lines[0]?.at ?? 0 } };
+}
+/** Is this the run asked for, with at least what the page counts already? (The list a page shows may be a minute old.) */
+export const tellsStory = (p: PilotView | undefined, id: string, host?: string | null, at = 0): boolean =>
+  !!p && p.id === id && (!host || p.host === host) && (pilotStory(p)[0]?.at ?? 0) >= at;
+/** Rule 386: a card of a run names it, and the run stands once in the answer. One that isn't among `pilots` stays with its card, light as well. */
+export function nameRuns<T extends { pilot?: PilotView }>(items: T[], pilots: PilotView[]): T[] {
+  return items.map((i) => (!i.pilot ? i : { ...i, pilot: pilots.some((p) => p.id === i.pilot!.id && p.host === i.pilot!.host) ? ({ id: i.pilot.id, host: i.pilot.host } as PilotView) : lightRun(i.pilot) }));
+}
+/** The page's side: each card has its run again. An older machine sends them whole. */
+export function putRuns<T extends { pilot?: PilotView }>(items: T[], pilots: PilotView[] | undefined): T[] {
+  return items.map((i) => {
+    if (!i.pilot || i.pilot.state) return i;
+    const run = pilots?.find((p) => p.id === i.pilot!.id && p.host === i.pilot!.host);
+    return { ...i, pilot: run };
+  });
 }
 
 const str = (v: unknown, n: number): string => (typeof v === "string" ? v.slice(0, n) : "");

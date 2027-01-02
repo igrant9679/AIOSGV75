@@ -163,7 +163,7 @@ export function foldBoard<B extends { items: InboxItem[]; counts: Record<InboxIt
   return { ...b, items: [...b.items.filter((i) => i.state !== "done"), ...f.items], counts: { ...b.counts, done: f.items.length }, folded: { updates, lines: f.items.filter((i) => i.kindLabel === "Update").length, looks: f.looks } };
 }
 
-const BRIEF_HOURS = 16;
+export const BRIEF_HOURS = 16;
 const BRIEF_SESSIONS = 6;
 /** housekeeping: it matters when it fails, not when it works */
 const UPKEEP = new Set(["Update", "Check", "Setup change"]);

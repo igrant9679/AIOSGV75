@@ -6,6 +6,7 @@ import CardLink from "./hub/CardLink";
 import { DueBy } from "./hub/DueBy";
 import type { Board, BoardAction, BoardItem, BoardState } from "@/lib/board";
 import { TrackRequest } from "./hub/RequestTrail";
+import { useParts } from "./hub/useParts";
 import { ACCENTS } from "@/lib/accents";
 import { glyphOf } from "@/lib/glyphRules";
 import FewFirst from "./ui/FewFirst";
@@ -50,9 +51,10 @@ export default function CitySection() {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
 
+  const look = useParts<Board & { error?: string }>("/api/board", "the Board");
   const load = useCallback((fresh?: boolean) => {
-    fetch(fresh === true ? "/api/board?fresh=1" : "/api/board").then((r) => r.json()).then((b) => (b.items ? setBoard(b) : setMsg({ text: b.error ?? "Couldn't load the board", bad: true }))).catch((e: Error) => setMsg({ text: e.message, bad: true }));
-  }, []);
+    void look(fresh === true ? "?fresh=1" : "").then((b) => (b.items ? setBoard(b) : setMsg({ text: b.error ?? "Couldn't load the board", bad: true })));
+  }, [look]);
   useEffect(() => {
     try {
       const v = localStorage.getItem("mc-city-view");
@@ -61,9 +63,14 @@ export default function CitySection() {
     } catch {
       /* default */
     }
-    load();
-    const t = setInterval(load, 6000);
-    return () => clearInterval(t);
+    const again = () => void (document.visibilityState === "visible" && load());
+    again();
+    const t = setInterval(again, 6000);
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", again);
+    };
   }, [load]);
   const pickView = (v: "office" | "board") => {
     setView(v);

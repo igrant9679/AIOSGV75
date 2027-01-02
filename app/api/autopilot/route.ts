@@ -1,6 +1,8 @@
 import os from "os";
-import { dropBoard } from "@/lib/boardCache";
+import { currentBoard, dropBoard } from "@/lib/boardCache";
 import { actorOf } from "@/lib/people";
+import { answerParts } from "@/lib/answerParts";
+import { lightRun, tellsStory } from "@/lib/autopilotViewRules";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 240;
@@ -10,6 +12,8 @@ export const maxDuration = 240;
  *
  * GET ?plan=<session key>                               → { plan: { used, words, resetsAt?, at } | null }  how much of the plan it works on is used (rule 278)
  * GET [?key=<session key>]                              → { runs[] }  every machine's runs that are on, and those that ended in the last day (lib/autopilotViewRules.ts PilotView)
+ *     &have=<tags>                                      the page's own way (rules 286, 386): nothing when nothing changed, and the runs without the lines of what they got done
+ * GET ?story=<run id>[&host=][&at=<ms>]                 → { run | null }  one run whole, for whoever opens what it got done (rule 386); at: the newest line they know of
  * POST { action: "start", key, live?, keep?, say?, answers? }  keep this session going until the owner stops it. live: it may also put each step live; keep: the percent of the plan it leaves the owner (0-90, rule 278); say: the owner's first words (an answer to what it asked); answers: when that was asked, so an answer that comes too late isn't sent
  * POST { action: "stop", host, id, now? }               the turn at work finishes; now: that is stopped too
  * POST { action: "go", host, id }                       go on now (it rests, or it found nothing more to do); one that spares the plan uses the rest of it, until the plan resets
@@ -43,9 +47,19 @@ export async function GET(req: Request) {
       return Response.json({ error: (e as Error).message }, { status: (e as { status?: number }).status ?? 502 });
     }
   }
+  const story = q.get("story");
+  if (story !== null) {
+    if (!RUN_RE.test(story)) return Response.json({ error: "bad run" }, { status: 400 });
+    const host = q.get("host");
+    const at = Number(q.get("at")) || 0;
+    // the list the page shows has it already; the machines are asked only for one that has left it, or went on since
+    const run = (await currentBoard()).board.items.find((i) => tellsStory(i.pilot, story, host, at))?.pilot ?? (await (await import("@/lib/autopilotFleet")).pilotsFleet()).find((r) => tellsStory(r, story, host));
+    return Response.json({ run: run ?? null });
+  }
   const key = q.get("key");
-  const runs = await (await import("@/lib/autopilotFleet")).pilotsFleet();
-  return Response.json({ runs: key ? runs.filter((r) => r.key === key) : runs });
+  const all = await (await import("@/lib/autopilotFleet")).pilotsFleet();
+  const runs = key ? all.filter((r) => r.key === key) : all;
+  return answerParts(req, { runs: q.get("have") === null ? runs : runs.map(lightRun) });
 }
 
 export async function POST(req: Request) {

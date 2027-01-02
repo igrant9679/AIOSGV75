@@ -76,4 +76,60 @@ assert.ok(!("text" in small) && !("html" in small) && small.link === "l");
 assert.equal(run.text, "words", "the register itself keeps everything");
 for (const keep of [{ ...run, state: "drafted" }, { ...run, state: "approved" }, { ...run, state: "posting" }, { ...run, kind: "question" }]) assert.equal(runForPage(keep), keep);
 assert.equal(runForPage({ ...run, commits: commits.slice(0, 3) }).moreCommits, undefined);
+
+// ─── rule 386: an Autopilot run stands once in a page's answer, and without the lines of what it got done ───
+const V = await import("../lib/autopilotViewRules.ts");
+const T0 = 1_800_000_000_000;
+const turns = Array.from({ length: 17 }, (_, i) => ({ turn: i + 1, at: T0 + i * 60_000, text: `The cart is faster now, step ${i + 1}.`, steps: [`Cart ${i + 1}: fewer looks`, `Cart ${i + 1}: its test`], made: 2 }));
+const pilot = (more = {}) => ({ id: "ap-abcd12", host: "PC1", label: "Kitchen PC", key: "claude:aaaaaaaa", tool: "claude", folder: "C:\\shop", title: "Shop", goal: "", until: { live: false }, state: "running", turns: 18, maxTurns: 30, maxHours: 4, startedAt: T0, did: turns, forMe: [{ id: "f-abcd1", text: "Which price?", at: T0 }], tests: undefined, sofar: { said: { at: T0 + 9e6, text: "The till is next." }, steps: [{ at: T0 + 9e6, text: "Till: one price" }] }, log: [{ at: T0, text: "Started: x." }], ...more });
+const whole = pilot();
+const light = V.lightRun(whole);
+assert.deepEqual([light.did, light.log, light.sofar], [[], [], { said: { at: T0 + 9e6, text: "The till is next." }, steps: [] }], "the words it wrote last stay, they stand on the card");
+assert.deepEqual(light.story, { lines: V.pilotStory(whole).length, done: 35, at: T0 + 9e6 });
+assert.equal(V.pilotDone(light), V.pilotDone(whole), "the card says the same number");
+assert.deepEqual(light.forMe, whole.forMe);
+assert.equal(V.lightRun(light), light);
+assert.deepEqual(V.lightRun(pilot({ did: [], log: [], sofar: undefined })).story, { lines: 0, done: 0, at: 0 });
+assert.equal("sofar" in V.lightRun(pilot({ did: [], sofar: undefined })) && V.lightRun(pilot({ did: [], sofar: undefined })).sofar !== undefined, false);
+
+// the cards name it; on the page each has it again
+const over = pilot({ id: "ap-over34", state: "done", host: "PC2" });
+const cards = [{ id: "a", pilot: whole }, { id: "b" }, { id: "c", pilot: over }];
+const named = V.nameRuns(cards, [whole]);
+assert.deepEqual(named[0].pilot, { id: "ap-abcd12", host: "PC1" });
+assert.equal(named[1], cards[1], "what has no run is left as it is");
+assert.equal(named[2].pilot.story.done, 35, "one that isn't among the runs (it is over) stays with its card, light as well");
+assert.equal(cards[0].pilot, whole, "the Board's own list isn't changed");
+const back = V.putRuns(named, [light]);
+assert.equal(back[0].pilot, light);
+assert.equal(back[2], named[2]);
+assert.deepEqual(V.nameRuns([{ id: "a", pilot: whole }], [pilot({ host: "PC2" })])[0].pilot.story.done, 35, "the same id on another machine is another run");
+// an older machine sends the cards with their runs, and no names
+assert.deepEqual(V.putRuns(cards, [whole]), cards);
+assert.deepEqual(V.putRuns(cards, undefined), cards);
+
+// over the wire: a turn more makes the runs travel, not the cards; whoever sends no `have` gets everything as before
+const answer = (have, r) => answerParts(new Request(have === null ? "http://x/api/inbox" : `http://x${withHave("/api/inbox", haveOf(have))}`), have === null ? { waiting: [{ id: "a", pilot: r }], pilots: [r] } : { waiting: V.nameRuns([{ id: "a", pilot: r }], [r]), pilots: [V.lightRun(r)] }).text();
+assert.deepEqual(JSON.parse(await answer(null, whole)), JSON.parse(JSON.stringify({ waiting: [{ id: "a", pilot: whole }], pilots: [whole] })));
+let page = mergeParts(null, JSON.parse(await answer({}, whole)));
+const later = pilot({ turns: 19, did: [...turns, { turn: 18, at: T0 + 99e5, text: "The till has one price.", made: 1 }] });
+const news = JSON.parse(await answer(page, later));
+assert.deepEqual(Object.keys(news).sort(), ["_parts", "pilots"]);
+page = mergeParts(page, news);
+assert.deepEqual([V.putRuns(page.waiting, page.pilots)[0].pilot.turns, page.pilots[0].story.at], [19, T0 + 99e5]);
+assert.ok((await answer({}, whole)).length * 4 < (await answer(null, whole)).length, "the first look is a fraction of it too");
+
+// opened: the run must know at least what the page counts already
+assert.equal(V.tellsStory(whole, "ap-abcd12", "PC1", light.story.at), true);
+assert.equal(V.tellsStory(whole, "ap-abcd12", "PC1", T0 + 99e5), false, "the list is a minute old: its machine is asked");
+assert.equal(V.tellsStory(later, "ap-abcd12", null, T0 + 99e5), true);
+assert.deepEqual([V.tellsStory(whole, "ap-abcd12", "PC2"), V.tellsStory(whole, "ap-other1", "PC1"), V.tellsStory(undefined, "ap-abcd12")], [false, false, false]);
+
+// by the minute the brief is the same text: `since` is all that moved
+const { briefFrom, BRIEF_HOURS } = await import("../lib/inboxRules.ts");
+const since = (now) => Math.floor(now / 60_000) * 60_000 - BRIEF_HOURS * 3600e3;
+const list = { items: [{ id: "x", state: "done", kindLabel: "Session", title: "The barn", machine: "Kitchen PC", at: T0 - 3600e3 }], machines: [] };
+assert.deepEqual(briefFrom(list, T0 + 10_000, since(T0 + 10_000)), briefFrom(list, T0 + 20_000, since(T0 + 20_000)));
+assert.equal(briefFrom(list, T0 + 10_000, since(T0 + 10_000)).finished.length, 1);
+
 console.log("answer-parts: ok");

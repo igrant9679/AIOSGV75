@@ -15,6 +15,7 @@ import { Btn, Card, post } from "../InboxParts";
 import Glyph from "../ui/Glyph";
 import CardLink from "./CardLink";
 import { ago } from "./common";
+import { useParts } from "./useParts";
 import { DueBy } from "./DueBy";
 import { HowFar, HowMuch, KEEP_FIRST, StaysYours } from "./KeepGoing";
 import { SnoozeButton, type SnoozeMsg } from "./SnoozeButton";
@@ -22,6 +23,7 @@ import { ToTry } from "./ToTry";
 import WriteBox, { CameBack } from "@/components/ui/WriteBox";
 import { useWords } from "@/components/ui/useWords";
 import { forgetWords } from "@/lib/keptWords";
+import { readAnswer } from "@/lib/apiAnswer";
 
 /**
  * Rule 276: a session that goes on until its owner stops it, where the owner sees it: a card in the Inbox for what it keeps
@@ -381,12 +383,32 @@ function Said({ p }: { p: PilotView }) {
 
 /** Rules 279, 292: what it got done: the commits of the turn that runs, one line a turn before it, and what else happened. */
 function Story({ p }: { p: PilotView }) {
-  const lines = pilotStory(p);
-  if (!lines.length) return null;
+  const [open, setOpen] = useState(false);
+  const [whole, setWhole] = useState<PilotView | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  // rule 386: the list says how much there is; the lines come when they are opened, and again when there are more
+  const newest = p.story?.at ?? 0;
+  const size = p.story && `${p.host}|${p.id}|${p.story.lines}|${p.story.done}|${newest}`;
+  useEffect(() => {
+    if (!open || !size) return;
+    let on = true;
+    void readAnswer(fetch(`/api/autopilot?story=${encodeURIComponent(p.id)}&host=${encodeURIComponent(p.host)}&at=${newest}`), "what a session got done").then((j) => {
+      if (!on) return;
+      if (j.run) setWhole(j.run as PilotView);
+      setErr(j.run ? null : typeof j.error === "string" ? j.error : "Its machine doesn't have it any more.");
+    });
+    return () => {
+      on = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, size]);
+  const lines = !p.story ? pilotStory(p) : whole?.id === p.id ? pilotStory(whole) : [];
+  if (!(p.story?.lines ?? lines.length)) return null;
   const n = pilotDone(p);
   return (
-    <details className="mt-1">
+    <details className="mt-1" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="min-h-[32px] cursor-pointer py-1.5 text-[12px] text-ink-dim">{n ? `What it got done (${n})` : "What it did"}</summary>
+      {open && !lines.length && <p role="status" className="pb-1 text-[12px] text-ink-faint">{err ?? "Looking…"}</p>}
       <ul className="flex flex-col gap-1 pb-1">
         {lines.map((l, i) => (
           <li key={i} className={`break-words text-[12px] leading-snug ${l.done ? "text-ink" : "text-ink-faint"}`}>
@@ -591,14 +613,15 @@ export function PilotBar({ sessionKey, onChanged, beside }: { sessionKey: string
   const [say, setSay, cameBack] = useWords(`pilot-start:${sessionKey}`);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<SnoozeMsg | null>(null);
+  const look = useParts<{ runs?: PilotView[] }>(`/api/autopilot?key=${encodeURIComponent(sessionKey)}`, "Autopilot");
   const load = useCallback(async () => {
-    const r = (await fetch(`/api/autopilot?key=${encodeURIComponent(sessionKey)}`).then((x) => x.json()).catch(() => null)) as { runs?: PilotView[] } | null;
-    if (!r?.runs) return;
+    const r = await look();
+    if (!r.runs) return;
     const run = r.runs.find(isOn) ?? null;
     setP(run);
     // settled as the page opens: the list doesn't close under a finger because one of its questions was answered
     if (run) setFolded((f) => f ?? (page && asksFolded(run)));
-  }, [sessionKey, page]);
+  }, [look, page]);
   useEffect(() => {
     setP(undefined);
     setForm(false);

@@ -1,8 +1,9 @@
 import { boardFor } from "@/lib/board";
 import { currentBoard, freshBoard } from "@/lib/boardCache";
 import { INBOX_SHOW_MS } from "@/lib/boardCacheRules";
-import { ALERT_DRAFTS, ALERT_GATHERS, ALERT_WAITS, alertsDraftsSay, alertsGatherSay, alertsWaitSay, briefFrom, cleanAlertsDrafts, cleanAlertsGather, cleanAlertsWait, foldFinished } from "@/lib/inboxRules";
-import { isOn, type PilotView } from "@/lib/autopilotViewRules";
+import { ALERT_DRAFTS, ALERT_GATHERS, ALERT_WAITS, alertsDraftsSay, alertsGatherSay, alertsWaitSay, BRIEF_HOURS, briefFrom, cleanAlertsDrafts, cleanAlertsGather, cleanAlertsWait, foldFinished } from "@/lib/inboxRules";
+import { answerParts } from "@/lib/answerParts";
+import { isOn, lightRun, nameRuns, type PilotView } from "@/lib/autopilotViewRules";
 import { doneLines } from "@/lib/gotDone";
 import { actorOf } from "@/lib/people";
 import { byNeed, byNewest, untilSay } from "@/lib/snoozeRules";
@@ -22,6 +23,8 @@ export const dynamic = "force-dynamic";
  *                      `fresh=1` waits for a list made after this call (right after an action).
  *                      `alerts` { to: "both"|"phone"|"telegram"|"hermes", phones, hermes (the machine whose Hermes the phone app is paired with), viaHome (rule 221: the owner's own network passes this one's alerts on), say, retire[] (what is left before Telegram can go) } is the owner's only (rules 197, 206).
  *                      `elsewhere[]` (rule 382, the owner's): what waits on them in the other networks they manage, in numbers: { id, name, href?, at, waiting, holds, kinds[] {label, n, holds} }.
+ *     &have=<tags>      the page's own way (rules 286, 386): only the parts that changed since what it has; a card of an Autopilot run names it ({ id, host }),
+ *                      the runs stand once in `pilots`, without the lines of what they got done (GET /api/autopilot?story=). Without `have`: everything, whole.
  * POST { action: "subscribe", subscription: { endpoint, keys: { p256dh, auth } }, label?, touch? }   this browser wants phone notifications (`touch`: it has a touch screen)
  * POST { action: "known", endpoint, label?, touch? }   is this browser's address on the list? → { known, id } (a wrong name is put right)
  * POST { action: "unsubscribe", endpoint | id }      stop them for a browser (a device id from GET needs the owner)
@@ -41,7 +44,9 @@ const DAY = 24 * 3600e3;
 export async function GET(req: Request) {
   try {
     const q = new URL(req.url).searchParams;
-    const since = Number(q.get("since")) || undefined;
+    const page = q.get("have") !== null;
+    // a page asks every ten seconds: by the minute the brief is the same, and isn't sent again (rule 386)
+    const since = Number(q.get("since")) || (page ? Math.floor(Date.now() / 60_000) * 60_000 - BRIEF_HOURS * 3600e3 : undefined);
     const me = await actorOf(req);
     const [{ board, old }, push, agents, alerts, written, elsewhere] = await Promise.all([
       q.get("fresh") === "1" ? freshBoard().then((board) => ({ board, old: false })) : currentBoard(INBOX_SHOW_MS),
@@ -54,18 +59,20 @@ export async function GET(req: Request) {
     const now = Date.now();
     const b = boardFor(board, me.role);
     const did = await doneLines(b.items, me.role);
-    return Response.json({
+    const runs = pilotsOf(b.items);
+    const list = (items: typeof b.items) => (page ? nameRuns(items, runs) : items);
+    return answerParts(req, {
       at: b.at,
       ...(old && now - b.at > 60_000 ? { checking: true } : {}),
       me: { name: me.name, role: me.role },
-      waiting: b.items.filter((i) => i.state === "waiting").sort(byNeed),
-      snoozed: b.items.filter((i) => i.state === "snoozed").sort((x, y) => (x.snooze?.until ?? 0) - (y.snooze?.until ?? 0)),
-      failed: b.items.filter((i) => i.state === "failed").slice(0, 20),
+      waiting: list(b.items.filter((i) => i.state === "waiting").sort(byNeed)),
+      snoozed: list(b.items.filter((i) => i.state === "snoozed").sort((x, y) => (x.snooze?.until ?? 0) - (y.snooze?.until ?? 0))),
+      failed: list(b.items.filter((i) => i.state === "failed").slice(0, 20)),
       offers: b.items.filter((i) => i.id.startsWith("next:") && (i.back ?? i.at ?? 0) > now - DAY && i.state === "done").sort(byNewest).slice(0, 12),
       finished: foldFinished(b.items.filter((i) => i.state === "done" && !i.id.startsWith("next:") && (i.at ?? 0) > now - DAY)).items.slice(0, 12),
       running: b.counts.running,
       ...(elsewhere.length ? { elsewhere } : {}),
-      pilots: pilotsOf(b.items),
+      pilots: page ? runs.map(lightRun) : runs,
       brief: { ...briefFrom({ ...b, elsewhere }, now, since, did), agents, written },
       push: { publicKey: push.publicKey, devices: me.role === "owner" ? push.devices : push.devices.filter((d) => d.person === me.name) },
       alerts,

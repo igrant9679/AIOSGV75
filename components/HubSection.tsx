@@ -22,6 +22,7 @@ import { appendSpoken } from "@/lib/voiceRules";
 import HubHistory from "./hub/HubHistory";
 import HubHero from "./hub/HubHero";
 import HubNow from "./hub/HubNow";
+import { useParts } from "./hub/useParts";
 import GotDone, { useGotDone } from "./hub/GotDone";
 import type { HubEntry } from "@/lib/hubHistoryRules";
 import { doorPrompt, type FrontDoor } from "@/lib/frontDoorRules";
@@ -93,6 +94,7 @@ export default function HubSection() {
   // rule 385: the conversation isn't this page's own, so it is still there when somebody comes back to it
   const { turns, busy, gone, kept: histBump } = useTalk((left) => goOn(left));
   const [board, setBoard] = useState<Board | null>(null);
+  const lookBoard = useParts<Board>("/api/board", "the Board");
   const done = useGotDone();
   const [cands, setCands] = useState<Candidate[]>([]);
   const feed = useRef<HTMLDivElement>(null);
@@ -112,14 +114,16 @@ export default function HubSection() {
 
   useEffect(() => {
     let live = true;
-    const load = () => fetch("/api/board").then((r) => r.json()).then((b) => live && b.items && setBoard(b)).catch(() => {});
+    const load = () => void (document.visibilityState === "visible" && lookBoard().then((b) => live && b.items && setBoard(b)));
     load();
     const t = setInterval(load, 15_000);
+    document.addEventListener("visibilitychange", load);
     return () => {
       live = false;
       clearInterval(t);
+      document.removeEventListener("visibilitychange", load);
     };
-  }, []);
+  }, [lookBoard]);
   useEffect(() => {
     setAccount("");
     if (tool !== "hermes") setBot("default");

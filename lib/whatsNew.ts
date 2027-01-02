@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 386, day: "2027-01-02", title: "The Inbox is light on a phone", say: "While the Inbox, the Hub or the Board is open, it now fetches only what changed: usually a few KB where it was about 150 each time. That saves mobile data, and a slow line keeps up.", href: "/inbox" },
   { rule: 385, day: "2027-01-02", title: "The Hub keeps your conversation", say: "You can follow a link in an answer, or put your phone away, and the conversation is still there when you come back, with any answer that came meanwhile. It stays for an hour after its last word. Start over empties the box, also while you wait for an answer.", href: "/" },
   { rule: 384, day: "2027-01-02", title: "Flow says what came of each request", say: "Each of a machine's last results on Flow now says in a line or two what was done, or why it failed, and when. Before, it was a tick and a name, and you had to press it to learn more.", href: "/flow" },
   { rule: 383, day: "2027-01-02", title: "Your phone's morning brief says what comes first", say: "On a day without a written brief, a weekend for instance, the morning brief on your phone now names what to do first, up to three lines, instead of only counting. Then come your other networks and what today holds.", href: "/inbox" },

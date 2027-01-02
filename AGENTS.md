@@ -120,7 +120,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `askFor.ts` (one request of a page, with a time limit and the server's own words when it fails; asked again until answered: `untilAnswered`),
   `readWatch.ts` + `components/CouldntRead.tsx` (a page that couldn't read something says so; rule 322), `pageNet.ts` (a page names the network it
   was opened for in every request; rule 320),
-  `answerPartsRules.ts` + `answerParts.ts` (a page that looks again gets only the parts that changed; the page's side is components/hub/useParts.ts; rule 286),
+  `answerPartsRules.ts` + `answerParts.ts` (a page that looks again gets only the parts that changed; the page's side is components/hub/useParts.ts; rules 286, 386),
   `growingFile.ts` (a session's transcript is read on from where the last reading stopped; every reader of one goes through it; rule 287),
   `longFiles.ts` (bookmarks at the last steps of very long transcripts; rule 341),
   `sessionAddress.ts` + `threadStepsRules.ts` + `components/hub/SessionPage.tsx` + `ThreadEntries.tsx` + `useThread.ts` + `useEnd.ts` (a session's own
@@ -6779,6 +6779,21 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       and a card that was decided elsewhere shows that (`freshCards`, `cardSays`). Nobody is asked again by itself after `ASK_ON_MS`.
     - Hermes goes on in its session for 15 minutes after its last answer (`goesOn`). Later it begins a new one and is told what was said
       (`doorPrompt`'s `before`): in a running session a question comes bare, and was answered from an hour ago.
+386. **A page that stays open asks for little.** (2027-01-02. The Inbox is the page the owner has open most, on the phone over the web front; it asks every
+    ten seconds. Each answer was 146 KB, 126 of it three Autopilot runs, each there twice: on its card and among `pilots`. The Hub's and
+    the Board page's /api/board was 99 KB, every 15 and every 6 seconds, runs included that neither page shows.)
+    - The three pages look through `useParts` (rule 286): only the parts that changed travel. Measured on real answers: the first look 54 KB, one
+      with a turn's news about 30, the usual one 2.6 before and 0.4 after the brief's `since` was held to the minute (a part that holds "now"
+      always changes: round it or leave it out). The Board: 24 KB, then 0.2 to 0.9.
+    - lib/autopilotViewRules.ts (pure): `lightRun` leaves out `did`, `log` and the steps of `sofar`, most of a run's weight though they stand
+      folded, and says in `story` how many lines they make, how much got done and when the newest was. `nameRuns`: a card names its run
+      ({ id, host }), which stands once under `pilots`; one that isn't there stays with its card. `putRuns` is the page's side. Anything a page
+      wants to say from `did`, `log` or `sofar.steps` has to come from `story` or from the whole run.
+    - Opened, “What it got done” asks for the run: GET /api/autopilot?story=<id>&host=&at=. The Board's list answers when it knows at least the
+      line the page counts already (`tellsStory`); else the machines are asked.
+    - Who sends no `have` gets everything whole, as before: Claude's connector, Hermes, scripts, another machine, an older page.
+    - Hidden pages don't ask; a page that comes to the front asks at once.
+    scripts/test-answer-parts.mjs.
 
 ## Dev cycle (production server auto-starts at login)
 
