@@ -108,7 +108,7 @@ const SECTIONS = [
   },
   {
     title: "The morning brief on your phone says what comes first (2 Jan)",
-    intro: "Your written brief comes on weekdays. On other days the phone's message was numbers only, and it counted the same things twice: once as waiting on you, once as items from your agents (rule 383). Built and tested on 2 January, not released yet.",
+    intro: "Your written brief comes on weekdays. On other days the phone's message was numbers only, and it counted the same things twice: once as waiting on you, once as items from your agents (rule 383). Built, tested and put live by Autopilot on 2 January (739b6d93).",
     items: [
       { name: "What to do first, by name", date: "2 Jan", what: "On a day without a written brief the message says how many things wait on you and how many hold something up, then names up to three, a line each, in the Inbox's order. Several of one kind share a line: **Sign in to Claude again on Attic PC, and 2 more like it**. Your other networks and what today holds (meetings, bills, a site with problems) come after them." },
       { name: "Whole lines only", date: "2 Jan", what: "A line that no longer fits is left out instead of being cut in the middle. When nothing holds something up, the message gives the number and doesn't judge the rest." },
@@ -117,7 +117,7 @@ const SECTIONS = [
   },
   {
     title: "What waits in your other networks (2 Jan)",
-    intro: "Your Inbox and the Hub spoke of their own network only. They could say that you're clear while something waited on you in a network you manage, and you learned of it from one alert or by switching networks to look (rule 382). Built and tested on 2 January, not released yet.",
+    intro: "Your Inbox and the Hub spoke of their own network only. They could say that you're clear while something waited on you in a network you manage, and you learned of it from one alert or by switching networks to look (rule 382). Built, tested and put live by Autopilot on 2 January (739b6d93).",
     items: [
       { name: "A line for each other network", date: "2 Jan", what: "**Inbox** and **Waiting on you** on the Hub say how many things wait on you there, how many of them hold something up, and of which kinds. Press the line to open that network's Inbox. In yours it stands above your own cards." },
       { name: "Only numbers and kinds", date: "2 Jan", what: "Each network counts for itself, and your master machine asks it every three minutes. What the things are about, and on which machine, stays in that network. A sign-in that ran out there isn't in the number, because it has a card of its own in your Inbox." },
