@@ -19,7 +19,7 @@ export interface LatelyEvent {
   ask?: string;
 }
 /** What the newest of it was, where that isn't just a turn that ended or a question. */
-export type LatelyHow = "check" | "sign-in" | "error" | "stopped";
+export type LatelyHow = "check" | "passes" | "sign-in" | "error" | "stopped";
 export interface LatelyRow {
   id: string;
   at: number;
@@ -44,10 +44,13 @@ const wordsOf = (e: LatelyEvent): string => {
 
 /** "It stopped with an error: …" and "Stopped before it was done." come as a wait or as a turn that ended, and are neither (lib/sessionEvents.ts). */
 const howOf = (e: LatelyEvent): LatelyHow | undefined =>
-  e.kind === "ended" ? undefined : /^It stopped with an error\b/.test(e.message ?? "") ? "error" : /^Stopped before it was done\b/.test(e.message ?? "") ? "stopped" : e.kind === "waiting" && (e.ask === "check" || e.ask === "sign-in") ? e.ask : undefined;
+  e.kind === "ended" ? undefined : /^It stopped with an error\b/.test(e.message ?? "") ? "error" : /^Stopped before it was done\b/.test(e.message ?? "") ? "stopped" : e.kind === "finished" && PASSES.test(e.message ?? "") ? "passes" : e.kind === "waiting" && (e.ask === "check" || e.ask === "sign-in") ? e.ask : undefined;
 
-/** A turn that somebody stopped isn't one it finished. */
-const turnOf = (e: LatelyEvent): number => (e.kind === "finished" && howOf(e) !== "stopped" ? 1 : 0);
+/** `The "test" check passes again.`: a program ran by itself, the session did nothing for it */
+const PASSES = /^The "[^"\n]{1,80}" check passes again\.$/;
+
+/** A turn that somebody stopped isn't one it finished, and neither is a check that ran by itself. */
+const turnOf = (e: LatelyEvent): number => (e.kind === "finished" && !["stopped", "passes"].includes(howOf(e) ?? "") ? 1 : 0);
 
 export function lately(events: LatelyEvent[], now: number, max = 40): LatelyRow[] {
   const seen = new Set<string>();
@@ -83,7 +86,7 @@ export function lately(events: LatelyEvent[], now: number, max = 40): LatelyRow[
 /** …and how the line says it. `when` writes a time. */
 export function latelySays(r: LatelyRow, when: (ts: number) => string): string {
   const many = r.turns > 1 ? `${r.turns} turns since ${when(r.since)}` : "";
-  const did = r.how ? { check: "has a check that failed", "sign-in": "needs you to sign in", error: "stopped with an error", stopped: "was stopped" }[r.how] : r.kind === "waiting" ? "asked you something" : "";
+  const did = r.how ? { check: "has a check that failed", passes: "has a check that passes again", "sign-in": "needs you to sign in", error: "stopped with an error", stopped: "was stopped" }[r.how] : r.kind === "waiting" ? "asked you something" : "";
   if (did) return [did, many && `after ${many}`].filter(Boolean).join(", ");
   if (r.kind === "ended") return `was closed, after ${many || "a turn"}`;
   return many ? `finished ${many}` : "finished a turn";

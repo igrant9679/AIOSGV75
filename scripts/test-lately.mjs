@@ -37,6 +37,8 @@ assert.deepEqual([asks[0].kind, asks[0].text, latelySays(asks[0], at)], ["waitin
 // …but not everything that waits is a question, and a turn that was stopped isn't finished
 const first = (...list) => { const r = lately(list, now)[0]; return [latelySays(r, at), r.text]; };
 assert.deepEqual(first(ev("shop", "waiting", 2, "test: the till rings twice", { ask: "check" }), ev("shop", "finished", 9, "Painted.")), ["has a check that failed", "test: the till rings twice"]);
+assert.deepEqual(first(ev("shop", "finished", 2, `The "test" check passes again.`), ev("shop", "finished", 9, "Painted.")), ["has a check that passes again", `The "test" check passes again.`]);
+assert.equal(latelySays(lately([ev("shop", "finished", 2, "Rung."), ev("shop", "finished", 5, `The "test" check passes again.`), ev("shop", "finished", 9, "Painted.")], now)[0], at), "finished 2 turns since -9", "a check is no turn");
 assert.deepEqual(first(ev("shop", "waiting", 2, "It stopped with an error: you have reached your usage limit", { ask: "action" })), ["stopped with an error", "It stopped with an error: you have reached your usage limit"]);
 assert.equal(first(ev("shop", "waiting", 2, "Sign in to the till, please.", { ask: "sign-in" }))[0], "needs you to sign in");
 assert.equal(first(ev("shop", "finished", 2, "Stopped before it was done."))[0], "was stopped");

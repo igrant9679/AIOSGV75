@@ -180,8 +180,8 @@ const clock = (t: number, now: number) => {
 /** What the last look found, in a line. "" before the first. */
 export function siteSays(s: SiteLook | undefined, now: number): string {
   if (!s) return "";
-  if (s.kind === "cert" && s.part) return `Daedalus looked at the website ${s.host} at ${clock(s.at, now)}: ${s.what}; the email may be about another certificate`;
-  if (s.kind === "cert") return s.ok ? `The certificate of ${s.host} was renewed (${clock(s.at, now)})` : `Daedalus looked at ${clock(s.at, now)}: ${s.what}`;
+  if (s.kind === "cert" && s.part) return `Daedalus looked at the website ${s.host} (${clock(s.at, now)}): ${s.what}; the email may be about another certificate`;
+  if (s.kind === "cert") return s.ok ? `The certificate of ${s.host} was renewed (${clock(s.at, now)})` : `Daedalus looked (${clock(s.at, now)}): ${s.what}`;
   if (s.unsure) return `Daedalus can't tell whether ${s.host} is up (${s.what} to a program, ${clock(s.at, now)})`;
   if (s.ok && s.part) return `The front page of ${s.host} answers (Daedalus looked, ${clock(s.at, now)}); the email may be about another part of it`;
   return s.ok ? `${s.host} answers now (Daedalus looked, ${clock(s.at, now)})` : `${s.host} doesn't answer Daedalus either (${s.what}, ${clock(s.at, now)})`;
