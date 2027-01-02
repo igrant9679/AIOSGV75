@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { Board, BoardItem } from "@/lib/board";
 import { askHref } from "@/lib/inboxRules";
 import { dueSay } from "@/lib/deadlineRules";
-import { byNewest } from "@/lib/snoozeRules";
+import { byNeed, byNewest, holdSay } from "@/lib/snoozeRules";
 import { glyphOf } from "@/lib/glyphRules";
 import Glyph from "../ui/Glyph";
 import CardLink from "./CardLink";
@@ -30,7 +30,8 @@ function Line({ item, href, waits }: { item: BoardItem; href: string; waits?: bo
 }
 
 export default function HubNow({ board }: { board: Board | null }) {
-  const waits = (board?.items ?? []).filter((i) => i.state === "waiting").sort(byNewest);
+  const waits = (board?.items ?? []).filter((i) => i.state === "waiting").sort(byNeed);
+  const held = holdSay(waits.filter((i) => i.holds).length, waits.length);
   const runs = (board?.items ?? []).filter((i) => i.state === "running").sort(byNewest);
   return (
     <>
@@ -43,6 +44,7 @@ export default function HubNow({ board }: { board: Board | null }) {
             </Link>
           )}
         </div>
+        {held && <p className="pb-1 text-[12px] text-ink-faint">{held}, and {waits.filter((i) => i.holds).length === 1 ? "stands" : "stand"} first</p>}
         {!board && <p className="py-2 text-[13px] text-ink-faint">Looking…</p>}
         {board && !waits.length && <p className="py-2 text-[13px] text-ink-dim">Nothing. You&apos;re clear.</p>}
         {waits.slice(0, FEW).map((i) => (
