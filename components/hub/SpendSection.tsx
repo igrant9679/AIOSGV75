@@ -2,9 +2,10 @@
 
 import { counted } from "@/lib/countWords";
 import Link from "next/link";
+import { useState } from "react";
 import { amountsWords, lookingWords, type LookBack } from "@/lib/lookBackRules";
 import { agentGlyph } from "@/lib/glyphRules";
-import { inMoneyOf, knownMonths, moneyWords, totalsWords, unsaidWords, type Month } from "@/lib/spendRules";
+import { companyWords, inMoneyOf, knownMonths, moneyWords, monthWords, together, totalsWords, unsaidWords, type Month } from "@/lib/spendRules";
 import FewFirst from "../ui/FewFirst";
 import Nothing from "../ui/Nothing";
 import { SmallButton } from "./SessionPanel";
@@ -12,7 +13,7 @@ import { ago, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
 
 type Money = { value: number; currency: string };
 type Sub = { key: string; name: string; domain: string; cadence: string; amount?: Money; monthly?: number; count: number; first: number; last: number; next?: number; priceUp?: { from: number; to: number }; mark?: "keep" | "cancel" };
-type Flag = { key: string; kind: string; text: string; sub?: string; auto?: true };
+type Flag = { key: string; kind: string; text: string; sub?: string; auto?: true; here?: true };
 type View = {
   error?: string;
   home?: { label: string; isThis: boolean };
@@ -35,6 +36,46 @@ const monthName = (ym: string) => new Date(`${ym}-15T12:00:00`).toLocaleDateStri
 const WHY_NOT = { back: "money back, not counted", card: "pays off a card, not counted" };
 const money = (m?: Money) => (m ? moneyWords(m) : "?");
 
+/** Rule 377: a month with who got it, the most first. `bar` is its share of the largest month; all months together have none. */
+function MonthRow({ m, name, bar, open, onPress }: { m: Month; name: string; bar?: number; open: boolean; onPress: () => void }) {
+  const line = "flex min-h-[32px] w-full items-center gap-2 text-left text-[12px]";
+  const says = <span className="min-w-[8.5rem] shrink-0 text-right text-ink-dim sm:min-w-[12rem]">{m.count ? `${fmt(m.totals)} · ${m.count}` : m.unsaid ? `${counted(m.unsaid, "payment")}, no amount` : "nothing seen"}</span>;
+  const inside = (
+    <>
+      <span aria-hidden className={`inline-block w-2.5 shrink-0 text-ink-faint transition-transform ${open ? "rotate-90" : ""}`}>{m.who.length ? "›" : ""}</span>
+      <span className={`shrink-0 text-ink-dim ${bar === undefined ? "flex-1" : "w-16"}`}>{name}</span>
+      {bar !== undefined && (
+        <span className="h-2 min-w-0 flex-1 rounded-full" style={{ background: "var(--color-line)" }}>
+          <span className="block h-2 rounded-full" style={{ width: `${bar}%`, background: "var(--page-accent, var(--ac-cyan))" }} />
+        </span>
+      )}
+      {says}
+    </>
+  );
+  if (!m.who.length) return <div className={line}>{inside}</div>;
+  return (
+    <div>
+      <button type="button" aria-expanded={open} onClick={onPress} title={`Who got it${m.month ? ` in ${monthWords(m.month)}` : ""}`} className={`${line} cursor-pointer rounded hover:bg-white/[0.04]`}>{inside}</button>
+      {open && (
+        <div className="mb-2 ml-[5px] flex flex-col border-l border-line pl-3.5">
+          <FewFirst
+            of={m.who}
+            few={8}
+            step={25}
+            className="py-1"
+            draw={(c) => (
+              <p key={c.key} className="flex items-baseline gap-3 py-1 text-[12.5px] leading-snug">
+                <span className="min-w-0 flex-1 break-words text-ink">{c.name}</span>
+                <span className="max-w-[60%] shrink-0 text-right text-ink-dim">{companyWords(c)}</span>
+              </p>
+            )}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function SpendSection() {
   const { v, msg, busy, run } = useAgentApi<View>("/api/spend", 20_000, "the spend agent");
   const lb = v?.lookBack;
@@ -42,7 +83,13 @@ export default function SpendSection() {
   const months = knownMonths(v?.months ?? []);
   const unsaid = months.reduce((n, m) => n + m.unsaid, 0);
   const older = (v?.payments ?? 0) - (v?.recent?.length ?? 0);
-  const top = Math.max(1, ...months.map((m) => Object.values(m.totals).reduce((a, b) => a + b, 0)));
+  const sumOf = (m: Month) => Object.values(m.totals).reduce((a, b) => a + b, 0);
+  const top = Math.max(1, ...months.map(sumOf));
+  // the newest month that has more than one company in it stands open, until another one is pressed
+  const first = (months.find((m) => (m.who?.length ?? 0) > 1) ?? months.find((m) => m.who?.length))?.month;
+  const [pressed, setPressed] = useState<string | null>();
+  const openMonth = pressed === undefined ? first : pressed;
+  const press = (month: string) => setPressed(openMonth === month ? null : month);
 
   return (
     <div className="flex flex-col gap-4">
@@ -77,7 +124,7 @@ export default function SpendSection() {
           <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Worth a look</p>
           {v.flags.map((f) => (
             <p key={f.key} className="border-b border-line px-4 py-2 text-[13px] text-ink last:border-b-0">
-              <span className="mr-2 text-[11px] uppercase" style={f.auto ? undefined : f.kind === "due" || f.kind === "price-up" ? ROSE : AMBER}>{f.auto ? "pays itself" : f.kind.replace("-", " ")}</span>
+              <span className="mr-2 text-[11px] uppercase" style={f.auto || f.here ? undefined : f.kind === "due" || f.kind === "price-up" || f.kind === "extra-use" ? ROSE : AMBER}>{f.auto ? "pays itself" : f.kind.replace("-", " ")}</span>
               {f.text}
             </p>
           ))}
@@ -112,19 +159,12 @@ export default function SpendSection() {
 
       {months.length > 0 && <div className="panel flex flex-col gap-2 p-4">
         <p className="text-sm font-semibold text-ink">By month</p>
-        <div className="flex flex-col gap-1">
-          {months.map((m) => {
-            const sum = Object.values(m.totals).reduce((a, b) => a + b, 0);
-            return (
-              <div key={m.month} className="flex items-center gap-3 text-[12px]">
-                <span className="w-16 shrink-0 text-ink-dim">{monthName(m.month)}</span>
-                <div className="h-2 min-w-0 flex-1 rounded-full" style={{ background: "var(--color-line)" }}>
-                  <div className="h-2 rounded-full" style={{ width: `${(sum / top) * 100}%`, background: "var(--page-accent, var(--ac-cyan))" }} />
-                </div>
-                <span className="w-36 shrink-0 text-right text-ink-dim sm:w-48">{m.count ? `${fmt(m.totals)} · ${m.count}` : m.unsaid ? `${counted(m.unsaid, "payment")}, no amount` : "nothing seen"}</span>
-              </div>
-            );
-          })}
+        <p className="text-[12px] text-ink-dim">Press a month to see who got it, the most first.</p>
+        <div className="flex flex-col">
+          {months.map((m) => (
+            <MonthRow key={m.month} m={{ ...m, who: m.who ?? [] }} name={monthName(m.month)} bar={(sumOf(m) / top) * 100} open={openMonth === m.month} onPress={() => press(m.month)} />
+          ))}
+          {months.filter((m) => m.who?.length).length > 1 && <MonthRow m={{ ...together(months), month: "" }} name={`All ${months.length} months together`} open={openMonth === "all"} onPress={() => press("all")} />}
         </div>
         <p className="text-[11px] text-ink-faint">{unsaid ? `${unsaidWords(unsaid)} ` : ""}Money that came back and payments of a card&apos;s own bill don&apos;t count: what was bought with the card has its own receipts. Each currency is added up on its own; a receipt and its invoice on the same day count once.</p>
       </div>}
