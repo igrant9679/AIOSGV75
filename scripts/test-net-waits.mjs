@@ -101,6 +101,7 @@ const { morningMessage } = await load("lib/morningRules.ts");
 const nets = [{ name: "Barn", waiting: 4, holds: 1 }, { name: "Mill", waiting: 1, holds: 0 }];
 assert.equal(briefFrom({ items: [], elsewhere: nets }, now).line, "Nothing is waiting on you here · 4 wait in Barn, 1 holds something up · 1 waits in Mill.");
 assert.equal(briefNote(briefFrom({ items: [items[0]], elsewhere: [nets[0]] }, now), ["Neon ends on Tuesday."]).body, "1 waiting on you · 4 wait in Barn, 1 holds something up · Neon ends on Tuesday.", "with a written brief as well");
+assert.equal(briefNote(briefFrom({ items: [], elsewhere: nets }, now)).body, "Nothing is waiting on you here.\n4 wait in Barn, 1 holds something up.\n1 waits in Mill.", "rule 383: a line each on a phone");
 assert.equal("elsewhere" in briefFrom({ items: [] }, now), false);
 assert.equal(briefFrom({ items: [], elsewhere: [] }, now).line, "Nothing is waiting on you.");
 const facts = { now, since: now - 24 * 3600e3, waiting: [], worked: [], machines: [], failed: [], schedules: [], limited: [], agents: [], yours: 0, held: [] };
