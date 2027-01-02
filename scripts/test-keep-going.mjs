@@ -91,4 +91,6 @@ assert.equal(asksOwner("The page is ready.\n\nSign in to the shop in Chrome, the
 assert.equal(asksOwner("All 44 tests pass.\n\nShould I push it?", true, true)?.reason, "approve");
 const { inTheForm } = await import("../lib/autopilotRules.ts");
 assert.ok(inTheForm(`${report}\n\nTESTS: none`) && inTheForm("Built it.\n\n**FOR ME:**\n- Which colour?") && !inTheForm(report) && !inTheForm(undefined));
+assert.ok(inTheForm("Built it.\n\nTESTS:\n- open the page") && !inTheForm("Built it.\n\nTests: 212 pass") && !inTheForm("Built it.\n\nTests to run:\n- open the page"));
+assert.equal(asksOwner("I stopped here: the barn's sign-in has expired, and I can't deploy without it.", true, true)?.reason, "sign-in", "it stands still for it");
 console.log("ok - its ending says whether it needs the owner");
