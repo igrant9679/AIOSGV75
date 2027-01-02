@@ -1,4 +1,4 @@
-import { amountsRead, connectedAccounts, graphToken, imapFor, noteMoney, moneyKnown, withoutAmount, type MailAccount, type MoneyMail } from "./mailAgent";
+import { amountsFailed, amountsRead, connectedAccounts, graphToken, imapFor, noteMoney, moneyKnown, withoutAmount, type MailAccount, type MoneyMail } from "./mailAgent";
 import { cameAt, messageText, throughMail } from "./mailGraph";
 import { imapPlacesOf, outlookPlaces } from "./mailHabits";
 import { looksLikeMoney, MOST_READ, moneyText } from "./lookBackRules";
@@ -149,19 +149,27 @@ export async function amountsStep(): Promise<void> {
     const mine = missing.filter((p) => p.account === a.id).slice(0, PART);
     if (a.provider !== "microsoft" || !mine.length || (again.get(a.id) ?? 0) > Date.now()) continue;
     again.set(a.id, Date.now() + 30 * 60_000);
+    let trouble: Error | undefined;
+    let loaded = false;
     const load = async (): Promise<MoneyMail[]> => {
       const token = await graphToken(a);
       const out: MoneyMail[] = [];
       for (const p of mine) {
         const from = (m: { from?: { emailAddress?: { name?: string; address?: string } } }) => `${m.from?.emailAddress?.name ?? ""} <${m.from?.emailAddress?.address ?? ""}>`;
         const there = (await cameAt(token, p.at)).filter((m) => domainOf(addressOf(from(m))) === p.domain);
-        const m = there.find((x) => (x.subject ?? "").slice(0, 200) === p.subject) ?? there[0];
-        const text = m ? await textOf(token, m.id) : null;
-        if (text !== null) out.push({ account: a.id, key: p.ref, at: p.at, from: from(m), subject: p.subject, money: moneyText(text) });
+        const m = there.find((x) => (x.subject ?? "").slice(0, 200) === p.subject); // never another one's amount
+        // one that can't be opened, twice, while the others can: it stays without an amount
+        const text = m ? await textOf(token, m.id).catch(() => textOf(token, m.id)).catch((e: Error) => void (trouble = e)) : null;
+        if (m && text) out.push({ account: a.id, key: p.ref, at: p.at, from: from(m), subject: p.subject, money: moneyText(text) });
       }
+      if (trouble && !out.length) throw trouble;
+      loaded = true;
       return out;
     };
-    const done = await noteMoney(load, []).catch((e: Error) => void console.error(`[spend] the amounts of ${mine.length} receipts wait:`, e.message));
+    const done = await noteMoney(load, []).catch(async (e: Error) => {
+      console.error(`[spend] the amounts of ${mine.length} receipts wait:`, e.message);
+      if (loaded) await amountsFailed(a.id, mine.map((p) => p.id), e.message);
+    });
     if (done) await amountsRead(mine.map((p) => p.id));
     if (done !== undefined) again.delete(a.id); // read, or the mail agent is at work just now
   }
