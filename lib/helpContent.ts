@@ -707,11 +707,11 @@ export const PAGE_HELP: Record<string, PageHelp> = {
   },
   "/spend": {
     what: "Subscriptions & spend: what you pay, from the receipts, invoices and bills the email agent finds in your mail.",
-    useFor: ["Seeing every repeating charge and its monthly cost in one place", "A warning before a renewal, a price rise, or a bill that is due", "Spotting subscriptions that send nothing but receipts", "Seeing which companies got a month's money, the most first"],
+    useFor: ["Seeing every repeating charge and its monthly cost in one place", "A warning before a renewal, a price rise, or a bill that is due", "Spotting subscriptions that send nothing but receipts", "Seeing which companies got a month's money, and what it was for"],
     steps: [
       { title: "Start", items: ["Connect a mailbox in **Email**. New receipts are noted as they arrive.", "**Look back 12 months** reads a year of mail that looks like money (and nothing else), moving nothing, to fill in the history."] },
       { title: "Your answers", items: ["**Keep** silences the *only receipts* warning for that subscription.", "**To cancel** is your note to cancel it; it is left out of the monthly total. Cancelling is yours to do with them: nothing is ever paid or cancelled for you."] },
-      { title: "Where it goes", items: ["Press a month under *By month*: its companies open, the most first, with what each got and in how many payments.", "**All months together** adds up everything that was seen.", "Many small payments to one company stand under *Worth a look* with their sum. That line shows here only: it sends no message."] },
+      { title: "Where it goes", items: ["Press a month under *By month*: its companies open, the most first, with what each got, in how many payments, and what for, as the receipts name it.", "**All months together** adds up everything that was seen.", "Many small payments to one company stand under *Worth a look* with their sum. That line shows here only: it sends no message."] },
     ],
     tips: ["Each warning is told once by phone and Telegram; on the 1st you get last month's total and who got the most of it.", "Amounts in different currencies are added up separately.", "Refunds, statement credits and payments of a card's own bill are listed, but not counted as spending.", "Some receipts don't say how much: the page tells how many, and they are in no total."],
     guide: ["second-brain"],
