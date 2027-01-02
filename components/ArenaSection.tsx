@@ -85,7 +85,7 @@ export default function ArenaSection() {
       }
     };
     tick();
-    const iv = setInterval(tick, 2000);
+    const iv = setInterval(() => document.visibilityState === "visible" && void tick(), 2000);
     return () => {
       alive = false;
       clearInterval(iv);
