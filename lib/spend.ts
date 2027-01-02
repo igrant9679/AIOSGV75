@@ -2,7 +2,7 @@ import { counted } from "./countWords";
 import fsp from "fs/promises";
 import path from "path";
 import { lookBackSays, type LookBack } from "./lookBackRules";
-import { addsUp, chargedFlags, findSubscriptions, flagsFor, monthlyTotals, monthWords, mostWords, notSpent, subscriptionTotals, totalsWords, unsaidWords, type Flag } from "./spendRules";
+import { addsUp, chargedFlags, findSubscriptions, flagsFor, monthlyTotals, monthWords, mostWords, notSpent, subscriptionTotals, totalsWords, unsaidWords, whatFor, type Flag } from "./spendRules";
 import { readStored, replaceFile } from "./safeWrite";
 
 /**
@@ -52,7 +52,7 @@ const RECENT = 200;
 export async function spendView() {
   const { subs, flags, months, perMonth, st, d } = await compute();
   const { readSubscriptions } = await import("./connections");
-  const recent = [...d.payments].sort((a, b) => b.at - a.at).slice(0, RECENT).map((p) => ({ id: p.id, at: p.at, merchant: p.merchant, amount: p.amount, what: p.what, not: notSpent(p) ?? undefined, subject: p.subject, account: d.accounts.find((a) => a.id === p.account)?.label }));
+  const recent = [...d.payments].sort((a, b) => b.at - a.at).slice(0, RECENT).map((p) => ({ id: p.id, at: p.at, merchant: p.merchant, amount: p.amount, what: whatFor(p), not: notSpent(p) ?? undefined, subject: p.subject, account: d.accounts.find((a) => a.id === p.account)?.label }));
   return { subscriptions: subs.map((s) => ({ ...s, mark: st.marks[s.key] })), flags, months, perMonth, recent, payments: d.payments.length, mailboxes: d.accounts.length, lookBack: st.lookBack ?? null, amounts: await import("./lookBack").then((m) => m.amountsWaiting()).catch(() => null), aiPlans: readSubscriptions() };
 }
 
