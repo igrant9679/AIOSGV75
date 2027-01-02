@@ -1,5 +1,6 @@
-import { amountsFailed, amountsRead, connectedAccounts, graphToken, imapFor, noteMoney, moneyKnown, withoutAmount, type MailAccount, type MoneyMail } from "./mailAgent";
+import { amountsFailed, amountsRead, connectedAccounts, graphToken, imapFor, noteMoney, moneyKnown, halfKnown, type MailAccount, type MoneyMail, type Payment } from "./mailAgent";
 import { cameAt, messageText, throughMail } from "./mailGraph";
+import { mimeText } from "./incidentRules";
 import { imapPlacesOf, outlookPlaces } from "./mailHabits";
 import { looksLikeMoney, MOST_READ, moneyText } from "./lookBackRules";
 import { addressOf, domainOf } from "./mailRules";
@@ -136,51 +137,95 @@ export async function lookBackStep(asked: number): Promise<{ found: number; read
   look.todo = look.todo.slice(PART);
   return says(part.length);
 }
+/** One that can't be opened, twice, doesn't keep the others: it is tried again with the next ones. */
+type NotOpened = (p: Payment, e: Error) => void;
+const twice = <T,>(f: () => Promise<T>): Promise<T> => f().catch(f);
+async function outlookReceipts(a: MailAccount, mine: Payment[], not: NotOpened): Promise<MoneyMail[]> {
+  const token = await graphToken(a);
+  const out: MoneyMail[] = [];
+  for (const p of mine) {
+    const from = (m: { from?: { emailAddress?: { name?: string; address?: string } } }) => `${m.from?.emailAddress?.name ?? ""} <${m.from?.emailAddress?.address ?? ""}>`;
+    const there = (await cameAt(token, p.at)).filter((m) => domainOf(addressOf(from(m))) === p.domain);
+    const m = there.find((x) => (x.subject ?? "").slice(0, 200) === p.subject); // never another one's amount
+    const text = m && (await twice(() => textOf(token, m.id)).catch((e: Error) => void not(p, e)));
+    if (m && text) out.push({ account: a.id, key: p.ref, at: p.at, from: from(m), subject: p.subject, money: moneyText(text) });
+  }
+  return out;
+}
+/** …and Gmail's and iCloud's (rule 379), by their sender's mail since the day of the oldest: a server can't be asked for a second. */
+async function imapReceipts(a: MailAccount, mine: Payment[], not: NotOpened): Promise<MoneyMail[]> {
+  const imap = await imapFor(a);
+  const out: MoneyMail[] = [];
+  let todo = mine;
+  let closed: Error | undefined; // a folder that can't be opened: what isn't found elsewhere may lie in it
+  try {
+    const places = (await imapPlacesOf(imap)).filter((f) => f.place !== "trash");
+    const all = imap.saysLabels ? places.find((f) => f.place === "archive") : undefined;
+    for (const f of all ? [all] : places.slice(0, 60)) {
+      if (!todo.length) break;
+      if (!(await imap.select(f.name).then(() => true, (e: Error) => void (closed = e)))) continue;
+      for (const domain of new Set(todo.map((p) => p.domain))) {
+        const theirs = todo.filter((p) => p.domain === domain);
+        const uids = await imap.searchFrom(domain, Math.min(...theirs.map((p) => p.at)) - 86_400_000);
+        for (const m of await imap.briefs(uids)) {
+          const p = theirs.find((x) => x.at === m.date && m.subject.slice(0, 200) === x.subject && domainOf(addressOf(m.from)) === domain);
+          if (!p || !todo.includes(p)) continue;
+          todo = todo.filter((x) => x !== p);
+          const text = await twice(() => imap.fetchRaw(m.uid, 200_000)).then(mimeText, (e: Error) => void not(p, e));
+          if (text?.trim()) out.push({ account: a.id, key: p.ref, at: p.at, from: m.from, subject: p.subject, money: moneyText(text) });
+        }
+      }
+    }
+    for (const p of closed ? todo : []) not(p, closed!);
+    return out;
+  } finally {
+    await imap.close().catch(() => {});
+  }
+}
 /**
- * Rule 375: Outlook receipts that were sorted by their preview, which ends before the amount, are read whole once, a part a minute. Each is found
- * again by the second it came in: it lies in another folder by now, under another id. One mailbox that doesn't answer, or Claude, is asked again
+ * Rules 375, 379: receipts that were noted without their amount, or without what they were for, are read whole once, a part a minute. Each is found
+ * again by the second it came in: it lies in another folder by now, under another number. One mailbox that doesn't answer, or Claude, is asked again
  * half an hour later.
  */
 export async function amountsStep(): Promise<void> {
   const again = (kept.__mcAmounts ??= new Map());
   const why = (kept.__mcAmountsWhy ??= new Map());
-  const missing = await withoutAmount();
+  const missing = await halfKnown();
   if (!missing.length) return;
   for (const a of await connectedAccounts()) {
     const mine = missing.filter((p) => p.account === a.id).slice(0, PART);
-    if (a.provider !== "microsoft" || !mine.length || (again.get(a.id) ?? 0) > Date.now()) continue;
+    if (!mine.length || (again.get(a.id) ?? 0) > Date.now()) continue;
     again.set(a.id, Date.now() + 30 * 60_000);
-    let trouble: Error | undefined;
+    const shut = new Map<string, Error>();
     let loaded = false;
     const load = async (): Promise<MoneyMail[]> => {
-      const token = await graphToken(a);
-      const out: MoneyMail[] = [];
-      for (const p of mine) {
-        const from = (m: { from?: { emailAddress?: { name?: string; address?: string } } }) => `${m.from?.emailAddress?.name ?? ""} <${m.from?.emailAddress?.address ?? ""}>`;
-        const there = (await cameAt(token, p.at)).filter((m) => domainOf(addressOf(from(m))) === p.domain);
-        const m = there.find((x) => (x.subject ?? "").slice(0, 200) === p.subject); // never another one's amount
-        // one that can't be opened, twice, while the others can: it stays without an amount
-        const text = m ? await textOf(token, m.id).catch(() => textOf(token, m.id)).catch((e: Error) => void (trouble = e)) : null;
-        if (m && text) out.push({ account: a.id, key: p.ref, at: p.at, from: from(m), subject: p.subject, money: moneyText(text) });
-      }
-      if (trouble && !out.length) throw trouble;
+      shut.clear();
+      const out = await (a.provider === "microsoft" ? outlookReceipts : imapReceipts)(a, mine, (p, e) => shut.set(p.id, e));
+      if (shut.size && !out.length) throw [...shut.values()][0];
       loaded = true;
+      console.log(`[spend] ${out.length} of ${mine.length} receipts found again and read whole`);
       return out;
     };
     const done = await noteMoney(load, []).catch(async (e: Error) => {
-      console.error(`[spend] the amounts of ${mine.length} receipts wait:`, e.message);
+      console.error(`[spend] ${mine.length} receipts wait to be read whole:`, e.message);
       why.set(a.id, e.message);
-      if (loaded) await amountsFailed(a.id, mine.map((p) => p.id), e.message);
+      if (loaded || shut.size) await amountsFailed(a.id, loaded ? mine.map((p) => p.id) : [...shut.keys()], e.message);
     });
-    if (done) await amountsRead(mine.map((p) => p.id));
-    if (done) why.delete(a.id);
-    if (done !== undefined) again.delete(a.id); // read, or the mail agent is at work just now
+    if (done === false) again.delete(a.id); // the mail agent is at work just now
+    if (!done) continue;
+    await amountsRead(mine.filter((p) => !shut.has(p.id)).map((p) => p.id));
+    why.delete(a.id);
+    if (!shut.size) again.delete(a.id);
+    else {
+      why.set(a.id, [...shut.values()][0].message);
+      await amountsFailed(a.id, [...shut.keys()], [...shut.values()][0].message);
+    }
   }
 }
-/** How many receipts still wait to be read for their amount, and why the last try failed: the page says it. */
+/** How many receipts still wait to be read whole, and why the last try failed: the page says it. */
 export async function amountsWaiting(): Promise<{ count: number; why?: string } | null> {
-  const theirs = new Set((await connectedAccounts()).filter((a) => a.provider === "microsoft").map((a) => a.id));
-  const list = (await withoutAmount()).filter((p) => theirs.has(p.account));
+  const theirs = new Set((await connectedAccounts()).map((a) => a.id));
+  const list = (await halfKnown()).filter((p) => theirs.has(p.account));
   return list.length ? { count: list.length, why: list.map((p) => kept.__mcAmountsWhy?.get(p.account)).find(Boolean) } : null;
 }
 /** It has ended: nothing of it stays in memory. */
