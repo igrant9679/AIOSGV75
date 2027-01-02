@@ -1,8 +1,9 @@
 import { counted } from "./countWords";
+import { theirWords } from "./mailRules";
 
 /**
  * Rule 145, the pure half of "Look back 12 months" (lib/lookBack.ts): which emails look like money by their sender and subject, and what is
- * said of a look back. Tested by scripts/test-look-back.mjs.
+ * said of a look back. And what of such an email the sorter gets (rule 375). Tested by scripts/test-look-back.mjs.
  */
 
 /** the most emails read in one look back, newest first; what is left is said, and pressing again goes on with it */
@@ -19,6 +20,31 @@ const SURE = /\breceipts?\b|\binvoices?\b|\bpayments?\b|\bpaid\b|\bcharged\b|\bb
 export function looksLikeMoney(subject: string, from: string): boolean {
   const all = `${subject} ${from}`;
   return MONEY.test(all) && (SURE.test(all) || !ADVERT.test(subject));
+}
+
+const CODE = "USD|GBP|EUR|CAD|AUD|JPY|INR|NGN|BRL|CHF|SEK|NOK|DKK|NZD|ZAR|MXN|KRW|SGD|HKD";
+const AMOUNT = `(?:[$£€¥₹₦₩]|\\b(?:${CODE})) ?\\d[\\d.,]*|\\b\\d[\\d.,]* ?(?:[€£]|(?:${CODE})\\b)`;
+/** Does it name a sum of money? */
+export const hasAmount = (text: string): boolean => new RegExp(AMOUNT).test(text);
+
+/**
+ * Rule 375: what the sorter reads of an email about money: how it begins, and further down the places that say a total. Outlook's own preview
+ * is 255 characters, and a long order names its items first: most receipts were noted without their amount.
+ */
+export function moneyText(text: string, most = 900): string {
+  const all = theirWords(text);
+  if (all.length <= most) return all;
+  const begin = 450;
+  const places = (words: string) => [...all.matchAll(new RegExp(`\\b(?:${words})\\b[^$£€¥₹₦₩\\d]{0,40}(?:${AMOUNT})`, "gi"))].map((m) => ({ from: Math.max(begin, m.index - 30), to: m.index + m[0].length + 30 }));
+  const take: { from: number; to: number }[] = [];
+  let left = most - begin;
+  for (const p of [...places("total|amount|charged|paid|you paid"), ...places("payment|price|sum|fee|due|balance|plan")]) {
+    if (p.to <= begin || take.some((x) => p.from < x.to && p.to > x.from) || p.to - p.from + 3 > left) continue;
+    take.push(p);
+    left -= p.to - p.from + 3;
+  }
+  if (!take.length) return all.slice(0, most);
+  return [all.slice(0, begin), ...take.sort((a, b) => a.from - b.from).map((p) => all.slice(p.from, p.to))].join(" … ");
 }
 
 export interface LookBack {
