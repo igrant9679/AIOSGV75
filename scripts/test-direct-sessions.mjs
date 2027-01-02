@@ -156,9 +156,9 @@ await t("Codex's question card beside its work, and whose conversation a file ho
 });
 await t("a step of Codex's in words: it stands inside a small program", () => {
   const w = (code) => stepWords("exec", code);
-  assert.equal(w('const r = await tools.exec_command({cmd:"npm test",workdir:"C:\\\\work"}); text(r.output);'), "Running npm test");
+  assert.equal(w('const r = await tools.exec_command({cmd:"npm test",workdir:"C:\\\\work"}); text(r.output);'), "Running the tests");
   assert.equal(w('await tools.exec_command({"cmd":"Set-Location shop; node \\"till.mjs\\""})'), 'Running till.mjs');
-  assert.equal(w("await eval(load(\"sh\"))(`Set-Location edit; npm run build`)"), "Running npm run build");
+  assert.equal(w("await eval(load(\"sh\"))(`Set-Location edit; npm run build`)"), "Building the app");
   assert.equal(stepWords("shell_command", { command: "(Get-Content beds.md | Measure-Object).Count" }), "Reading beds.md");
   assert.equal(w('await eval(load("listen"))("bell.wav",3)'), "Running its own “listen”");
   assert.equal(w("await eval(load('im'))('beds.jpg','hens.jpg')"), "Looking at beds.jpg");
@@ -292,7 +292,7 @@ await t("their conversations open, with Codex's steps in words and the pictures 
   const th = await T.readThread({ key: `codex:${ID}`, tool: "codex" });
   assert.deepEqual(th.entries.map((e) => e.kind), ["user", "tool", "assistant"]);
   const step = th.entries[1];
-  assert.equal(step.summary, "Running npm test");
+  assert.equal(step.summary, "Running the tests");
   assert.match(step.output, /marigold/);
   assert.ok(!step.output.includes("AAAA"), "the picture isn't spelled out in words");
   const pic = await T.readThreadImage(`codex:${ID}`, step.images[0]);

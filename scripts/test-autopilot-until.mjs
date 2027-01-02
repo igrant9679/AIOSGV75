@@ -310,8 +310,8 @@ await t("rule 278: out of that rest: at the reset, on their word, or when the pl
 await t("rule 278: on the pages: how much it leaves, when it goes on, and a card only for a rest longer than a night", () => {
   const p = (until, more = {}) => pilot({ until: { live: false, keep: 20 }, state: "held", rest: { kind: "plan", why: "81% of this week's plan is used, and it leaves you the last 20%.", at: now, until, ...more } });
   assert.match(V.pilotHow(p(now + HOUR), now), /^until you stop it, on its PC, leaves you 20% of the plan · /);
-  assert.match(V.pilotNow(p(now + 50 * HOUR), now), /the last 20%\. It goes on at (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d/);
-  assert.match(V.pilotNow(p(now + 6.5 * 24 * HOUR), now), /It goes on at Jan \d+ /, "a week ahead a weekday could be today's");
+  assert.match(V.pilotNow(p(now + 50 * HOUR), now), /the last 20%\. It goes on (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d/);
+  assert.match(V.pilotNow(p(now + 6.5 * 24 * HOUR), now), /It goes on Jan \d+ /, "a week ahead a weekday could be today's");
   assert.deepEqual(V.pilotItems([p(now + 4 * HOUR)], now).map((i) => i.state), ["running"]);
   const [card, ...more] = V.pilotItems([p(now + 50 * HOUR)], now);
   assert.deepEqual([card.state, card.told ?? false, card.kindLabel, card.actions.map((a) => a.label), more.length], ["waiting", false, "Autopilot is resting", ["Go on, use the rest", "Let it rest"], 0]);

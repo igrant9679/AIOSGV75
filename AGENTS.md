@@ -136,7 +136,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `plainStart.ts` (a program that is given someone's words gets them exactly as they are, with no shell in between; rule 314),
   `quickFindRules.ts` + `quickFindItems.ts` + `app/api/find` + `components/CommandPalette.tsx` (the quick search: a page, a setting, an answer, a
   conversation or a project from one's own words; rule 296),
-  `stepWords.ts` (what a session is doing right now, in plain words; rule 288; a command line in words, PowerShell too: rule 365),
+  `stepWords.ts` (what a session is doing right now, in plain words; rule 288; a command line in words, PowerShell too: rule 365; what the usual ones are for: rule 370),
   `morning.ts` + `morningRules.ts` + `morningOnce.ts` (one morning message with the written brief on top; what a brief and a weekly schedule are told; rule 238),
   `briefPointRules.ts` + `briefCheck.ts` + `components/BriefPoints.tsx` (the brief's points, ticked off during the day; rule 270),
   `autopilotRules.ts` + `autopilot.ts` + `autopilotViewRules.ts` + `autopilotFleet.ts` + `components/hub/Pilot.tsx` (Autopilot, also until the owner stops it; rules 155, 276, 278, 279;
@@ -6518,6 +6518,13 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - A clock time has the same form everywhere ("2:02 PM": `clockTime`, `timeText`). Sessions, the Timeline and the reports had "14:02" beside it.
       scripts/test-hour-words.mjs refuses a new 24-hour time in the pages; files and logs (chatMarkdown, AgentLog, EventFeed) and the old frame's clock keep theirs.
     - A ready-made agent has `does` (AGENT_TEMPLATES, lib/fleetAgentRules.ts): one sentence for the owner. Its `task` is written for the agent, commands and all.
+370. **A command that many sessions use is said by what it is for.** (2027-01-02. Rule 365 left "Running npx tsc --noEmit" and "Running git show 9f1c2e:lib/…"
+    as they were. Of 5,132 commands on one computer that nobody had described, 2,707 read like that; now 1,652 do.)
+    - `purpose`, `gitLooks`, `gitSays`, `askedOf` and `downloads` (lib/stepWords.ts) know the usual ones: tests, type checks, builds, installs, commits, a push, a page
+      fetched, a clip made, a program stopped. What only starts another program is looked through (`timeout 60`, `npx`, `uv run`).
+    - What can lose something or reaches others keeps its own words on purpose: `git reset`, `git checkout beds.md`, `git push --force`, `npm publish`, `gh pr merge`,
+      `curl … | bash`, a POST. And one command in a line that isn't known leaves the whole line as it is written. The tests hold both lists; a new phrase needs a line in each.
+    - A script's line leaves out what only the shell knows ("$S") and where its words go. A name and password in an address are never shown (`siteOf`).
 
 ## Dev cycle (production server auto-starts at login)
 

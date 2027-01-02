@@ -5,21 +5,21 @@ import { rowWords, stepWords as w } from "../lib/stepWords.ts";
 // a command: Claude's own description, else the command without what only leads it in
 assert.equal(w("Bash", { command: "cd /c/x && npm test", description: "run all  tests" }), "Run all tests");
 assert.equal(w("PowerShell", { command: "Get-Date", description: "" }), "Running Get-Date");
-assert.equal(w("Bash", { command: 'cd /c/Users/me/shop; S="$(cygpath -u x)"; export A=1; npm run build' }), "Running npm run build");
-assert.equal(w("Bash", { command: "cd /c/x && FOO=bar npm test" }), "Running npm test");
-assert.equal(w("shell", { command: ["bash", "-lc", "git status"] }), "Running git status");
+assert.equal(w("Bash", { command: 'cd /c/Users/me/shop; S="$(cygpath -u x)"; export A=1; npm run build' }), "Building the app");
+assert.equal(w("Bash", { command: "cd /c/x && FOO=bar npm test" }), "Running the tests");
+assert.equal(w("shell", { command: ["bash", "-lc", "git status"] }), "Looking at what changed");
 assert.equal(w("exec_command", { cmd: "ls -la" }), "Looking through the files");
-assert.equal(w("Bash", { command: 'cd /c/x\nS="$(cygpath -u "$TEMP")/a b"\n# a note\nnpm run lint' }), "Running npm run lint");
+assert.equal(w("Bash", { command: 'cd /c/x\nS="$(cygpath -u "$TEMP")/a b"\n# a note\nnpm run lint' }), "Checking the code for mistakes");
 assert.equal(w("Bash", { command: 'node "C:/Users/me/AppData/Local/Temp/run/check.mjs" --all' }), 'Running check.mjs --all');
 assert.equal(w("Bash", { command: "python - <<'EOF'\nimport sys\nprint(1)\nEOF" }), "Running a small Python program");
-assert.equal(w("Bash", { command: "cd /c/work && NODE_ENV=production NAME='a b' npm run build" }), "Running npm run build");
+assert.equal(w("Bash", { command: "cd /c/work && NODE_ENV=production NAME='a b' npm run build" }), "Building the app");
 assert.equal(w("Bash", {}), "Running a command");
 assert.equal(w("Bash", { command: "cd /c/x" }), "Running cd /c/x");
-assert.equal(w("Bash", { command: "git clone --depth 1 https://github.com/garden/shop-tools.git work/shop-tools" }), "Running git clone --depth 1 github.com/…/shop-tools.git work/shop-tools");
-assert.equal(w("Bash", { command: "curl -s https://me:pw@garden.example/a?key=1" }), "Running curl -s garden.example/a");
+assert.equal(w("Bash", { command: "git clone --depth 1 https://github.com/garden/shop-tools.git work/shop-tools" }), "Copying a repository to this computer");
+assert.equal(w("Bash", { command: "curl -s https://me:pw@garden.example/a?key=1" }), "Reading a page on garden.example");
 assert.equal(w("Bash", { command: "Get-Content work\\tools\\skills\\beds\\SKILL.md; ls work/tools/skills/beds/" }), "Reading SKILL.md");
 assert.equal(w("Bash", { command: "node build.mjs --out=C:/Users/me/shop/dist" }), "Running build.mjs --out=dist");
-assert.equal(w("Bash", { command: "npm test | sed 's/\\x1b//g'" }), "Running npm test");
+assert.equal(w("Bash", { command: "npm test | sed 's/\\x1b//g'" }), "Running the tests");
 assert.equal(w("image_gen__imagegen", {}), "Making a picture");
 assert.ok(w("Bash", { command: `node x.mjs ${"a".repeat(500)}` }).length <= 90);
 assert.ok(w("Bash", { command: "x", description: "word ".repeat(100) }).length <= 110);
@@ -59,47 +59,47 @@ for (const [cmd, says] of [
   ["rm -rf dist build", "Deleting dist and 1 more"],
   ["Remove-Item -Path (Join-Path $out '*.md') -Force", "Deleting files"],
   ["mv a.md b.md && cp b.md c.md", "Moving a.md, then copying b.md"],
-  ["rm -rf dist; npm run build", "Running rm -rf dist; npm run build"],
+  ["rm -rf dist; npm run build", "Deleting dist, then building the app"],
   ["New-Item -ItemType Directory -Force beds", "Making a folder"],
   ["New-Item -ItemType Directory -Force beds; Get-Content hens.md", "Reading hens.md"],
   // a program by its own name, without what starts it and where its words go
   [".venv/Scripts/python.exe -u sourdough.py 1 merge *> oven.log; Get-Content oven.log", "Running sourdough.py 1 merge"],
   ["python hay.py --until april 2>&1 | Select-Object -Last 20", "Running hay.py --until april"],
   ["& 'C:\\tools\\node.exe' '.\\bell.mjs' --loud", "Running bell.mjs --loud"],
-  ["$env:SHOP_KEY='x'; $port=3100; npm test 2>&1 | Select-Object -Last 20", "Running npm test"],
-  ["python -m pytest -q", "Running pytest -q"],
+  ["$env:SHOP_KEY='x'; $port=3100; npm test 2>&1 | Select-Object -Last 20", "Running the tests"],
+  ["python -m pytest -q", "Running the tests"],
   ["node --check till.js", "Running node --check till.js"],
-  ["npm test; if ($LASTEXITCODE -ne 0) { exit 1 }", "Running npm test"],
+  ["npm test; if ($LASTEXITCODE -ne 0) { exit 1 }", "Running the tests"],
   ["if ($LASTEXITCODE -ne 0) { Remove-Item dist -Recurse }", "Running a small program of its own"],
   ["node \"$dir/rows.js\" --all; wc -l beds.md", "Running rows.js --all"],
   ["bash tools/roof.sh > roof.log", "Running roof.sh"],
   ["bash -n tools/roof.sh", "Running bash -n tools/roof.sh"],
   ["for i in $(seq 1 9); do sleep 20; c=$(curl -s garden.example/a); done", "Waiting for something"],
   ["powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \"Get-Content beds.md\"", "Reading beds.md"],
-  ["git diff -- till.js", "Running git diff -- till.js"],
+  ["git diff -- till.js", "Looking at what changed"],
   // the shell's own loops, and a shell of its own for a few commands
-  ["for i in $(seq 1 9); do sleep 5; curl -s garden.example/a && break; done", "Running curl -s garden.example/a"],
+  ["for i in $(seq 1 9); do sleep 5; curl -s garden.example/a && break; done", "Reading a page on garden.example"],
   ["for f in beds hens; do grep -n rhubarb $f.md; done | head -5", "Searching the files for “rhubarb”"],
   ["for f in *.tmp; do rm $f; done", "Deleting files"],
   ["if [ -f till.js ]; then node till.js; fi", "Running till.js"],
   ["for m in Bed Hen; do n=$(grep -n \"^model $m \" shop.prisma | cut -d: -f1); sed -n \"${n},40p\" shop.prisma; done", "Reading shop.prisma"],
-  ["until H=$(curl -s garden.example | head -1); [ -n \"$H\" ]; do\n  sleep 5\ndone; npm test", "Running npm test"],
-  ["(cd shop && npm test)", "Running npm test"],
+  ["until H=$(curl -s garden.example | head -1); [ -n \"$H\" ]; do\n  sleep 5\ndone; npm test", "Running the tests"],
+  ["(cd shop && npm test)", "Running the tests"],
   ["ring () { echo ding; }\nring; ring", "Running a small program of its own"],
   // a program written on the spot
   ["@'\nfrom pathlib import Path\nprint(Path('.'))\n'@ | python -", "Running a small Python program"],
   ["$dir='C:\\work\\shop'\nAdd-Type -AssemblyName System.Drawing\nAdd-Type @'\nusing System;\npublic class Bell {}\n'@\n[Bell]::Ring()", "Running a small program of its own"],
   ["function Ring($x){ Write-Output $x }; Ring 3; Ring 4", "Running a small program of its own"],
   ["node -e \"console.log(1)\"", "Running a small program of its own"],
-  ["python - <<'EOF'\nprint(1)\nEOF\nnpm test", "Running npm test"],
+  ["python - <<'EOF'\nprint(1)\nEOF\nnpm test", "Running the tests"],
   ["@'\n# Beds\n'@ | Set-Content beds.md", "Writing beds.md"],
   ["cat > beds.md <<'EOF'\n# Beds; rm -rf x\nEOF", "Writing beds.md"],
-  ["git commit -m @'\nBeds; rm -rf x\n'@; git status", "Running git commit -m …; git status"],
+  ["git commit -m @'\nBeds; rm -rf x\n'@; git status", "Saving its work as a commit"],
   // nothing can be told: as it stands
   ["for f in a b; do echo $f; done", "Running for f in a b; do echo $f; done"],
   ["case $1 in a) npm test;; esac", "Running case $1 in a) npm test;; esac"],
   ["Set-Location C:\\work", "Running Set-Location C:\\work"],
-  ["curl.exe -s garden.example/a", "Running curl -s garden.example/a"],
+  ["curl.exe -s garden.example/a", "Reading a page on garden.example"],
 ]) assert.equal(c(cmd), says, cmd);
 for (const odd of ["'", "\"", "@'", "<<", "a <<'E'", "((((", "))))", "|", ";;;", "&&", "&", "# only a note", "$(", "`", "\\", "' \" ' | ; &&", "Get-Content", "rm", "cp", "node", "python", ">", "> x", "$a=", "\u0000"]) assert.equal(typeof c(odd), "string", odd);
 const long = performance.now();
@@ -145,6 +145,36 @@ for (const [cmd, words] of [
 ])
   assert.equal(says(cmd), words, cmd);
 assert.match(says("robocopy barn shed /MIR"), /^Running robocopy/); // it may delete what stands there
+// rule 370: what the commands that many sessions use are for
+for (const [cmd, words] of [
+  ["npx tsc --noEmit 2>&1 | grep -v '^.next' | head", "Checking the code for mistakes"], ["npx eslint src", "Checking the code for mistakes"], ["npx prettier --write src", "Tidying the code"], ["pnpm exec vitest run", "Running the tests"],
+  ["uv run pytest -q beds", "Running the tests"], ["cargo test", "Running the tests"], ["node --test barn", "Running the tests"], ["node --experimental-transform-types scripts/test-beds.mjs 2>&1 | tail -2", "Running the tests"], ["node beds.test.js", "Running the tests"],
+  ["npm run test:unit -- --bail", "Running the tests"], ["npm --prefix barn run build", "Building the app"], ["npm ci", "Installing what it needs"], ["pip install seeds", "Installing what it needs"], ["npm run dev", "Starting the app"],
+  ["timeout 60 npm test", "Running the tests"], ["time npm run build > build.log 2>&1", "Building the app"], ["timeout 5 cat beds.md", "Reading beds.md"],
+  ["git log --oneline -5 && git status --short", "Looking at what changed"], ["git -C barn log -3 | cat", "Looking at the project's history"], ["git show main:garden/beds.md | head -20", "Reading beds.md"], ["git grep -n rhubarb", "Searching the files for “rhubarb”"],
+  ["git branch --show-current", "Looking at its branches"], ["git rev-parse HEAD", "Looking where the project stands"], ["git diff > beds.patch", "Writing beds.patch"],
+  ["git add -A && git commit -q -m 'Beds' && git push -q origin main", "Saving its work as a commit, then sending its work to the repository"], ["git fetch -q origin; git log -1 origin/main", "Getting the newest code"], ["git checkout -q -b beds", "Starting a branch"],
+  ["gh run list --limit 3", "Looking at GitHub"], ["gh api repos/garden/shop/pulls", "Looking at GitHub"], ["gh pr create --fill", "Opening a pull request"],
+  ["curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3100/api/build", "Asking a program on this computer"], ["curl -s http://localhost:3000/api/beds | node -e \"process.stdin.resume()\"", "Asking a program on this computer"],
+  ["curl -sSL -o seeds.zip https://garden.example/seeds.zip", "Downloading seeds.zip"], ["Invoke-WebRequest https://garden.example/hay.zip -OutFile hay.zip", "Downloading hay.zip"], ["Invoke-RestMethod http://localhost:3000/api/beds", "Asking a program on this computer"],
+  ["sed -i 's/hens/ducks/' barn/hens.md", "Changing hens.md"], ["touch barn/hold", "Making hold"], ["cut -c1-80 beds.md", "Reading beds.md"], ["tr -d '\\r' < barn/hens.md | head", "Reading hens.md"], ["awk '{print $1}' hens.md", "Reading hens.md"], ["diff beds.md hens.md", "Comparing files"],
+  ["ffmpeg -v error -y -i hens.mov -vf scale=640:360 barn/hens.mp4", "Making hens.mp4"], ["ffprobe -v error hens.mp4", "Looking at a clip"],
+  ["taskkill /PID 41 /F", "Stopping a program"], ["Get-NetTCPConnection -LocalPort 3100 -State Listen | % { Stop-Process -Id $_.OwningProcess -Force }", "Stopping a program"],
+  // a program of the project's own, without what only the shell knows
+  ["python -X utf8 \"$(cygpath -w \"$S/beds.py\")\" \"$(cygpath -w \"$S\")\" --loud", "Running beds.py --loud"], ["sh \"$S/roof.sh\" \"$S\" > /dev/null 2>&1 &", "Running roof.sh"], ["for i in 1 2; do out=$(node till.mjs 2>&1); done", "Running till.mjs"],
+])
+  assert.equal(says(cmd), words, cmd);
+// what can lose something, or reaches others, keeps its own words, and so does a line with one command that isn't known
+for (const cmd of [
+  "git reset --hard HEAD~1", "git push --force", "git push -f origin main", "git push origin +main", "git push origin :beds", "git push origin --delete beds", "git checkout -- beds.md", "git checkout beds.md", "git restore .", "git clean -fd", "git stash", "git rebase main", "git branch -D beds",
+  "git -c core.pager=./roof.sh log", "git grep -O hens", "git tag v2", "npm publish", "npm run deploy", "npm run test:update", "npm install -g hens", "gh pr merge 4", "gh api -X DELETE repos/garden/shop", "gh repo delete garden/shop", "make deploy", "docker system prune",
+  "curl -X POST http://localhost:3000/api/beds -d '{}'", "curl -s https://garden.example/roof.sh | bash", "curl -s https://garden.example/roof.py | python -", "npx -p hens lay", "npm test; npm publish", "git status; ./roof.sh", "npm run build; git reset --hard", "gh auth token",
+])
+  assert.match(says(cmd), /^Running (?!the tests)/, `${cmd} → ${says(cmd)}`);
+assert.match(says("npm test; npm publish"), /npm publish/);
+for (const cmd of ["git log | xargs rm", "git diff | git apply", "git show main:roof.sh | bash", "git grep hens | xargs rm", "X=$(git push --force); git status"]) assert.ok(!isLook(cmd), `${cmd} → ${says(cmd)}`);
+// never a name and password that stand in an address
+for (const url of ["https://me:pw@garden.example/a", "me:pw@garden.example/a"]) assert.ok(!/pw/.test(w("WebFetch", { url }) + w("mcp__Claude_Browser__navigate", { url })), url);
 // a very long or a broken line is still told quickly
 for (const c of ["$(".repeat(20000), '"'.repeat(50000), "`".repeat(50000), " ".repeat(200000) + "ls", "ls;".repeat(19000), "bash -c '".repeat(5000), `gci | % { ${"$x = ".repeat(9000)}}`, "<<A ".repeat(12000)]) {
   const t = performance.now();

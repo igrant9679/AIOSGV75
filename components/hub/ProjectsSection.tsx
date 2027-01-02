@@ -399,7 +399,7 @@ export default function ProjectsSection() {
             </button>
             {(aiMsg || naming?.lastAiRun) && (
               <p className="break-words font-mono text-[10px] leading-4 text-ink-faint">
-                {aiMsg ?? (naming!.lastAiRun!.error && !naming!.lastAiRun!.named ? `The last AI pass, ${ago(naming!.lastAiRun!.at)} ago, didn't work: ${clip(naming!.lastAiRun!.error, 160)}` : `Last AI pass ${ago(naming!.lastAiRun!.at)} ago · ${naming!.lastAiRun!.named} named`)}
+                {aiMsg ?? (naming!.lastAiRun!.error && !naming!.lastAiRun!.named ? `The last AI pass, ${ago(naming!.lastAiRun!.at)} ago, didn't work${Date.now() - naming!.lastAiRun!.at < 2 * 86_400_000 ? `: ${clip(naming!.lastAiRun!.error, 160)}` : ". Press the button to try again."}` : `Last AI pass ${ago(naming!.lastAiRun!.at)} ago · ${naming!.lastAiRun!.named} named`)}
               </p>
             )}
           </div>

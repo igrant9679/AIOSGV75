@@ -234,7 +234,7 @@ export function restsSay(p: PilotView, now: number): string | undefined {
 }
 export function pilotNow(p: PilotView, now: number): string {
   if (!isOn(p)) return p.why ?? "";
-  if (p.rest) return p.rest.until && p.rest.until > now ? `${full(p.rest.why)} It goes on at ${clock(p.rest.until, now)}.` : p.rest.why;
+  if (p.rest) return p.rest.until && p.rest.until > now ? `${full(p.rest.why)} It goes on ${clock(p.rest.until, now).replace(/^(?=\d)/, "at ")}.` : p.rest.why;
   if (p.state === "held") return "Held: the fleet is paused.";
   if (p.stuck) return p.stuck.why;
   return p.now ?? (p.last ? `Last: ${p.last.text}` : "Starting.");

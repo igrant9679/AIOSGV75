@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 370, day: "2027-01-02", title: "What a session does, without the jargon", say: "The line under a session at work now says “Running the tests”, “Saving its work as a commit” or “Building the app” where it showed the command itself. Hold the mouse over it for the command; one that could lose work still shows as written.", href: "/sessions" },
   { rule: 369, day: "2027-01-02", title: "Easier on a phone: Projects and Flow", say: "On a phone, a tap on a project now takes you to it, and All projects goes back. Flow shows a session's finished replies as one entry with how many there were, and times read the same on every page.", href: "/projects" },
   { rule: 368, day: "2027-01-02", title: "Times that say which day", say: "A limit says “resets Sun 6:01 PM” instead of “resets 6:01 PM”, and the Mission Log says when each mission ran and why one failed. Under What got done, an Autopilot that rests no longer reads as still at work.", href: "/missions" },
   { rule: 367, day: "2027-01-02", title: "The email agent asks once, and your answer holds", say: "It asks about unsubscribing once per sender instead of once per email, and a No holds for half a year. Say Yes at three different times to the same sender and folder, and their emails are filed there without asking; Put back ends that.", href: "/mail" },

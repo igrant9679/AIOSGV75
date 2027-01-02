@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 1 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 January 2027",
-  version: "6.72",
+  version: "6.73",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "What a session does, without the jargon (1 Jan)",
+    intro: "The line that says what a session is doing still showed many commands as they were typed (rule 370). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "What it is for", date: "1 Jan", what: "\"Running npx tsc --noEmit\" is now \"Checking the code for mistakes\", and \"Running git add -A; git commit -q…\" is \"Saving its work as a commit\". The same for tests, builds, installs, downloads, clips, and programs that are started or stopped. You see it on the Hub, in the Inbox, in Sessions and on Flow." },
+      { name: "What could lose work stays as written", date: "1 Jan", what: "A command that throws something away, publishes or reaches other people keeps its own words, so you see exactly what it is. The full command is always there when you hold the mouse over the line." },
+      { name: "Repaired: a password in an address", date: "1 Jan", what: "An address with a name and password in it would have been shown with both in that line. They are left out now." },
+      { name: "Two small wordings", date: "1 Jan", what: "A resting Autopilot says \"It goes on Sun 6:01 PM\" instead of \"at Sun 6:01 PM\", and Projects no longer repeats the technical error of a grouping that failed weeks ago." },
+    ],
+  },
   {
     title: "Easier on a phone (1 Jan)",
     intro: "The pages were used on a phone's width with a real day's data, and what was cut off, out of sight or repeated was put right (rule 369). Built and tested on 1 January, not released yet.",
@@ -2521,6 +2531,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.73: what a session does in words instead of commands (rule 370)." },
   { date: "1 Jan 2027", change: "6.72: Projects and Flow on a phone, hints that fit their fields, one way to write a time (rule 369)." },
   { date: "1 Jan 2027", change: "6.71: times say which day, the Mission Log says when and why, a resting Autopilot isn't called at work, and a search model is never an agent (rule 368)." },
   { date: "1 Jan 2027", change: "6.70: the email agent asks once per sender, and an answer holds (rule 367)." },
