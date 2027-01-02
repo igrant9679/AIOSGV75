@@ -65,6 +65,9 @@ await test("rule 375: what the sorter reads of a receipt: how it begins, and whe
   assert.equal(moneyText("word ".repeat(400)).length, 900);
   // a great many totals stay within the measure
   assert.ok(moneyText(`${"x ".repeat(300)}${"Total $1.00 and so on and on. ".repeat(300)}`).length <= 900);
+  // a person's email keeps more of its beginning: what they want to know stands there
+  const asks = `${"We talked about the barn. ".repeat(24)}I need your decision by Thursday.${" And so on.".repeat(80)} Total: $9,000.00`;
+  assert.match(moneyText(asks, 1600, 1150), /I need your decision by Thursday\..*Total: \$9,000\.00/);
 });
 
 await test("rule 375: missing amounts are looked for before anything is told, and a mailbox that fails holds nothing up", async () => {

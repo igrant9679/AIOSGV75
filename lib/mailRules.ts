@@ -77,18 +77,24 @@ export const beginning = (text: string): string => shownText(text.slice(0, 20_00
 
 /** "CAUTION:", "Attention!" before a mail filter's note; before anything else they are the sender's */
 const LEAD = /^\W*(?:caution|warning|attention|notice|alert|important)\W*$/i;
+/** …but never the sender's own sentence: a greeting, something they ask for, a question */
+const THEIRS = /^\W*(?:hi|hello|hey|dear|good (?:morning|afternoon|evening))\b|\bplease (?!(?:do not|don['’]?t|never|avoid|use|exercise|be (?:careful|cautious|aware|vigilant)|report|treat|verify|take care|think)\b)|^\W*(?:can|could|will|would|did|do|are|is|have) (?:you|we|i)\b/i;
 /** a note a mail filter puts above somebody's email, or a newsletter's line for browsers… */
 const isNote = (s: string): boolean =>
   s.length <= 300 &&
+  !THEIRS.test(s) &&
   (/^\W*external\W*$/i.test(s) ||
-    (/\b(?:e-?mail|mail|message|sender)\b/i.test(s) && /\boutside (?:of )?(?:the|your|our|this)\b|\bexternal (?:e-?mail|sender|source|message|address)\b/i.test(s)) ||
+    (/\b(?:e-?mail|mail|message|sender)\b/i.test(s) && /\b(?:from|is|are|by) (?:(?:a|an) )?(?:someone |somebody |sender |person |source )?outside (?:of )?(?:the|your|our|this)\b|\bexternal (?:e-?mail|sender|source|message|address)\b/i.test(s)) ||
     /\bdon['’]?t often get e-?mail from\b|\b(?:trouble|problems?) (?:viewing|reading|seeing|displaying) this (?:e-?mail|message)\b/i.test(s) ||
-    /\b(?:view|open|read|see)\b.{0,60}\b(?:in|with) (?:your|a|the) (?:web ?)?browser\b/i.test(s));
-/** …and what such a note goes on with */
+    /^\W*(?:(?:click|tap|press) (?:here )?to )?(?:view|open|read|see) (?:(?:this|the|our) (?:e-?mail|message|newsletter|mailing)\b.{0,30}|it |online )?(?:in|with) (?:your|a|the) (?:web ?)?browser\b/i.test(s));
+/** …and what such a note goes on with: it warns, and says of what */
+const OF = /\b(?:click\w*|open\w*|links?|attachments?|sender|e-?mails?|messages?|content|respond\w*|reply\w*|information)\b/i;
 const goesOn = (s: string): boolean =>
   s.length <= 300 &&
-  (/\blearn why this is important\b|\b(?:use|exercise) (?:extra )?caution\b|\bbe (?:careful|cautious)\b/i.test(s) ||
-    (/\b(?:click|open|links?|attachments?|respond|reply)\b/i.test(s) && /\b(?:unless|recogni[sz]e|trust|safe|unexpected|unknown|suspicious|phish\w*)\b/i.test(s)));
+  !THEIRS.test(s) &&
+  (/\blearn why this is important\b|^\W*report suspicious\W*$/i.test(s) ||
+    (/\b(?:use|exercise) (?:extra |great )?(?:caution|care)\b|\bbe (?:careful|cautious|vigilant)\b/i.test(s) && (s.length <= 30 || OF.test(s))) ||
+    (/\b(?:do not|don['’]?t|never|avoid)\b/i.test(s) && /\b(?:links?|attachments?|sender|content|e-?mails?|messages?|information)\b/i.test(s) && /\b(?:click|open|respond|reply|download|unless)\b/i.test(s)));
 
 /**
  * Rule 376: what the sender wrote, without the notes a mail filter puts above it ("CAUTION: This email originated from outside of the
@@ -101,7 +107,7 @@ export function theirWords(text: string): string {
   for (let i = 0; i < bits.length && i < 14; i++) {
     const b = bits[i].trim();
     if (isNote(b) || (cut && goesOn(b))) cut = i + 1;
-    else if (b && !LEAD.test(b)) break;
+    else if (/[^\W_]/.test(b) && !LEAD.test(b)) break;
   }
   const left = `${bits.slice(cut).join(" ")}${all.slice(1500)}`.replace(/\s+/g, " ").trim();
   return left || all.replace(/\n/g, " ");
@@ -797,9 +803,11 @@ const CUR: Record<string, string> = { $: "USD", "US$": "USD", "€": "EUR", "£"
 export function moneyOf(s: string | undefined): { amount: number; currency: string } | null {
   if (!s) return null;
   const t = s.replace(/\s+/g, " ").trim();
-  const num = /(\d{1,3}(?:[,\s]\d{3})+|\d+)(?:\.(\d{1,2}))?/.exec(t);
+  // "1.234,56" and "12,50" as most of Europe writes them, else "1,234.50"
+  const eu = /\b([1-9]\d{0,2}(?:\.\d{3})+)(?:,(\d{1,2}))?(?![\d.,]*\d)|(\d+),(\d{1,2})(?![\d.,]*\d)/.exec(t);
+  const num = eu ? [eu[0], eu[1] ?? eu[3], eu[2] ?? eu[4]] : /(\d{1,3}(?:[,\s]\d{3})+|\d+)(?:\.(\d{1,2}))?/.exec(t);
   if (!num) return null;
-  const amount = Number(`${num[1].replace(/[,\s]/g, "")}.${num[2] ?? "0"}`);
+  const amount = Number(`${num[1].replace(eu ? /\./g : /[,\s]/g, "")}.${num[2] ?? "0"}`);
   if (!Number.isFinite(amount) || amount <= 0) return null;
   const code = /\b([A-Z]{3})\b/.exec(t.toUpperCase())?.[1];
   const sign = /(US\$|C\$|A\$|[$€£¥₹])/.exec(t)?.[1];
