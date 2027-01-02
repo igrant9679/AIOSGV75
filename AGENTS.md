@@ -6771,6 +6771,14 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       (`keepAnswer`, lib/hubHistory.ts; `hid` in /api/talos and /api/auto) before it sends it. `working` tells "not yet" from "never sent off".
     - "Start over" works while an answer is on its way (before, only loading the page anew let go of it): `round` goes up, and what was under way
       puts its answer into the history alone. A new async path in the Hub must add its turns with `addTurn`, never with a copy of its own.
+    - A session started for a question is put into its entry by the server too (`hid` and `as` in POST /api/hub/sessions, `startedSays`): a page that
+      closed in those seconds said that nothing had been sent, and its "Ask again" would have run the job twice. An answer that comes another way
+      lets go of the entry's job (`job: null`), or the next look at the jobs puts "It didn't finish" over it.
+    - Whoever follows something does it inside `follow(id, …)`: nothing twice, and `useTalk` takes up what nobody follows each time the Hub is opened
+      or looked at again. A look has an end (`look`), a line of progress goes through `showTurns`, a job the machine doesn't know is said (`lost`),
+      and a card that was decided elsewhere shows that (`freshCards`, `cardSays`). Nobody is asked again by itself after `ASK_ON_MS`.
+    - Hermes goes on in its session for 15 minutes after its last answer (`goesOn`). Later it begins a new one and is told what was said
+      (`doorPrompt`'s `before`): in a running session a question comes bare, and was answered from an hour ago.
 
 ## Dev cycle (production server auto-starts at login)
 

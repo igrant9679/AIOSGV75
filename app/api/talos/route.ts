@@ -27,7 +27,7 @@ async function kept<T extends { say?: string; card?: { id: string; text: string 
   if (!q.trim()) return run();
   // the Hub keeps its own questions; the answer is put in from here as well, for a page that is gone by then (rule 385)
   if (from === "hub")
-    return keepAnswer(b.hid, async () => { const a = await actorOf(req); return { by: a.role === "owner" ? undefined : a.id }; }, run, (r) => ({ answer: r.say ?? "", via: "Daedalus", ...(r.card ? { card: r.card } : {}) }));
+    return keepAnswer("fleet", b.hid, async () => { const a = await actorOf(req); return { by: a.role === "owner" ? undefined : a.id }; }, run, (r) => ({ answer: r.say ?? "", via: "Daedalus", ...(r.card ? { card: r.card } : {}) }));
   const me = await actorOf(req).catch(() => null);
   const who = { by: me && me.role !== "owner" ? me.id : undefined, web: req.headers.get("x-mc-web-front") === "1" && from !== "connector", channel: from };
   try {

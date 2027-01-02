@@ -11,8 +11,8 @@ import Emblem from "./Emblem";
 import { hubRoute, type HubRoute } from "@/lib/hubRoute";
 import { mentionsMachine, parseTargets, targetsText, type Targets } from "@/lib/machineTargets";
 import { isSignInFailure } from "@/lib/fleetAgentRules";
-import { ANSWER_LOOKS, ASK_ON_MS, HERMES_LOOKS, ended, fromHistory, type Loose, type TalkJob, type TalkTurn } from "@/lib/hubTalkRules";
-import { addTurn, askedAs, historyChanged, setBusy, setHermes, setTurns, startOver, talkNow, useTalk } from "./hub/hubTalk";
+import { ANSWER_LOOKS, ASK_ON_MS, GONE_LOOKS, GONE_SAYS, HERMES_LOOKS, JOB_LOOKS, LATE_LOOKS, LATE_MS, MISSES_MOST, askedFor, brokeSays, cardSays, ended, fromHistory, goesOn, type Loose, type TalkJob, type TalkTurn } from "@/lib/hubTalkRules";
+import { addTurn, askedAs, follow, freshCards, historyChanged, inTalk, inThis, keptEntry, look, setBusy, setHermes, setTurns, showTurns, startOver, talkNow, useTalk } from "./hub/hubTalk";
 import { stallStep, stallWhy } from "@/lib/hubFollowRules";
 import type { Board } from "@/lib/board";
 import MicButton from "./MicButton";
@@ -37,6 +37,8 @@ import { codeFolder, homeInText, type ProjectHome } from "@/lib/projectHomesRule
  */
 
 type Mode = "auto" | "hermes" | HubRoute;
+/** What is read of a job that is being followed (lib/sessionActions.ts SessionJob). */
+type FollowedJob = { id: string; status: string; createdAt?: number; finishedAt?: number; movedTo?: string; movedToLabel?: string; autoMove?: unknown; reply?: string; error?: string; resultKey?: string; effort?: string; answeredWith?: string; progress?: { text?: string; steps?: string[] } };
 type Tier = "auto" | "fast" | "balanced" | "best";
 interface Candidate { host: string; label: string; ok: boolean; folder?: string; reasons: string[]; blocked?: string; account?: string; plan?: string; bots?: { name: string; title?: string }[] }
 
@@ -203,22 +205,36 @@ export default function HubSection() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  /** The machine that is asked doesn't know this job (any more): what its question's entry has by now, or that nothing can be said. */
+  const lost = async (id: string) => {
+    const t = talkNow().turns.find((x) => x.job?.id === id);
+    if (!t) return;
+    const had = t.hid ? fromHistory((await keptEntry(t.hid)).entry, t.hid) : null;
+    const known = had && !(had.job && !ended(had.job.status)) ? had : null;
+    setTurns((x) => x.map((y, i) => (y.job?.id !== id ? y : (known ?? { ...y, text: GONE_SAYS, job: { ...y.job!, status: "expired" }, again: askedFor(x, i) }))));
+  };
+
   // Agent mode on Auto: a machine that turns out not to be signed in is skipped and the next one tried
   // (up to three), as the Agents page already does. `retry` is what to send again and where it has been.
-  const again = useRef<(q: string, tried: string[], hid?: string) => Promise<void>>(async () => {});
-  const followJob = useCallback(async (id: string, retry?: { q: string; tried: string[]; label: string; hid?: string }, label?: string) => {
+  const again = useRef({ start: async (_q: string, _tried: string[], _hid?: string): Promise<void> => {}, follow: async (_id: string, _retry?: { q: string; tried: string[]; label: string; hid?: string }, _label?: string): Promise<void> => {} });
+  const followJob = useCallback((id: string, retry?: { q: string; tried: string[]; label: string; hid?: string }, label?: string): Promise<void> => follow(id, async () => {
     let told = false;
-    for (let i = 0; i < 400; i++) {
-      await new Promise((r) => setTimeout(r, 4000));
+    let gone = 0;
+    for (let i = 0; i < JOB_LOOKS + LATE_LOOKS; i++) {
+      await new Promise((r) => setTimeout(r, i < JOB_LOOKS ? 4000 : LATE_MS));
+      if (!retry && !inTalk(id)) return;
       try {
-        const j = await (await fetch(`/api/hub/sessions?job=${encodeURIComponent(id)}`)).json();
-        const job = (j.jobs ?? []).find((x: { id: string }) => x.id === id);
-        if (!job) continue;
+        const j = await look<{ jobs?: FollowedJob[] }>(`/api/hub/sessions?job=${encodeURIComponent(id)}`);
+        const job = j.jobs?.find((x) => x.id === id);
+        if (!job) {
+          if (j.jobs && ++gone >= GONE_LOOKS) return await lost(id);
+          continue;
+        }
         // rule 115: the machine that sent it moved it on (it hadn't started there): follow it to the new machine
         if (job.movedTo) {
           const to = String(job.movedToLabel ?? "another machine");
-          setTurns((x) => x.map((t) => (t.job?.id === id ? { ...t, text: `${String(job.error ?? "It hadn't started there.")}`, job: { ...t.job!, id: job.movedTo, machine: to, status: "sent" } } : t)));
-          void followJob(job.movedTo, retry ? { ...retry, label: to } : undefined, to);
+          setTurns((x) => x.map((t) => (t.job?.id === id ? { ...t, text: `${String(job.error ?? "It hadn't started there.")}`, job: { ...t.job!, id: job.movedTo!, machine: to, status: "sent" } } : t)));
+          void again.current.follow(job.movedTo, retry ? { ...retry, label: to } : undefined, to);
           return;
         }
         // a request still not started: say once why it waits. On Auto the server tries to move it first (every 30 s),
@@ -226,24 +242,24 @@ export default function HubSection() {
         const step = stallStep({ ...job, createdAt: (job.createdAt ?? 0) + (job.autoMove ? 90_000 : 0) }, Date.now(), { auto: false, tried: 1, told });
         if (step === "tell") {
           told = true;
-          const why = stallWhy(retry?.label ?? label ?? "That machine", job, Math.round((Date.now() - job.createdAt) / 60_000));
+          const why = stallWhy(retry?.label ?? label ?? "That machine", job, Math.round((Date.now() - (job.createdAt ?? Date.now())) / 60_000));
           setTurns((x) => x.map((t) => (t.job?.id === id ? { ...t, text: `${why} Still waiting for it. The Inbox can send it to another machine or stop it; Flow shows where it is.` } : t)));
         }
         if (job.status === "error" && retry && retry.tried.length < 3 && isSignInFailure(String(job.error ?? ""))) {
           setTurns((x) => x.map((t) => (t.job?.id === id ? { ...t, text: `${retry.label} isn't signed in to that tool (${String(job.error ?? "").slice(0, 80)}). Trying the next machine.`, job: { ...t.job!, status: "error" } } : t)));
-          void again.current(retry.q, retry.tried, retry.hid);
+          void again.current.start(retry.q, retry.tried, retry.hid);
           return;
         }
         if (["done", "error", "expired"].includes(job.status)) {
           setTurns((x) => x.map((t) => (t.job?.id === id ? { ...t, text: job.status === "done" ? job.reply || "(finished, no text reply)" : `It didn't finish: ${job.error ?? job.status}`, job: { ...t.job!, status: job.status, key: job.resultKey } } : t)));
           return;
         }
-        setTurns((x) => x.map((t) => (t.job?.id === id ? { ...t, job: { ...t.job!, status: job.status }, text: job.progress?.text ? `Working… ${String(job.progress.text).slice(-160)}` : t.text } : t)));
+        showTurns((x) => x.map((t) => (t.job?.id === id ? { ...t, job: { ...t.job!, status: job.status }, text: job.progress?.text ? `Working… ${String(job.progress.text).slice(-160)}` : t.text } : t)));
       } catch {
         /* next round */
       }
     }
-  }, []);
+  }), []);
 
   const startAgent = async (q: string, tried: string[], forced?: string, hidIn?: string) => {
     const hid = hidIn ?? hidRef.current;
@@ -258,13 +274,15 @@ export default function HubSection() {
         push({ who: "mc", text: `${home.name}'s home, ${at?.label ?? where}, can't take it right now${at?.blocked ? `: ${at.blocked}` : ""}. Pick a machine under Machine to send it somewhere else.` });
         return;
       }
-      const r = await post("/api/hub/sessions", { action: "new", collect: true, home: home.name, tool, bot: tool === "hermes" && bot !== "default" ? bot : undefined, prompt: q, access, model: (tool === "claude" || tool === "glm") && tier !== "auto" ? TIER_MODEL[tier] : undefined });
+      const as = { text: `Started on ${at.label}, ${home.name}'s home, in ${codeFolder(home).split(/[\\/]/).pop()}.`, via: viaAgent(), machine: at.label };
+      const r = await begin({ action: "new", collect: true, home: home.name, tool, bot: tool === "hermes" && bot !== "default" ? bot : undefined, prompt: q, access, model: (tool === "claude" || tool === "glm") && tier !== "auto" ? TIER_MODEL[tier] : undefined, hid, as });
+      if (!r) return answerKept(q, hid);
       const job = r.job ?? r;
       if (r.error || job?.status === "error") {
         push({ who: "mc", text: String(r.error ?? job?.error ?? "It couldn't be started.") });
         return;
       }
-      push({ who: "mc", text: `Started on ${at.label}, ${home.name}'s home, in ${codeFolder(home).split(/[\\/]/).pop()}.`, via: `${toolName()} · ${access === "edit" ? "may change files" : "answer only"}`, job: { id: job.id, machine: at.label, status: job.status } });
+      push({ who: "mc", text: as.text, via: as.via, job: { id: job.id, machine: at.label, status: job.status } });
       void followJob(job.id, undefined, at.label);
       return;
     }
@@ -277,7 +295,9 @@ export default function HubSection() {
       push({ who: "mc", text: tried.length ? "No other machine can take it right now. Sign that tool in on one of them (Connections shows which)." : account ? "No machine signed in to that account can take it right now." : "No machine can take it right now (see Fleet)." });
       return;
     }
-    const r = await post("/api/hub/sessions", { action: "new", collect: true, host: pick.host, folder: pick.folder ?? "~", tool, bot: tool === "hermes" && bot !== "default" ? bot : undefined, prompt: q, access, model: (tool === "claude" || tool === "glm") && tier !== "auto" ? TIER_MODEL[tier] : undefined, autoMove: chosen ? undefined : { tried: [...tried, pick.host], account: account || undefined } });
+    const as = { text: `Started on ${pick.label}${!chosen ? ` (${pick.reasons.slice(0, 2).join(", ")})` : ""}.`, via: viaAgent(), machine: pick.label };
+    const r = await begin({ action: "new", collect: true, host: pick.host, folder: pick.folder ?? "~", tool, bot: tool === "hermes" && bot !== "default" ? bot : undefined, prompt: q, access, model: (tool === "claude" || tool === "glm") && tier !== "auto" ? TIER_MODEL[tier] : undefined, autoMove: chosen ? undefined : { tried: [...tried, pick.host], account: account || undefined }, hid, as });
+    if (!r) return answerKept(q, hid);
     const job = r.job ?? r;
     if (r.error || job?.status === "error") {
       const why = String(r.error ?? job?.error ?? "It couldn't be started.");
@@ -285,45 +305,53 @@ export default function HubSection() {
       push({ who: "mc", text: why });
       return;
     }
-    push({ who: "mc", text: `Started on ${pick.label}${!chosen ? ` (${pick.reasons.slice(0, 2).join(", ")})` : ""}.`, via: `${toolName()} · ${access === "edit" ? "may change files" : "answer only"}`, job: { id: job.id, machine: pick.label, status: job.status } });
+    push({ who: "mc", text: as.text, via: as.via, job: { id: job.id, machine: pick.label, status: job.status } });
     void followJob(job.id, !chosen ? { q, tried: [...tried, pick.host], label: pick.label, hid } : undefined, pick.label);
   };
-  again.current = (q, tried, hid) => startAgent(q, tried, undefined, hid);
+  again.current = { start: (q, tried, hid) => startAgent(q, tried, undefined, hid), follow: followJob };
   const toolName = () => (tool === "claude" ? "Claude Code" : tool === "glm" ? "GLM (Claude Code)" : tool === "abacus" ? "Abacus AI" : tool === "pi" ? "Pi (Qwen 4)" : tool === "hermes" ? (bot !== "default" ? `Hermes · ${allBots.find((b) => b.name === bot)?.title || bot}` : "Hermes") : tool === "codex" ? "Codex" : tool);
 
+  const viaAgent = () => `${toolName()} · ${access === "edit" ? "may change files" : "answer only"}`;
+  /** Starts a session for a question. null: the line broke on the way, and what came of it is in the question's entry (the server puts it there). */
+  const begin = (body: { hid?: string } & Record<string, unknown>) => post("/api/hub/sessions", body).catch((e) => (body.hid ? null : Promise.reject(e)));
+
   // one request, several machines: a session on each, followed together (rule 73)
-  const followGroup = useCallback(async (gid: string, ids: string[]) => {
-    for (let i = 0; i < 400; i++) {
-      await new Promise((r) => setTimeout(r, 5000));
+  const followGroup = useCallback((gid: string, ids: string[]): Promise<void> => follow(gid, async () => {
+    let gone = 0;
+    for (let i = 0; i < JOB_LOOKS + LATE_LOOKS; i++) {
+      await new Promise((r) => setTimeout(r, i < JOB_LOOKS ? 5000 : LATE_MS));
+      if (!inTalk(gid)) return;
       try {
-        const j = await (await fetch(`/api/hub/sessions?job=${ids.map(encodeURIComponent).join(",")}`)).json();
+        const j = await look<{ jobs?: unknown }>(`/api/hub/sessions?job=${ids.map(encodeURIComponent).join(",")}`);
         // a look that failed (the machine is just restarting) says nothing about the jobs: look again
         if (!Array.isArray(j.jobs)) continue;
         const jobs = j.jobs as { id: string; status: string; reply?: string; error?: string; resultKey?: string; progress?: { text?: string } }[];
-        const isEnd = (st: string) => ["done", "error", "expired"].includes(st);
-        setTurns((x) =>
+        const isEnd = ended;
+        // asked several times, and that machine doesn't know it: nothing more will come of it here
+        const missing = ids.every((id) => jobs.some((y) => y.id === id)) ? 0 : ++gone;
+        const over = ids.every((id) => (jobs.some((y) => y.id === id) ? isEnd(jobs.find((y) => y.id === id)!.status) : missing >= GONE_LOOKS));
+        (over ? setTurns : showTurns)((x) =>
           x.map((t) => {
             if (t.group?.id !== gid) return t;
             const items = t.group.items.map((it) => {
               const job = jobs.find((y) => y.id === it.jobId);
-              if (!job) return it;
-              const ended = isEnd(job.status);
-              return { ...it, status: job.status, key: job.resultKey ?? it.key, text: job.status === "done" ? job.reply || "finished" : ended ? (job.error ?? job.status) : job.progress?.text ? String(job.progress.text).slice(-120) : it.text };
+              if (!job) return over && !isEnd(it.status) ? { ...it, status: "expired", text: "can't be looked up from here any more" } : it;
+              return { ...it, status: job.status, key: job.resultKey ?? it.key, text: job.status === "done" ? job.reply || "finished" : isEnd(job.status) ? (job.error ?? job.status) : job.progress?.text ? String(job.progress.text).slice(-120) : it.text };
             });
             return { ...t, group: { ...t.group, items } };
           }),
         );
-        // one that isn't in the answer isn't over
-        if (ids.every((id) => isEnd(jobs.find((y) => y.id === id)?.status ?? ""))) return;
+        if (over) return;
       } catch {
         /* next round */
       }
     }
-  }, []);
+  }), []);
   const fanOut = async (q: string, t: Targets) => {
     const hid = hidRef.current;
     const push = (x: TalkTurn) => pushTurn(x, hid);
-    const r = await post("/api/hub/sessions", { action: "fanout", hosts: t.all ? undefined : t.hosts, all: t.all, tool, bot: tool === "hermes" && bot !== "default" ? bot : undefined, prompt: q, access, collect: true, model: (tool === "claude" || tool === "glm") && tier !== "auto" ? TIER_MODEL[tier] : undefined });
+    const r = await begin({ action: "fanout", hosts: t.all ? undefined : t.hosts, all: t.all, tool, bot: tool === "hermes" && bot !== "default" ? bot : undefined, prompt: q, access, collect: true, model: (tool === "claude" || tool === "glm") && tier !== "auto" ? TIER_MODEL[tier] : undefined, hid, as: { via: viaAgent() } });
+    if (!r) return answerKept(q, hid);
     if (r.error) return push({ who: "mc", text: r.error });
     const started = (r.started ?? []) as { host: string; label: string; job: { id: string; status: string } }[];
     const skipped = (r.skipped ?? []) as { label: string; why: string }[];
@@ -332,7 +360,7 @@ export default function HubSection() {
     push({
       who: "mc",
       text: `Sent to ${started.length} machine${started.length === 1 ? "" : "s"}: ${started.map((x) => x.label).join(", ")}. Flow shows them together.${skip}`,
-      via: `${toolName()} · ${access === "edit" ? "may change files" : "answer only"}`,
+      via: viaAgent(),
       group: { id: r.group, items: started.map((x) => ({ jobId: x.job.id, machine: x.label, status: x.job.status })) },
     });
     void followGroup(r.group, started.map((x) => x.job.id));
@@ -345,11 +373,13 @@ export default function HubSection() {
     for (let look = 0; hid && none < 3 && look < ANSWER_LOOKS; look++) {
       if (look) await new Promise((r) => setTimeout(r, 4000));
       if (talkNow().round !== round) return;
-      const r = (await fetch(`/api/hub/history?id=${encodeURIComponent(hid)}`).then((x) => x.json()).catch(() => null)) as { entry?: HubEntry | null; working?: boolean } | null;
-      if (!r || r.entry === undefined) continue; // that machine can't be asked just now
-      const t = fromHistory(r.entry, hid);
+      const r = await keptEntry(hid);
+      if (r.entry === undefined) continue; // that machine can't be asked just now
+      // what stands there while it works is what didn't come of it before (Hermes that failed)
+      const t = r.working ? null : fromHistory(r.entry, hid);
       if (t) {
         pushTurn(t, hid);
+        if (t.job?.door && !ended(t.job.status)) return followHermes(t.job, t.job.door, q, hid, said(talkNow().turns.slice(0, -2)), "fleet");
         if (t.job && !ended(t.job.status)) void followJob(t.job.id, undefined, t.job.machine);
         if (t.group) void followGroup(t.group.id, t.group.items.map((i) => i.jobId));
         return;
@@ -358,7 +388,7 @@ export default function HubSection() {
     }
     if (talkNow().round !== round) return;
     const over = !hid || none >= 3;
-    pushTurn({ who: "mc", text: over ? "No answer came: the page was closed, or lost its connection, before this was sent off." : "This is taking long. When the answer comes, it will stand under Recent questions.", again: q }, hid);
+    pushTurn({ who: "mc", text: over ? "No answer came: the connection broke, or the machine was restarted, before it was ready." : "This is taking long. When the answer comes, it will stand under Recent questions.", again: q }, hid);
   };
 
   // The old answer, used when Hermes can't give one: the fleet's own answer, or a model's.
@@ -376,7 +406,7 @@ export default function HubSection() {
     }
   };
   const hermesCant = async (q: string, hid: string | undefined, history: Said[], who: string, label: string, why: string, way?: HubRoute) => {
-    setHermes(undefined);
+    if (inThis(hid)) setHermes(undefined);
     await answerOldWay(q, hid, history, `*${who} on ${label} couldn't answer (${why.replace(/\s+/g, " ").slice(0, 200)}), so ${product} answered instead.*\n\n`, way);
   };
   const askHermes = async (q: string, hid: string | undefined, history: Said[]) => {
@@ -385,52 +415,66 @@ export default function HubSection() {
     const round = talkNow().round;
     const fallBack = (why: string) => hermesCant(q, hid, history, who, d.label ?? d.host ?? "", why);
     const on = `${d.host}/${d.bot ?? "default"}`;
-    const was = talkNow().hermes;
-    const resume = was?.on === on ? was.sid : undefined;
-    const r = await post("/api/hub/sessions", { action: "new", host: d.host, folder: "~", tool: "hermes", bot: d.bot && d.bot !== "default" ? d.bot : undefined, door: true, resume, access: "answer", prompt: doorPrompt(q, { first: !resume }), dispatch: "The Hub, answered by Hermes (front door)" });
-    const job = r.job ?? r;
-    if (talkNow().round !== round) return; // "Start over" was pressed meanwhile
-    if (r.error || !job?.id || job.status === "error") return fallBack(String(r.error ?? job?.error ?? "it couldn't be started"));
+    const resume = goesOn(talkNow().hermes, on, Date.now());
     const at = { who, label: d.label ?? d.host ?? "", on, from: Date.now() };
+    const as = { text: `${who} is working on it…`, via: `${who} on ${at.label} · with your fleet's tools`, machine: at.label, door: at };
+    const r = await begin({ action: "new", host: d.host, folder: "~", tool: "hermes", bot: d.bot && d.bot !== "default" ? d.bot : undefined, door: true, resume, access: "answer", prompt: doorPrompt(q, { first: !resume, before: history }), dispatch: "The Hub, answered by Hermes (front door)", hid, as });
+    if (!r) return answerKept(q, hid);
+    const job = r.job ?? r;
+    if (r.error || !job?.id || job.status === "error") return fallBack(String(r.error ?? job?.error ?? "it couldn't be started"));
     const mine: TalkJob = { id: job.id, machine: at.label, status: job.status, door: at };
-    pushTurn({ who: "mc", text: `${who} is working on it…`, via: `${who} on ${at.label} · with your fleet's tools`, job: mine }, hid);
+    pushTurn({ who: "mc", text: as.text, via: as.via, job: mine }, hid);
+    if (talkNow().round !== round) return; // "Start over" was pressed meanwhile: the history gets its answer from the job
     await followHermes(mine, at, q, hid, history);
   };
-  const followHermes = async (job: TalkJob, { who, label, on, from: started }: NonNullable<TalkJob["door"]>, q: string, hid: string | undefined, history: Said[], way?: HubRoute) => {
+  /** `late`: it has been waited for long enough. Looked for now and then, with the box free for the next question. */
+  const followHermes = (job: TalkJob, { who, label, on, from: started }: NonNullable<TalkJob["door"]>, q: string, hid: string | undefined, history: Said[], way?: HubRoute, late = false): Promise<void> => follow(job.id, async () => {
     const round = talkNow().round;
-    for (let look = 0; look < HERMES_LOOKS; look++) {
+    let missed = 0;
+    let gone = 0;
+    for (let n = 0; n < (late ? LATE_LOOKS : HERMES_LOOKS) && missed < MISSES_MOST; n++) {
       // rule 203: Hermes answers over an open line, so a short answer is there in seconds; look often at first
-      await new Promise((res) => setTimeout(res, Date.now() - started < 30_000 ? 1000 : 3000));
+      await new Promise((res) => setTimeout(res, late ? LATE_MS : Date.now() - started < 30_000 ? 1000 : 3000));
       if (talkNow().round !== round) return;
       let secs = Math.round((Date.now() - started) / 1000);
       try {
-        const j = await (await fetch(`/api/hub/sessions?job=${encodeURIComponent(job.id)}`)).json();
-        const cur = (j.jobs ?? []).find((x: { id: string }) => x.id === job.id) as { status: string; createdAt?: number; finishedAt?: number; reply?: string; error?: string; resultKey?: string; effort?: string; answeredWith?: string; progress?: { text?: string; steps?: string[] } } | undefined;
+        missed++;
+        const j = await look<{ jobs?: FollowedJob[] }>(`/api/hub/sessions?job=${encodeURIComponent(job.id)}`);
+        if (talkNow().round !== round) return;
+        if (j.jobs) missed = 0;
+        const cur = j.jobs?.find((x) => x.id === job.id);
+        if (j.jobs && !cur && ++gone >= GONE_LOOKS) return await lost(job.id);
         if (cur && ended(cur.status)) {
           // looked at later than it was done: what it took, not when somebody came back
           if (cur.finishedAt && cur.createdAt) secs = Math.min(secs, Math.max(1, Math.round((cur.finishedAt - cur.createdAt) / 1000)));
           if (cur.status === "done" && cur.reply) {
             const sid = String(cur.resultKey ?? "").match(/^hermes:(.+)$/)?.[1];
-            if (sid) setHermes({ sid, on });
+            const when = cur.finishedAt && cur.createdAt ? started + (cur.finishedAt - cur.createdAt) : Date.now();
+            // one that comes late doesn't take the place of the session a later question began
+            if (sid && (talkNow().hermes?.at ?? 0) < when) setHermes({ sid, on, at: when });
             setTurns((x) => x.map((t) => (t.job?.id === job.id ? { ...t, text: cur.reply!, via: `${who} on ${label} · ${secs} s${cur.answeredWith ? ` · ${cur.answeredWith}` : ""}${cur.effort ? ` · ${cur.effort === "xhigh" ? "very high" : cur.effort} effort` : ""}`, job: { ...t.job!, status: "done", key: cur.resultKey } } : t)));
             return;
           }
           // it failed: take its line away and give the old answer in its place
           setTurns((x) => x.filter((t) => t.job?.id !== job.id));
           const why = String(cur.error ?? cur.status);
-          if (way && Date.now() - started > ASK_ON_MS) return pushTurn({ who: "mc", text: `${who} on ${label} couldn't answer this: ${why.replace(/\s+/g, " ").slice(0, 200)}`, again: q }, hid);
+          // also a page that only slept: nobody is asked hours later without having been told to
+          if (Date.now() - started > ASK_ON_MS) return pushTurn({ who: "mc", text: `${who} on ${label} couldn't answer this: ${why.replace(/\s+/g, " ").slice(0, 200)}`, again: q }, hid);
           return hermesCant(q, hid, history, who, label, why, way);
         }
-        const steps = cur?.progress?.steps ?? [];
-        const written = (cur?.progress?.text ?? "").trim();
+        if (late || !cur) continue;
+        const steps = cur.progress?.steps ?? [];
+        const written = (cur.progress?.text ?? "").trim();
         const doing = steps.length ? ` · ${steps[steps.length - 1]}` : "";
-        setTurns((x) => x.map((t) => (t.job?.id === job.id ? { ...t, text: written || `${who} is working on it… ${secs} s${doing}${secs >= 40 && !doing ? ". It reads your fleet step by step, so a wide question takes a minute or two." : ""}`, job: { ...t.job!, status: cur?.status ?? t.job!.status } } : t)));
+        showTurns((x) => x.map((t) => (t.job?.id === job.id ? { ...t, text: written || `${who} is working on it… ${secs} s${doing}${secs >= 40 && !doing ? ". It reads your fleet step by step, so a wide question takes a minute or two." : ""}`, job: { ...t.job!, status: cur.status } } : t)));
       } catch {
         /* next round */
       }
     }
-    setTurns((x) => x.map((t) => (t.job?.id === job.id && !ended(t.job.status) ? { ...t, text: `${who} has been at it for more than 15 minutes. Its answer will stand under Recent questions, and here when you open the Hub again.` } : t)));
-  };
+    if (late) return;
+    setTurns((x) => x.map((t) => (t.job?.id === job.id && !ended(t.job.status) ? { ...t, text: missed >= MISSES_MOST ? `The machine ${who} answers through can't be reached. Its answer comes here when it is back.` : `${who} has been at it for more than 15 minutes. Its answer comes here when it is done; you can go on asking.` } : t)));
+    setTimeout(() => void followHermes(job, { who, label, on, from: started }, q, hid, history, way ?? "fleet", true), 0);
+  });
   /** Loaded anew: what was running is followed again, and the last question gets its answer (rule 385). */
   const goOn = (left: Loose[]) => {
     const round = talkNow().round;
@@ -441,6 +485,8 @@ export default function HubSection() {
     for (const l of left) {
       if (l.kind === "group") void followGroup(l.id, l.ids);
       else if (l.kind === "question") wait(answerKept(l.q, l.hid));
+      // one that was begun long ago isn't waited for: the box is free, and its answer comes when it comes
+      else if (l.job.door && Date.now() - l.job.door.from > ASK_ON_MS) void followHermes(l.job, l.job.door, l.q, l.hid, said(talkNow().turns.slice(0, -2)), "fleet");
       else if (l.job.door) wait(followHermes(l.job, l.job.door, l.q, l.hid, said(talkNow().turns.slice(0, -2)), "fleet"));
       else void followJob(l.job.id, undefined, l.job.machine);
     }
@@ -478,15 +524,17 @@ export default function HubSection() {
         await startAgent(q, []);
       }
     } catch (e) {
-      pushTurn({ who: "mc", text: (e as Error).message }, hid);
+      pushTurn({ who: "mc", text: brokeSays(e), again: q }, hid);
     } finally {
       if (talkNow().round === round) setBusy(false);
     }
   };
   const answerCard = async (id: string, reply: "yes" | "no") => {
     // a press on the card itself, which shows what it does: it counts after ten minutes too (rule 249)
-    const r = await post("/api/talos", { op: "confirm", id, reply, ...(reply === "yes" ? { late: true } : {}) });
-    setTurns((x) => x.map((t) => (t.card?.id === id ? { ...t, card: { ...t.card, state: r.error ? `failed: ${r.error}` : r.status === "done" ? "done" : r.status === "failed" ? `failed: ${r.error ?? ""}` : (r.status ?? "cancelled") } } : t)));
+    const r = await post("/api/talos", { op: "confirm", id, reply, ...(reply === "yes" ? { late: true } : {}) }).catch(() => null);
+    // the line broke: what became of it is in the question's entry
+    if (!r) return void setTimeout(() => void freshCards(), 3000);
+    setTurns((x) => x.map((t) => (t.card?.id === id ? { ...t, card: { ...t.card, state: cardSays(r) } } : t)));
   };
 
   const first = (net?.ownerName || "").split(" ")[0];
@@ -499,7 +547,7 @@ export default function HubSection() {
         <div className="flex items-baseline gap-3">
           <p className="text-[15px] font-semibold text-ink">Ask <Product /></p>
           {turns.length > 0 && (
-            <button type="button" onClick={startOver} title="Empties this box, also while an answer is on its way. What you asked stays under Recent questions." className="ml-auto cursor-pointer text-[12px] text-ink-dim underline hover:text-ink">
+            <button type="button" onClick={startOver} title="Empties this box, also while an answer is on its way. What you asked stays under Recent questions." className="-my-1.5 ml-auto cursor-pointer py-1.5 pl-3 text-[12px] text-ink-dim underline hover:text-ink">
               Start over
             </button>
           )}
@@ -512,7 +560,7 @@ export default function HubSection() {
                 {t.via && <p className="pb-0.5 text-[11px] text-ink-faint">{t.via}</p>}
                 <div className="text-[13px] leading-6 text-ink">{t.who === "mc" ? <Markdown>{t.text || "…"}</Markdown> : t.text}</div>
                 {t.again && (
-                  <button type="button" onClick={() => giveText(t.again!)} className="mt-1 cursor-pointer text-[12px] text-ink-dim underline hover:text-ink">
+                  <button type="button" onClick={() => giveText(t.again!)} className="cursor-pointer py-1.5 pr-3 text-[12px] text-ink-dim underline hover:text-ink">
                     Ask again
                   </button>
                 )}
@@ -558,7 +606,7 @@ export default function HubSection() {
                 )}
                 {t.job && (
                   <p className="pt-1 text-[11px] text-ink-faint">
-                    {t.job.status === "done" ? "Finished" : t.job.status === "error" ? "Stopped" : `${t.job.status}…`} on {t.job.machine}
+                    {t.job.status === "done" ? "Finished" : ended(t.job.status) ? "Stopped" : `${t.job.status}…`} on {t.job.machine}
                     {t.job.key && (
                       <>
                         {" · "}

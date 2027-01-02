@@ -131,6 +131,19 @@ test("rule 205: a first message carries what the shared notes hold, fenced, with
   assert.equal(doorQuestion("Write me a poem"), "");
 });
 
+test("rule 385: after a pause Hermes begins a new session and is told what was said, as what was said", () => {
+  const before = [{ who: "owner", text: "How full is the barn?" }, { who: "mission control", text: "Half full.\n\n- hay: 40 bales\n- straw: none" }, { who: "owner", text: "  " }, { who: "mission control", text: "x".repeat(3000) }];
+  const asked = "and the shed?\n\nboth of them";
+  const p = doorPrompt(asked, { first: true, before });
+  assert.match(p, /The owner: How full is the barn\?\nYou: Half full\. - hay: 40 bales - straw: none\nYou: x/);
+  assert.match(p, /look up again whatever may have changed/);
+  assert.ok(p.length < 3000 + doorPrompt(asked, { first: true }).length, "a long answer is cut");
+  assert.equal(doorQuestion(p), asked, "the owner's words are still found, whole");
+  assert.equal(ownerWords(withKnowledge(p, "[a note]\nOne.")), asked);
+  assert.equal(doorPrompt(asked, { first: true, before: [] }), doorPrompt(asked, { first: true }));
+  assert.equal(doorPrompt(asked, { first: false, before }), asked);
+});
+
 test("a Hub question is kept and shown in the owner's words, without our lines or the notes", () => {
   const asked = "what did we decide about the trial cap?\n\nand who said so?";
   const p = doorPrompt(asked, { first: true });

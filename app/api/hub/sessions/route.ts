@@ -11,6 +11,8 @@ import { dismissJob, listJobs, localEntry, openLocal, readJobThread, refreshLanJ
 import { SESSION_KEY_RE, asSessionTool } from "@/lib/sessionTools";
 import { startFanout } from "@/lib/fanout";
 import { actorOf } from "@/lib/people";
+import { keepAnswer } from "@/lib/hubHistory";
+import { startedSays } from "@/lib/hubHistoryRules";
 import { goingOf } from "@/lib/keepGoingRules";
 import { deltaStep, newDelta, type DeltaState } from "@/lib/deltaRules";
 
@@ -171,6 +173,9 @@ export async function POST(req: Request) {
   }
   const keys = Array.isArray(b.keys) ? (b.keys as unknown[]).filter((k): k is string => typeof k === "string" && KEY_RE.test(k)) : [];
   const actor = await actorOf(req);
+  // a question of the Hub (`hid`, rule 385): what was started for it goes into its entry here, for the page may be gone before this is answered
+  const noted = <T,>(run: () => Promise<T>, of: (r: T) => Parameters<typeof startedSays>[0]): Promise<T> =>
+    keepAnswer("start", (b as { hid?: unknown }).hid, async () => ({ by: actor.role === "owner" ? undefined : actor.id }), run, (r) => startedSays(of(r), (b as { as?: unknown }).as));
   try {
     switch (b.action) {
       case "reply":
@@ -201,7 +206,7 @@ export async function POST(req: Request) {
           if (typeof b.folder !== "string" || !b.folder || b.folder === "~") b.folder = codeFolder(h);
           if (typeof b.project !== "string" || !b.project) b.project = h.name;
         }
-        const job = await startJob({
+        const start = () => startJob({
           mode: b.action as JobMode,
           key: b.key,
           prompt: b.prompt,
@@ -234,6 +239,7 @@ export async function POST(req: Request) {
           attachments: Array.isArray((b as { attachments?: unknown }).attachments) ? ((b as { attachments: unknown[] }).attachments.filter((x) => typeof x === "string") as string[]) : undefined,
           by: actor.role === "owner" ? undefined : actor.name,
         });
+        const job = b.action === "new" ? await noted(start, (j) => ({ job: j })) : await start();
         if ((b.action === "stop" || b.action === "export") && job.status === "error") return Response.json({ error: job.error, job }, { status: 400 });
         return Response.json({ job });
       }
@@ -318,7 +324,7 @@ export async function POST(req: Request) {
       }
       case "fanout": {
         const hosts = Array.isArray(b.hosts) ? (b.hosts as unknown[]).filter((h): h is string => typeof h === "string" && /^[\w.-]{1,64}$/.test(h)) : [];
-        const r = await startFanout({
+        const r = await noted(() => startFanout({
           hosts,
           all: b.all === true,
           tool: asSessionTool(b.tool),
@@ -328,7 +334,7 @@ export async function POST(req: Request) {
           model: typeof b.model === "string" ? b.model : undefined,
           origin: /^[a-z-]{2,20}$/.test(req.headers.get("x-mc-origin") ?? "") ? (req.headers.get("x-mc-origin") as string) : "you",
           collect: (b as { collect?: boolean }).collect === true,
-        });
+        }), (x) => x);
         return Response.json(r);
       }
       case "open": {

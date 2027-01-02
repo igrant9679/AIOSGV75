@@ -3,7 +3,8 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { leaveHere, leftHere, slotHere } from "@/lib/keptWords";
 import { pageNet } from "@/lib/pageNet";
-import { ended, loose, openTalk, packTalk, stillOn, type Loose, type Talk, type TalkTurn } from "@/lib/hubTalkRules";
+import type { HubEntry } from "@/lib/hubHistoryRules";
+import { ended, loose, openTalk, packTalk, patchFor, stillOn, type Loose, type Talk, type TalkTurn, type Told } from "@/lib/hubTalkRules";
 
 /**
  * Rule 385: the Hub's conversation, held outside the page so that leaving it ends nothing: what follows a job goes on, its answer is put
@@ -44,6 +45,10 @@ export const setTurns = (fn: (was: TalkTurn[]) => TalkTurn[]): void => {
   const turns = fn(state.turns);
   if (turns !== state.turns) change({ turns }, true);
 };
+/** A line of progress: shown, and neither written down nor counted as the talk's last word. */
+export const showTurns = (fn: (was: TalkTurn[]) => TalkTurn[]): void => change({ turns: fn(state.turns) });
+/** Is it still there? "Start over" took it away: nobody has to follow it then, the history gets its end from the job. */
+export const inTalk = (id: string): boolean => state.turns.some((t) => t.job?.id === id || t.group?.id === id);
 export const setBusy = (busy: boolean): void => change({ busy });
 export const setHermes = (hermes: Talk["hermes"]): void => change({ hermes }, true);
 /** An empty box, also while an answer is being waited for. What was asked stays under Recent questions. */
@@ -52,17 +57,31 @@ export const historyChanged = (): void => change({ kept: state.kept + 1 });
 
 const post = async (url: string, body: unknown) => (await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
 
-/** rule 158: each answer is patched into the question's entry as it arrives; while a job runs only its state, not every progress line */
-const sent = new Map<string, string>();
+/** One thing asked of the machine, and not waited for longer than it may take: a line that hangs would hold the box for hours. */
+export const look = async <T,>(url: string, ms = 15_000): Promise<T> => (await fetch(url, { signal: AbortSignal.timeout(ms) })).json() as Promise<T>;
+/** One question as the machine's history has it, and whether it is still working on it. Without `entry`: it couldn't be asked. */
+export const keptEntry = (hid: string) => look<{ entry?: HubEntry | null; working?: boolean }>(`/api/hub/history?id=${encodeURIComponent(hid)}`, 10_000).catch(() => ({}) as { entry?: HubEntry | null; working?: boolean });
+
+/** What is being followed in this page's life: nothing twice, and what nobody follows any more is taken up when the Hub is opened again. */
+const followed = new Set<string>();
+export async function follow(id: string, run: () => Promise<void>): Promise<void> {
+  if (followed.has(id)) return;
+  followed.add(id);
+  try {
+    await run();
+  } finally {
+    followed.delete(id);
+  }
+}
+
+/** rule 158: each answer is patched into the question's entry as it arrives */
+const told = new Map<string, Told>();
 function keep(t: TalkTurn): void {
   if (!t.hid) return;
-  const running = !!t.job && !ended(t.job.status);
-  const body = { ...(running ? {} : { answer: t.text }), via: t.via, card: t.card, job: t.job, group: t.group };
-  const sig = JSON.stringify(body);
-  if (sent.get(t.hid) === sig) return;
-  const first = !sent.has(t.hid);
-  sent.set(t.hid, sig);
-  void post("/api/hub/history", { action: "patch", id: t.hid, ...(first && running ? { answer: t.text } : {}), ...body })
+  const p = patchFor(t, told.get(t.hid));
+  if (!p) return;
+  told.set(t.hid, p.told);
+  void post("/api/hub/history", { action: "patch", id: t.hid, ...p.body })
     .then(historyChanged)
     .catch(() => {});
 }
@@ -83,10 +102,14 @@ export function askedAs(hid: string, q: string, round: number): void {
   rounds.set(hid, round);
   if (round === state.round) setTurns((x) => x.map((t, i) => (i === x.length - 1 && t.who === "you" && t.text === q && !t.hid ? { ...t, hid } : t)));
 }
+/** Was it asked in the talk that stands there now? */
+export function inThis(hid: string | undefined): boolean {
+  const round = hid ? rounds.get(hid) : undefined;
+  return round === undefined || round === state.round;
+}
 /** What belongs to a question; after "Start over" that goes to the history alone. */
 export function addTurn(t: TalkTurn): void {
-  const round = t.hid ? rounds.get(t.hid) : undefined;
-  if (round === undefined || round === state.round) setTurns((x) => [...x, t]);
+  if (inThis(t.hid)) setTurns((x) => [...x, t]);
   else if (t.who === "mc" && !t.again) keep(t);
 }
 
@@ -102,21 +125,41 @@ function open(): Promise<Loose[]> {
     const was = openTalk(left, Date.now());
     if (!was || !left) return [];
     // what it says is in the history already, or will be put there by whoever answers it
-    for (const t of was.turns) if (t.who === "mc" && t.hid && !(t.job && !ended(t.job.status))) sent.set(t.hid, JSON.stringify({ answer: t.text, via: t.via, card: t.card, job: t.job, group: t.group }));
+    for (const t of was.turns) if (t.who === "mc" && t.hid && !(t.job && !ended(t.job.status))) told.set(t.hid, patchFor(t, undefined)!.told);
     change(was);
     at = left.at;
     return loose(was.turns);
   }));
 }
 
-/** The talk, for the page that shows it. `goOn` is asked once about what a page that was loaded anew left unanswered. */
+/** Cards that wait here and were decided elsewhere meanwhile: in the Inbox, on Telegram, or with a press whose answer this page never got. */
+export async function freshCards(): Promise<void> {
+  for (const t of state.turns.filter((x) => x.card && !x.card.state && x.hid)) {
+    const c = (await keptEntry(t.hid!)).entry?.card;
+    if (c?.state && c.id === t.card!.id) setTurns((x) => x.map((y) => (y.card?.id === c.id && !y.card.state ? { ...y, card: { ...y.card, state: c.state } } : y)));
+  }
+}
+
+/** The talk, for the page that shows it. `goOn` is asked about what nobody follows: when a page was loaded anew (then also about the question
+ *  that has no answer), and each time the Hub is opened or looked at again. */
 export function useTalk(goOn: (left: Loose[]) => void): State {
   const now = useSyncExternalStore(subscribe, talkNow, () => EMPTY);
   useEffect(() => {
     // come back to after an hour: a new one begins, as it does for a page that is loaded
     if (state.turns.length && !state.busy && !stillOn(state.turns, at, Date.now())) startOver();
     const first = !opened;
-    void open().then((l) => first && l.length && goOn(l));
+    const again = () => {
+      const l = loose(state.turns).filter((x) => x.kind !== "question" && !followed.has(x.kind === "job" ? x.job.id : x.id));
+      if (l.length) goOn(l);
+      void freshCards();
+    };
+    const seen = () => document.visibilityState === "visible" && again();
+    void open().then((l) => {
+      if (first && l.length) goOn(l);
+      again();
+    });
+    document.addEventListener("visibilitychange", seen);
+    return () => document.removeEventListener("visibilitychange", seen);
     // once, when the page opens
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

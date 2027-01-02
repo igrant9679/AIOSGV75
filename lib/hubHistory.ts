@@ -62,34 +62,42 @@ export function patchEntry(id: string, raw: unknown, who: Who): Promise<HubEntry
   });
 }
 
-/** rule 385: questions this machine is answering right now, in every part of the server */
-const answering = ((globalThis as { __mcHubAsks?: Set<string> }).__mcHubAsks ??= new Set<string>());
+/** rule 385: questions this machine is answering right now, in every part of the server, by way and id */
+const answering = ((globalThis as { __mcHubAsks?: Map<string, Promise<unknown>> }).__mcHubAsks ??= new Map<string, Promise<unknown>>());
 
 /**
  * Rule 385: the Hub's page asks, and may be gone before the answer is there (a phone that put it to sleep). What was worked out goes into
- * the question's entry here, before it goes over the line, so the page finds it when it is opened again.
+ * the question's entry here, before it goes over the line, so the page finds it when it is opened again. A job the entry still waits for is
+ * let go of: Hermes had failed, this answer came, and the next look at the list put "It didn't finish" over it.
+ * Asked twice for the same question (two windows), the second gets what the first is working out: never two cards for one change.
  */
-export async function keepAnswer<T>(id: unknown, who: () => Promise<Who>, run: () => Promise<T>, say: (r: T) => { answer: string; via?: string; card?: unknown }): Promise<T> {
+export function keepAnswer<T>(way: string, id: unknown, who: () => Promise<Who>, run: () => Promise<T>, say: (r: T) => Record<string, unknown>): Promise<T> {
   if (typeof id !== "string" || !id) return run();
   const hid = id.slice(0, 40);
-  const put = async (p: unknown) => void (await patchEntry(hid, p, await who()).catch(() => null));
-  answering.add(hid);
-  try {
-    const r = await run();
-    await put(say(r));
-    return r;
-  } catch (e) {
-    await put({ answer: `I couldn't do that: ${(e as Error)?.message ?? e}`, via: "Daedalus" });
-    throw e;
-  } finally {
-    answering.delete(hid);
-  }
+  const key = `${way}|${hid}`;
+  const there = answering.get(key) as Promise<T> | undefined;
+  if (there) return there;
+  const put = async (p: Record<string, unknown>) => void (await patchEntry(hid, { job: null, ...p }, await who()).catch(() => null));
+  const mine = (async () => {
+    try {
+      const r = await run();
+      await put(say(r));
+      return r;
+    } catch (e) {
+      await put({ answer: `I couldn't do that: ${(e as Error)?.message ?? e}`, via: "Daedalus" });
+      throw e;
+    } finally {
+      answering.delete(key);
+    }
+  })();
+  answering.set(key, mine);
+  return mine;
 }
 
 /** One question of one's own, and whether its answer is still being worked out here. */
 export async function oneEntry(id: string, who: Who): Promise<{ entry: HubEntry | null; working: boolean }> {
   // asked first: an answer that lands between the two is in the entry already
-  const working = answering.has(id);
+  const working = [...answering.keys()].some((k) => k.endsWith(`|${id}`));
   await fillIn().catch(() => {});
   const e = (await readAll()).find((x) => x.id === id);
   return e && mine(e, who, false) ? { entry: e, working } : { entry: null, working: false };
@@ -114,13 +122,9 @@ async function fillIn(): Promise<void> {
     return;
   }
   const now = Date.now();
-  const changed = new Map<string, HubEntry>();
-  for (const e of all) {
-    const f = fillFromJobs(e, jobs, now);
-    if (f) changed.set(e.id, f);
-  }
-  if (!changed.size) return;
-  await change((cur) => ({ all: cur.map((e) => changed.get(e.id) ?? e), out: null }));
+  if (!all.some((e) => fillFromJobs(e, jobs, now))) return;
+  // from what stands there by now: an answer that was kept while the jobs were read isn't written over
+  await change((cur) => ({ all: cur.map((e) => fillFromJobs(e, jobs, now) ?? e), out: null }));
 }
 
 /** A confirm card was answered (anywhere): its entry shows that. */

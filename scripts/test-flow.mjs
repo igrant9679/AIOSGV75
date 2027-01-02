@@ -151,6 +151,11 @@ assert.equal(v.groups.length, 0);
 }
 // rule 384: a result says what came of it, not only who it was
 {
+  // as the page gets it: an answer headed with its own name, with its points on lines of their own, stays readable
+  const headed = buildFlow({ jobs: [{ id: "h1", mode: "new", tool: "claude", host: "RAIDER", status: "done", title: "Mend the door", createdAt: now - 9 * min, startedAt: now - 8 * min, finishedAt: now - 2 * min, from: "RAIDER", reply: "# Mend the door\n\nThe door is mended.\n\n## What changed\n- hinge: new" }], tasks: [], live: [], machines, now, keepAll: true }).lanes.find((l) => l.label === "Raider18").recent[0];
+  assert.match(headed.result.text, /\n## What changed\n- hinge/);
+  assert.doesNotMatch(cameOf(headed), /#|Mend the door/);
+  assert.match(cameOf(headed), /^The door is mended\./);
   const done = (text, more = {}) => cameOf({ title: "Garden shop", stage: "done", result: { text }, ...more });
   assert.equal(done("The till takes cards again, and it is live. I chose this because two orders had failed on it in one morning, and nobody in the shop had seen why until the evening came. Next comes the bell."), "The till takes cards again, and it is live.", "whole sentences, as far as they fit");
   assert.equal(done("## Garden shop\n\n**Done:** the `till` takes [cards](https://shop.example/till) again."), "Done: the till takes cards again.", "no signs, and not its name once more");

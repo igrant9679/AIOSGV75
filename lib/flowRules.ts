@@ -194,6 +194,11 @@ const clip = (s: string | undefined, n: number) => {
   const t = String(s ?? "").replace(/\s+/g, " ").trim();
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;
 };
+/** The same with its lines kept: what stands on a line of its own (a heading, a point) is known by that, and read without its signs (rule 384). */
+const clipLines = (s: string | undefined, n: number) => {
+  const t = String(s ?? "").replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  return t.length > n ? `${t.slice(0, n - 1)}…` : t;
+};
 const rank = (st: string) => (st === "done" || st === "error" || st === "expired" ? 3 : st === "running" ? 2 : st === "sent" ? 1 : 0);
 const engineName = (t?: string, agent?: string, bot?: string) => agent || (t === "claude" ? "Claude Code" : t === "glm" ? "GLM (Claude Code)" : t === "pi" ? "Pi (Qwen 4)" : t === "codex" ? "Codex" : t === "hermes" ? (bot && bot !== "default" ? `Hermes · ${bot}` : "Hermes") : t === "acp" ? "ACP agent" : t === "local" ? "Local model" : t || undefined);
 
@@ -308,7 +313,7 @@ export function toRequest(j: FlowJob | undefined, t: FlowTask | undefined, live:
   const liveStep = l ? clip(typeof l.stuck === "string" ? `stuck: ${l.stuck}` : typeof l.looping === "string" ? `looping: ${l.looping}` : l.step, 160) || undefined : j?.step;
 
   const neverRan = !j && t?.status === "done";
-  const resText = clip(t?.result?.text ?? j?.reply, 1500) || undefined;
+  const resText = clipLines(t?.result?.text ?? j?.reply, 1500) || undefined;
   const error = t?.result?.error ?? (stage === "failed" ? j?.error : undefined);
   const sessionKey = t?.result?.key ?? j?.resultKey ?? j?.liveKey ?? (j?.mode === "reply" ? j.key : undefined);
 

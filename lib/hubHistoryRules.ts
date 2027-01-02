@@ -20,6 +20,8 @@ export interface HubJob {
   machine: string;
   status: string;
   key?: string;
+  /** Hermes at the front door answers it (lib/hubTalkRules.ts TalkJob) */
+  door?: { who: string; label: string; on: string; from: number };
 }
 export interface HubGroupItem {
   jobId: string;
@@ -109,7 +111,9 @@ function cleanCard(raw: unknown): HubCard | undefined {
 function cleanJob(raw: unknown): HubJob | undefined {
   const r = (raw ?? {}) as Record<string, unknown>;
   if (!isId(r.id)) return undefined;
-  return { id: r.id, machine: one(r.machine, 60), status: one(r.status, 20) || "sent", ...(isId(r.key, 300) ? { key: r.key } : {}) };
+  const d = (r.door ?? {}) as Record<string, unknown>;
+  const door = typeof d.on === "string" && d.on && Number.isFinite(d.from) ? { who: one(d.who, 60), label: one(d.label, 60), on: one(d.on, 140), from: Number(d.from) } : undefined;
+  return { id: r.id, machine: one(r.machine, 60), status: one(r.status, 20) || "sent", ...(isId(r.key, 300) ? { key: r.key } : {}), ...(door ? { door } : {}) };
 }
 function cleanGroup(raw: unknown): HubEntry["group"] {
   const r = (raw ?? {}) as Record<string, unknown>;
@@ -142,12 +146,26 @@ export function applyPatch(e: HubEntry, raw: unknown, now: number, who?: { by?: 
   if (typeof r.answer === "string") out.answer = s(r.answer, ANSWER_MAX);
   if (typeof r.via === "string") out.via = one(r.via, 160);
   if (r.card !== undefined) out.card = cleanCard(r.card) ?? out.card;
-  if (r.job !== undefined) out.job = cleanJob(r.job) ?? out.job;
+  // null: it was answered another way, so what becomes of that job says nothing about this question any more (rule 385)
+  if (r.job === null) delete out.job;
+  else if (r.job !== undefined) out.job = cleanJob(r.job) ?? out.job;
   if (r.group !== undefined) out.group = cleanGroup(r.group) ?? out.group;
   if (who?.by && who.by !== "owner") out.by = who.by;
   if (who?.web) out.web = true;
   if (who?.channel) out.channel = who.channel;
   return out;
+}
+
+/**
+ * What a question's entry says once it was handed to a machine, or to several (rule 385): the server writes it, for the page that asked may
+ * be gone by then. `as`: the page's own words for it.
+ */
+export function startedSays(r: { job?: { id?: string; status?: string; error?: string }; group?: string; started?: { label: string; job: { id: string; status: string } }[] }, as: unknown): Record<string, unknown> {
+  const a = (as ?? {}) as Record<string, unknown>;
+  const via = typeof a.via === "string" ? { via: a.via } : {};
+  if (r.started) return r.started.length ? { answer: `Sent to ${r.started.length} machine${r.started.length === 1 ? "" : "s"}: ${r.started.map((x) => x.label).join(", ")}.`, ...via, group: { id: r.group, items: r.started.map((x) => ({ jobId: x.job.id, machine: x.label, status: x.job.status })) } } : { answer: "No machine could take it." };
+  if (!r.job?.id || r.job.status === "error") return { answer: r.job?.error || "It couldn't be started." };
+  return { answer: s(a.text, 400), ...via, job: { id: r.job.id, machine: a.machine, status: r.job.status, door: a.door } };
 }
 
 /** Follow a job that moved to another machine (rule 115), at most a few hops. */

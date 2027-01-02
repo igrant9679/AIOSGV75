@@ -67,7 +67,7 @@ export async function POST(request: Request) {
     return { by: a.role === "owner" ? undefined : a.id };
   };
   return slowJson(() =>
-    keepAnswer(body.hid, who, answer, (r) => ({
+    keepAnswer("chat", body.hid, who, answer, (r) => ({
       answer: r.error ? `That didn't work: ${r.error}` : (r.text ?? "No response."),
       ...(r.routedTo ? { via: `answered by ${r.routedTo}${r.reason ? ` (${r.reason})` : ""}` } : {}),
     })),
