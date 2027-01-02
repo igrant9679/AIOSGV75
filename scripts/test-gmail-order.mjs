@@ -742,7 +742,7 @@ const tick = async () => {
   put("INBOX", email(LOOKOUT, "Garden SSL Expiration Incident #201 - critical", 0.01, { id: "c1", text: `Garden SSL certificate will expire in 13 days.\n${"Please acknowledge the incident. ".repeat(400)}\nMonitor: Garden\nChecked URL: https://garden.example\nNeed help?` }));
   const warned = phone(await tick());
   assert.deepEqual(W.looked, ["cert garden.example"]);
-  assert.match(warned[0][1], /Daedalus looked at \d{1,2}:\d\d [AP]M: its certificate ends [A-Z][a-z]{2} \d{1,2}$/);
+  assert.match(warned[0][1], /Daedalus looked \(\d{1,2}:\d\d [AP]M\): its certificate ends [A-Z][a-z]{2} \d{1,2}$/);
   W.site = () => ({ ok: false, what: "", until: now + 88 * DAY });
   later(6 * 60);
   assert.deepEqual(phone(await tick()).map((t) => t[0]), ["The certificate of garden.example was renewed"]);
