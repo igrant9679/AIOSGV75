@@ -13,6 +13,8 @@ export interface SoFarState {
   /** commands with a commit in them whose result isn't there yet: what the command calls it */
   open: Map<string, Commit[]>;
   steps: { at: number; text: string }[];
+  /** the last commit isn't in `steps`: one that only keeps the books */
+  left?: boolean;
   /** what it wrote, whole: a question for the owner can stand in it */
   said: { at: number; text: string }[];
 }
@@ -43,6 +45,11 @@ const GIT_COMMIT = /\bgit\b(?:\s+-[cC]\s+(?:"[^"]*"|'[^']*'|[^\s"'])+|\s+-(?![cC
  * marked line by line as text, so that no command is read in it.
  */
 const TEXT = "\u0001";
+/**
+ * Is a `<<` still the commit's own? `between` is what stands between the two. In `git commit -qm "A"; cat > f.mjs <<'E'` it is
+ * another command's (2 Jan 2027: the first line of such a file stood on the Hub as something that had got done).
+ */
+const stillIts = (between: string): boolean => !/[;|\n]|&(?!\d)/.test(between.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, ""));
 function ownWords(command: string): string {
   const out: string[] = [];
   let end: string | null = null;
@@ -57,7 +64,8 @@ function ownWords(command: string): string {
     const open = /<<-?\s*(['"]?)([A-Za-z_]\w*)\1/.exec(l);
     if (open) {
       end = open[2];
-      gits = l.slice(0, open.index).search(GIT_COMMIT) >= 0;
+      const last = [...l.slice(0, open.index).matchAll(GIT_COMMIT)].at(-1);
+      gits = !!last && stillIts(l.slice(last.index! + last[0].length, open.index));
     }
   }
   return out.join("\n");
@@ -74,8 +82,9 @@ export function commitsOf(whole: string): Commit[] {
     // its own switches end where the next command starts; a message may hold anything
     const own = rest.split(/\n|&&|\|\||;/)[0];
     if (/\s--dry-run\b/.test(own)) return [];
+    const here = /^([^\n]*?)<<-?\s*(['"]?)(\w+)\2[^\n]*\r?\n[\s\u0001]*([^\r\n]+)/.exec(rest);
     const said =
-      /^[^\n]*?<<-?\s*(['"]?)(\w+)\1[^\n]*\r?\n[\s\u0001]*([^\r\n]+)/.exec(rest)?.[3] ?? // -F - <<'E', and -m "$(cat <<'EOF'
+      (here && stillIts(here[1]) ? here[4] : undefined) ?? // -F - <<'E', and -m "$(cat <<'EOF'
       /\s(?:-[a-zA-Z]*m|--message)[ =]?@(['"])\s*\r?\n\s*([^\r\n]+)/.exec(rest)?.[2] ?? // PowerShell's @'…'@
       /^(?:[^\n]*?)\s(?:-[a-zA-Z]*m|--message)[ =]?"((?:[^"\\]|\\.)+)"/.exec(rest)?.[1]?.replace(/\\(["\\$`])/g, "$1") ??
       /^(?:[^\n]*?)\s(?:-[a-zA-Z]*m|--message)[ =]?'([^']+)'/.exec(rest)?.[1];
@@ -91,9 +100,18 @@ export const commitsSaid = (output: string): string[] => [...output.matchAll(REP
 
 const wordsOf = (c: unknown): string => (typeof c === "string" ? c : Array.isArray(c) ? c.map((b) => (b && typeof (b as { text?: unknown }).text === "string" ? (b as { text: string }).text : "")).join("\n") : "");
 
+/**
+ * Commits that only keep the books: half a step, a merge, a chore, the write-up of what was done. Each was one more "thing
+ * that got done" for the owner, and "Changes write-up: 1a2b3c is live" the newest line on the Hub.
+ */
+const BOOKS = /^(?:wip\b|fixup!|squash!|chore(?:\([^)]{0,40}\))?!?:|(?:changes )?write-up:|merge (?:branch|branches|pull request|remote-tracking branch|tag) ['#])/i;
 function add(s: SoFarState, at: number, text: string, amend: boolean) {
-  if (!text || /^(?:wip\b|fixup!|squash!)/i.test(text)) return;
-  if (amend) s.steps.pop();
+  if (!text) return;
+  const left = BOOKS.test(text);
+  // what it amends stands in the list only when that one wasn't left out itself
+  if (amend && !s.left) s.steps.pop();
+  s.left = left;
+  if (left) return;
   if (s.steps.some((x) => x.text === text)) return;
   s.steps.push({ at, text });
   if (s.steps.length > STEPS_KEEP) s.steps.splice(0, s.steps.length - STEPS_KEEP);
