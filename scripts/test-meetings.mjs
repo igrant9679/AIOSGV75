@@ -74,6 +74,9 @@ t("rule 376: only an address that joins a call, at a site where calls are held",
   ])
     assert.equal(R.meetingLink(no), undefined, no);
   assert.equal(R.meetingLink(undefined, "Room 4", "(https://meet.google.com/abc-defg-hij)."), "https://meet.google.com/abc-defg-hij");
+  const began = Date.now();
+  R.meetingLink(`https://a.example/${")".repeat(100_000)}x`);
+  assert.ok(Date.now() - began < 300, "a stranger's odd address holds nothing up");
   assert.equal(R.meetingLink('<a href="https://oak.zoom.us/j/1?a=1&amp;pwd=2">'), "https://oak.zoom.us/j/1?a=1&pwd=2");
 });
 t("weekly on two days, with an exception and a moved occurrence", () => {

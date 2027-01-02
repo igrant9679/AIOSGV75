@@ -78,8 +78,22 @@ t("rule 376: a mail filter's notes above somebody's email are left out, and noth
     "Warning: the barn door is broken. Be careful with the links of the chain.",
     "Important! The external wall is dry. Sam, please call.",
     "Hi Sam, this email is about people outside the company. Do not click the old link unless Tom says so.",
+    "Can you open the invoice in the browser and approve it today?",
+    "Hi Sam, please email me the signed lease before we meet outside the office tomorrow.",
+    "Please email the plan to the external address by Friday.",
+    "We could not deliver your e-mail to recipients outside your organization. The mailbox is full.",
+    "Your mail server stopped sending messages outside the company at 03:12. Restart it.",
   ])
     assert.equal(R.theirWords(own), own);
+  // …and right below a filter's note
+  for (const own of [
+    "Hi Sam, please open the attached trust deed and sign it by Friday.",
+    "Sam, there is an unexpected charge of $4,000 on the account, please reply today.",
+    "Hi Sam - can you reply whether it's safe to start on Monday?",
+    "Be careful with the new lease of the barn, page 9 has a trap.",
+  ])
+    assert.equal(R.theirWords(`${CAUTION}\n\n${own}`), own);
+  assert.equal(R.theirWords(`This message came from outside your organization.\nReport Suspicious\n____________\nBe careful.\n${NINA}`), want);
   assert.equal(R.theirWords(CAUTION), CAUTION, "nothing else in it: then that");
   assert.equal(R.theirWords(`${CAUTION}\n${"Hi Sam, one more line. ".repeat(200)}`).length, "Hi Sam, one more line. ".repeat(200).length - 1, "the rest is whole");
 });
@@ -260,6 +274,9 @@ t("money: amounts and currencies, days seen from the mail's own date", () => {
   assert.deepEqual(R.moneyOf("$1,234.50"), { amount: 1234.5, currency: "USD" });
   assert.deepEqual(R.moneyOf("20.00 EUR"), { amount: 20, currency: "EUR" });
   assert.deepEqual(R.moneyOf("£5"), { amount: 5, currency: "GBP" });
+  // as most of Europe writes them (rule 375)
+  for (const [s, amount] of [["1.234,56 €", 1234.56], ["€ 12,50", 12.5], ["EUR 1.234.567,8", 1234567.8], ["2.500 €", 2500]]) assert.deepEqual(R.moneyOf(s), { amount, currency: "EUR" }, s);
+  for (const [s, amount] of [["$1,234", 1234], ["$12,345.67", 12345.67], ["$0.125", 0.12], ["USD 20", 20], ["$5, 12 months", 5]]) assert.deepEqual(R.moneyOf(s), { amount, currency: "USD" }, s);
   assert.equal(R.moneyOf("free"), null);
   assert.equal(R.moneyOf("$0.00"), null);
   const dec20 = new Date(2026, 11, 20).getTime();
