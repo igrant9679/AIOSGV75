@@ -1,5 +1,5 @@
-// node --experimental-transform-types scripts/test-look-back.mjs — "Look back 12 months" on Subscriptions & spend (lib/spend.ts, rule 145):
-// it waits while the mail agent reads new mail, and goes on after a restart. No mailbox, no model: the mail agent is a stand-in.
+// node --experimental-transform-types scripts/test-look-back.mjs — "Look back 12 months" on Subscriptions & spend (rule 145): which emails
+// look like money, one step a minute, what is said at the end. The real mailbox side: scripts/test-look-back-mail.mjs.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { registerHooks } from "node:module";
@@ -9,25 +9,29 @@ import path from "node:path";
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "look-back-"));
 fs.mkdirSync(path.join(dir, "data"));
 const stub = (code) => `data:text/javascript,${encodeURIComponent(code)}`;
-const asked = (globalThis.__asked = []);
-globalThis.__answers = [];
+const W = (globalThis.__w = { asked: [], steps: [], forgot: 0, told: [], dues: [] });
 const STUBS = {
-  "./mailAgent": stub(`
-    export const runMail = async (o) => { globalThis.__asked.push(o); const a = globalThis.__answers.shift(); if (a instanceof Error) throw a; return a; };
-    export const spendData = async () => ({ payments: [], dues: [], domains: {}, accounts: [] });`),
+  "./mailAgent": stub(`export const spendData = async () => ({ payments: [], dues: globalThis.__w.dues, domains: {}, accounts: [] });`),
+  "./lookBack": stub(`
+    export const lookBackStep = async (at) => { const w = globalThis.__w; w.asked.push(at); const a = w.steps.shift(); if (a instanceof Error) throw a; return a; };
+    export const forgetLookBack = () => void globalThis.__w.forgot++;`),
   "./agentHome": stub(`export const agentHome = async () => ({ isThis: true });`),
   "./modules": stub(`export const moduleOn = () => true;`),
+  "./push": stub(`export const sendPush = async (m) => void globalThis.__w.told.push(m.title);`),
+  "./telegram": stub(`export const sendTelegram = async () => {};`),
 };
 registerHooks({ resolve: (s, c, next) => (STUBS[s] ? { url: STUBS[s], shortCircuit: true } : next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c)) });
 
 const file = path.join(dir, "data", "spend.json");
-const save = (lookBack) => fs.writeFileSync(file, JSON.stringify({ marks: { "oak card": "keep" }, told: {}, lookBack }));
+const save = (lookBack) => fs.writeFileSync(file, JSON.stringify({ marks: { "oak card": "keep" }, told: {}, lastMonthly: "2999-01", lookBack }));
 const kept = () => JSON.parse(fs.readFileSync(file, "utf8"));
-const answer = (read, more = {}) => ({ read, acted: 0, asked: 0, important: 0, invites: 0, looks: 0, more: false, errors: [], ...more });
+const step = (o) => ({ found: 0, read: 0, left: 0, trouble: [], done: false, ...o });
 
-const lib = new URL("../lib/spend.ts", import.meta.url).href;
+const lib = (f) => new URL(`../lib/${f}.ts`, import.meta.url).href;
+const [spendUrl, rulesUrl] = [lib("spend"), lib("lookBackRules")];
 process.chdir(dir);
-const { spendTick } = await import(lib);
+const { spendTick } = await import(spendUrl);
+const { looksLikeMoney, lookBackSays } = await import(rulesUrl);
 
 let n = 0;
 const test = async (name, fn) => {
@@ -37,44 +41,74 @@ const test = async (name, fn) => {
 };
 const at = Date.now() - 60_000;
 
-await test("a mail check is running: the look back waits for the next minute instead of ending with nothing read", async () => {
+await test("what looks like money: receipts, bills, renewals; an advert only when it speaks of something paid", () => {
+  const yes = ["Your receipt from Seed Ltd. #1054", "Invoice 77 is ready", "Your subscription renews on 3 March", "Payment of $22.00 was unsuccessful", "Your order has shipped", "Order confirmation: garden hose", "Your May statement is ready", "You've been charged $9", "Your free trial ends tomorrow", "Your invoice, and 20% off your next order", "Thank you for your purchase", "Refund issued for order #81", "Your plan will renew automatically", "AutoPay is set for the 5th"];
+  const no = ["20% off everything", "Last chance: order now and save $20", "Start your free trial today", "Lunch on Friday?", "Your weekly garden letter", "Flash sale: order by midnight", "A gift for your next purchase", "Reorder the chapters please"];
+  for (const s of yes) assert.ok(looksLikeMoney(s, "Seed Ltd. <hello@seed.example>"), s);
+  for (const s of no) assert.ok(!looksLikeMoney(s, "Seed Ltd. <hello@seed.example>"), s);
+  assert.ok(looksLikeMoney("Seed Ltd. #8812", "Seed Ltd. <receipts@seed.example>"), "the sender's address says it");
+});
+
+await test("one step a minute: looked through, then read part by part; how far it is stands on the page; nothing is told meanwhile", async () => {
+  W.dues = [{ id: "d1", status: "open", by: new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10), subject: "Card", text: "Oak Card payment", at }];
   save({ requestedAt: at });
-  globalThis.__answers.push(answer(0, { busy: true, errors: ["a pass is already running"] }));
+  W.steps = [step({ looked: true, found: 130, left: 0 }), step({ read: 80 }), step({ read: 50, done: true })];
   await spendTick();
-  assert.deepEqual(kept().lookBack, { requestedAt: at });
-  globalThis.__answers.push(answer(74));
+  assert.deepEqual([kept().lookBack.found, kept().lookBack.read, kept().lookBack.looks, kept().lookBack.finishedAt], [130, undefined, 1, undefined]);
+  assert.ok(kept().lookBack.startedAt);
   await spendTick();
-  assert.equal(asked.length, 2);
-  assert.deepEqual(asked[1], { force: true, backlogDays: 365, ledgerOnly: true });
+  assert.deepEqual([kept().lookBack.found, kept().lookBack.read, kept().lookBack.finishedAt], [130, 80, undefined]);
+  assert.deepEqual(W.told, [], "half a year read is no ground for a warning");
+  await spendTick();
+  assert.equal(kept().lookBack.read, 130);
   assert.ok(kept().lookBack.finishedAt);
-  assert.equal(kept().lookBack.result, "Read 74 messages that looked like money.");
+  assert.equal(kept().lookBack.result, "Read 130 emails that look like money from the last 12 months.");
   assert.deepEqual(kept().marks, { "oak card": "keep" });
+  assert.equal(W.forgot, 1);
+  assert.deepEqual(W.asked, [at, at, at]);
+  await spendTick();
+  assert.equal(W.asked.length, 3, "ended, it isn't done again");
+  assert.equal(W.told.length, 1, "what there is to say comes now");
 });
 
-await test("ended, it isn't done again", async () => {
+await test("new mail is being read: the same step again in a minute", async () => {
+  save({ requestedAt: at, startedAt: at, found: 9, looks: 1 });
+  W.steps = [null];
   await spendTick();
-  assert.equal(asked.length, 2);
+  assert.deepEqual(kept().lookBack, { requestedAt: at, startedAt: at, found: 9, looks: 1 });
 });
 
-await test("a restart cut it off: it goes on by itself", async () => {
-  save({ requestedAt: at, startedAt: at + 1000 });
-  globalThis.__answers.push(answer(1));
+await test("a restart cut it off: it looks again for what is left and goes on; the sum stays true", async () => {
+  save({ requestedAt: at, startedAt: at + 1000, found: 130, read: 80, looks: 1 });
+  W.steps = [step({ looked: true, found: 50 }), step({ read: 50, left: 1, done: true })];
   await spendTick();
-  assert.equal(asked.length, 3);
-  assert.equal(kept().lookBack.result, "Read 1 message that looked like money.");
+  assert.deepEqual([kept().lookBack.found, kept().lookBack.read, kept().lookBack.looks], [130, 80, 2]);
+  await spendTick();
+  assert.equal(kept().lookBack.result, "Read 130 emails that look like money from the last 12 months. 1 older one is left: press it again to go on.");
+});
+
+await test("cut off again and again, it stops and says so", async () => {
+  const before = W.asked.length;
+  save({ requestedAt: at, startedAt: at, found: 130, read: 80, looks: 7 });
+  await spendTick();
+  assert.equal(W.asked.length, before);
+  assert.match(kept().lookBack.result, /^Read 80 of 130 emails that look like money\. It was cut off again and again, so it stopped\./);
 });
 
 await test("what went wrong is said, and it has ended", async () => {
-  save({ requestedAt: at });
-  globalThis.__answers.push(new Error("The mailbox didn't answer"));
+  save({ requestedAt: at, startedAt: at, found: 130, read: 80, looks: 1 });
+  W.steps = [new Error("Claude couldn't sort the new mail: You've hit your limit.")];
   await spendTick();
-  assert.equal(kept().lookBack.result, "Read 0 messages that looked like money. The mailbox didn't answer");
+  assert.equal(kept().lookBack.result, "Read 80 of 130 emails that look like money. It stopped: Claude couldn't sort the new mail: You've hit your limit. What was read stays: press it again to go on.");
   assert.ok(kept().lookBack.finishedAt);
 });
 
-await test("the real mail agent says so when it was busy", async () => {
-  const src = fs.readFileSync(new URL("../lib/mailAgent.ts", import.meta.url), "utf8");
-  assert.match(src, /if \(b\.pass \|\| b\.rule\) return \{ \.\.\.out, busy: true,/);
+await test("its words", () => {
+  const says = (o) => lookBackSays({ read: 0, found: 0, left: 0, trouble: [], ...o });
+  assert.equal(says({}), "Nothing new: what your mail of the last 12 months says about money was read before.");
+  assert.equal(says({ read: 1, found: 1 }), "Read 1 email that looks like money from the last 12 months.");
+  assert.equal(says({ read: 1500, found: 1500, left: 212 }), "Read 1500 emails that look like money from the last 12 months. 212 older ones are left: press it again to go on.");
+  assert.equal(says({ trouble: ["Home couldn't be looked through to the end: no answer"] }), "No emails about money were found. Home couldn't be looked through to the end: no answer.");
 });
 
 process.chdir(os.tmpdir());

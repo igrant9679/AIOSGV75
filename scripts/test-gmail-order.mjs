@@ -348,6 +348,115 @@ assert.equal(state().looks.filter((x) => x.status === "open").length, 2);
   assert.ok(!W.log.some((c) => /^LIST/.test(c)));
 }
 
+// "Look back 12 months" (rule 145, lib/lookBack.ts): the whole year in every folder, however many newer emails there are; nothing twice
+save("mail-accounts.json", [{ ...account, seenUntil: now }]);
+for (const gm of [false, true]) {
+  save("mail-agent-state.json", { seen: [], activity: [], pending: [], followups: [], reports: [] });
+  const { lookBackStep, forgetLookBack } = await lib("lookBack.ts");
+  const SHOP = "Garden shop <orders@shop.example>";
+  W.gm = gm;
+  W.asked = [];
+  W.boxes = { INBOX: new Map(), ...(gm ? { "[Gmail]/All Mail": new Map() } : {}), Receipts: new Map(), "[Gmail]/Trash": new Map(), "[Gmail]/Sent Mail": new Map() };
+  const mail = (box, m) => {
+    put(box, m);
+    if (gm) put("[Gmail]/All Mail", m);
+  };
+  for (let i = 0; i < 2100; i++) mail("INBOX", email("Letter <news@paper.example>", `Letter ${i}`, 5 + i / 100));
+  for (let i = 1; i <= 11; i++) mail(i % 2 ? "INBOX" : "Receipts", email(SHOP, `Your receipt ${i}`, i * 720, { id: `p${i}`, text: `receipt ${i}: $${i}.00` }));
+  mail("INBOX", email(SHOP, "20% off all hoses", 30, { id: "ad" }));
+  mail("Receipts", email(SHOP, "Your receipt 0", 9000, { id: "older" }));
+  mail("INBOX", email("Sam <sam@harbour.example>", "My invoice to you", 40, { id: "own" }));
+  put("[Gmail]/Trash", email(SHOP, "Your receipt, thrown away", 50, { id: "thrown" }));
+  if (!gm) put("Receipts", email(SHOP, "Your receipt 1", 720, { id: "p1", text: "receipt 1: $1.00" })); // one email in two folders
+  W.answers = (p) => ({ mail: [...p.matchAll(/<mail ref="(m\d+)">([\s\S]*?)<\/mail>/g)].map(([, ref, t]) => ({ ref, kind: "paid", sure: 0.9, summary: "Paid", paid: { amount: /\$\d+\.00/.exec(t)[0], to: "Garden shop" } })) });
+  W.log = [];
+
+  const first = await lookBackStep(1);
+  assert.deepEqual([first.looked, first.found, first.read, first.left, first.trouble, first.done], [true, 11, 0, 0, [], false], `Gmail: ${gm}`);
+  assert.equal(W.asked.length, 0, "no model for the looking");
+  assert.deepEqual(W.log.filter((c) => /^SELECT/.test(c)), gm ? ['SELECT "[Gmail]/All Mail"'] : ['SELECT "INBOX"', 'SELECT "Receipts"']);
+  globalThis.__mcMail.pass = true;
+  assert.equal(await lookBackStep(1), null, "new mail goes first");
+  globalThis.__mcMail.pass = false;
+  const second = await lookBackStep(1);
+  assert.deepEqual([second.read, second.done, second.looked], [11, true, undefined]);
+  assert.equal(globalThis.__mcMail.pass, false);
+
+  const st = state();
+  assert.deepEqual(st.payments.map((p) => p.amount).sort(), Array.from({ length: 11 }, (_, i) => `$${i + 1}.00`).sort());
+  assert.equal(Math.min(...st.payments.map((p) => p.at)), now - 11 * 30 * DAY, "eleven months back");
+  assert.deepEqual([st.activity.length, st.pending.length, st.followups.length, (st.looks ?? []).length], [0, 0, 0, 0], "nothing listed or asked");
+  assert.ok(st.domains["shop.example"].paid && st.domains["shop.example"].other, "they also write about something else");
+  assert.equal(st.domains["paper.example"], undefined, "only senders of receipts");
+  assert.ok(!W.log.some((c) => /MOVE|STORE|CREATE/.test(c)), "nothing moved or marked");
+
+  // after a restart, or pressed again: what was read isn't read again, in whatever folder it lies by now
+  forgetLookBack();
+  if (!gm) for (const m of [...W.boxes.INBOX.values()]) if (/receipt/.test(m.text)) put("Receipts", m);
+  const again = await lookBackStep(2);
+  assert.deepEqual([again.found, again.done], [0, true]);
+  // one that was read when it came in, as new mail: no second payment
+  save("mail-agent-state.json", { ...state(), ledgerSeen: [] });
+  forgetLookBack();
+  assert.equal((await lookBackStep(3)).found, 0);
+  forgetLookBack();
+}
+
+// the same for an Outlook mailbox, page after page; what is gone meanwhile counts as read, and a mailbox that fails is named
+{
+  const { lookBackStep, forgetLookBack } = await lib("lookBack.ts");
+  const folders = { inbox: "f1", deleteditems: "f2", sentitems: "f3", drafts: "f4", junkemail: "f5" };
+  const mails = [];
+  const mail = (subject, daysAgo, o = {}) => mails.push({ id: `g${mails.length}`, internetMessageId: `<g${mails.length}@mail.example>`, receivedDateTime: new Date(now - daysAgo * DAY).toISOString(), subject, from: { emailAddress: { name: "Oakline", address: "office@oakline.example" } }, isDraft: false, parentFolderId: "f1", ...o });
+  for (let i = 0; i < 900; i++) mail(`News ${i}`, i / 10);
+  mail("Invoice 1", 100);
+  mail("Invoice 2", 300, { parentFolderId: "f6" });
+  mail("Invoice 3, gone by now", 310);
+  mail("Invoice 4, thrown away", 50, { parentFolderId: "f2" });
+  mail("Invoice 5, junk", 50, { parentFolderId: "f5" });
+  mail("Invoice 6, never sent", 50, { isDraft: true });
+  mail("Invoice 7, too old", 400);
+  const asked = [];
+  let broken = false;
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = new URL(url);
+    const at = u.pathname.replace("/v1.0", "");
+    asked.push(at);
+    const say = (status, j) => new Response(JSON.stringify(j), { status });
+    let m;
+    if ((m = /^\/me\/mailFolders\/(\w+)$/.exec(at))) return folders[m[1]] ? say(200, { id: folders[m[1]] }) : say(404, {});
+    if (at === "/me/mailFolders") return say(200, { value: [...Object.entries(folders).map(([displayName, id]) => ({ id, displayName, childFolderCount: 0 })), { id: "f6", displayName: "Bills", childFolderCount: 0 }] });
+    if (at === "/me/messages") {
+      if (broken) return say(400, { error: { message: "no such thing" } });
+      const since = Date.parse(/ge (\S+)/.exec(u.searchParams.get("$filter"))[1]);
+      const from = Number(u.searchParams.get("$skip") ?? 0);
+      const all = mails.filter((x) => Date.parse(x.receivedDateTime) >= since);
+      const next = new URL(url);
+      next.searchParams.set("$skip", String(from + 500));
+      return say(200, { value: all.slice(from, from + 500), ...(all.length > from + 500 ? { "@odata.nextLink": next.href } : {}) });
+    }
+    const x = mails.find((y) => at === `/me/messages/${y.id}`);
+    return !x || /gone/.test(x.subject) ? say(404, {}) : say(200, { body: { content: `${x.subject}: $${/\d+/.exec(x.subject)[0]}0.00 https://oakline.example/a-very-long-address` } });
+  };
+  save("mail-agent-state.json", { seen: [], activity: [], pending: [], followups: [], reports: [] });
+  save("mail-accounts.json", [{ id: "o", label: "Office", provider: "microsoft", address: "sam@oak.example", scopes: 2, refresh: "r", access: { token: "t", expiresAt: now + DAY }, addedAt: now - DAY, enabled: true, seenUntil: now }]);
+  W.asked = [];
+  const first = await lookBackStep(4);
+  assert.deepEqual([first.found, first.trouble, first.done], [3, [], false]);
+  const second = await lookBackStep(4);
+  assert.deepEqual([second.read, second.done], [3, true]);
+  assert.deepEqual(state().payments.map((p) => [p.account, p.amount, p.domain]).sort(), [["o", "$10.00", "oakline.example"], ["o", "$20.00", "oakline.example"]]);
+  assert.ok(!/a-very-long-address/.test(W.asked.join()));
+  forgetLookBack();
+  broken = true;
+  const third = await lookBackStep(5);
+  assert.deepEqual([third.found, third.done], [0, true]);
+  assert.match(third.trouble.join(), /^Office couldn't be looked through to the end: Microsoft Graph 400/);
+  forgetLookBack();
+  globalThis.fetch = real;
+}
+
 // 10. rule 334: an alert and its all-clear. The sorter says what is over; the agent finds what it settles, tells the phone
 // once, and nothing is left to press. Whichever of the two emails is handled first.
 W.gm = false;
