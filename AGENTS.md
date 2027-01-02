@@ -6545,11 +6545,11 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     two of them from an Outlook mailbox, three statement credits and two payments of a card's own bill stood in the ledger as spending, and nothing said so.)
     lib/spendRules.ts, lib/lookBackRules.ts (pure), lib/mailAgent.ts; scripts/test-spend.mjs, test-look-back.mjs, test-mail.mjs, test-gmail-order.mjs.
     - Outlook gives a preview of 255 characters, and receipts begin with hundreds of characters nobody sees. So new mail that looks like money is read whole before
-      it is sorted (`readMoney`; in Gmail only when its first lines give no amount), and the sorter gets `moneyText`: how it begins, and the places further down
+      it is sorted (`readMoney`), and the sorter gets `moneyText`: how it begins, and the places further down
       that say a total. `readable` takes the invisible characters out of everything the sorter reads, and leaves of a link its site.
     - What was noted without an amount is read whole ONCE, by itself (`amountsStep`, lib/lookBack.ts, from the spend agent's tick): found again by the second it
-      came in (`cameAt`), because a moved email has another id. `noAmount` = the whole email gives none. A mailbox that fails is asked again in half an hour;
-      one email that can't be opened while others can stays without (so it holds nothing up), one that is gone never takes its neighbour's amount, and answers
+      came in (`cameAt`), because a moved email has another id. `noAmount` = the whole email gives none. A mailbox that fails is asked again in half an hour,
+      and so is one email that can't be opened while others can (three times; it holds nothing up); one that is gone never takes its neighbour's amount, and answers
       of Claude's that can't be used end after the third (`amountTries`; its limit and a sign-in that ran out don't count).
     - What a PERSON writes about money keeps its first 1,150 characters, and 1,600 in all (`SORTED_ON`): the question in it isn't a receipt's filling.
     - `notSpent`: "back" (a refund, a statement credit) and "card" (it pays off the owner's own card: what was bought has its own receipts) are in no total and
@@ -6613,6 +6613,21 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       noted in a fresh copy of data/spend.json: looking takes a while, and a Keep or To cancel pressed meanwhile was lost.
     - It can't see the API: credit bought in the Console has no such line. Daedalus itself never uses an Anthropic key; the check "Subscriptions, not API tokens"
       names one that is set on a machine, and says that a Claude opened in a terminal there uses it.
+
+379. **A payment says what it was for.** (2027-01-02. The page named the company and the sum. Of many small payments to one company nobody could tell from it
+    whether they were wanted, though most receipts name the plan or the item.)
+    lib/mailRules.ts, lib/lookBackRules.ts, lib/spendRules.ts (pure), lib/mailAgent.ts, lib/lookBack.ts, lib/mailImap.ts, components/hub/SpendSection.tsx;
+    scripts/test-spend.mjs, test-look-back.mjs, test-mail.mjs, test-gmail-order.mjs.
+    - The sorter gives `paid.what`: the product, plan or item as the EMAIL names it, never a guess from the sender. What fits every receipt ("payment", "your
+      order") or is only the company's name is dropped (`paidFor`). It stands in the payment as `what`; `noWhat` = read whole, and it doesn't say.
+    - `moneyText` keeps the places that name it: before "Qty", after "Item:", "Plan:" and the like, right behind the first two totals.
+    - New mail about money is read whole in every mailbox now. Older receipts are read once more by themselves (`halfKnown`, `amountsStep`), in Gmail and iCloud
+      too: found by their sender's mail since that day, then by second and subject, in Gmail in its one place, else folder after folder. An amount that is known
+      stays as it is, and there is never a second payment. Money that came back and a card's own bill are left alone.
+    - A company in a month says what its payments were for, the most frequent first (`whatWords`: three, and how many others); so does its line under
+      "Worth a look". A receipt and its invoice are one charge, whichever of the two names it. The spend agent gets it too, for questions in the Hub.
+    - A change to what the sorter is asked is measured on made-up receipts before and after, several runs each: one added clause made it forget
+      "recurring" on a receipt that had always had it.
 
 ## Dev cycle (production server auto-starts at login)
 
