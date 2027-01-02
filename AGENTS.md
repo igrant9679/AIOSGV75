@@ -156,6 +156,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `liveReplyRules.ts` (what a session answered to a reply that went into its open window, rule 241; whether it has gone on
   since it asked, so a tapped answer comes too late, rule 242),
   `healthAlertRules.ts` (when a health check is worth a message, and when "healthy again" is true; rule 237),
+  `netWaitsRules.ts` + `netWaits.ts` + `components/hub/OtherNetworks.tsx` (how much waits in the other networks, in numbers; rule 382),
   `netAlerts.ts` + `netAlertRules.ts` (rule 216: a managed network's alerts reach the owner through their own network; the
   whole words sealed for the owner's devices, rule 257), `frontLinkRules.ts` (a link that opens one page of one network; rule 257),
   `menuGroups.ts` (the menu's groups, the number beside the Inbox) + `components/useWaiting.ts` (one shared count of what
@@ -6657,6 +6658,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - A company in a month says what its payments were for, the most frequent first (`whatWords`: three, and how many others); so does its line under
       "Worth a look". A receipt and its invoice are one charge, whichever of the two names it; a receipt that names
       nothing never takes another receipt's. The spend agent gets it too, for questions in the Hub.
+    - A name that only says the company again is left out (`whatFor`): the sorter compares it with the name in that email, and the page may show another.
     - A change to what the sorter is asked is measured on made-up receipts before and after, several runs each: one added clause made it forget
       "recurring" on a receipt that had always had it.
 380. **What holds something up stands first.** (2027-01-02. The Inbox was newest first: a question that a run only keeps while it goes on stood on top, and a
@@ -6688,6 +6690,21 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Work's tasks and GitHub's items are to-do lists. They are left out of such an answer unless asked for.
     - Auto sends such questions to Fleet and says why before it is sent. Words that are only alike ("What should I cook first?") stay in Chat.
     - Claude's and Hermes's `daedalus_status` has the two parts as well; from an older machine, which marks nothing, it is one list as before.
+
+382. **What waits in another network is said here too.** (2027-01-02. Things waited on the owner in the network they manage, and the Inbox, the Hub and the
+    answer to "what should I do first?" spoke of their own network only: "You're clear" could stand there all the same. They learned of it from an alert, once,
+    or by switching networks to look.)
+    lib/netWaitsRules.ts (pure, no imports), lib/netWaits.ts, GET /api/environment/waiting, components/hub/OtherNetworks.tsx; scripts/test-net-waits.mjs.
+    - Each network counts for itself (`waitsOf`, from its Board as its owner sees it): how many wait, how many hold something up (rule 380), of which kinds.
+      Never a title, a machine or a name: that network's data stays its own (rule 62). `cleanWaits` lets nothing else through, whatever is sent.
+    - The home master asks every three minutes through the web front (`netWaitsTick`, GET only, the pattern of rule 200) and keeps the answer in the vault
+      (Cluster/environments/waits/<id>.json), so every home machine can say it. It is written when it changed, and every ten minutes for its age, by the home
+      machine's clock. Said with its age from 20 minutes on, not shown from 45 on. A network on an older version answers 404 and is left out.
+    - A sign-in that ran out there isn't counted: it is a card of the home Inbox already (rules 200, 267).
+    - `elsewhere` in /api/inbox and /api/board, the owner's only. In the Inbox a line above the cards (under them nobody saw it, with twenty of them);
+      on the Hub at the end of "Waiting on you". It opens that network's Inbox. The number beside Inbox stays this network's own.
+    - The brief's first line (also on the phone in the morning) and Telegram's morning message say it too.
+    - "You're clear" is said of this network alone while something waits in another one. `waitFacts` gets `otherNetworks`, `daedalus_status` a line for each.
 
 ## Dev cycle (production server auto-starts at login)
 
