@@ -12,6 +12,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const stub = (js) => `data:text/javascript,${encodeURIComponent(js)}`;
 const STUBS = {
   "./fleetSnapshot": stub("export const buildSnapshot = async () => ({ at: 5, from: 'PC1', machines: [{ label: 'Office PC' }] });"),
+  "./netWaits": stub("export const waitsElsewhere = async () => globalThis.__others ?? [];"),
   "./boardCache": stub("export const currentBoard = async () => { if (globalThis.__noBoard) throw new Error('not now'); return { board: { items: globalThis.__items }, old: false }; };"),
 };
 registerHooks({ resolve: (s, c, next) => (STUBS[s] ? { url: STUBS[s], shortCircuit: true } : next(/^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c)) });
@@ -51,10 +52,15 @@ const { wholePicture } = await load("lib/talos.ts");
 const p = await wholePicture();
 assert.equal(Object.keys(p)[0], "waitingOnOwner", "on top, so that it is the last thing to be shortened");
 assert.deepEqual([p.waitingOnOwner.count, p.machines.length, p.from], [3, 1, "PC1"]);
+assert.equal("otherNetworks" in p.waitingOnOwner, false, "nothing waits elsewhere, or there is no other network");
+// rule 382: numbers and kinds of the other networks
+globalThis.__others = [{ id: "barn", name: "Barn", at: Date.now() - 25 * 60_000, waiting: 4, holds: 1, kinds: [{ label: "Needs your answer", n: 3, holds: 1 }, { label: "Update", n: 1, holds: 0 }] }];
+assert.deepEqual((await wholePicture()).waitingOnOwner.otherNetworks, [{ network: "Barn", says: "4 waiting, 1 holds something up", kinds: "Needs your answer ×3 · Update", asOf: "as of 25 minutes ago" }]);
 globalThis.__noBoard = true;
 const without = await wholePicture();
 assert.match(without.waitingOnOwner.notRead, /couldn't be read: not now/, "no list is not an empty list");
 assert.equal(without.machines.length, 1);
+assert.equal(without.waitingOnOwner.otherNetworks.length, 1, "what waits elsewhere is known all the same");
 const talos = fs.readFileSync(path.join(root, "lib/talos.ts"), "utf8");
 assert.equal(talos.match(/await wholePicture\(\)/g).length, 2, "both ways of answering");
 assert.equal(talos.match(/^ {4}WAITS_ASK,/gm).length, 2);
@@ -67,4 +73,6 @@ assert.deepEqual(said, ["2 waiting on you, 1 running.", "1 of them holds somethi
 assert.ok(statusText({ waiting: [w("Which bell?", true)], running: 0 }).includes("Each holds something up:"));
 assert.ok(!/something up|The rest/.test(statusText({ waiting: [w("The roof")], running: 0 })), "a machine that doesn't say it yet");
 assert.ok(statusText({ waiting: Array.from({ length: 23 }, (_, k) => w(`Card ${k}`)), running: 0 }).endsWith("- and 3 more"));
+const two = statusText({ waiting: [], running: 0, elsewhere: [{ name: "Barn", waiting: 4, holds: 1 }, { name: "Mill", waiting: 2, holds: 0 }] }).split("\n");
+assert.deepEqual(two.slice(-2), ["In the network Barn: 4 waiting, 1 of them holds something up.", "In the network Mill: 2 waiting."]);
 console.log("what waits on you, asked in words: ok");
