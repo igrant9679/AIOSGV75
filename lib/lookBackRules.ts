@@ -25,7 +25,6 @@ export function looksLikeMoney(subject: string, from: string): boolean {
 const CODE = "USD|GBP|EUR|CAD|AUD|JPY|INR|NGN|BRL|CHF|SEK|NOK|DKK|NZD|ZAR|MXN|KRW|SGD|HKD";
 const AMOUNT = `(?:[$£€¥₹₦₩]|\\b(?:${CODE})) ?\\d[\\d.,]*|\\b\\d[\\d.,]* ?(?:[€£]|(?:${CODE})\\b)`;
 /** Does it name a sum of money? */
-export const hasAmount = (text: string): boolean => new RegExp(AMOUNT).test(text);
 
 /**
  * Rule 375: what the sorter reads of an email about money: how it begins, and further down the places that say a total. Outlook's own preview
@@ -36,9 +35,15 @@ export function moneyText(text: string, most = 900, begin = 450): string {
   const all = theirWords(text);
   if (all.length <= most) return all;
   const places = (words: string) => [...all.matchAll(new RegExp(`\\b(?:${words})\\b[^$£€¥₹₦₩\\d]{0,40}(?:${AMOUNT})`, "gi"))].map((m) => ({ from: Math.max(begin, m.index - 30), to: m.index + m[0].length + 30 }));
+  // rule 379: what was bought stands before its number of pieces ("Creator plan Dec 30 - Jan 30 Qty 1"), or after "Item:" and the like
+  const items = [
+    ...[...all.matchAll(/\b(?:qty|quantity)\b/gi)].map((m) => ({ from: Math.max(begin, m.index - 70), to: m.index + 12 })),
+    ...[...all.matchAll(/\b(?:items?|description|product|plan|subscription|order summary):/gi)].map((m) => ({ from: Math.max(begin, m.index), to: m.index + 90 })),
+  ];
   const take: { from: number; to: number }[] = [];
   let left = most - begin;
-  for (const p of [...places("total|amount|charged|paid|you paid"), ...places("payment|price|sum|fee|due|balance|plan")]) {
+  const totals = places("total|amount|charged|paid|you paid");
+  for (const p of [...totals.slice(0, 2), ...items.slice(0, 2), ...totals.slice(2), ...places("payment|price|sum|fee|due|balance|plan")]) {
     if (p.to <= begin || take.some((x) => p.from < x.to && p.to > x.from) || p.to - p.from + 3 > left) continue;
     take.push(p);
     left -= p.to - p.from + 3;
@@ -63,9 +68,9 @@ export interface LookBack {
 export const lookingWords = (lb: LookBack): string =>
   !lb.startedAt ? "Starting within a minute…" : lb.found ? `Reading what looks like money: ${lb.read ?? 0} of ${counted(lb.found, "email")} so far…` : "Looking through 12 months of mail…";
 
-/** Receipts that still wait to be read for their amount, and why the last try failed. */
+/** Receipts that still wait to be read whole, and why the last try failed. */
 export const amountsWords = (w: { count: number; why?: string }): string =>
-  `${counted(w.count, "receipt")} ${w.count === 1 ? "waits" : "wait"} to be read for ${w.count === 1 ? "its" : "their"} amount${w.why ? `. The last try failed and is made again within half an hour: ${w.why.slice(0, 200)}` : ": that goes by itself, within a few minutes."}`;
+  `${counted(w.count, "receipt")} ${w.count === 1 ? "waits" : "wait"} to be read once more, for the amount and what ${w.count === 1 ? "it was" : "they were"} for${w.why ? `. The last try failed and is made again within half an hour: ${w.why.slice(0, 200)}` : ": that goes by itself, within a few minutes."}`;
 
 /** What is said at its end. `left`: older ones not read; `trouble`: mailboxes it couldn't look through, or why it stopped. */
 export function lookBackSays(o: { read: number; found: number; left: number; trouble: string[] }): string {
