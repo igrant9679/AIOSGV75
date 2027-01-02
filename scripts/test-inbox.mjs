@@ -104,6 +104,34 @@ assert.equal(briefNote(b).title, "Morning brief");
 assert.equal(briefNote({ ...b, waiting: 2 }, ["Neon ends on Tuesday.", "Approve step 5."]).body, "2 waiting on you · Neon ends on Tuesday. · Approve step 5.");
 assert.equal(briefNote({ ...b, waiting: 0 }, ["One."]).body, "One.");
 assert.ok(briefNote({ ...b, waiting: 9 }, ["x".repeat(400), "y".repeat(400)]).body.length <= 281);
+
+// rule 383: without a written brief (a weekend) the phone names what to do first, in whole lines
+{
+  const it = (id, kind, kindLabel, title, o = {}) => ({ id, kind, kindLabel, title, state: "waiting", holds: true, ...o });
+  const sign = (m) => it(`fleet:signin:${m}`, "fleet", "Sign in again", `Sign in to Claude again on ${m}`, { machine: m });
+  const shop = it("needs:1", "session", "Waiting for your answer", "Garden shop", { machine: "Office PC" });
+  const news = { id: "job:3", kind: "job", kindLabel: "Reply", title: "Fix the header", state: "done", at: now - 2 * h };
+  const body = (list, o = {}) => briefNote({ ...briefFrom({ items: list, ...o }, now), ...(o.agents ? { agents: o.agents } : {}) }).body;
+  const draft = (n) => it(`agent:mail:${n}`, "agent", "Email agent", `Email ${n}`, { holds: undefined });
+  const many = [sign("Attic PC"), it("agent:incident:1", "agent", "Incident: fix ready", "Garden shop: the till is failing"), sign("Shed PC"), it("agent:spend:1", "agent", "Renewal soon", "Garden Cloud renews about Saturday, January 2."), sign("Kitchen PC"), draft(1), draft(2), news];
+  assert.equal(body(many, { agents: { lines: [], short: "2 meetings" } }), ["7 things are waiting on you, 5 hold something up. First:", "• Sign in to Claude again on Attic PC, and 2 more like it", "• Garden shop: the till is failing", "• Garden Cloud renews about Saturday, January 2", "Today: 2 meetings.", "1 finished."].join("\n"));
+  // few enough: one a line, each with what it needs and where
+  assert.equal(body([sign("Attic PC"), shop, sign("Shed PC")]), "3 things are waiting on you:\n• Sign in to Claude again on Attic PC\n• Answer needed: Garden shop (Office PC)\n• Sign in to Claude again on Shed PC");
+  assert.equal(body([shop, draft(1)]), "2 things are waiting on you, 1 holds something up. First:\n• Answer needed: Garden shop (Office PC)");
+  // a member's question on the forum is a title too: what it needs stands before it
+  assert.match(body([it("agent:community:1", "agent", "MeYouSocial: first reply overdue", "How do I water ferns?")]), /\n• MeYouSocial: first reply overdue: How do I water ferns\?$/);
+  // nothing stands still: the count, and no word on how urgent the rest is
+  assert.equal(body([draft(1), draft(2), news]), "2 things are waiting on you.\n1 finished.");
+  assert.equal(body([news]), "Nothing is waiting on you.\n1 finished.");
+  // what was snoozed or is done isn't named
+  assert.equal(body([{ ...shop, state: "snoozed" }]), "Nothing is waiting on you.");
+  // long names: cut at a word, and a line that no longer fits is left out whole
+  const long = (n) => it(`needs:${n}`, "session", "Waiting for your go-ahead", `The garden shop's new till with the bell and the cart and the very long list of ferns number ${n}`, { machine: "Kitchen PC" });
+  const out = body([long(1), long(2), long(3), long(4)].map((x, i) => ({ ...x, kindLabel: `Kind ${i}` })), { agents: { lines: [], short: "1 meeting" } });
+  assert.ok(out.length <= 300, String(out.length));
+  for (const l of out.split("\n").slice(1)) assert.match(l, /^(• Kind \d: The garden .*\S… \(Kitchen PC\)|Today: 1 meeting\.)$/);
+  console.log("ok - the phone's brief names what to do first, in whole lines");
+}
 assert.equal(waitingLine({ id: "q", kind: "session", kindLabel: ASK_LABEL.question, title: "Site", machine: "Legion7", state: "waiting", detail: "Blue\n or green?" }), "Answer needed: Site (Legion7): Blue or green?");
 
 // each waiting item is told once; what stopped waiting is forgotten after two weeks
