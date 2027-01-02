@@ -59,6 +59,8 @@ export interface Brief {
   /** one sentence: the whole brief */
   line: string;
   waiting: number;
+  /** rule 382: "4 wait in Barn, 1 holds something up", a phrase for each of the owner's other networks */
+  elsewhere?: string[];
   running: number;
   finished: BriefLine[];
   finishedCount: number;
@@ -188,14 +190,15 @@ export function briefFrom(board: { items: InboxItem[]; machines?: { label: strin
   const down = ms.filter((m) => !m.online).map((m) => m.label);
   // holdSay in lib/snoozeRules.ts, written out: this file imports nothing
   const parts = [waiting ? `${plural(waiting, "thing is", "things are")} waiting on you${held && held < waiting ? `, ${held} ${held === 1 ? "holds" : "hold"} something up` : ""}` : `Nothing is waiting on you${board.elsewhere?.length ? " here" : ""}`];
-  for (const n of board.elsewhere?.slice(0, 3) ?? []) parts.push(`${n.waiting} ${n.waiting === 1 ? "waits" : "wait"} in ${n.name}${n.holds ? `, ${n.holds} ${n.holds === 1 ? "holds" : "hold"} something up` : ""}`);
+  const elsewhere = (board.elsewhere?.slice(0, 3) ?? []).map((n) => `${n.waiting} ${n.waiting === 1 ? "waits" : "wait"} in ${n.name}${n.holds ? `, ${n.holds} ${n.holds === 1 ? "holds" : "hold"} something up` : ""}`);
+  parts.push(...elsewhere);
   const steps = did.reduce((n, d) => n + d.n, 0);
   if (steps) parts.push(`${plural(steps + finished.length, "thing", "things")} got done`);
   else if (finished.length) parts.push(`${finished.length} finished`);
   if (failed.length) parts.push(`${failed.length} didn't finish`);
   if (running) parts.push(`${running} running now`);
   if (down.length) parts.push(`${down.length === 1 ? `${down[0]} is` : `${down.length} machines are`} off`);
-  return { since, line: `${parts.join(" · ")}.`, waiting, running, finished: finished.slice(0, 12).map(line), finishedCount: finished.length, ...(did.length ? { did: did.slice(0, BRIEF_SESSIONS) } : {}), ...(did.length > BRIEF_SESSIONS ? { didMore: { sessions: did.length - BRIEF_SESSIONS, n: did.slice(BRIEF_SESSIONS).reduce((n, d) => n + d.n, 0) } } : {}), upkeep, failed: failed.slice(0, 8).map(line), failedCount: failed.length, machinesUp: ms.length - down.length, machines: ms.length, machinesDown: down, yours: board.yours ?? 0 };
+  return { since, line: `${parts.join(" · ")}.`, waiting, ...(elsewhere.length ? { elsewhere } : {}), running, finished: finished.slice(0, 12).map(line), finishedCount: finished.length, ...(did.length ? { did: did.slice(0, BRIEF_SESSIONS) } : {}), ...(did.length > BRIEF_SESSIONS ? { didMore: { sessions: did.length - BRIEF_SESSIONS, n: did.slice(BRIEF_SESSIONS).reduce((n, d) => n + d.n, 0) } } : {}), upkeep, failed: failed.slice(0, 8).map(line), failedCount: failed.length, machinesUp: ms.length - down.length, machines: ms.length, machinesDown: down, yours: board.yours ?? 0 };
 }
 
 /**
@@ -332,7 +335,7 @@ export function waitingNote(fresh: InboxItem[], all = fresh.length): PushNote | 
 /** `points`: the first things the written brief says (rule 238); they stand in for the counts, except what waits. */
 export function briefNote(b: Brief, points: string[] = []): PushNote {
   const counts = b.agents?.short ? `${b.line} Today: ${b.agents.short}.` : b.line;
-  const said = points.length ? [b.waiting ? `${b.waiting} waiting on you` : "", ...points.map((p) => clip(p, 130))].filter(Boolean).join(" · ") : counts;
+  const said = points.length ? [b.waiting ? `${b.waiting} waiting on you` : "", ...(b.elsewhere ?? []), ...points.map((p) => clip(p, 130))].filter(Boolean).join(" · ") : counts;
   return { title: "Morning brief", body: clip(said, 280), tag: "brief", url: "/inbox#brief" };
 }
 
