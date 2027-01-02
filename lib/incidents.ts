@@ -458,6 +458,7 @@ export async function incidentsView() {
     networks: nets,
     front: base,
     accounts,
+    senders: await import("./mailSend").then((m) => m.senders()),
     links: Object.fromEntries(s.incidents.filter((i) => i.state === "elsewhere").map((i) => [i.id, handoffLink(base)(i, s.apps.find((a) => a.id === i.app)?.network ?? "")])),
     items: await incidentBoard(),
   };

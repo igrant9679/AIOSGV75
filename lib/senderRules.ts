@@ -36,6 +36,9 @@ export function fromView(s: Senders, own?: string, fixed = false): FromView {
   return { id, list: s.list, ...(own && !has(own) ? { lost: true as const } : {}), ...(fixed ? { fixed: true as const } : {}) };
 }
 
+/** The mailbox a card shows, and so the one it sends with: the one picked there while it is still connected, else the offered one. */
+export const shownBox = (f?: FromView, picked?: string): Mailbox | undefined => f?.list.find((m) => m.id === picked) ?? f?.list.find((m) => m.id === f.id);
+
 export const mailboxSay = (m: Pick<Mailbox, "label" | "address">): string => (m.label && m.label !== m.address ? `${m.label} (${m.address})` : m.address);
 
 /** Every client whose sender isn't the usual one. "" takes the choice back: the usual sender again. */

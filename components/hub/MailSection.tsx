@@ -179,6 +179,7 @@ export default function MailSection() {
   };
 
   const s = v?.settings;
+  const canSend = (v?.accounts ?? []).filter((a) => a.enabled && a.signedIn); // as `connectedAccounts` has it
   const again = (v?.keeps ?? []).filter((h) => !h.on).length; // one that is down now stands under Important already
   const did = (v?.activity ?? []).filter((a) => (!only || a.account === only) && (!elsewhere || a.ought));
   const kinds = Object.entries(s?.folders ?? {}).filter(([, f]) => f);
@@ -542,11 +543,11 @@ export default function MailSection() {
             </div>
             {!adding && <p className="px-4 pb-3 text-[12px] text-ink-faint">Add as many as you like, also several of one kind: press the button once for each.</p>}
             {/* rule 391: who an email comes from; the app's ID so that the same app can be used in another network */}
-            {(v?.accounts ?? []).filter((a) => a.enabled).length > 1 && s && (
+            {canSend.length > 1 && s && (
               <label className="flex flex-col gap-1.5 border-t border-line px-4 py-3 text-[13px] text-ink-dim">
                 <span><b className="text-ink">Your usual sender</b>: the emails you send from Daedalus go from</span>
-                <select className={`${input} max-w-md`} disabled={busy === "sender"} value={s.sender && v!.accounts!.some((a) => a.id === s.sender && a.enabled) ? s.sender : v!.accounts!.find((a) => a.enabled)!.id} onChange={(e) => void run("sender", { action: "settings", sender: e.target.value }, () => "Saved.")}>
-                  {v!.accounts!.filter((a) => a.enabled).map((a) => <option key={a.id} value={a.id}>{mailboxSay(a)}</option>)}
+                <select className={`${input} max-w-md`} disabled={busy === "sender"} value={canSend.some((a) => a.id === s.sender) ? s.sender : canSend[0].id} onChange={(e) => void run("sender", { action: "settings", sender: e.target.value }, () => "Saved.")}>
+                  {canSend.map((a) => <option key={a.id} value={a.id}>{mailboxSay(a)}</option>)}
                 </select>
                 <span className="text-[12px] text-ink-faint">Each client, each update&apos;s stream and every single email can have another one: you see it before you press Yes. Reports for yourself come to this mailbox too.</span>
               </label>

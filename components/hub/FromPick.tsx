@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CONNECT_AT, LOST_MAILBOX, mailboxSay, NO_MAILBOX, type FromView } from "@/lib/senderRules";
+import { CONNECT_AT, LOST_MAILBOX, mailboxSay, NO_MAILBOX, shownBox, type FromView } from "@/lib/senderRules";
 
 /** Rule 391: who an email comes from, beside who it goes to; a choice where several mailboxes are connected, and the way to connect one where none is. */
 export default function FromPick({ from, id, onPick, disabled, look = "text-[13px]" }: { from?: FromView; /** picked just now */ id?: string; onPick?: (id: string) => void; disabled?: boolean; look?: string }) {
@@ -12,8 +12,8 @@ export default function FromPick({ from, id, onPick, disabled, look = "text-[13p
         {NO_MAILBOX} <Link href={CONNECT_AT} className="inline-block min-h-[28px] underline">Connect one</Link>
       </p>
     );
-  const at = id && from.list.some((m) => m.id === id) ? id : from.id;
-  const now = from.list.find((m) => m.id === at) ?? from.list[0];
+  const now = shownBox(from, id) ?? from.list[0];
+  const at = now.id;
   return (
     <div className={`${look} flex min-w-0 flex-col gap-1 text-ink-dim`}>
       {from.lost && from.fixed ? (

@@ -12,6 +12,7 @@ import { textToHtml } from "@/lib/teamsUpdatesRules";
 import { Btn, Card, post } from "../InboxParts";
 import Glyph from "../ui/Glyph";
 import { SnoozeButton } from "./SnoozeButton";
+import { shownBox } from "@/lib/senderRules";
 import FromPick from "./FromPick";
 import { ago } from "./common";
 import RemoveButton from "../ui/RemoveButton";
@@ -223,7 +224,7 @@ export function DraftCard({ id, item, startOpen, canAct, onDone, onClose, onOpen
             <div className="flex flex-col gap-2">
               {d.yes ? (
                 <>
-                  <div className="flex"><Btn kind="primary" disabled={!can || !ready || !!problem} onClick={() => void settle("yes", d.yes!, yesBody(d, typed, d.from?.list.some((m) => m.id === from) ? from : undefined))}>{busy === "yes" ? "Sending…" : d.yes.label}</Btn></div>
+                  <div className="flex"><Btn kind="primary" disabled={!can || !ready || !!problem} onClick={() => void settle("yes", d.yes!, yesBody(d, typed, shownBox(d.from, from)?.id))}>{busy === "yes" ? "Sending…" : d.yes.label}</Btn></div>
                   <p className={d.held.length ? "text-[13px]" : "text-[12px] text-ink-faint"} style={d.held.length ? { color: ACCENTS.rose.base } : undefined}>{problem ?? d.yes.after}</p>
                 </>
               ) : (

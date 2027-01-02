@@ -6,7 +6,8 @@ import { counted } from "@/lib/countWords";
 import { timeText } from "@/lib/hourWords";
 import Link from "next/link";
 import { useState } from "react";
-import { CONNECT_AT, NO_MAILBOX } from "@/lib/senderRules";
+import { CONNECT_AT, fromView, NO_MAILBOX, type FromView } from "@/lib/senderRules";
+import FromPick from "./FromPick";
 import { sessionHref } from "@/lib/sessionAddress";
 import { WhyNot } from "./DraftCard";
 import { SmallButton } from "./SessionPanel";
@@ -36,6 +37,7 @@ const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", 
 const STATE: Record<Run["state"], string> = { drafting: "drafting…", nothing: "nothing to post", drafted: "drafted: waiting for your Yes", approved: "approved: posting soon", posting: "posting…", posted: "posted", failed: "failed", declined: "declined" };
 const preview = "text-[13px] leading-relaxed text-ink [&_b]:font-semibold [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-1.5 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-6";
 const isSite = (x: { target?: string }) => x.target === "site";
+const fromOf = (v: View | null, s?: Stream): FromView | undefined => (v?.mailboxes ? fromView({ list: v.mailboxes, usual: v.usualSender ?? "" }, s?.email?.account, true) : undefined);
 /** rule 198: an email-only update (sent to the ticked people on the Yes, posted nowhere) */
 const byEmail = (x: { via?: string }) => x.via === "email";
 /** a run's state in words: an email-only update is emailed, not posted */
@@ -46,7 +48,7 @@ const RECAP = [7, 14, 30];
 const dest = (x: { target?: string; chatName: string }) => (isSite(x) ? `a new topic in the MeYouSocial forums (${x.chatName.replace(/^MeYouSocial:\s*/, "")}), as the AI team` : `the Teams chat \u201c${x.chatName}\u201d`);
 const srcText = (s: Source) => (s.kind === "commits" ? `what went live on ${s.repo} (${s.branch})` : s.kind === "latest" ? `the newest ${s.pattern} on ${s.branch}` : s.kind === "since" ? `${s.path}: the parts dated since the last post` : `${s.path}: the app's help text`);
 
-function Approval({ r, busy, run, people }: { r: Run; busy: string | null; run: ReturnType<typeof useAgentApi<View>>["run"]; people: Person[] }) {
+function Approval({ r, busy, run, people, from }: { r: Run; busy: string | null; run: ReturnType<typeof useAgentApi<View>>["run"]; people: Person[]; /** rule 391: the mailbox of its stream; none = an older home doesn't say */ from?: FromView }) {
   const to = r.emailTo ?? [];
   const tick = (address: string, on: boolean) => void run(`et${r.id}`, { action: "email-to", id: r.id, to: on ? [...to, address] : to.filter((a) => a !== address) }, (j) => String(j.said ?? "Saved."));
   const [editing, setEditing] = useState(false);
@@ -99,11 +101,12 @@ function Approval({ r, busy, run, people }: { r: Run; busy: string | null; run: 
               {p.name ? `${p.name} (${p.address})` : p.address}
             </label>
           ))}
+          {(email || !!to.length) && <FromPick from={from} look="basis-full text-[12px]" />}
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-2.5">
         {email ? (
-          <SmallButton accent disabled={!!busy || held || editing || !to.length} onClick={() => { if (confirm(`Email this to ${to.length} ${to.length === 1 ? "person" : "people"} now? Nothing is posted to Teams or the forums.`)) void run(`ok${r.id}`, { action: "approve", id: r.id, hash: r.hash, to }, (j) => String(j.said ?? "Approved.")); }}>Yes, email it</SmallButton>
+          <SmallButton accent disabled={!!busy || held || editing || !to.length || from?.list.length === 0 || from?.lost} onClick={() => { if (confirm(`Email this to ${to.length} ${to.length === 1 ? "person" : "people"} now? Nothing is posted to Teams or the forums.`)) void run(`ok${r.id}`, { action: "approve", id: r.id, hash: r.hash, to }, (j) => String(j.said ?? "Approved.")); }}>Yes, email it</SmallButton>
         ) : (
           <SmallButton accent disabled={!!busy || held || editing} onClick={() => { if (confirm(`Post this as ${dest(r)} now?${to.length ? ` It will also be emailed to ${to.length} ${to.length === 1 ? "person" : "people"}.` : ""}`)) void run(`ok${r.id}`, { action: "approve", id: r.id, hash: r.hash, to }, (j) => String(j.said ?? "Approved.")); }}>{to.length ? "Yes, post and email it" : "Yes, post it"}</SmallButton>
         )}
@@ -498,7 +501,7 @@ export default function TeamsUpdatesSection() {
       )}
 
       {drafts.length > 0 && <p className="text-sm font-semibold text-ink">Waiting for your Yes</p>}
-      {drafts.map((r) => <Approval key={`${r.id}${r.hash}`} r={r} busy={busy} run={run} people={(v?.streams ?? []).find((s) => s.id === r.stream)?.email?.people ?? []} />)}
+      {drafts.map((r) => <Approval key={`${r.id}${r.hash}`} r={r} busy={busy} run={run} people={(v?.streams ?? []).find((s) => s.id === r.stream)?.email?.people ?? []} from={fromOf(v, (v?.streams ?? []).find((s) => s.id === r.stream))} />)}
 
       <StandingWishes of="update question" />
       {questions.length > 0 && <p className="text-sm font-semibold text-ink">Questions for members</p>}

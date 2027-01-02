@@ -11,7 +11,7 @@ import StandingWishes, { SayLink } from "./StandingWishes";
 import { agentInput, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
 import { useTabInAddress } from "./useTabInAddress";
 import RemoveButton from "../ui/RemoveButton";
-import { fromView, mailboxSay, type FromView, type Senders } from "@/lib/senderRules";
+import { fromView, mailboxSay, shownBox, type FromView, type Senders } from "@/lib/senderRules";
 import FromPick from "./FromPick";
 
 type Draft = { id: string; client: string; week: string; at: number; subject?: string; text?: string; quiet?: boolean; error?: string; facts: number; sentAt?: number; sentTo?: string; sentFrom?: string; edited?: boolean };
@@ -36,7 +36,7 @@ function DraftCard({ d, to0, from, busy, run, bare }: { bare?: boolean; d: Draft
   const [text, setText] = useState(d.text ?? "");
   const [to, setTo] = useState(d.sentTo ?? to0);
   const [box, setBox] = useState<string | undefined>();
-  const at = from?.list.find((m) => m.id === (box ?? from.id));
+  const at = shownBox(from, box);
   return (
     <div className={`flex flex-col p-0 ${bare ? "border-t border-line" : "panel"}`}>
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5">

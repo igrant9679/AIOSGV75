@@ -1,6 +1,6 @@
 // Unit test for rule 391: an email says which mailbox it comes from, and never leaves from another one. Run: node scripts/test-sender.mjs
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -30,6 +30,23 @@ await t("a chosen mailbox that isn't connected is said, never swapped in silence
   assert.deepEqual(S.fromView(two, "gone"), { id: "b2", list: [a, b], lost: true });
   assert.equal(S.fromView(two, "a1").lost, undefined);
   assert.equal(S.fromView(two, "").lost, undefined);
+});
+await t("what a card shows is what it sends with: the picked one while it is connected, else the offered one", () => {
+  const f = S.fromView(two);
+  assert.equal(S.shownBox(f, "a1").id, "a1");
+  assert.equal(S.shownBox(f, "gone").id, "b2", "picked, then disconnected");
+  assert.equal(S.shownBox(f).id, "b2");
+  assert.equal(S.shownBox(S.fromView({ list: [], usual: "" })), undefined);
+  assert.equal(S.shownBox(undefined, "a1"), undefined);
+});
+await t("every page that emails somebody says who it comes from", () => {
+  const dir = new URL("../components/", import.meta.url);
+  const all = readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith(".tsx"));
+  // the calls that email somebody from a page: a client's update, a follow-up, a watcher's email, a note, an update's Yes, any draft's Yes
+  const sends = /action: "send", (?:id|key):|decision: "send"|action: "note-send"|action: "approve", id: r\.id, hash|yesBody\(/;
+  const found = all.filter((f) => sends.test(readFileSync(new URL(f.replace(/\\/g, "/"), dir), "utf8")));
+  assert.ok(found.length >= 6, found.join(", "));
+  for (const f of found) assert.match(readFileSync(new URL(f.replace(/\\/g, "/"), dir), "utf8"), /<FromPick /, f);
 });
 await t("a mailbox's name, without its address twice", () => {
   assert.equal(S.mailboxSay(a), "Garden (nina@garden.example)");

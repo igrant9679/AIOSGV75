@@ -6850,10 +6850,11 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     lib/senderRules.ts (pure, no imports), `senders` and `senderFor` in lib/mailAgent.ts, components/hub/FromPick.tsx.
     - `senderFor`: the mailbox asked for, else the usual sender (`MailSettings.sender`), else the first. One that was asked for and isn't
       connected is an error (409). It used to fall back to the first mailbox without a word.
-    - What a page sends is the mailbox it SHOWED (`from`), not "the usual one": that may have changed in between.
+    - What a page sends is the mailbox it SHOWED (`shownBox`), not "the usual one": that may have changed in between.
     - `lost` = the mailbox chosen for it isn't connected: the card offers another and says so. `fixed` = it is chosen elsewhere (an update's
       stream): with `lost` nothing is emailed. `senders()` in lib/mailSend.ts answers undefined when it can't read: that isn't "none".
     - A new thing that emails somebody: show `FromPick` under "To", send its `from`, and return `sentFrom`.
+      The updates and the Incidents page were missed at first: the test now finds every page that emails.
     - Mailboxes belong to a network (rule 84's data stays apart): a second network needs its own sign-in, with the same Microsoft app ID.
     - Tests: scripts/test-sender.mjs.
 

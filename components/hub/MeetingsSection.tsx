@@ -12,7 +12,7 @@ import { SmallButton } from "./SessionPanel";
 import StandingWishes, { SayLink } from "./StandingWishes";
 import { agentInput, agentNumber, ago, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
 import { useTabInAddress } from "./useTabInAddress";
-import { fromView, type FromView, type Senders } from "@/lib/senderRules";
+import { fromView, shownBox, type FromView, type Senders } from "@/lib/senderRules";
 import FromPick from "./FromPick";
 
 type Person = { name?: string; email?: string };
@@ -61,7 +61,7 @@ function FollowUp({ b, from, busy, run, redrafting }: { b: Brief; from?: FromVie
   const [text, setText] = useState(f?.text ?? "");
   const [notes, setNotes] = useState(b.notes ?? "");
   const [box, setBox] = useState<string | undefined>();
-  const at = from?.list.find((m) => m.id === (box ?? from.id));
+  const at = shownBox(from, box);
   const [seen, setSeen] = useState(f?.at);
   if (f && f.at !== seen) {
     setSeen(f.at);

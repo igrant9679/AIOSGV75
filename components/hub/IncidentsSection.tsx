@@ -4,6 +4,8 @@ import HowItWorks from "@/components/ui/HowItWorks";
 import FoldPanel from "@/components/ui/FoldPanel";
 import { counted } from "@/lib/countWords";
 import { useEffect, useState } from "react";
+import { fromView, type Senders } from "@/lib/senderRules";
+import FromPick from "./FromPick";
 import { causeAndFix, namedApp, placeKey, readHandoff, withApp } from "@/lib/incidentRules";
 import Nothing from "../ui/Nothing";
 import { SmallButton } from "./SessionPanel";
@@ -47,6 +49,7 @@ type View = {
   networks?: Record<string, string>;
   front?: string | null;
   accounts?: { id: string; label: string; provider: string }[];
+  senders?: Senders;
   links?: Record<string, string | null>;
 };
 
@@ -116,6 +119,9 @@ export default function IncidentsSection() {
     const isOpen = open === i.id;
     const cf = causeAndFix(i.fix?.summary ?? "");
     const n = note[i.id] ?? (i.note ? { subject: i.note.subject, text: i.note.text, to: i.note.to ?? "", account: i.note.account ?? "" } : null);
+    const from = v?.senders && fromView(v.senders, n?.account);
+    const noBox = from?.list.length === 0;
+    const goes = { ...n, account: from?.id || n?.account }; // the mailbox shown, also when another one was chosen that is gone
     const k = (s: string) => `${s}:${i.id}`;
     const tone = i.state === "stuck" || i.back ? ROSE : i.state === "review" || i.state === "unplaced" || i.state === "elsewhere" ? AMBER : i.state === "live" || i.state === "closed" ? GREEN : { color: "var(--color-ink-dim)" };
     return (
@@ -247,21 +253,12 @@ export default function IncidentsSection() {
                 <input className={agentInput} value={n.to} placeholder="Who it goes to (email addresses)" onChange={(e) => setNote({ ...note, [i.id]: { ...n, to: e.target.value } })} />
                 <input className={agentInput} value={n.subject} onChange={(e) => setNote({ ...note, [i.id]: { ...n, subject: e.target.value } })} />
                 <textarea className={`${agentInput} min-h-[180px]`} value={n.text} onChange={(e) => setNote({ ...note, [i.id]: { ...n, text: e.target.value } })} />
-                <label className="flex items-center gap-2">
-                  From
-                  <select className={`${agentInput} w-auto`} value={n.account} onChange={(e) => setNote({ ...note, [i.id]: { ...n, account: e.target.value } })}>
-                    <option value="">the mailbox the alert came to</option>
-                    {(v?.accounts ?? []).map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {/* rule 391: the app's own mailbox or the one the alert came to, as long as it is connected */}
+                <FromPick from={from} onPick={(account) => setNote({ ...note, [i.id]: { ...n, account } })} disabled={!!busy} />
                 <div className="flex flex-wrap gap-2">
                   <SmallButton disabled={!!busy} onClick={() => void run(k("ns"), { action: "note-save", id: i.id, ...n }, () => "Saved.")}>Save changes</SmallButton>
-                  <SmallButton disabled={!!busy} onClick={() => void run(k("ns"), { action: "note-save", id: i.id, ...n }).then((j) => j && act(k("nd"), { action: "note-drafts", id: i.id }))}>Put in my Drafts</SmallButton>
-                  <SmallButton accent disabled={!!busy || !n.to.trim()} onClick={() => void run(k("ns"), { action: "note-save", id: i.id, ...n }).then((j) => j && act(k("nsend"), { action: "note-send", id: i.id }))}>
+                  <SmallButton disabled={!!busy || noBox} onClick={() => void run(k("ns"), { action: "note-save", id: i.id, ...goes }).then((j) => j && act(k("nd"), { action: "note-drafts", id: i.id }))}>Put in my Drafts</SmallButton>
+                  <SmallButton accent disabled={!!busy || noBox || !n.to.trim()} onClick={() => void run(k("ns"), { action: "note-save", id: i.id, ...goes }).then((j) => j && act(k("nsend"), { action: "note-send", id: i.id }))}>
                     Send
                   </SmallButton>
                   <SmallButton disabled={!!busy} onClick={() => act(k("nr"), { action: "note-draft", id: i.id })}>Write it again</SmallButton>

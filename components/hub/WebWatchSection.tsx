@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { readAnswer } from "@/lib/apiAnswer";
 import type { WatchChange, WatchState, WebWatch } from "@/lib/webWatchRules";
 import { WATCH_SUGGESTIONS } from "@/lib/watchSuggestions";
-import { fromView, type Senders } from "@/lib/senderRules";
+import { fromView, shownBox, type Senders } from "@/lib/senderRules";
 import FromPick from "./FromPick";
 import { SmallButton } from "./SessionPanel";
 import StandingWishes, { SayLink } from "./StandingWishes";
@@ -260,7 +260,7 @@ export default function WebWatchSection() {
                   {c.draft.status === "waiting" && c.draft.kind === "email" && v.senders && <FromPick from={fromView(v.senders)} id={box[c.id]} onPick={(id) => setBox({ ...box, [c.id]: id })} />}
                   <div className="flex flex-wrap gap-1.5">
                     {c.draft.status === "waiting" && c.draft.kind === "email" && (
-                      <SmallButton disabled={busy === `s${c.id}` || v.senders?.list.length === 0} onClick={() => void run(`s${c.id}`, { action: "draft", change: c.id, decision: "send", from: box[c.id] ?? v.senders?.usual }, "Sent from your mailbox.")}>
+                      <SmallButton disabled={busy === `s${c.id}` || v.senders?.list.length === 0} onClick={() => void run(`s${c.id}`, { action: "draft", change: c.id, decision: "send", from: v.senders && shownBox(fromView(v.senders), box[c.id])?.id }, "Sent from your mailbox.")}>
                         Send
                       </SmallButton>
                     )}
