@@ -54,6 +54,7 @@ const SECTIONS = [
       { name: "GitHub: a row for each repository", date: "1 Jan", what: "Those that need attention come first, then the active ones, then the quiet ones. Press a row for its report and what waits on you there. What waits on you is shortened to its first sentence and opens to the rest, and what a document calls optional no longer stands between the things that are not." },
       { name: "Conversations you can read", date: "1 Jan", what: "Titles and snippets no longer show list marks, stars and link signs, each agent has one filter instead of two, your machines have the names you gave them, and your own chats come before the topics from imported history." },
       { name: "Timeline opens the session", date: "1 Jan", what: "Press a session's row and you are in its conversation. What is open right now stands first on a phone, the filters are one line there, and sessions nobody ever asked anything stand behind the line for short runs." },
+      { name: "Look back 12 months keeps going", date: "1 Jan", what: "Pressed while the email agent was reading new mail, **Look back 12 months** on Subscriptions & spend ended at once with nothing read, and an update in the middle of it left the page saying that it was still reading. Now it waits for the other reading to end, and goes on by itself after a restart." },
     ],
   },
   {
