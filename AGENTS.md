@@ -6429,6 +6429,17 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       on the Hub at the end of "Waiting on you". It opens that network's Inbox. The number beside Inbox stays this network's own.
     - The brief's first line, the phone's morning brief (also when a written brief's points follow, `briefNote`) and Telegram's morning message say it too.
     - "You're clear" is said of this network alone while something waits in another one. `waitFacts` gets `otherNetworks`, `daedalus_status` a line for each.
+383. **The phone's morning brief names what to do first, also on a day without a written one.** (2027-01-02. The written brief comes on weekdays. On a
+    weekend the phone said "7 things are waiting on you ... Today: 1 bill or renewal due, 1 incident, 9 agent items for you": the same things counted
+    twice, and none of them named.)
+    - `Brief.phone` = `head` (what waits), `first` (`firstOf`, lib/inboxRules.ts) and `news`. `firstOf` names what holds something up (rule 380) in the
+      order it is given, which is the Board's: a line each, three at most. With more of them than that, those of one `kindLabel` share a line ("and 2 more like it").
+    - A `fleet` or `agent` card says in its title what it is; anything else is a name, so what it needs stands before it (`LEAD`).
+    - `briefNote` puts whole lines under each other, as many as fit in `BRIEF_MAX`, never half a line. Nothing holds something up: the count alone, no
+      word on how urgent the rest is. With a written brief its points follow, as before (rule 238).
+    - `agentDay`: `short` has only what today holds beside the cards (meetings, bills, sites with problems): a card that waits is counted and named
+      already. What only says that all is well stands last (`calm`). `reportLine` drops the email report's noughts and its "N waiting for you",
+      which the next line says. "No meetings today" only before noon: the list doesn't go back further than six hours.
 
 ## Dev cycle (production server auto-starts at login)
 
