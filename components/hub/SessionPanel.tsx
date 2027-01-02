@@ -283,6 +283,22 @@ function LiveProgress({ progress }: { progress: NonNullable<SessionJob["progress
   );
 }
 
+/** A long text that was sent: its first lines, the rest on a press. Short ones are never cut, so nothing is hidden without the button. */
+function LongWords({ text }: { text: string }) {
+  const [all, setAll] = useState(false);
+  const long = text.length > 600 || text.split("\n").length > 10;
+  return (
+    <>
+      <p className={`whitespace-pre-wrap text-xs text-ink [overflow-wrap:anywhere] ${long && !all ? "line-clamp-[8]" : ""}`}>{text}</p>
+      {long && (
+        <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className="min-h-[32px] cursor-pointer self-start text-[12px] text-ink-dim underline underline-offset-2 hover:text-ink">
+          {all ? "Show less" : "Show all of it"}
+        </button>
+      )}
+    </>
+  );
+}
+
 export function JobBubble({ job, onOpenSession, knownKeys }: { job: SessionJob; onOpenSession?: (key: string) => void; knownKeys?: Set<string> }) {
   const product = useProductName(); // this network's product name
   const [busy, setBusy] = useState(false);
@@ -341,8 +357,8 @@ export function JobBubble({ job, onOpenSession, knownKeys }: { job: SessionJob; 
           </button>
         )}
       </div>
-      <p className="whitespace-pre-wrap text-xs text-ink">
-        {shortGoing(ownerWords(job.prompt ?? "")) ||
+      <LongWords
+        text={shortGoing(ownerWords(job.prompt ?? "")) ||
           (job.mode === "import"
             ? `Move "${job.title ?? "this session"}" to ${job.hostLabel}`
             : job.mode === "export"
@@ -352,7 +368,7 @@ export function JobBubble({ job, onOpenSession, knownKeys }: { job: SessionJob; 
                 : job.mode === "thread"
                   ? `Load the full thread from ${job.hostLabel}`
                   : "")}
-      </p>
+      />
       {status && (
         <p className="flex items-center gap-2 font-mono text-[10px]" style={{ color: ACCENTS.cyan.base }}>
           <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full" style={{ background: ACCENTS.cyan.base }} /> {status}
