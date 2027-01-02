@@ -32,7 +32,7 @@ const W = (globalThis.__w = { jobs: [], open: [], events: [], notes: [], out: nu
 const stubs = {
   "./sessionActions": `const w = globalThis.__w;
     export const newJobId = () => "job-" + ++w.n;
-    export const listJobs = async () => w.jobs.map((j) => ({ ...j }));
+    export const listJobs = async () => { if (w.jobsBusy) throw new Error("EBUSY: data/session-jobs.json"); return w.jobs.map((j) => ({ ...j })); };
     export const killTree = (pid) => { w.killed.push(pid); w.live.clear(); };
     export const lineMoves = async () => { w.moves = (w.moves ?? 0) + 1; };
     export const withdrawJob = async (id, why) => { const j = w.jobs.find((x) => x.id === id); j.status = "error"; j.error = why; j.withdrawn = true; };
@@ -663,7 +663,11 @@ await t("an answer from the owner goes along with the next message, once", async
   await pass(20_000);
   const v = await view();
   await assert.rejects(A.autopilotTell({ id: v.id, what: "answer", item: v.forMe[0].id, text: "12 euro", asked: "Which price should the large box have?" }), (e) => e.status === 409 && /in other words now, so nothing was sent/.test(e.message));
-  await A.autopilotTell({ id: v.id, what: "answer", item: v.forMe[0].id, text: "12 euro", asked: v.forMe[0].text });
+  // (rule 373: how long it has been at it can't be read at this moment: the answer is kept all the same)
+  W.jobsBusy = true;
+  const kept = await A.autopilotTell({ id: v.id, what: "answer", item: v.forMe[0].id, text: "12 euro", asked: v.forMe[0].text }).then((r) => r.reply, (e) => `LOST: ${e.message}`);
+  W.jobsBusy = false;
+  assert.match(kept, /^Kept\./);
   assert.match((await A.autopilotTell({ id: v.id, what: "answer", item: v.forMe[0].id, text: "12 euro" })).reply, /already has that answer/, "pressed on two pages: it goes once");
   await A.autopilotTell({ id: v.id, what: "leave", item: v.forMe[0].id });
   await assert.rejects(A.autopilotTell({ id: v.id, what: "answer", item: "f-gone", text: "13" }), /no longer on its list/);

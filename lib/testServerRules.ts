@@ -1,4 +1,4 @@
-import { parentsOf, toolName, type Prog } from "./cpuLookRules";
+import { parentsOf, type Prog } from "./cpuLookRules";
 
 /**
  * Rule 332: whose memory it is. Pure: scripts/test-test-servers.mjs.
@@ -113,16 +113,30 @@ export interface TestRun {
   /** when the oldest of them started, ms */
   born?: number;
 }
-const TESTS = new Set(["vitest", "jest", "pytest", "Playwright"]);
+/**
+ * What starts a test run or is its worker: the tool's own file, never its name somewhere in a path. Playwright's MCP server and its
+ * Python driver, a folder called playwright-garden and the editor's test panel carry the names too, and run for as long as their program.
+ */
+const TESTS: [RegExp, string][] = [
+  [/[\\/]node_modules[\\/](?:vitest|tinypool)[\\/]/i, "vitest"],
+  [/[\\/]node_modules[\\/]jest(?:-cli)?[\\/]/i, "jest"],
+  [/[\\/]node_modules[\\/](?:@playwright[\\/]test|playwright)[\\/](?:cli\.js"?\s+test\b|lib[\\/][\w.\\/-]*process\.js)/i, "Playwright"],
+  [/\s-m\s+pytest\b|[\\/]pytest(?:\.exe|-script\.py|\.py|[\\/]__main__\.py)?"?(?:\s|$)/i, "pytest"],
+];
+const testTool = (cmd: string | undefined): string | null => (cmd ? (TESTS.find(([re]) => re.test(cmd))?.[1] ?? null) : null);
+/** Jest's workers run in a package that bundlers use as well: only what a jest started is a test. */
+const JEST_WORKER = /[\\/]node_modules[\\/]jest-worker[\\/]/i;
 const RUNS_TESTS = /^(node|bun|deno|pythonw?|python3)(\.exe)?$/i;
 /** Words of code after the program's name are no test run; pytest's own -p names a plugin. */
 const asksHere = (p: Prog): boolean => (/^python/i.test(p.name) ? /\s-c\s/ : ASKS).test((p.cmd ?? "").slice(0, 120));
 /** The tests that run here, those of one project and tool together, the biggest first, from 1 GB. */
 export function testRuns<T extends Prog & { bytes: number }>(list: T[]): TestRun[] {
   const by = new Map<string, TestRun & { bytes: number }>();
+  const pids = new Map(list.map((p) => [p.pid, p]));
+  const toolOf = (p: T): string | null => testTool(p.cmd) ?? (JEST_WORKER.test(p.cmd ?? "") && parentsOf(p, pids).some((x) => testTool(x.cmd) === "jest") ? "jest" : null);
   for (const p of list) {
-    const tool = RUNS_TESTS.test(p.name) && !asksHere(p) ? toolName(p.cmd) : null;
-    if (!tool || !TESTS.has(tool)) continue;
+    const tool = RUNS_TESTS.test(p.name) && !asksHere(p) ? toolOf(p) : null;
+    if (!tool) continue;
     const folder = projectFolder(p.cmd);
     const project = folder ? projectName(folder) : undefined;
     const key = `${tool}|${folder?.toLowerCase() ?? ""}`;

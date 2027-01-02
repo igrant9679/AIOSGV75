@@ -6565,6 +6565,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - `testRuns` (lib/testServerRules.ts, scripts/test-test-servers.mjs) adds up vitest, jest, pytest and Playwright per project, from 1 GB; the load carries the three
       biggest as `tests`. Health's memory check says whose they are, and that the memory comes back when they end; past two hours, that they may have been left
       behind (`testsSay`). A test server that holds much is named first: that one can be stopped.
+    - A run is known by the tool's own file (`testTool`), never by its name somewhere in a path: Playwright's MCP server, its Python driver, the editor's test panel
+      and a folder called playwright-garden run for days and are nobody's leftovers. Jest's workers count under a jest only, for bundlers use the same package.
     - The list of what holds the memory uses the same names as the one for the processor (`useLabel`, lib/machineLoad.ts): the tool, not its helper's file name, and
       Windows' own programs by what they are for.
 373. **A session that hears nothing while it works takes one step a turn.** (2027-01-01: a session's window stood open from before rule 293's panel. Its Autopilot
@@ -6575,7 +6577,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - `untilFooter(f, late)`: such a session is told the truth, and to end its turn when a step is done, after about an hour at the latest. The next message follows at
       once (rule 276) and brings the answers, so nothing is lost by ending.
     - The owner hears what their answer waits for and how long that turn has been going (`laterSay`), and, for an open window on an older panel, that the window
-      opened anew reads at once.
+      opened anew reads at once. Those are only words: the answer is kept also when they can't be worked out (a busy file must never cost an answer).
 374. **The Gemini app's conversations come through Google Takeout, and only they leave its zip.** (2027-01-02: the owner runs Gemini in its app; no computer keeps
     those chats, and Google offers no other way.) lib/geminiExportRules.ts (pure), used by lib/llmImport.ts; scripts/test-gemini-export.mjs.
     - "My Activity → Gemini Apps" is a flat list: a row for each question, its answer as HTML, no conversation names. Google doesn't describe the rows and readers'

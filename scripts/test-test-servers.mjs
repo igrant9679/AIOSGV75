@@ -178,6 +178,28 @@ ok("rule 372: a project's tests at work are one thing, with their start, and not
     { tool: "pytest", count: 1, gb: 1.2, born: T0 },
   ]);
   assert.deepEqual(R.testRuns([]), []);
+
+  // what carries a test tool's name and is no test run: nobody may be told to end it
+  const npx = "C:\\Users\\nina\\AppData\\Local\\npm-cache\\_npx\\9833c18b2d85bc59";
+  assert.deepEqual(R.testRuns([
+    p(70, 1, at(npx, "@playwright\\mcp\\cli.js"), 2, T0),
+    p(71, 1, at(npx, "playwright\\cli.js run-server --port 3000"), 2, T0),
+    p(72, 1, '"C:\\w\\hens\\.venv\\Lib\\site-packages\\playwright\\driver\\node.exe" C:\\w\\hens\\.venv\\Lib\\site-packages\\playwright\\driver\\package\\cli.js run-driver', 2, T0),
+    p(73, 1, "node C:\\Users\\nina\\.vscode\\extensions\\vitest.explorer-1.2.3\\dist\\worker.js", 2, T0),
+    p(74, 1, at("C:\\w\\playwright-garden", "express\\index.js"), 2, T0),
+    p(75, 1, at("C:\\w\\roof", "metro\\src\\cli.js start"), 2, T0),
+    p(76, 75, at("C:\\w\\roof", "jest-worker\\build\\workers\\processChild.js"), 2, T0 + 1000), // a bundler's helper
+    p(77, 1, "python C:\\w\\pytest-garden\\serve.py", 2, T0, "python.exe"),
+  ]), []);
+  // and the runs themselves, with their workers
+  const many = R.testRuns([
+    p(80, 1, at("C:\\w\\roof", "@playwright\\test\\cli.js test --headed"), 1, T0),
+    p(81, 80, at("C:\\w\\roof", "playwright\\lib\\common\\process.js"), 1, T0 + 1000),
+    p(82, 1, at("C:\\w\\hay", "jest\\bin\\jest.js"), 1, T0),
+    p(83, 82, at("C:\\w\\hay", "jest-worker\\build\\workers\\processChild.js"), 2, T0 + 1000),
+    p(84, 1, '"C:\\w\\beds\\.venv\\Scripts\\python.exe" "C:\\w\\beds\\.venv\\Scripts\\pytest.exe" tests', 1.5, T0, "python.exe"),
+  ]);
+  assert.deepEqual(many.map((x) => `${x.project ?? "?"} ${x.tool} ×${x.count} ${x.gb}`), ["hay jest ×2 3", "roof Playwright ×2 2", "? pytest ×1 1.5"]);
 });
 
 ok("rule 372: the warning says that tests give their memory back, or that they were left behind", () => {
