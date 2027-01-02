@@ -211,7 +211,7 @@ export default function HubSection() {
     if (!t) return;
     const had = t.hid ? fromHistory((await keptEntry(t.hid)).entry, t.hid) : null;
     const known = had && !(had.job && !ended(had.job.status)) ? had : null;
-    setTurns((x) => x.map((y, i) => (y.job?.id !== id ? y : (known ?? { ...y, text: GONE_SAYS, job: { ...y.job!, status: "expired" }, again: askedFor(x, i) }))));
+    setTurns((x) => x.map((y, i) => (y.job?.id !== id ? y : (known ?? { ...y, text: GONE_SAYS, job: undefined, again: askedFor(x, i) }))));
   };
 
   // Agent mode on Auto: a machine that turns out not to be signed in is skipped and the next one tried

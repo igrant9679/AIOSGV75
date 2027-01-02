@@ -52,8 +52,9 @@ const SECTIONS = [
     intro: "It was gone as soon as you left the page, and with it any answer that was still on its way (rule 385). Built and tested on 2 January, not released yet.",
     items: [
       { name: "Come back to it", date: "2 Jan", what: "Follow a link in an answer, or put the phone away: the conversation is still on the **Hub** when you return, for an hour after its last word. An answer that came meanwhile stands in it, and the next question still knows what was said. It is kept in that browser only, apart for each network and each person." },
-      { name: "No answer lost on the way", date: "2 Jan", what: "When the page is closed or the line breaks while a machine is still working on the answer, the machine puts it aside and the page fetches it when it is back. If a question was never sent off, the Hub says so and **Ask again** puts it back in the box." },
+      { name: "No answer lost on the way", date: "2 Jan", what: "When the page is closed or the line breaks while a machine is still working on the answer, the machine puts it aside and the page fetches it when it is back. When no answer can come any more, the Hub says so and **Ask again** puts the question back in the box." },
       { name: "Start over", date: "2 Jan", what: "Empties the box, also while an answer is on its way; before, only loading the page again did that. What you asked stays under **Recent questions**." },
+      { name: "Looked through by a second pair of eyes", date: "2 Jan", what: "A review before the release found nine weak places, and I found five more; all are repaired. A session started in the second the page closed is found again instead of being offered a second time. An answer is no longer replaced by the failure of the attempt before it. A card you answered in the **Inbox** or on Telegram shows that here too. After a pause of 15 minutes Hermes looks things up afresh instead of answering from memory, and still knows what was said." },
     ],
   },
   {
