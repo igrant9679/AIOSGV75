@@ -1129,15 +1129,16 @@ async function lookAgain(p: Pass, a: MailAccount): Promise<void> {
       const batch = list.slice(i, i + 20);
       const r = await sortAll(batch, p.ask);
       if (r.silent) throw new Error("no readable answer");
-      for (const v of r.verdicts) {
-        const m = batch.find((x) => x.ref === v.ref)!;
+      for (const said of r.verdicts) {
+        const m = batch.find((x) => x.ref === said.ref)!;
+        const v = heardOver(said, m);
         const known = knownSender(m.from, { wroteTo: st.wroteTo?.[a.id]?.addrs ?? null, own: [a.address], protectedSenders: s.protectedSenders });
         noteFollowUp(st, a, m, { ...v, paid: undefined }, !known);
         const vip = isVip(m.from, s.vips);
         const alert = alertFor(v, { vip, known, protectedSender: isProtected(m.from, s.protectedSenders), tellFailed: isVip(m.from, s.tellFailed) });
         const look = lookFor(v, { alert: alert.alert, at: m.date });
         if (alert.alert) {
-          (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: alert.why.slice(0, 200), ...(v.summary && v.summary !== alert.why ? { says: v.summary.slice(0, 160) } : {}), ...(vip ? { vip: true } : {}), status: "open", messageId: m.messageId });
+          (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: alert.why.slice(0, 200), ...(v.summary && v.summary !== alert.why ? { says: v.summary.slice(0, 160) } : {}), ...(vip ? { vip: true } : {}), status: "open", heard: true, messageId: m.messageId });
           p.out.important++;
         } else if (look?.list) noteLook(p, a, m, look.kind, look.why);
       }
