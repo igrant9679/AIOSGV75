@@ -160,7 +160,7 @@ const SECTIONS = [
   },
   {
     title: "Your agents as a list, and a Board for a phone (1 Jan)",
-    intro: "On a phone the Agents page was ten cards of text and buttons, and some delete buttons could not be seen but did work (rule 348). Built and tested on 1 January, not released yet.",
+    intro: "On a phone the Agents page was ten cards of text and buttons, and some delete buttons could not be seen but did work (rule 348). Built, tested and put live by Autopilot on 1 January (9d6a6eb).",
     items: [
       { name: "Agents in a row each", date: "1 Jan", what: "Every standing agent says how it stands and names the first thing it waits for, which you can tap. Those with something for you come first, switched off ones last. What an agent is for, Ask, Run now and its switch are behind more." },
       { name: "The ones you made, and ready-made ones", date: "1 Jan", what: "Your own agents have a heading with New agent beside it, and the form opens where you look. The ready-made ones to start from fold away once you have agents of your own. Times are written as elsewhere: 6:00 PM." },
