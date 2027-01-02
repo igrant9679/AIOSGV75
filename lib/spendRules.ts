@@ -12,6 +12,10 @@ export interface PaymentIn {
   amount?: string;
   recurring?: boolean;
   subject: string;
+  /** rule 375: the money came to the owner (a refund, a statement credit) */
+  back?: boolean;
+  /** rule 375: it only pays off the owner's own card */
+  card?: boolean;
 }
 export interface DueIn {
   id: string;
@@ -54,6 +58,19 @@ export function parseAmount(s?: string): Money | null {
     break;
   }
   return { value: Math.round(value * 100) / 100, currency: currency ?? "USD" };
+}
+
+const BACK = /\bstatement credits?\b|\brefund(?:s|ed)?\b|\bcash ?back (?:payment|reward|deposit|redemption|credit|is|was|has)\b|\bcredits? (?:is|are) on (?:the|its|their) way\b|\bcredited to your\b/i;
+const ISSUER = /\b(?:american express|amex|bank of america|barclays?|barclaycard|capital one|chase|citi|citibank|comenity|credit union|discover|synchrony|u\.?s\.? bank|wells fargo|credit cards?)\b|\bcard\)?\s*$/i;
+const NO_ISSUER = /\b(?:gift|greeting|post|business|birthday|trading|playing) ?cards?\b/i;
+const TOOK = /\b(?:received|got|thanks for|thank you for|posted|processed|confirm\w*|scheduled)\b.{0,30}\bpayment\b|\bpayment\b.{0,40}\b(?:received|posted|processed|confirm\w*|complete\w*|scheduled|credited)\b/i;
+/**
+ * Rule 375: a payment in the ledger that isn't spending. "back": the money came to the owner. "card": it pays off their own card, and what was
+ * bought with it has its own receipts. The sorter says so itself since this rule; what was noted before is told by its words.
+ */
+export function notSpent(p: Pick<PaymentIn, "merchant" | "subject" | "back" | "card">): "back" | "card" | null {
+  if (p.back || BACK.test(p.subject)) return "back";
+  return p.card || (ISSUER.test(p.merchant) && !NO_ISSUER.test(p.merchant) && TOOK.test(p.subject)) ? "card" : null;
 }
 
 /** One name per merchant: "Netflix, Inc." / "netflix.com" / "NETFLIX" → "netflix". */
@@ -121,6 +138,7 @@ const PER_MONTH = { weekly: 52 / 12, monthly: 1, quarterly: 1 / 3, yearly: 1 / 1
 export function findSubscriptions(payments: PaymentIn[]): Subscription[] {
   const groups = new Map<string, PaymentIn[]>();
   for (const p of payments) {
+    if (notSpent(p)) continue;
     const k = merchantKey(p.merchant, p.domain);
     groups.set(k, [...(groups.get(k) ?? []), p]);
   }
@@ -139,6 +157,8 @@ export function findSubscriptions(payments: PaymentIn[]): Subscription[] {
     const amounts = list.map((p) => parseAmount(p.amount));
     const lastAmt = [...amounts].reverse().find(Boolean) ?? undefined;
     const prevAmt = amounts.slice(0, -1).reverse().find((a) => a && lastAmt && a.currency === lastAmt.currency);
+    // two plans with one company (10, 20, 10, 20) is no price that goes up each time: higher than each of the three before it
+    const before = Math.max(0, ...amounts.slice(0, -1).slice(-3).map((a) => (a && a.currency === lastAmt?.currency ? a.value : 0)));
     const last = list[list.length - 1];
     out.push({
       key,
@@ -151,7 +171,7 @@ export function findSubscriptions(payments: PaymentIn[]): Subscription[] {
       first: list[0].at,
       last: last.at,
       next: Math.round(last.at + CADENCE_DAYS[cadence] * DAY),
-      priceUp: prevAmt && lastAmt && lastAmt.value > prevAmt.value * 1.02 ? { from: prevAmt.value, to: lastAmt.value } : undefined,
+      priceUp: prevAmt && lastAmt && lastAmt.value > Math.max(before, prevAmt.value) * 1.02 ? { from: prevAmt.value, to: lastAmt.value } : undefined,
       payments: list.slice(-24).map((p, i, a) => ({ at: p.at, amount: amounts[amounts.length - a.length + i] ?? undefined, subject: p.subject })),
     });
   }
@@ -159,29 +179,44 @@ export function findSubscriptions(payments: PaymentIn[]): Subscription[] {
 }
 
 /** Rule 340: the months worth a line: up to the first one a payment was seen in. What lies before says nothing. */
-export function knownMonths<T extends { count: number }>(newestFirst: T[]): T[] {
-  const first = newestFirst.map((m) => m.count > 0).lastIndexOf(true);
+export function knownMonths<T extends { count: number; unsaid?: number }>(newestFirst: T[]): T[] {
+  const first = newestFirst.map((m) => m.count + (m.unsaid ?? 0) > 0).lastIndexOf(true);
   return newestFirst.slice(0, first + 1);
 }
 
+export interface Month {
+  month: string;
+  totals: Record<string, number>;
+  count: number;
+  /** payments whose email gives no amount: they are in no total, and the page says so (rule 375) */
+  unsaid: number;
+}
+/** "3 more payments don't say how much in the email." */
+export const unsaidWords = (n: number): string => `${n} more ${n === 1 ? "payment doesn't" : "payments don't"} say how much in the email.`;
 /** Spending per month (YYYY-MM) per currency, newest first, `months` of them. */
-export function monthlyTotals(payments: PaymentIn[], months = 12, now = Date.now()): { month: string; totals: Record<string, number>; count: number }[] {
+export function monthlyTotals(payments: PaymentIn[], months = 12, now = Date.now()): Month[] {
   const d = new Date(now);
   const keys: string[] = [];
   for (let i = 0; i < months; i++) {
     const m = new Date(d.getFullYear(), d.getMonth() - i, 1);
     keys.push(`${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}`);
   }
-  const rows = new Map(keys.map((k) => [k, { month: k, totals: {} as Record<string, number>, count: 0 }]));
+  const rows = new Map(keys.map((k) => [k, { month: k, totals: {} as Record<string, number>, count: 0, unsaid: 0 }]));
   const seen = new Set<string>();
+  const charge = (p: PaymentIn) => `${merchantKey(p.merchant, p.domain)}|${new Date(p.at).toDateString()}`;
+  const said = new Set(payments.filter((p) => parseAmount(p.amount)).map(charge));
   for (const p of payments) {
     const dt = new Date(p.at);
     const k = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
     const row = rows.get(k);
+    if (!row || notSpent(p)) continue;
     const a = parseAmount(p.amount);
-    if (!row || !a) continue;
+    if (!a) {
+      if (!said.has(charge(p))) row.unsaid++; // the invoice beside a receipt that says it is the same charge
+      continue;
+    }
     // the same charge reported twice (receipt + invoice, same day, same amount)
-    const dup = `${merchantKey(p.merchant, p.domain)}|${dt.toDateString()}|${a.value}`;
+    const dup = `${charge(p)}|${a.value}`;
     if (seen.has(dup)) continue;
     seen.add(dup);
     row.totals[a.currency] = Math.round(((row.totals[a.currency] ?? 0) + a.value) * 100) / 100;

@@ -14,7 +14,8 @@ const STUBS = {
   "./mailAgent": stub(`export const spendData = async () => ({ payments: [], dues: globalThis.__w.dues, domains: {}, accounts: [] });`),
   "./lookBack": stub(`
     export const lookBackStep = async (at) => { const w = globalThis.__w; w.asked.push(at); const a = w.steps.shift(); if (a instanceof Error) throw a; return a; };
-    export const forgetLookBack = () => void globalThis.__w.forgot++;`),
+    export const forgetLookBack = () => void globalThis.__w.forgot++;
+    export const amountsStep = async () => { const w = globalThis.__w; w.amounts = (w.amounts ?? 0) + 1; if (w.stuck) throw new Error("the mailbox doesn't answer"); };`),
   "./agentHome": stub(`export const agentHome = async () => ({ isThis: true });`),
   "./modules": stub(`export const moduleOn = () => true;`),
   "./push": stub(`export const sendPush = async (m) => void globalThis.__w.told.push(m.title);`),
@@ -31,7 +32,7 @@ const lib = (f) => new URL(`../lib/${f}.ts`, import.meta.url).href;
 const [spendUrl, rulesUrl] = [lib("spend"), lib("lookBackRules")];
 process.chdir(dir);
 const { spendTick } = await import(spendUrl);
-const { looksLikeMoney, lookBackSays, lookingWords } = await import(rulesUrl);
+const { hasAmount, looksLikeMoney, lookBackSays, lookingWords, moneyText } = await import(rulesUrl);
 
 let n = 0;
 const test = async (name, fn) => {
@@ -47,6 +48,39 @@ await test("what looks like money: receipts, bills, renewals; an advert only whe
   for (const s of yes) assert.ok(looksLikeMoney(s, "Seed Ltd. <hello@seed.example>"), s);
   for (const s of no) assert.ok(!looksLikeMoney(s, "Seed Ltd. <hello@seed.example>"), s);
   assert.ok(looksLikeMoney("Seed Ltd. #8812", "Seed Ltd. <receipts@seed.example>"), "the sender's address says it");
+});
+
+await test("rule 375: what the sorter reads of a receipt: how it begins, and where it says the total", () => {
+  for (const s of ["$12.99", "Total 12,50 €", "USD 1,200.00", "£5", "40 EUR paid"]) assert.ok(hasAmount(s), s);
+  for (const s of ["Order 1054", "3 items", "EUROPE 2026", "usdt"]) assert.ok(!hasAmount(s), s);
+  assert.equal(moneyText("Receipt from Seed Ltd.\r\n\u200c\u00ad\u034f \u200c Amount paid  $40.00 <https://seed.example/r?id=12345>"), "Receipt from Seed Ltd. Amount paid $40.00 seed.example");
+  // a preview filled with characters nobody sees, twelve items, then the total
+  const items = Array.from({ length: 30 }, (_, i) => `Garden hose number ${i + 1}, green, twelve metres $${i + 1}.00`).join("\n");
+  const long = `Thank you for your order.${" \u200c\u034f".repeat(400)}\n${items}\nShipping $4.00\nTotal: $469.00\n${"Our terms. ".repeat(200)}`;
+  const got = moneyText(long);
+  assert.match(got, /^Thank you for your order\. Garden hose number 1,/);
+  assert.match(got, /Total: \$469\.00/);
+  assert.ok(got.length <= 900, String(got.length));
+  // nothing says a total: its beginning, as long as it may be
+  assert.equal(moneyText("word ".repeat(400)).length, 900);
+  // a great many totals stay within the measure
+  assert.ok(moneyText(`${"x ".repeat(300)}${"Total $1.00 and so on and on. ".repeat(300)}`).length <= 900);
+});
+
+await test("rule 375: missing amounts are looked for before anything is told, and a mailbox that fails holds nothing up", async () => {
+  W.dues = [{ id: "d0", status: "open", by: new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10), subject: "Card", text: "Seed Ltd. invoice", at }];
+  W.stuck = true;
+  const say = console.error;
+  const said = [];
+  console.error = (...a) => said.push(a.join(" "));
+  save(undefined);
+  await spendTick();
+  console.error = say;
+  W.stuck = false;
+  assert.equal(W.amounts, 1);
+  assert.match(said.join(), /the missing amounts wait: the mailbox doesn't answer/);
+  assert.equal(W.told.length, 1);
+  W.told = [];
 });
 
 await test("one step a minute: looked through, then read part by part; how far it is stands on the page; nothing is told meanwhile", async () => {
