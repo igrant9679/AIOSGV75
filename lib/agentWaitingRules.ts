@@ -34,8 +34,10 @@ export interface AgentItem {
   draft?: string;
   /** rule 275: what it is about when its id changes while it stays the same thing: a snooze goes along */
   about?: string;
-  /** rule 380: something stands still until it is answered, or its day is here. Most of what an agent has can wait. */
+  /** rule 380: something stands still until it is answered. Most of what an agent has can wait. */
   holds?: true;
+  /** rule 275: when its time is up (a bill's day, a meeting): a snooze is over before that, and within a day of it it stands first */
+  ends?: number;
   actions: AgentAction[];
   told: true;
 }
@@ -53,7 +55,7 @@ export interface AgentFacts {
     /** `ask` (rule 271): what someone asks of the owner in that same message; it isn't in `asked` then */
     important?: { id: string; at: number; from: string; subject: string; why: string; /** rule 363: a rule of the owner's has it told, and can stop doing so for this sender */ quiet?: true; stands?: boolean; levelup?: string; ask?: { id: string; text: string; by?: string }; /** rule 334: every email about this matter, this one first; what it says; where a rule of the owner's put it */ ids?: string[]; says?: string; went?: string; /** rule 355: does the website it is about answer */ site?: string }[];
     /** 2026-12-20: meeting invites still open (the meeting hasn't ended) */
-    invites?: { id: string; at: number; from: string; title: string; when: string; organizer?: string; location?: string }[];
+    invites?: { id: string; at: number; from: string; title: string; when: string; start?: number; organizer?: string; location?: string }[];
     /** rule 244: automated mail that says something of the owner's broke, left in the inbox and not rung about */
     /** `stands` (rule 338): GitHub was asked, and this build hasn't passed since */
     failed?: { id: string; at: number; from: string; subject: string; why: string; stands?: boolean; site?: string }[];
@@ -91,6 +93,19 @@ const mailTitle = (from: string, subject: string, max = 110) => {
 };
 /** somebody "always", "never" and "next time" can be said about */
 const named = (from: string) => from.includes("@");
+const DAY_RE = /^\s*(\d{4})-(\d\d)-(\d\d)(?!\d)/;
+/** ", by Sun, Jan 3", or as it was written when that is no date */
+const byWords = (by?: string): string => {
+  const m = by ? DAY_RE.exec(by) : null;
+  return !by ? "" : `, by ${m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : by}`;
+};
+/** The end of a day ("2027-01-03", or a moment on it), when that is still to come; today's and tomorrow's stand first. Anything else said there is words, not a day. */
+function untilDay(by: string | number | undefined, now: number): { ends?: number; holds?: true } {
+  const m = typeof by === "string" ? DAY_RE.exec(by) : null;
+  const day = typeof by === "number" ? new Date(by) : m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+  const ends = day?.setHours(23, 59, 0, 0) ?? NaN;
+  return ends > now ? { ends, ...(ends - now < 2 * DAY ? { holds: true as const } : {}) } : {};
+}
 /** draftHref in lib/draftRules.ts, written out: this file imports nothing (scripts/test-drafts.mjs keeps them the same) */
 const toDraft = (ref: string) => ((u) => (u.length > 200 ? "/inbox" : u))(`/inbox?draft=${encodeURIComponent(ref)}`);
 const board = (id: string): AgentAction => ({ label: "Dismiss", method: "POST", path: "/api/board", body: { action: "dismiss", ids: [id] } });
@@ -186,8 +201,9 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       id: `agent:mail:important:${x.id}`,
       kindLabel: "Important email",
       title: mailTitle(x.from, x.subject),
-      detail: [x.ask ? `Asked of you: ${x.ask.text.slice(0, 160)}${x.ask.by ? `, by ${x.ask.by}` : ""}` : rule && x.says ? x.says.slice(0, 160) : "", x.site?.slice(0, 200) ?? "", why, x.stands ? STANDS : "", ids.length > 1 ? `and ${ids.length - 1} earlier about the same` : ""].filter(Boolean).join(" · ") || undefined,
+      detail: [x.ask ? `Asked of you: ${x.ask.text.slice(0, 160)}${byWords(x.ask.by)}` : rule && x.says ? x.says.slice(0, 160) : "", x.site?.slice(0, 200) ?? "", why, x.stands ? STANDS : "", ids.length > 1 ? `and ${ids.length - 1} earlier about the same` : ""].filter(Boolean).join(" · ") || undefined,
       at: x.at,
+      ...untilDay(x.ask?.by, now),
       href: "/mail",
       also: ruleFrom(x.id),
       actions: [
@@ -206,6 +222,7 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       title: `${v.title.slice(0, 110)} · ${v.when}`,
       detail: `From ${v.organizer || nameOf(v.from)}${v.location ? ` · ${v.location.slice(0, 80)}` : ""}`,
       at: v.at,
+      ...(v.start !== undefined && v.start > now ? { ends: v.start } : {}),
       href: "/mail",
       actions: [
         { label: f.mail?.levelup ? "Accept + add to LevelUp" : "Accept", style: "primary", method: "POST", path: "/api/mail", body: { action: "invite", id: v.id, answer: "accept", levelup: true } },
@@ -220,8 +237,9 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       id: `agent:mail:asked:${a.id}`,
       kindLabel: "Asked of you (email)",
       title: a.text.slice(0, 140),
-      detail: `From ${nameOf(a.from)}${a.by ? `, by ${a.by}` : ""}`,
+      detail: `From ${nameOf(a.from)}${byWords(a.by)}`,
       at: a.at,
+      ...untilDay(a.by, now),
       href: "/mail",
       also: ruleFrom(a.id),
       actions: [
@@ -263,9 +281,9 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
   for (const s of f.spend ?? []) {
     if (s.auto) continue; // it pays itself: a line in the brief, nothing to do
     const id = `agent:spend:${s.key}`;
-    // the last day to pay it, or to stop a plan before it renews
-    const today = (s.kind === "due" || s.kind === "renews-soon") && s.at !== undefined && s.at - now < DAY;
-    push({ id, ...(today ? { holds: true as const } : {}), kindLabel: s.kind === "due" ? "Bill due" : s.kind === "renews-soon" ? "Renewal soon" : s.kind === "price-up" ? "Price went up" : s.kind === "extra-use" ? "Charged by use" : "Still using it?", title: s.text.slice(0, 160), at: s.since ?? s.at, href: "/spend", actions: [board(id)] });
+    // the day to pay it by, or to stop a plan before it renews. A bill that is overdue still has to be paid; what has renewed is over
+    const until = s.kind === "due" || s.kind === "renews-soon" ? untilDay(s.at, now) : {};
+    push({ id, ...until, ...(s.kind === "due" && s.at !== undefined && !until.ends ? { holds: true as const } : {}), kindLabel: s.kind === "due" ? "Bill due" : s.kind === "renews-soon" ? "Renewal soon" : s.kind === "price-up" ? "Price went up" : s.kind === "extra-use" ? "Charged by use" : "Still using it?", title: s.text.slice(0, 160), at: s.since ?? s.at, href: "/spend", actions: [board(id)] });
   }
   // site health: a site with serious problems now
   for (const s of f.sites ?? []) {
