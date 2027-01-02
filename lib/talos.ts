@@ -404,8 +404,9 @@ export async function recentCards(n = 30): Promise<TalosCard[]> {
 export async function wholePicture(): Promise<Any> {
   const [snap, waits, others] = await Promise.all([
     import("./fleetSnapshot").then((m) => m.buildSnapshot()),
-    Promise.all([import("./boardCache"), import("./snoozeRules")])
-      .then(async ([b, r]) => r.waitFacts((await b.currentBoard()).board.items, Date.now()))
+    Promise.all([import("./boardCache"), import("./snoozeRules"), import("./autopilotViewRules")])
+      // rule 390: what an Autopilot keeps for the owner, question by question, also where its card says why it rests
+      .then(async ([b, r, v]) => r.waitFacts((await b.currentBoard()).board.items.map((i) => (i.pilot && i.id.startsWith("pilot-ask:") ? { ...i, asks: v.openAsks(i.pilot).map((q) => q.text) } : i)), Date.now()))
       .catch((e) => ({ notRead: `The Inbox couldn't be read: ${(e as Error).message.slice(0, 120)}` })),
     // rule 382: numbers and kinds from the networks the owner manages; none on a managed one
     Promise.all([import("./netWaits"), import("./netWaitsRules")])
@@ -415,7 +416,7 @@ export async function wholePicture(): Promise<Any> {
   return { waitingOnOwner: { ...waits, ...(others.length ? { otherNetworks: others } : {}) }, ...snap };
 }
 const WAITS_ASK =
-  "What waits on the owner (what is waiting on me, what do you need from me, what needs my attention, what should I do first, is anything held up, what is in my Inbox when no email is meant): answer from waitingOnOwner in the snapshot, the Inbox's own list in its order. Say how many wait; name those with holdsSomethingUp first and what stands still, then the rest in short, alike ones together. Use its counts, and say so when it couldn't be read. otherNetworks, when it is there, is what waits in the owner's other networks, in numbers and kinds only: add it in one line for each, earlier when something there holds something up, and say it is settled in that network's own Inbox. Work tasks (work[]) and GitHub's items are to-do lists, not things that wait for an answer: leave them out unless asked.";
+  "What waits on the owner (what is waiting on me, what do you need from me, what needs my attention, what should I do first, is anything held up, what is in my Inbox when no email is meant): answer from waitingOnOwner in the snapshot, the Inbox's own list in its order. Say how many wait; name those with holdsSomethingUp first and what stands still, then the rest in short, alike ones together. An item with questionsOpen keeps that many questions of a session for the owner: say the number, and what the most pressing one asks. Use its counts, and say so when it couldn't be read. otherNetworks, when it is there, is what waits in the owner's other networks, in numbers and kinds only: add it in one line for each, earlier when something there holds something up, and say it is settled in that network's own Inbox. Work tasks (work[]) and GitHub's items are to-do lists, not things that wait for an answer: leave them out unless asked, and never take a sign-in, a bill or a date from them for this answer: they can be older than what the Inbox and machines[].health say.";
 
 /** A plain answer from the snapshot (Claude with every tool off; the snapshot is data, fenced). */
 export async function askFleet(question: string): Promise<{ answer: string; at: number }> {

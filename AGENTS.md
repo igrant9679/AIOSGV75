@@ -6835,6 +6835,15 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - "Broke off after 19 seconds" on 127.0.0.1 in another program = this. Look at the size of what it sends before looking at its code.
     - Tests: scripts/test-small-pieces.mjs.
 
+390. **Asked what waits on you, every question an Autopilot keeps is counted.** (2027-01-02, tried on the real list: "two questions from that
+    session" where six stood open. The model got the card's text, all questions in one line, cut at 240 characters.)
+    lib/snoozeRules.ts (`waitFacts`, `asks`), lib/talos.ts (`wholePicture`, `WAITS_ASK`); scripts/test-waits-ask.mjs.
+    - A list handed to a model goes over as a list, with its count and how many aren't shown. Joined and cut, its length is a guess.
+    - Each item that is about a run brings its open questions (`openAsks`), also where the card itself says why the run rests.
+    - The same answer named a sign-in that was settled, from a to-do in Work. For what waits, dates and sign-ins come from the Inbox
+      and the machines' health, never from a to-do list. And a to-do in docs/changes/build-changes-doc.mjs is such a list: put it right
+      when it is settled in part.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

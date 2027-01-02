@@ -166,11 +166,14 @@ export const firstSay = (items: { holds?: boolean }[]): string => {
   return say && `${say}, and ${n === 1 ? "stands" : "stand"} first`;
 };
 
+/** Rule 390: so many of an Autopilot's questions are handed over; the rest is counted. */
+const ASKS_TOLD = 8;
+
 /**
  * Rule 381: the same list for whoever answers a question in words (the Hub, Telegram, JARVIS, the Claude connector): "what is
  * waiting on me?", "what should I do first?". It stood in no answer's facts: they had the machines, Work and GitHub, and guessed.
  */
-export function waitFacts(items: (Placed & { state: string; title: string; kindLabel: string; detail?: string; machine?: string; ends?: number; holds?: boolean })[], now: number, most = 25) {
+export function waitFacts(items: (Placed & { state: string; title: string; kindLabel: string; detail?: string; machine?: string; ends?: number; holds?: boolean; /** rule 390: the questions an Autopilot keeps, each by itself */ asks?: string[] })[], now: number, most = 25) {
   const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
   // a day is kept as its last minute: said as the day, not as "11:59 PM"
   const due = (t: number) => {
@@ -187,7 +190,9 @@ export function waitFacts(items: (Placed & { state: string; title: string; kindL
       ...(i.holds ? { holdsSomethingUp: true } : {}),
       title: cut(i.title, 160),
       kind: i.kindLabel,
-      ...(i.detail ? { detail: cut(i.detail, 240) } : {}),
+      // rule 390: cut short, six questions in one text read like two
+      ...(i.asks?.length ? { questionsOpen: i.asks.length, questions: i.asks.slice(0, ASKS_TOLD).map((q) => cut(q, 170)), ...(i.asks.length > ASKS_TOLD ? { questionsNotShown: i.asks.length - ASKS_TOLD } : {}) } : {}),
+      ...(i.detail && !(i.asks?.length && i.detail.startsWith(i.asks[0].slice(0, 40))) ? { detail: cut(i.detail, 240) } : {}),
       ...(i.machine ? { machine: i.machine } : {}),
       ...(i.at ? { hoursWaiting: Math.max(0, Math.round((now - i.at) / HOUR)) } : {}),
       ...(i.ends ? { dueBy: due(i.ends) } : {}),

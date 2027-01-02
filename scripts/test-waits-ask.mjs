@@ -46,12 +46,23 @@ assert.equal("holdsSomethingUp" in f.items[2], false);
 const many = waitFacts(Array.from({ length: 31 }, (_, k) => ({ id: `m${k}`, state: "waiting", title: `Card ${k}`, kindLabel: "Update", at: now - k * H })), now);
 assert.deepEqual([many.items.length, many.notShown], [25, 6], "what is left out is said (rule 145)");
 
+// rule 390: what an Autopilot keeps comes question by question: cut short in one text, six read like two
+const asks = Array.from({ length: 6 }, (_, k) => `Question ${k + 1}: may the hens have the ${["barn", "shed", "roof", "cart", "till", "bell"][k]} over the winter, ${"as long as it stays dry, ".repeat(6)}or not?`);
+const kept = { id: "pilot-ask:PC1:ap-1", state: "waiting", title: "The garden shop", kindLabel: "Kept for you, it goes on meanwhile", detail: `${asks.join(" · ").slice(0, 599)}…`, at: now - H };
+const told = waitFacts([{ ...kept, asks }], now).items[0];
+assert.deepEqual([told.questionsOpen, told.questions.length, "questionsNotShown" in told, "detail" in told], [6, 6, false, false], "the card's own text is the same questions once more");
+assert.ok(told.questions.every((q, k) => q.startsWith(`Question ${k + 1}:`) && q.length <= 170));
+const rests = waitFacts([{ ...kept, detail: "51% of this week's plan is used.", asks: [...asks, ...asks] }], now).items[0];
+assert.deepEqual([rests.detail, rests.questionsOpen, rests.questions.length, rests.questionsNotShown], ["51% of this week's plan is used.", 12, 8, 4], "why it rests stands beside them; what is left out is said");
+assert.deepEqual(Object.keys(waitFacts([{ ...kept, asks: [] }], now).items[0]).filter((k) => /question/.test(k)), []);
+
 // ─── every answer in words gets it ───
-globalThis.__items = items;
+globalThis.__items = [...items, { ...kept, pilot: { id: "ap-1", forMe: [...asks.map((text, k) => ({ id: `f${k}`, text, at: now })), { id: "f9", text: "On its way", at: now, sent: { what: "answer", at: now } }] } }];
 const { wholePicture } = await load("lib/talos.ts");
 const p = await wholePicture();
 assert.equal(Object.keys(p)[0], "waitingOnOwner", "on top, so that it is the last thing to be shortened");
-assert.deepEqual([p.waitingOnOwner.count, p.machines.length, p.from], [3, 1, "PC1"]);
+assert.deepEqual([p.waitingOnOwner.count, p.machines.length, p.from], [4, 1, "PC1"]);
+assert.equal(p.waitingOnOwner.items.find((i) => i.title === "The garden shop").questionsOpen, 6, "one whose answer is on its way isn't open");
 assert.equal("otherNetworks" in p.waitingOnOwner, false, "nothing waits elsewhere, or there is no other network");
 // rule 382: numbers and kinds of the other networks
 globalThis.__others = [{ id: "barn", name: "Barn", at: Date.now() - 25 * 60_000, waiting: 4, holds: 1, kinds: [{ label: "Needs your answer", n: 3, holds: 1 }, { label: "Update", n: 1, holds: 0 }] }];

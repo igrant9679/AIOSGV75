@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 2 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "2 January 2027",
-  version: "6.92",
+  version: "6.93",
 };
 
 const SUMMARY = [
@@ -47,6 +47,14 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Asked what waits, every question counts (2 Jan)",
+    intro: "Tried with the real list: “What should I do first?” (rule 390). Built and tested on 2 January, not released yet.",
+    items: [
+      { name: "Repaired: two questions where six stood open", date: "2 Jan", what: "A session on Autopilot collects its questions for you on one card. The **Hub** was handed only the first lines of that card, so its answer named two questions of six. It now gets each question by itself, with their number, also for a session that rests to spare your plan. The same holds on Telegram and through Claude." },
+      { name: "Nothing old from a to-do list", date: "2 Jan", what: "The same answer told you to sign in on a computer where that was already done: it had taken it from a to-do list. For what waits on you, sign-ins and dates now come from your Inbox and the health of your computers." },
+    ],
+  },
   {
     title: "No more pages that stand still for 19 seconds (2 Jan)",
     intro: "Seen while checking the last release: on one computer the data of the Work and Email pages broke off now and then (rule 389). Built and tested on 2 January, not released yet.",
@@ -2598,7 +2606,7 @@ const WAITING = [
   { item: "Release: calmer retries when a draft can't be replaced", status: "done", why: "Released on 30 Dec (a repair to rule 261, 4d8f832).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: Daedalus keeps writing while a machine is signed out of Claude", status: "done", why: "Released on 29 Dec (rule 261, b2b88ae).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Sign Claude in again on Legion7", status: "done", why: "It ran out on 29 Dec at 4:31 PM and is signed in again (checked on 30 Dec).", how: "Nothing more. A card comes days before it ends the next time." },
-  { item: "Sign Claude in again on Raider18, Idris-2, Area51 and WIN-AI2 before 4 January", status: "to do", why: "Those sign-ins were already in use on 5 December and last 30 days at most.", how: "Settings → Models & settings → Claude & Codex → **Sign in again**, one machine at a time. WIN-AI2 is on the CommunityForce network, and its Claude Code has to be updated first." },
+  { item: "Sign Claude in again on Raider18, Idris-2 and WIN-AI2 before 4 January", status: "to do", why: "Those sign-ins were already in use on 5 December and last 30 days at most. The one on Area51 is in order again (checked on 2 January).", how: "Settings → Models & settings → Claude & Codex → **Sign in again**, one machine at a time. WIN-AI2 is on the CommunityForce network, and its Claude Code has to be updated first." },
   { item: "Release: a clearer look and layout", status: "done", why: "Released on 29 Dec (rule 260, 36ad701).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: your phone rings when you aren't already there", status: "done", why: "Released on 29 Dec (rule 259, f3af251).", how: "Nothing to do. Both networks install it by themselves." },
   { item: "Release: an alert opens the question itself", status: "done", why: "Released on 29 Dec (rule 258, 82b3b7f).", how: "Nothing to do. Both networks install it by themselves." },
@@ -2712,6 +2720,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "2 Jan 2027", change: "6.93: asked what waits on you, the Hub counts every question a session on Autopilot keeps for you, and takes no settled sign-in from a to-do list (rule 390)." },
   { date: "2 Jan 2027", change: "6.92: on one computer large answers got lost between its own programs and a page stood still for 19 seconds; Daedalus now sends them in small pieces (rule 389)." },
   { date: "2 Jan 2027", change: "6.91: the Tasks note keeps every word and line written in it, typed text that is too long is refused instead of cut, and texts that are cut say so (rule 388)." },
   { date: "2 Jan 2027", change: "6.90: a project report that an update cut off is written again, and none is written several times (rule 387)." },
