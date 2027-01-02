@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "A shorter Inbox on your phone (1 Jan)",
-    intro: "Sixteen things that waited took fifteen screens of scrolling on a phone; now it is under nine, and the first of them stands on the first screen (rule 350). Built and tested on 1 January, not released yet.",
+    intro: "Sixteen things that waited took fifteen screens of scrolling on a phone; now it is under nine, and the first of them stands on the first screen (rule 350). Built, tested and put live by Autopilot on 1 January (ee3a9cc).",
     items: [
       { name: "Settings and the alert list are a line each", date: "1 Jan", what: "Notifications on this device says whether this one gets them and how many others do; What you were told says whether everything got through. Press a line to open it. Amber means a ring you count on wouldn't come: then the button that puts it right stands there already." },
       { name: "Three questions first", date: "1 Jan", what: "A session on Autopilot that keeps many questions for you shows the first three, and Show all has the rest. One at a time still brings them up one after another." },
