@@ -771,7 +771,7 @@ function pruneDomains(d: DomainSeen): DomainSeen {
   return Object.fromEntries(keep.sort((a, b) => Math.max(b[1].paid ?? 0, b[1].other ?? 0) - Math.max(a[1].paid ?? 0, a[1].other ?? 0)).slice(0, 4000));
 }
 /** Rule 145: what a verdict adds to the spend ledger and the per-sender record. */
-function noteSpend(st: State, a: MailAccount, m: Msg, v: MailVerdict): void {
+function noteSpend(st: State, a: Pick<MailAccount, "id">, m: Pick<Msg, "ref" | "from" | "subject" | "date">, v: MailVerdict): void {
   const domain = domainOf(addressOf(m.from));
   if (domain) {
     st.domains ??= {};
@@ -779,7 +779,8 @@ function noteSpend(st: State, a: MailAccount, m: Msg, v: MailVerdict): void {
     const k = v.kind === "paid" ? "paid" : "other";
     if (!d[k] || d[k]! < m.date) d[k] = m.date;
   }
-  if (v.paid && !(st.payments ?? []).some((p) => p.ref === m.ref)) {
+  // the same email lies under another number in another folder (the look back reads them all): its time and sender say it is the same
+  if (v.paid && !(st.payments ?? []).some((p) => p.ref === m.ref || (p.account === a.id && p.at === m.date && p.domain === domain))) {
     (st.payments ??= []).unshift({ id: `pay-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, merchant: (v.paid.to ?? domain).slice(0, 100), domain, amount: v.paid.amount, when: v.paid.when, recurring: v.paid.recurring, subject: m.subject.slice(0, 200) });
   }
 }
@@ -803,6 +804,69 @@ interface Pass {
   ask: (part: Msg[]) => Promise<MailVerdict[]>;
 }
 
+/** Claude reads these emails and says what each one is. */
+async function sorter(s: MailSettings): Promise<(part: Pick<Msg, "ref" | "from" | "to" | "subject" | "date" | "snippet" | "unsub">[]) => Promise<MailVerdict[]>> {
+  const { claudeNoTools, extractJson } = await import("./githubReport");
+  return async (part) => {
+    const items: MailInput[] = part.map((m) => ({ ref: m.ref, from: m.from, to: m.to, subject: m.subject, date: m.date, snippet: m.snippet, hasUnsub: !!m.unsub }));
+    const r = await claudeNoTools(classifyPrompt(items, s.folders), modelFor("email"));
+    if (r.error) throw new Error(`Claude couldn't sort the new mail: ${r.error}`); // a limit or a sign-in, not an answer: the mail is read at the next pass
+    let j: unknown = null;
+    try {
+      j = extractJson(r.text);
+    } catch {
+      /* not readable: asked again in smaller parts */
+    }
+    return parseVerdicts(j, part.map((m) => m.ref), s.folders);
+  };
+}
+
+/** One email of the look back over the year (rule 145, lib/lookBack.ts). */
+export interface MoneyMail {
+  account: string;
+  /** the same in any folder */
+  key: string;
+  at: number;
+  from: string;
+  subject: string;
+  snippet: string;
+}
+/** Which of them were read before: in an earlier look back, or as a payment when they came in. */
+export async function moneyKnown(): Promise<(key: string, account: string, at: number, from: string) => boolean> {
+  const st = await readState();
+  const keys = new Set(st.ledgerSeen ?? []);
+  const paid = new Set((st.payments ?? []).map((p) => `${p.account} ${p.at} ${p.domain}`));
+  return (key, account, at, from) => keys.has(key) || paid.has(`${account} ${at} ${domainOf(addressOf(from))}`);
+}
+/**
+ * Reads what `load` brings for what was paid; nothing is moved, asked or listed. `keys`: all that count as read after it, also those that are gone by now.
+ * `others`: when other mail than receipts last came, by domain. False: the mail is being read just now, nothing was done.
+ */
+export async function noteMoney(load: () => Promise<MoneyMail[]>, keys: string[], others: Map<string, number> = new Map()): Promise<boolean> {
+  const b = busy();
+  if (b.pass || b.rule) return false;
+  b.pass = true;
+  try {
+    const mails = (await load()).map((x, i) => ({ ref: `m${i + 1}`, from: x.from, to: "", subject: x.subject, date: x.at, snippet: x.snippet, unsub: null, x }));
+    const r = await sortAll(mails, await sorter(await readSettings()));
+    if (r.silent) throw new Error("Claude's answer about these emails couldn't be read.");
+    const st = await readState();
+    for (const v of r.verdicts) {
+      const { x, ...m } = mails.find((y) => y.ref === v.ref)!;
+      noteSpend(st, { id: x.account }, { ...m, ref: x.key }, v);
+    }
+    for (const [domain, at] of others) {
+      const d = ((st.domains ??= {})[domain] ??= {});
+      if (!d.other || d.other < at) d.other = at;
+    }
+    st.ledgerSeen = [...(st.ledgerSeen ?? []), ...keys];
+    await saveState(st);
+    return true;
+  } finally {
+    b.pass = false;
+  }
+}
+
 /** One pass over every mailbox. */
 export async function runMail(o: Pass["o"] = {}): Promise<Pass["out"]> {
   const b = busy();
@@ -815,19 +879,7 @@ export async function runMail(o: Pass["o"] = {}): Promise<Pass["out"]> {
     const accounts = (await readAccounts()).filter((a) => a.enabled && (a.secret || a.refresh));
     const st = await readState();
     const seen = new Set(o.ledgerOnly ? [...st.seen, ...(st.ledgerSeen ?? [])] : st.seen);
-    const { claudeNoTools, extractJson } = await import("./githubReport");
-    const ask = async (part: Msg[]) => {
-      const items: MailInput[] = part.map((m) => ({ ref: m.ref, from: m.from, to: m.to, subject: m.subject, date: m.date, snippet: m.snippet, hasUnsub: !!m.unsub }));
-      const r = await claudeNoTools(classifyPrompt(items, s.folders), modelFor("email"));
-      if (r.error) throw new Error(`Claude couldn't sort the new mail: ${r.error}`); // a limit or a sign-in, not an answer: the mail is read at the next pass
-      let j: unknown = null;
-      try {
-        j = extractJson(r.text);
-      } catch {
-        /* not readable: asked again in smaller parts */
-      }
-      return parseVerdicts(j, part.map((m) => m.ref), s.folders);
-    };
+    const ask = await sorter(s);
     const pass: Pass = { o, s, st, seen, out, ask };
     for (const a of accounts) {
       if (!o.force && a.lastRun && Date.now() - a.lastRun < s.everyMinutes * 60_000) continue;

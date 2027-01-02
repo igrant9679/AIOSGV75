@@ -304,6 +304,16 @@ export async function wellKnownFolders(token: string): Promise<Map<string, strin
   return out;
 }
 
+/** Rule 145: every email since a time, in every folder, by sender, subject and place (no text): looked at one by one and not kept. */
+export async function throughMail(token: string, since: number, each: (m: GraphMessage & { isDraft?: boolean }) => void): Promise<void> {
+  let url: string | undefined = `/me/messages?$select=id,internetMessageId,receivedDateTime,subject,from,isDraft,parentFolderId&$filter=receivedDateTime ge ${new Date(since).toISOString()}&$orderby=receivedDateTime desc&$top=500`;
+  while (url) {
+    const j: { value?: GraphMessage[]; "@odata.nextLink"?: string } = await g(token, url);
+    (j.value ?? []).forEach(each);
+    url = j["@odata.nextLink"];
+  }
+}
+
 /** Rule 245: sender, recipients, subject and place of all the mail since a time, in every folder (no text), newest first. */
 export async function allSince(token: string, since: number, max: number): Promise<(GraphMessage & { isDraft?: boolean })[]> {
   let url: string | undefined = `/me/messages?$select=id,internetMessageId,receivedDateTime,subject,from,toRecipients,ccRecipients,isRead,isDraft,parentFolderId&$filter=receivedDateTime ge ${new Date(since).toISOString()}&$orderby=receivedDateTime desc&$top=500`;
