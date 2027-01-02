@@ -6531,6 +6531,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - "Lately" (components/hub/Lately.tsx, `lately` in lib/latelyRules.ts, scripts/test-lately.mjs) shows the sessions' own events from /api/hub/events: what one session
       did several times in a row is one line; a window closed with nothing it did in sight is none. What only this browser knows (`addEvent` in the store: a note that
       wasn't saved, a chat's reply) stands folded under it. `addEvent` is for something that happened, not for "all is as it should be".
+      A check that failed, a sign-in, an error and a turn somebody stopped arrive as waits or ends as well, and are said as what they are (`howOf`).
     - A text beside a badge or a button that can't shrink had 120 px on a phone: seven lines of three words. On an agent's card the buttons float
       (components/hub/BuiltinAgents.tsx); a wider pair of buttons gets a line of its own (`basis-full sm:flex-1`). scripts/phone-widths.mjs names such a text
       (five lines or more in about half of its card); it needs real data to show, so look at the page with some.

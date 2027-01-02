@@ -34,6 +34,17 @@ assert.deepEqual(over.map((r) => [r.title, r.turns, at(r.since), r.text]), [["Th
 const asks = lately([ev("shop", "waiting", 2, "Which colour?"), ev("shop", "finished", 20, "Painted.")], now);
 assert.deepEqual([asks[0].kind, asks[0].text, latelySays(asks[0], at)], ["waiting", "Which colour?", "asked you something"]);
 
+// …but not everything that waits is a question, and a turn that was stopped isn't finished
+const first = (...list) => { const r = lately(list, now)[0]; return [latelySays(r, at), r.text]; };
+assert.deepEqual(first(ev("shop", "waiting", 2, "test: the till rings twice", { ask: "check" }), ev("shop", "finished", 9, "Painted.")), ["has a check that failed", "test: the till rings twice"]);
+assert.deepEqual(first(ev("shop", "waiting", 2, "It stopped with an error: you have reached your usage limit", { ask: "action" })), ["stopped with an error", "It stopped with an error: you have reached your usage limit"]);
+assert.equal(first(ev("shop", "waiting", 2, "Sign in to the till, please.", { ask: "sign-in" }))[0], "needs you to sign in");
+assert.equal(first(ev("shop", "finished", 2, "Stopped before it was done."))[0], "was stopped");
+assert.equal(first(ev("shop", "finished", 2, "Stopped before it was done."), ev("shop", "finished", 9, "B."), ev("shop", "finished", 30, "A."))[0], "was stopped, after 2 turns since -30");
+
+// many windows closed since don't push out what was done before
+assert.deepEqual(lately([...Array.from({ length: 45 }, (_, i) => ev(`w${i}`, "ended", i, "Closed (other)")), ev("shop", "finished", 60, "Done.")], now).map((r) => r.title), ["The shop"]);
+
 // the same event twice (here and from the vault), a clock ahead, one without a session, and the most there are
 const twice = ev("shop", "finished", 3, "Once.");
 assert.equal(lately([twice, { ...twice }], now)[0].turns, 1);

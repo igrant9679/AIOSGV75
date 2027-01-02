@@ -15,7 +15,11 @@ export interface LatelyEvent {
   hostLabel: string;
   message: string;
   ts: number;
+  /** why it waits: a "check" that failed asks nothing */
+  ask?: string;
 }
+/** What the newest of it was, where that isn't just a turn that ended or a question. */
+export type LatelyHow = "check" | "sign-in" | "error" | "stopped";
 export interface LatelyRow {
   id: string;
   at: number;
@@ -23,6 +27,7 @@ export interface LatelyRow {
   title: string;
   machine: string;
   kind: LatelyEvent["kind"];
+  how?: LatelyHow;
   /** finished turns in a row that this line stands for, and when the first of them ended */
   turns: number;
   since: number;
@@ -37,6 +42,13 @@ const wordsOf = (e: LatelyEvent): string => {
   return NO_WORDS.test(t) ? "" : t;
 };
 
+/** "It stopped with an error: …" and "Stopped before it was done." come as a wait or as a turn that ended, and are neither (lib/sessionEvents.ts). */
+const howOf = (e: LatelyEvent): LatelyHow | undefined =>
+  e.kind === "ended" ? undefined : /^It stopped with an error\b/.test(e.message ?? "") ? "error" : /^Stopped before it was done\b/.test(e.message ?? "") ? "stopped" : e.kind === "waiting" && (e.ask === "check" || e.ask === "sign-in") ? e.ask : undefined;
+
+/** A turn that somebody stopped isn't one it finished. */
+const turnOf = (e: LatelyEvent): number => (e.kind === "finished" && howOf(e) !== "stopped" ? 1 : 0);
+
 export function lately(events: LatelyEvent[], now: number, max = 40): LatelyRow[] {
   const seen = new Set<string>();
   const rows: LatelyRow[] = [];
@@ -48,13 +60,13 @@ export function lately(events: LatelyEvent[], now: number, max = 40): LatelyRow[
     const last = rows.at(-1);
     if (last && last.key === e.key) {
       // older than the line above it, and of the same session: that line stands for it too
-      last.turns += e.kind === "finished" ? 1 : 0;
-      if (e.kind === "finished") last.since = at(e);
+      last.turns += turnOf(e);
+      if (turnOf(e)) last.since = at(e);
       if (!last.text) last.text = wordsOf(e);
       continue;
     }
-    if (rows.length >= max) break;
-    rows.push({ id: e.id, at: at(e), key: e.key, title: e.title, machine: e.hostLabel, kind: e.kind, turns: e.kind === "finished" ? 1 : 0, since: at(e), text: wordsOf(e) });
+    const how = howOf(e);
+    rows.push({ id: e.id, at: at(e), key: e.key, title: e.title, machine: e.hostLabel, kind: e.kind, ...(how ? { how } : {}), turns: turnOf(e), since: at(e), text: wordsOf(e) });
   }
   // that a window was closed, with nothing it did before in sight, is no news
   const told: LatelyRow[] = [];
@@ -65,13 +77,14 @@ export function lately(events: LatelyEvent[], now: number, max = 40): LatelyRow[
     if (last?.key === r.key) Object.assign(last, { turns: last.turns + r.turns, since: r.turns ? r.since : last.since, text: last.text || r.text });
     else told.push(r);
   }
-  return told;
+  return told.slice(0, max); // counted only now: windows that were closed took the places of what was done
 }
 
 /** …and how the line says it. `when` writes a time. */
 export function latelySays(r: LatelyRow, when: (ts: number) => string): string {
   const many = r.turns > 1 ? `${r.turns} turns since ${when(r.since)}` : "";
-  if (r.kind === "waiting") return ["asked you something", many && `after ${many}`].filter(Boolean).join(", ");
+  const did = r.how ? { check: "has a check that failed", "sign-in": "needs you to sign in", error: "stopped with an error", stopped: "was stopped" }[r.how] : r.kind === "waiting" ? "asked you something" : "";
+  if (did) return [did, many && `after ${many}`].filter(Boolean).join(", ");
   if (r.kind === "ended") return `was closed, after ${many || "a turn"}`;
   return many ? `finished ${many}` : "finished a turn";
 }
