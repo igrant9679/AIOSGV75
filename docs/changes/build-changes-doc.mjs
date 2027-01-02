@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Your spending adds up (1 Jan)",
-    intro: "The spend page's totals were wrong in both directions: most receipts from Outlook mailboxes had no amount, and money that came back counted as spent (rule 375). Built and tested on 1 January, not released yet.",
+    intro: "The spend page's totals were wrong in both directions: most receipts from Outlook mailboxes had no amount, and money that came back counted as spent (rule 375). Built and tested on 1 January, put live by Autopilot on 2 January (9a1b249).",
     items: [
       { name: "Receipts read to their total", date: "1 Jan", what: "Of an Outlook email the agent only saw the first 255 characters, and the amount stands below them. Mail about money is now read whole. Payments already noted without an amount are found again and filled in by themselves, once." },
       { name: "Only what was spent", date: "1 Jan", what: "Refunds and statement credits, and payments of a credit card's own bill, stay in the list with the reason beside them, and are in no total and no subscription. The confirmation of a new order with its total counts, a delivery notice doesn't." },
