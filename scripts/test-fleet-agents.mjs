@@ -48,6 +48,7 @@ t("a schedule slot is due once, on its days, and not long after its time", () =>
 
 t("the starters are valid agents", () => {
   for (const tpl of R.AGENT_TEMPLATES) assert.ok(R.cleanAgent(tpl).id);
+  for (const tpl of R.AGENT_TEMPLATES) assert.ok(tpl.does.length <= 130 && tpl.does.endsWith(".") && !/curl|the owner/.test(tpl.does), `what ${tpl.name} does is written for the owner (rule 369)`);
 });
 t("a sign-in failure means try another machine; an ordinary failure doesn't", () => {
   for (const e of ["Not logged in · Please run /login", "401 Unauthorized", "'codex' is not recognized as an internal or external command", "You are signed out"]) assert.ok(R.isSignInFailure(e), e);

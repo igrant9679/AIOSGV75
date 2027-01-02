@@ -160,7 +160,7 @@ export default function EvalsSection() {
           </div>
         </Panel>
 
-        <Panel title={latest ? `Latest Run · ${new Date(latest.ts).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })}${latest.status === "running" ? " · running" : ""}` : "Latest Run"} delay={0.06}>
+        <Panel title={latest ? `Latest Run · ${new Date(latest.ts).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}${latest.status === "running" ? " · running" : ""}` : "Latest Run"} delay={0.06}>
           <div className="overflow-x-auto p-4">
             {!latest && <EmptyState accent="violet" title="No report cards" hint="Pick agents and run the suite — scores land here and trend over time." />}
             {latest && (
@@ -213,7 +213,7 @@ export default function EvalsSection() {
                 const avg = valid.length ? valid.reduce((a, s) => a + (s.score ?? 0), 0) / valid.length : 0;
                 return (
                   <div key={r.id} className="flex items-center gap-3 rounded-lg border border-line bg-white/[0.02] px-3 py-2 font-mono text-[10.5px]">
-                    <span className="text-ink-faint">{new Date(r.ts).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })}</span>
+                    <span className="text-ink-faint">{new Date(r.ts).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
                     <span className="text-ink-dim">{r.agentIds.join(", ")}</span>
                     <span className="ml-auto font-bold" style={{ color: scoreColor(avg) }}>
                       {avg.toFixed(1)}/10

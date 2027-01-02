@@ -93,7 +93,7 @@ export default function ToolsSection() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Find a tool (${(view?.tools.length ?? 0) + (view?.skills.length ?? 0)} in the library)`} aria-label="Find a tool" className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-transparent px-3 text-[13px] text-ink outline-none" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Find a tool (${(view?.tools.length ?? 0) + (view?.skills.length ?? 0)})`} aria-label="Find a tool" className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-transparent px-3 text-[13px] text-ink outline-none" />
         <span className="studio-seg" style={{ display: "inline-flex", flexWrap: "wrap" }} role="group" aria-label="Category">
           {cats.map((c) => (
             <button key={c} type="button" aria-pressed={cat === c} onClick={() => setCat(c)}>{c}</button>

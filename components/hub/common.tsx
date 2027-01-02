@@ -144,12 +144,12 @@ export function fmtTokens(n: number): string {
   return String(n);
 }
 
+/** "2:02 PM", as everywhere else (rule 369) */
 export function clockTime(ts: number): string {
-  const d = new Date(ts);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return new Date(ts).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(/\s/g, " ");
 }
 
-/** "today 14:02", "yesterday 09:15", "Nov 4, 14:02", "Nov 4 2025" — a date you can read at a glance. */
+/** "today 2:02 PM", "yesterday 9:15 AM", "Nov 4, 2:02 PM", "Nov 4 2025" — a date you can read at a glance. */
 export function stamp(ts?: number): string {
   if (!ts) return "—";
   const d = new Date(ts);
@@ -169,7 +169,7 @@ export function timesTitle(t: { startedAt?: number; updatedAt?: number; lastOpen
   return lines.join("\n");
 }
 
-/** "created Nov 4, 10:12 · changed 2h ago · opened 5m ago" */
+/** "created Nov 4, 10:12 AM · changed 2h ago · opened 5m ago" */
 export function timesLine(t: { startedAt?: number; updatedAt?: number; lastOpenedAt?: number }): string {
   const parts = [`created ${stamp(t.startedAt)}`, `changed ${t.updatedAt ? `${ago(t.updatedAt)} ago` : "—"}`];
   if (t.lastOpenedAt) parts.push(`opened ${ago(t.lastOpenedAt)} ago`);

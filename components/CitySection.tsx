@@ -175,7 +175,7 @@ export default function CitySection() {
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search work, machines or engines" aria-label="Search the board" className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-transparent px-3 text-[13px] text-ink outline-none" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the Board" aria-label="Search the board" className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-transparent px-3 text-[13px] text-ink outline-none" />
             <select value={machine} onChange={(e) => setMachine(e.target.value)} aria-label="Machine" className="h-9 rounded-lg border border-line bg-transparent px-2 text-[13px] text-ink">
               <option value="" style={{ background: "var(--color-panel)" }}>All machines</option>
               {(board?.machines ?? []).map((m) => (

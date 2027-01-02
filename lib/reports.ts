@@ -85,7 +85,7 @@ const num = (n: number, d = 0) => n.toLocaleString("en-US", { maximumFractionDig
 const usd = (n: number) => `$${n.toFixed(2)}`;
 const pct = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : "—");
 const when = (ts?: number) =>
-  ts ? new Date(ts).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }) : "—";
+  ts ? new Date(ts).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).replace(/\s/g, " ") : "—";
 
 function skeleton(def: ReportDef): ReportData {
   return { ...def, generatedAt: Date.now(), kpis: [], charts: [], tables: [], notes: [] };
@@ -832,7 +832,7 @@ export function reportMarkdown(r: ReportData): string {
     "",
     `# ${r.title}`,
     "",
-    `_${r.tagline} · generated ${new Date(r.generatedAt).toLocaleString("en-US", { hour12: false })} on ${os.hostname()}_`,
+    `_${r.tagline} · generated ${new Date(r.generatedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }).replace(/\s/g, " ")} on ${os.hostname()}_`,
     "",
   ];
   if (r.insights) {

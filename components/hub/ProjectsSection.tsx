@@ -278,6 +278,12 @@ export default function ProjectsSection() {
     setTimeout(() => document.getElementById("session-" + key)?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
   };
 
+  /** The chosen project stands beside the list; on a phone it stands below it, out of sight: then the page goes there (rule 369). */
+  const pick = (name: string) => {
+    setSelected(name);
+    if (window.matchMedia("(max-width: 1023px)").matches) setTimeout(() => document.getElementById("project-open")?.scrollIntoView({ block: "start" }), 60);
+  };
+
   const projectAction = async (what: "terminal" | "folder" | "editor") => {
     setProjMsg("…");
     const r = await sessionsPost({ action: "open", what, folder: currentFolder });
@@ -360,7 +366,7 @@ export default function ProjectsSection() {
       </div>
       {newProject && <NewProjectPanel hub={hub} jobs={jobs} reloadJobs={reloadJobs} onOpenSession={openSession} onClose={() => setNewProject(false)} />}
       {homesOpen && <ProjectHomesPanel suggest={current ? { name: current.name, host: folderSession?.host, folder: currentFolder } : undefined} onClose={() => setHomesOpen(false)} />}
-      <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
+      <div id="project-list" className="grid scroll-mt-16 gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
         <Panel title={`Projects · ${projects.length}`} right={projectSort.control}>
           <div className="flex flex-col gap-2 border-b border-line p-3">
             <button
@@ -405,7 +411,7 @@ export default function ProjectsSection() {
                 <button
                   key={p.name}
                   type="button"
-                  onClick={() => setSelected(p.name)}
+                  onClick={() => pick(p.name)}
                   title={`First session ${stamp(p.startedAt)}\nLast changed ${stamp(p.updatedAt)}${p.lastOpenedAt ? `\nLast opened ${stamp(p.lastOpenedAt)}` : ""}`}
                   className="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-white/[0.04]"
                   style={active ? { background: "color-mix(in srgb, var(--page-accent) 14%, transparent)" } : undefined}
@@ -446,7 +452,10 @@ export default function ProjectsSection() {
         </Panel>
 
         {current ? (
-          <div className="flex min-w-0 flex-col gap-4">
+          <div id="project-open" className="flex min-w-0 scroll-mt-16 flex-col gap-4">
+            <button type="button" onClick={() => document.getElementById("project-list")?.scrollIntoView({ block: "start" })} className="cursor-pointer self-start text-[12px] text-ink-faint underline-offset-2 hover:underline lg:hidden">
+              ↑ All projects
+            </button>
             <div className="panel px-5 py-4">
               {current.name === "Unsorted" ? (
                 <h3 className="font-display text-lg font-bold italic" style={{ color: "var(--page-accent)" }}>
@@ -475,7 +484,7 @@ export default function ProjectsSection() {
                 </span>
               </div>
               <p className="pt-1 font-mono text-[11px] text-ink-faint">
-                {[...current.hosts].join(", ")} · {counted(current.sessions.length, "session")} · {fmtTokens(current.tokens)} tokens · {brandText(SOURCE_LABEL[currentSource], product)}
+                {[...current.hosts].map((h) => machineInfo(hub, h).label).join(", ")} · {counted(current.sessions.length, "session")} · {fmtTokens(current.tokens)} tokens · {brandText(SOURCE_LABEL[currentSource], product)}
               </p>
               {currentFolder && (
                 <p className="truncate pt-0.5 font-mono text-[10px] text-ink-faint">
@@ -648,7 +657,7 @@ export default function ProjectsSection() {
                   <input
                     value={q}
                     onChange={(e) => setQ(e.target.value)}
-                    placeholder={`What do my notes say about ${current.name}?`}
+                    placeholder="What do my notes say?"
                     aria-label="Search the vault for this project"
                     className="min-w-0 flex-1 rounded-lg border border-line bg-transparent px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-line-bright"
                   />

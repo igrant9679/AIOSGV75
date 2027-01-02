@@ -1,6 +1,6 @@
 // node --experimental-strip-types scripts/test-flow.mjs : where every request is (lib/flowRules.ts)
 import assert from "node:assert/strict";
-const { buildFlow, findRequest, sourceOf, dedupeJobs } = await import("../lib/flowRules.ts");
+const { buildFlow, findRequest, sourceOf, dedupeJobs, onePerSession } = await import("../lib/flowRules.ts");
 
 const now = 1_000_000_000;
 const min = 60_000;
@@ -137,5 +137,13 @@ assert.equal(v.groups.length, 0);
     { id: "m2", mode: "new", host: "RAIDER", status: "running", createdAt: 2, from: "RAIDER" },
   ]);
   assert.deepEqual(mv.map((j) => j.id), ["m2"]);
+}
+// rule 369: a session that answered all day is one line, the newest, and what else the machine finished is still there
+{
+  const r = (id, at, more = {}) => ({ id, title: id, source: "You", stage: "done", steps: [], at, result: { text: "x", sessionKey: "claude:a" }, ...more });
+  const list = [r("a3", 30), r("b1", 25, { result: { sessionKey: "claude:b" } }), r("a2", 20), r("a-bad", 15, { stage: "failed" }), r("a1", 10), r("c1", 5, { result: {} }), r("c2", 4, { result: {} }), r("g1", 3, { group: "g" })];
+  const before = JSON.stringify(list);
+  assert.deepEqual(onePerSession(list).map((x) => [x.id, x.times]), [["a3", 3], ["b1", undefined], ["a-bad", undefined], ["c1", undefined], ["c2", undefined], ["g1", undefined]]);
+  assert.equal(JSON.stringify(list), before, "what it is given stays as it is: the counts and the trails are made from it");
 }
 console.log("flow: all passed");

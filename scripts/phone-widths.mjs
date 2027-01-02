@@ -1,7 +1,7 @@
 // Rule 57: does every page hold a phone's width? Looks at each page of a RUNNING Daedalus in a browser without a window and names what
 // runs past the screen's edge or is cut off there (a panel hides what sticks out of it, so the page itself measures fine), what you press or
 // fill in that sticks out of its own card or lies half outside a row that cuts it (rule 342), what is squeezed
-// to a few letters' width, and a number with the wrong word ("1 runs", lib/countWords.ts).
+// to a few letters' width, a field whose hint doesn't fit in it (rule 369), and a number with the wrong word ("1 runs", lib/countWords.ts).
 //   node scripts/phone-widths.mjs [http://localhost:3000] [390x844,440x950,852x393] [/work,/runs]
 // It only opens pages and presses nothing. Class names and sizes are printed, of a page's words only the "1 runs". Needs Edge or Chrome.
 import { spawn } from "node:child_process";
@@ -79,6 +79,15 @@ function measure() {
   for (const e of document.querySelectorAll("main input:is([type=text], [type=password], [type=search], :not([type])), main textarea")) {
     const w = e.getBoundingClientRect().width;
     if (w && w < 110) say.push(`a field of only ${Math.round(w)}: ${cls(e)}`);
+  }
+  // a hint that is cut off in the middle says less than a shorter one (rule 369); in a textarea it wraps
+  const pen = document.createElement("canvas").getContext("2d");
+  for (const e of document.querySelectorAll("main input[placeholder]")) {
+    const s = getComputedStyle(e);
+    if (e.value || !e.placeholder || !e.getBoundingClientRect().width || e.closest("details:not([open]) > :not(summary)")) continue;
+    pen.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+    const over = pen.measureText(e.placeholder).width - (e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight));
+    if (over > 1) say.push(`its hint is cut off by ${Math.ceil(over)}: "${e.placeholder}"`);
   }
   const words = new Set();
   const texts = document.createTreeWalker(document.querySelector("main") ?? document.body, NodeFilter.SHOW_TEXT);

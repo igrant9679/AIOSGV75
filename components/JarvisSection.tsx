@@ -407,7 +407,7 @@ export default function JarvisSection() {
                   setTyped("");
                 }
               }}
-              placeholder="…or type a command for JARVIS and press Enter"
+              placeholder="Or type a command"
               className="h-10 flex-1 rounded-lg border border-line bg-panel-2 px-3 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-line-bright"
             />
             <button

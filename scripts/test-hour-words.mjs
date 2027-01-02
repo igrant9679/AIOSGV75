@@ -27,6 +27,9 @@ for (const f of ["lib", "components", "app"].flatMap(files))
     // a stamp with seconds or a 24-hour clock is for a log or a file name, not for reading
     if (/hour: "2-digit"/.test(l) && !/hour12: false|hourCycle|second:/.test(l)) bad.push(`${f}:${i + 1} hour: "2-digit" (use "numeric")`);
     if (/padStart\(2, ?"0"\)\}:00\b/.test(l)) bad.push(`${f}:${i + 1} an hour written 06:00 (use hourText, lib/hourWords.ts)`);
+    // a reader sees 2:02 PM everywhere (rule 369); a log with seconds, the deck's own clock and what a copied chat begins with may count to 24
+    if (/hour12: false/.test(l) && !/^(?:lib[\\/]chatMarkdown|components[\\/](?:AgentLog|EventFeed|Header))\.tsx?$/.test(f)) bad.push(`${f}:${i + 1} a 24-hour time`);
+    if (/getHours\(\)\)\.padStart/.test(l) && f.startsWith("components")) bad.push(`${f}:${i + 1} a 24-hour time put together by hand (use clockTime)`);
     // a limit may reset on another day: "resets 6:01 PM" was read as tonight (rule 368)
     if (/toLocaleTimeString|\bclock\(/.test(l) && /resetsAt/.test(l)) bad.push(`${f}:${i + 1} a reset without its day (use dayTime, lib/hourWords.ts)`);
     // a schedule's time is stored as 08:00

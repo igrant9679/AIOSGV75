@@ -6509,6 +6509,15 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       before Claude's version, one that is paid per word stood there (rule 20).
     - The nightly copy of the notes: when another machine's copy came in first (`movedOn`, lib/vaultBackupRules.ts) it looks again instead of failing.
     Tests: scripts/test-mission-log.mjs, and parts of test-hour-words, test-advice, test-quick-answers, test-got-done and test-vault-backup.
+369. **On a phone a press shows what it opened, and a hint fits its field.** (2027-01-02, with the real day's data at 390 px.)
+    - Projects: a tap on a project filled the part below a long list, out of sight, so the tap seemed to do nothing. `pick` (components/hub/ProjectsSection.tsx)
+      goes to `#project-open` where the two stand under each other (below 1024 px), and "All projects" goes back. A page that lists on top and shows below does the same.
+    - `node scripts/phone-widths.mjs` also names a field whose hint is cut off: there were a dozen. A hint is two or three words; an example belongs beside the field.
+    - Flow: a session's finished replies in one lane are one chip, its newest, with how many (`onePerSession`, lib/flowRules.ts): eight places held one session eight
+      times. What failed, what went to several machines and what has no session stay on their own, and the day's numbers still count every reply.
+    - A clock time has the same form everywhere ("2:02 PM": `clockTime`, `timeText`). Sessions, the Timeline and the reports had "14:02" beside it.
+      scripts/test-hour-words.mjs refuses a new 24-hour time in the pages; files and logs (chatMarkdown, AgentLog, EventFeed) and the old frame's clock keep theirs.
+    - A ready-made agent has `does` (AGENT_TEMPLATES, lib/fleetAgentRules.ts): one sentence for the owner. Its `task` is written for the agent, commands and all.
 
 ## Dev cycle (production server auto-starts at login)
 

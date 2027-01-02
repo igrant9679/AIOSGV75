@@ -160,7 +160,7 @@ export function FleetSearch({ onOpen }: { onOpen: (key: string) => void }) {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Words from a message, a reply, a command, a file name, an error…"
+            placeholder="A word, a file, an error"
             aria-label="Search all sessions"
             className="min-w-0 flex-1 rounded-lg border border-line bg-transparent px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-line-bright"
           />

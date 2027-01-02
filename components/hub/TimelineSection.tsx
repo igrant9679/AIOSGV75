@@ -172,7 +172,7 @@ export default function TimelineSection() {
                 const href = hrefOf(i);
                 const row = (
                   <span className="flex items-center gap-3 border-b border-line py-2" title={i.startedAt ? timesTitle({ startedAt: i.startedAt, updatedAt: i.ts, lastOpenedAt: i.lastOpenedAt }) : undefined}>
-                    <span className="w-10 shrink-0 text-[11px] tabular-nums text-ink-faint">
+                    <span className="w-14 shrink-0 text-[11px] tabular-nums text-ink-faint">
                       {sort.option.time ? (timeOf(i) ? clockTime(timeOf(i)) : "—") : new Date(i.ts).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                     </span>
                     <SourcePill source={i.source} />

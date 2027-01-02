@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 1 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 January 2027",
-  version: "6.71",
+  version: "6.72",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Easier on a phone (1 Jan)",
+    intro: "The pages were used on a phone's width with a real day's data, and what was cut off, out of sight or repeated was put right (rule 369). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "Projects", date: "1 Jan", what: "On a phone, tapping a project seemed to do nothing: it opened far below the list. The page now goes to it, and **All projects** goes back." },
+      { name: "Flow", date: "1 Jan", what: "A machine's last results showed the same session up to eight times. A session that answered several times is now one entry with a count, so the other work of the day shows too. What failed still stands on its own." },
+      { name: "Hints that fit", date: "1 Jan", what: "A dozen fields had a hint too long for a phone (\"Title, project, machine, fol…\"). They are short now, and the check that looks over every page at a phone's width finds new ones." },
+      { name: "One way to write a time", date: "1 Jan", what: "Sessions, the Timeline and the reports wrote 14:02 while the rest of Daedalus wrote 2:02 PM. It is 2:02 PM everywhere." },
+      { name: "Ready-made agents", date: "1 Jan", what: "Each showed the start of its instructions to the AI, commands and all. It now says in one sentence what it does for you." },
+    ],
+  },
   {
     title: "Small things that said something wrong (1 Jan)",
     intro: "Every page was opened with a real day's data, and what read wrong was put right (rule 368). Built and tested on 1 January, not released yet.",
@@ -2510,6 +2521,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.72: Projects and Flow on a phone, hints that fit their fields, one way to write a time (rule 369)." },
   { date: "1 Jan 2027", change: "6.71: times say which day, the Mission Log says when and why, a resting Autopilot isn't called at work, and a search model is never an agent (rule 368)." },
   { date: "1 Jan 2027", change: "6.70: the email agent asks once per sender, and an answer holds (rule 367)." },
   { date: "1 Jan 2027", change: "6.69: clips, sounds, PDFs and big pictures play and show in the Workbench, and any file there can be downloaded (rule 366)." },

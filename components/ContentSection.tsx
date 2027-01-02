@@ -224,7 +224,7 @@ export default function ContentSection() {
               onKeyDown={(e) => {
                 if (e.key === "Enter") draft();
               }}
-              placeholder="best noise-cancelling headphones for travel"
+              placeholder="noise-cancelling headphones"
               className={inputCls}
             />
           </div>

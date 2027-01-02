@@ -14,7 +14,7 @@ import { scheduleText, type FleetAgent, type AgentSchedule, type AgentTool } fro
 
 /** /agents: the built-in agents (rules 148, 348), then the owner's own (rule 50): make one, run it, schedule it, see how it went. */
 
-type Template = Pick<FleetAgent, "name" | "icon" | "persona" | "task" | "tool" | "access" | "web" | "subAgents" | "schedule">;
+type Template = Pick<FleetAgent, "name" | "icon" | "persona" | "task" | "tool" | "access" | "web" | "subAgents" | "schedule"> & { does: string };
 type Draft = Partial<FleetAgent> & { name: string; task: string };
 interface View { agents: FleetAgent[]; templates: Template[]; machines: { host: string; label: string; ok: boolean; why?: string }[]; accounts?: { key: string; tool: string; account: string; name: string; machines: string[] }[]; error?: string }
 
@@ -313,12 +313,12 @@ export default function AgentsFleetSection() {
       {view && view.templates.length > 0 && (
         <FoldPanel title="Ready-made agents" says={`${view.templates.length} to start from`} start={view.agents.length === 0}>
           <ul className="grid gap-x-8 px-4 py-2 lg:grid-cols-2">
-            {view.templates.map((t) => (
+            {view.templates.map(({ does, ...t }) => (
               <li key={t.name} className="flex items-start gap-3 border-b border-line py-2.5 last:border-b-0">
                 <GlyphOf hue={hueOf(t.name)} calm={`${t.icon} `}>{t.icon}</GlyphOf>
                 <div className="min-w-0 flex-1">
                   <p className="text-[13px] font-semibold text-ink">{t.name}</p>
-                  <p className="line-clamp-2 text-[12px] leading-[1.45] text-ink-dim" title={t.task}>{t.task}</p>
+                  <p className="line-clamp-2 text-[12px] leading-[1.45] text-ink-dim" title={t.task}>{does || t.task}</p>
                   <p className="text-[11px] text-ink-faint">{TOOL_NAME[t.tool]} · {scheduleText(t.schedule)}</p>
                 </div>
                 <button type="button" className={`${ghost} shrink-0 whitespace-nowrap`} aria-label={`Add ${t.name}`} onClick={() => edit({ ...EMPTY, ...t })}>+ Add</button>

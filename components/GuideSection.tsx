@@ -80,7 +80,7 @@ export default function GuideSection() {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search the guide… (e.g. telegram, verbs, api key, watcher, embeddings)"
+              placeholder="Search the guide"
               aria-label="Search the user guide"
               autoFocus
               className="h-11 w-full rounded-xl border border-line bg-panel-2 px-4 text-[13.5px] text-ink outline-none placeholder:text-ink-faint focus:border-line-bright"

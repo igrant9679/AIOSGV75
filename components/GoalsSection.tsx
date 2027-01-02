@@ -127,7 +127,7 @@ export default function GoalsSection() {
               onKeyDown={(e) => {
                 if (e.key === "Enter") addTask(draft);
               }}
-              placeholder={mic.listening ? "Listening…" : "Add a goal… (Enter to save)"}
+              placeholder={mic.listening ? "Listening…" : "Add a goal"}
               aria-label="New goal"
               className="h-10 min-w-0 flex-1 bg-transparent px-3 text-[13.5px] text-ink outline-none placeholder:text-ink-faint"
             />

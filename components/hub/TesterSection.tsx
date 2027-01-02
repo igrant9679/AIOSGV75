@@ -183,7 +183,7 @@ export default function TesterSection() {
               }}
             >
               <input className={agentInput} placeholder="Name (Shop staging tester)" value={login.label} onChange={(e) => setLogin({ ...login, label: e.target.value })} aria-label="Sign-in name" />
-              <input className={agentInput} placeholder="Site: https://staging.example.com" value={login.site} onChange={(e) => setLogin({ ...login, site: e.target.value })} aria-label="Site" />
+              <input className={agentInput} placeholder="https://staging.example.com" value={login.site} onChange={(e) => setLogin({ ...login, site: e.target.value })} aria-label="Site" />
               <input className={agentInput} placeholder="User name or email" value={login.username} onChange={(e) => setLogin({ ...login, username: e.target.value })} aria-label="User name" autoComplete="off" />
               <input className={agentInput} type="password" placeholder="Password" value={login.password} onChange={(e) => setLogin({ ...login, password: e.target.value })} aria-label="Password" autoComplete="new-password" />
               <div>

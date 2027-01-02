@@ -135,7 +135,7 @@ export default function BoardSection() {
               setGoal(e.target.value);
               if (msg && !msg.ok) setMsg(null);
             }}
-            placeholder="Give the fleet a goal — e.g. Draft a launch checklist for the Sessions page"
+            placeholder="Give the fleet a goal"
             aria-label="Goal for the fleet"
             className="min-w-0 flex-1 rounded-lg border border-line bg-transparent px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-line-bright"
           />

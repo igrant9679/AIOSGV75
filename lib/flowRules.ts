@@ -123,8 +123,26 @@ export interface FlowRequest {
   /** part of one request sent to several machines: its id and how many machines */
   group?: string;
   groupSize?: number;
+  /** the newest of this many that one session finished (rule 369) */
+  times?: number;
   /** when it last changed */
   at: number;
+}
+
+/** A session that answered 27 times a day filled its machine's line with its name, and the other results fell off the end (rule 369): one of each, its newest. A failure stands for itself. */
+export function onePerSession(list: FlowRequest[]): FlowRequest[] {
+  const seen = new Map<string, FlowRequest>();
+  return list.flatMap((r) => {
+    const key = r.stage === "done" && !r.group ? r.result?.sessionKey : undefined;
+    const first = key ? seen.get(key) : undefined;
+    if (first) {
+      first.times = (first.times ?? 1) + 1;
+      return [];
+    }
+    const mine = { ...r };
+    if (key) seen.set(key, mine);
+    return [mine];
+  });
 }
 
 /** One request sent to several machines (rule 73): each machine's part, together. */
@@ -413,7 +431,7 @@ export function buildFlow(input: { jobs: FlowJob[]; tasks: FlowTask[]; live: Flo
       ...m,
       queue: [...queued, ...mine.filter((r) => r.stage === "held")],
       running: mine.filter((r) => r.stage === "running").sort((a, b) => b.at - a.at),
-      recent: mine.filter((r) => r.stage === "done" || r.stage === "failed").sort((a, b) => b.at - a.at).slice(0, perLane),
+      recent: onePerSession(mine.filter((r) => r.stage === "done" || r.stage === "failed").sort((a, b) => b.at - a.at)).slice(0, perLane),
     };
   });
   // busiest first, then by name; machines with nothing at all go last

@@ -192,7 +192,8 @@ export default function SessionsSection() {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Filter by title, project, machine or folder"
+            placeholder="Find a session"
+            title="By its title, project, machine or folder"
             aria-label="Filter sessions"
             className="min-w-[220px] flex-1 rounded-lg border border-line bg-transparent px-3 py-1.5 text-xs text-ink outline-none placeholder:text-ink-faint focus:border-line-bright sm:max-w-xs"
           />

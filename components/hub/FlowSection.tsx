@@ -21,7 +21,7 @@ function Chip({ r, sel, onPick, wide }: { r: FlowRequest; sel: boolean; onPick: 
       type="button"
       onClick={() => onPick(r.id)}
       aria-pressed={sel}
-      title={`${r.title}\n${r.source}${r.machine ? ` → ${r.machine}` : ""}${r.waitingOn ? `\nWaiting for ${r.waitingOn}` : ""}${r.liveStep ? `\n${r.liveStep}` : ""}`}
+      title={`${r.title}${r.times ? `\n${r.times} answers in the last 24 hours; this is the newest` : ""}\n${r.source}${r.machine ? ` → ${r.machine}` : ""}${r.waitingOn ? `\nWaiting for ${r.waitingOn}` : ""}${r.liveStep ? `\n${r.liveStep}` : ""}`}
       className={`flex min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-1 text-left text-[11px] transition-colors hover:bg-white/[0.05] ${wide ? "w-full" : "max-w-[230px]"}`}
       style={{ borderColor: sel ? "var(--page-accent)" : `color-mix(in srgb, ${color} 40%, transparent)`, background: sel ? "color-mix(in srgb, var(--page-accent) 12%, transparent)" : `color-mix(in srgb, ${color} 8%, transparent)`, outline: sel ? "1px solid var(--page-accent)" : undefined }}
     >
@@ -32,6 +32,7 @@ function Chip({ r, sel, onPick, wide }: { r: FlowRequest; sel: boolean; onPick: 
         <span className="block truncate text-ink">{r.title}</span>
         {wide && (r.liveStep || r.waitingOn) && <span className="block truncate font-mono text-[10px]" style={{ color }}>{r.needsYou ? `needs you: ${r.liveStep}` : (r.liveStep ?? `waiting for ${r.waitingOn}`)}</span>}
       </span>
+      {r.times && <span className="shrink-0 text-[10px] text-ink-faint">×{r.times}</span>}
     </button>
   );
 }
