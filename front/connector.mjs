@@ -113,6 +113,8 @@ export function statusText(j) {
     lines.push(`- ${String(i.kindLabel || "")}: ${String(i.title || "").slice(0, 160)}${i.machine ? ` (${i.machine})` : ""}`);
   });
   if (w.length > 20) lines.push(`- and ${w.length - 20} more`);
+  // rule 382: the other networks the owner manages, in numbers; the tool reads one in full when it is asked with `network`
+  for (const n of Array.isArray(j.elsewhere) ? j.elsewhere.slice(0, 10) : []) lines.push(`In the network ${String(n?.name || "").slice(0, 60)}: ${Number(n?.waiting) || 0} waiting${Number(n?.holds) ? `, ${Number(n.holds)} of them ${Number(n.holds) === 1 ? "holds" : "hold"} something up` : ""}.`);
   return lines.filter(Boolean).join("\n");
 }
 
