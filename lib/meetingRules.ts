@@ -207,8 +207,29 @@ export function expandRule(rule: string, first: Wall, toUtc: (w: Wall) => number
   return out;
 }
 
-const LINK_RE = /https:\/\/[^\s<>"']*(zoom\.us\/[jw]\/|teams\.microsoft\.com\/l\/meetup-join|teams\.live\.com\/meet|meet\.google\.com\/|webex\.com\/|whereby\.com\/|gotomeet)[^\s<>"']*/i;
-export const meetingLink = (...texts: (string | undefined)[]) => texts.map((t) => (t ? LINK_RE.exec(t)?.[0] : undefined)).find(Boolean);
+/** Where calls are held: the site, and how an address begins there that joins one. Strangers write invitations: the site itself has to be one of these. */
+const CALLS: [RegExp, RegExp][] = [
+  [/(?:^|\.)(?:zoom\.us|zoom\.com|zoomgov\.com)$/, /^\/(?:[jws]|my|wc)\//],
+  [/^(?:[\w-]+\.)?teams\.microsoft\.(?:com|us)$|^teams\.live\.com$/, /^\/(?:l\/meetup-join|meet)\//],
+  [/^meet\.google\.com$/, /^\/\w/],
+  [/^(?!www\.|help\.)[\w-]+\.webex\.com$/, /^\/\w/],
+  [/(?:^|\.)whereby\.com$/, /^\/\w/],
+  [/(?:^|\.)(?:gotomeet\.me|gotomeeting\.com)$|^meet\.goto\.com$/, /^\/\w/],
+];
+/** The first address in these texts that joins a call. */
+export function meetingLink(...texts: (string | undefined)[]): string | undefined {
+  for (const t of texts)
+    for (const [all] of (t ?? "").replace(/&amp;/g, "&").matchAll(/https:\/\/[^\s<>"'`]+/gi)) {
+      const link = all.replace(/[).,;:!?\]]+$/, "");
+      try {
+        const u = new URL(link);
+        if (!u.username && !u.port && CALLS.some(([site, way]) => site.test(u.hostname) && way.test(u.pathname))) return link;
+      } catch {
+        /* not an address */
+      }
+    }
+  return undefined;
+}
 
 const person = (p: Prop): Person => ({ name: p.params.CN?.slice(0, 80), email: /^mailto:/i.test(p.value) ? p.value.replace(/^mailto:/i, "").trim().toLowerCase().slice(0, 120) : undefined, ...(/^DECLINED$/i.test(p.params.PARTSTAT ?? "") ? { no: true as const } : {}) });
 
