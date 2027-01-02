@@ -12,7 +12,8 @@ const mission = (more = {}) => ({ strategy: "single", status: "done", createdAt:
 assert.deepEqual([0, 400, 10_400, 89_000, 95_000, 40 * 60e3, 3 * 3600e3].map(tookSay), ["1 s", "1 s", "10 s", "89 s", "2 min", "40 min", "3 h"]);
 assert.equal(missionSay(mission({ createdAt: at(2026, 10, 4, 8), finishedAt: at(2026, 10, 4, 8) + 10e3 }), now), "Nov 4, 8:00 AM · took 10 s", "two months ago isn't this morning");
 assert.equal(missionSay(mission({ createdAt: at(2027, 0, 1, 8), finishedAt: at(2027, 0, 1, 8) + 120e3 }), now), "8:00 AM · took 2 min", "today needs no day");
-assert.equal(missionSay(mission({ strategy: "debate", createdAt: at(2026, 11, 31, 15, 15), finishedAt: undefined }), at(2026, 11, 31, 15, 17)), "Debate · 3:15 PM · running for 2 min");
+assert.equal(missionSay(mission({ status: "running", strategy: "debate", createdAt: at(2026, 11, 31, 15, 15), finishedAt: undefined }), at(2026, 11, 31, 15, 17)), "Debate · 3:15 PM · running for 2 min");
+assert.equal(missionSay(mission({ status: "error", createdAt: at(2026, 10, 4, 8), finishedAt: undefined }), now), "Nov 4, 8:00 AM", "one that a restart cut off is not still running");
 console.log("ok - when it ran and how long it took");
 
 const nameOf = (id) => ({ claude: "Claude", codex: "Codex", llama: "Llama" })[id] ?? id;
@@ -24,6 +25,9 @@ assert.equal(missionFault(mission({ status: "error", results: [bad("claude", "No
 assert.equal(missionFault(mission({ status: "error", results: [bad("auto", "Failed to authenticate. API Error: 401", { routedTo: "claude" })] }), nameOf), "Claude was signed out here.", "the one that was asked, not Auto");
 assert.equal(missionFault(mission({ status: "error", results: [bad("claude", "Not logged in"), bad("codex", "401 Unauthorized")] }), nameOf), "Claude and Codex were signed out here.");
 assert.equal(missionFault(mission({ status: "error", results: [bad("claude", "Not logged in"), bad("llama", "connection refused")] }), nameOf), "Not logged in", "with another reason beside it the words themselves stand");
+assert.equal(missionFault(mission({ status: "error", results: [bad("llama", "HTTP 401: Invalid API key")] }), nameOf), "Llama refused the key it has here.", "a model with a key has no sign-in");
+assert.equal(missionFault(mission({ status: "error", results: [bad("llama", "401 The API key you gave is not valid")] }), nameOf), "Llama refused the key it has here.");
+assert.equal(missionFault(mission({ status: "error", results: [bad("claude", "Invalid API key · Please run /login")] }), nameOf), "Claude was signed out here.", "Claude Code's own words for it");
 const long = missionFault(mission({ status: "error", results: [bad("llama", `**The model** stopped.\n${"word ".repeat(80)}`)] }), nameOf);
 assert.equal(long, "The model stopped.", "its first line, without raw signs");
 assert.ok(missionFault(mission({ status: "error", results: [bad("llama", "word ".repeat(80))] }), nameOf).length <= 161, "and never a page of it");

@@ -170,15 +170,38 @@ export default function FlowSection() {
 
   const v = data?.view;
   const pick = (id: string) => setSel((s) => (s === id ? null : id));
-  // ?track=work:<id> for a task that became a job: select the job's chip
+  // ?track=work:<id> for a task that became a job: select the job's chip. One that has no chip here (a newer answer of its session stands
+  // for it, or it is older than what the lanes hold) is asked for by itself, and so is one whose chip goes while it is open
+  const [followed, setFollowed] = useState<FlowRequest | null>(null);
+  const [unknown, setUnknown] = useState<string | null>(null);
+  const over = !!sel && (unknown === sel || (followed?.id === sel && (followed.stage === "done" || followed.stage === "failed")));
   useEffect(() => {
     if (!v || !sel) return;
-    const all = [...v.lanes.flatMap((l) => [...l.queue, ...l.running, ...l.recent]), ...v.unrouted];
-    if (all.some((r) => r.id === sel)) return;
+    const all = [...v.lanes.flatMap((l) => [...l.queue, ...l.running, ...l.recent]), ...v.unrouted, ...(v.groups ?? []).flatMap((g) => g.members)];
     const raw = sel.slice(sel.indexOf(":") + 1);
-    const hit = all.find((r) => r.jobId === raw || r.workId === raw);
-    if (hit) setSel(hit.id);
-  }, [v, sel]);
+    const hit = all.find((r) => r.id === sel) ?? all.find((r) => r.jobId === raw || r.workId === raw);
+    if (hit) {
+      setFollowed(null);
+      setUnknown(null);
+      if (hit.id !== sel) setSel(hit.id);
+      return;
+    }
+    if (over) return; // nothing about it changes any more
+    let on = true;
+    fetch(`/api/flow?track=${encodeURIComponent(sel)}`)
+      .then((r) => r.json())
+      .then((j: { request?: FlowRequest | null }) => {
+        if (!on) return;
+        if (j.request === null) setUnknown(sel);
+        if (!j.request) return;
+        setFollowed(j.request);
+        setSel(j.request.id);
+      })
+      .catch(() => {});
+    return () => {
+      on = false;
+    };
+  }, [v, sel, over]);
 
   const bySource = useMemo(() => {
     const m = new Map<string, { total: number; stages: Record<FlowStage, number>; machines: Map<string, number> }>();
@@ -241,6 +264,24 @@ export default function FlowSection() {
           </div>
         )}
       </div>
+
+      {sel && unknown === sel && followed?.id !== sel && (
+        <p className="panel px-4 py-3 text-[12px] text-ink-dim">
+          The request you opened isn&apos;t listed any more: it is old, was removed, or ran on a machine that can&apos;t be asked right now.
+        </p>
+      )}
+
+      {followed && followed.id === sel && (
+        <div className="panel px-4 py-3">
+          <div className="mb-2 flex items-baseline gap-3">
+            <p className="text-[12px] font-semibold text-ink">The request you opened</p>
+            <button type="button" onClick={() => setSel(null)} className="ml-auto cursor-pointer text-[12px] text-ink-dim underline hover:text-ink">
+              Close
+            </button>
+          </div>
+          <RequestTrail r={followed} />
+        </div>
+      )}
 
       {v && v.groups?.length > 0 && <Groups groups={v.groups} sel={sel} onPick={pick} />}
 

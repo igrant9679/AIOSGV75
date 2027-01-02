@@ -836,6 +836,11 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     hour, last copy; a try is claimed for 20 minutes so two machines don't race; since rule 254 the repository itself says
     whether the night's copy exists). Not master-only: Raider18 was
     the only machine signed in to GitHub when it was built.
+    Two gaps, found by reading it again (2027-01-01), closed with real copies in a made-up repository (scripts/test-vault-copy.mjs): a note
+    that got another name and a key the same night was "renamed" to git and wasn't looked at (`--no-renames`, and every change but a deletion
+    counts); and a copy that was committed here but couldn't be sent read "No changes since the last copy" at the next try without a
+    connection, which ended that night for every machine. When the newest copy on GitHub can't be read, nothing is copied and nothing is
+    counted; only a repository that answers and is empty (`ls-remote --exit-code` = 2) starts anew.
 62. **Other fleets are managed through the web front, and their data stays theirs.** The owner wants to run
     CommunityForce's machines from here without mixing data. An environment is a separate fleet (its own install,
     vault, cluster, settings). lib/environments.ts keeps, in THIS vault, Cluster/environments.json (id, name, the
@@ -6499,11 +6504,14 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       it). A weekly limit "resets 6:01 PM" read as tonight. scripts/test-hour-words.mjs refuses a `resetsAt` written as a bare clock time.
     - The Mission Log (lib/missionLogRules.ts, components/MissionLog.tsx) says when a mission ran and, in one line, why it failed: twelve red rows of October and
       November read as that morning's. On a machine that isn't the master it says whose log the schedules' results stand in.
+      One that a restart cut off has no time it took and isn't running either; a model that refused its key wasn't "signed out".
     - An Autopilot run that rests, is held or stands still isn't "still at work" under What got done (`restsSay`, lib/autopilotViewRules.ts; `rests` on a
       DoneRun). It speaks of the Autopilot, not of the session: the owner may be using that session all the same.
     - A kept question whose advice begins "I'd take those three: ..." or "I'd do it: ..." keeps its buttons (`OTHER` in `adviceIn`), and so does one with a plain
       remark behind the offered answers (`saysOnly` in `quickAnswers`; an "if not", an order or a second question there still means the owner's own words).
-      A tap that follows advice about something that costs takes the second tap, whatever the answer is called.
+      A tap that follows advice about something that costs takes the second tap, whatever the answer is called: the advice stands apart from the question and
+      is counted in again by `sureWith` ("Should I keep the old copies? I'd delete them.": there it is the No). "I'd do it" marks the Yes only under a question
+      that asks whether to do something (`asksToDo`), not under "Is it paid already?".
     - `chatLlms(reg)` (lib/registry.ts) is the list of models that can answer: Auto's pool, missions, schedules and the health of agents took the whole list,
       with the search model in it (rule 133). In the browser `registry.llms` leaves them out and `registry.search` holds them; only Settings shows both.
     - Who merges a mission's answers is Claude, else Auto, until the owner picks somebody. It was the first model known, so when the list of models came
@@ -6515,7 +6523,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       goes to `#project-open` where the two stand under each other (below 1024 px), and "All projects" goes back. A page that lists on top and shows below does the same.
     - `node scripts/phone-widths.mjs` also names a field whose hint is cut off: there were a dozen. A hint is two or three words; an example belongs beside the field.
     - Flow: a session's finished replies in one lane are one chip, its newest, with how many (`onePerSession`, lib/flowRules.ts): eight places held one session eight
-      times. What failed, what went to several machines and what has no session stay on their own, and the day's numbers still count every reply.
+      times. What failed, what went to several machines and what has no session stay on their own, and the day's numbers still count every reply. A request that
+      somebody follows (`?track=`) and that has no chip of its own is asked for by itself and stands above the lanes.
     - A clock time has the same form everywhere ("2:02 PM": `clockTime`, `timeText`). Sessions, the Timeline and the reports had "14:02" beside it.
       scripts/test-hour-words.mjs refuses a new 24-hour time in the pages; files (chatMarkdown) and the old frame's clock keep theirs.
     - A ready-made agent has `does` (AGENT_TEMPLATES, lib/fleetAgentRules.ts): one sentence for the owner. Its `task` is written for the agent, commands and all.
@@ -6525,6 +6534,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       fetched, a clip made, a program stopped. What only starts another program is looked through (`timeout 60`, `npx`, `uv run`).
     - What can lose something or reaches others keeps its own words on purpose: `git reset`, `git checkout beds.md`, `git push --force`, `npm publish`, `gh pr merge`,
       `curl … | bash`, a POST. And one command in a line that isn't known leaves the whole line as it is written. The tests hold both lists; a new phrase needs a line in each.
+      That counts however it is written: `git push -uf`, `npm run build -- --publish always`, `buildAndDeploy`, `-Method:Delete`, `Start-Process git -ArgumentList …`.
+    - Of three things or more two are named, and what goes away, goes out or is stopped comes before the rest (`WEIGHS`): "npm ci && npm run build && rm -rf data" read
+      "Installing what it needs, then building the app and more". A small program written in the line is named too, for nobody can tell what it does.
     - A script's line leaves out what only the shell knows ("$S") and where its words go. A name and password in an address are never shown (`siteOf`).
 371. **A list of what happened holds what happened, and text beside buttons goes on under them.** (2027-01-02. The Overview's "Event Stream" had four lines the page
     wrote itself when it opened, "Telemetry link established" among them, while the machines had 60 real events to tell.)

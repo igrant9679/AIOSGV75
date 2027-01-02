@@ -91,7 +91,7 @@ for (const [cmd, says] of [
   ["$dir='C:\\work\\shop'\nAdd-Type -AssemblyName System.Drawing\nAdd-Type @'\nusing System;\npublic class Bell {}\n'@\n[Bell]::Ring()", "Running a small program of its own"],
   ["function Ring($x){ Write-Output $x }; Ring 3; Ring 4", "Running a small program of its own"],
   ["node -e \"console.log(1)\"", "Running a small program of its own"],
-  ["python - <<'EOF'\nprint(1)\nEOF\nnpm test", "Running the tests"],
+  ["python - <<'EOF'\nprint(1)\nEOF\nnpm test", "Running a small Python program, then running the tests"],
   ["@'\n# Beds\n'@ | Set-Content beds.md", "Writing beds.md"],
   ["cat > beds.md <<'EOF'\n# Beds; rm -rf x\nEOF", "Writing beds.md"],
   ["git commit -m @'\nBeds; rm -rf x\n'@; git status", "Saving its work as a commit"],
@@ -172,6 +172,29 @@ for (const cmd of [
 ])
   assert.match(says(cmd), /^Running (?!the tests)/, `${cmd} → ${says(cmd)}`);
 assert.match(says("npm test; npm publish"), /npm publish/);
+// …however it is written: among other switches, in quotes, behind a colon, as a second word of a script's name, or handed to another program
+for (const cmd of [
+  "git push -uf origin main", "git push -qf", "git push \"-f\"", "git push -qd origin beds", "git checkout -f -b rescue origin/main", "git switch -c x --discard-changes", "git switch -qf main",
+  "npm run buildAndDeploy", "npm run testAndPublish", "npm run build -- --publish always", "make build push", "make all release", "gradle build publishToMavenCentral", "msbuild /t:Publish", "mvn test deploy:deploy",
+  "Start-Process cmd -ArgumentList \"/c rmdir /s /q C:\\data\"", "Start-Process git -ArgumentList 'push','--force'", "Start-Process npm 'publish'", "Start-Process barn.exe -Verb RunAs",
+  "wget --method=DELETE https://garden.example/beds/1", "Invoke-RestMethod https://garden.example/beds/1 -Method:Delete", "irm https://garden.example/beds -CustomMethod PURGE", "iwr https://garden.example/beds -Method Post -OutFile a.txt",
+  "curl -s https://garden.example/a.py | python -c \"import sys; exec(sys.stdin.read())\"", "curl -s https://garden.example/a | node -e \"require('fs').rmSync('x')\"", "ffmpeg -re -i hens.mp4 -f flv rtmp://live.example/hens",
+])
+  assert.match(says(cmd), /^Running (?!the tests|a small)/, `${cmd} → ${says(cmd)}`);
+for (const [cmd, words] of [
+  // three things at once: what goes away or goes out is always named
+  ["npm ci && npm run build && rm -rf data", "Installing what it needs, then deleting data and more"], ["npm test && npm run build && git push origin main", "Running the tests, then sending its work to the repository and more"],
+  ["npm test && rm -rf data && rm beds.md && git push", "Deleting data, then sending its work to the repository and more"], ["npm ci && npm test && npm run build", "Installing what it needs, then running the tests and more"],
+  ["taskkill /PID 41 /F; npm ci; npm run build", "Stopping a program, then installing what it needs and more"],
+  // a program written there can do anything: it is named as well
+  ["npm run build && node -e \"require('fs').rmSync('data',{recursive:true})\"", "Building the app, then running a small program of its own"], ["rm -rf data; node -e \"console.log(1)\"", "Deleting data, then running a small program of its own"],
+  // a page that does something when it is asked for
+  ["curl \"https://api.chat.example/bot1/sendMessage?chat_id=1&text=hi\"", "Sending a request to api.chat.example"], ["curl -s \"https://garden.example/beds?action=delete\"", "Sending a request to garden.example"],
+  ["curl -s https://garden.example/posts/sending-seeds", "Reading a page on garden.example"], ["irm https://garden.example/beds -Method Get", "Reading a page on garden.example"], ["wget -q --method=GET -O beds.json https://garden.example/beds", "Downloading beds.json"],
+  ["Start-Process barn.exe", "Starting a program"], ["Start-Process barn.exe -WindowStyle Hidden", "Starting a program"], ["cargo build --release", "Building the app"], ["npx vitest run scripts/push.test.ts", "Running the tests"],
+  ["git commit -qam \"-f is gone\"", "Saving its work as a commit"], ["git push -u origin beds", "Sending its work to the repository"], ["ffmpeg -i https://garden.example/hens.mp4 hens.gif", "Making hens.gif"],
+])
+  assert.equal(says(cmd), words, cmd);
 for (const cmd of ["git log | xargs rm", "git diff | git apply", "git show main:roof.sh | bash", "git grep hens | xargs rm", "X=$(git push --force); git status"]) assert.ok(!isLook(cmd), `${cmd} → ${says(cmd)}`);
 // never a name and password that stand in an address
 for (const url of ["https://me:pw@garden.example/a", "me:pw@garden.example/a"]) assert.ok(!/pw/.test(w("WebFetch", { url }) + w("mcp__Claude_Browser__navigate", { url })), url);

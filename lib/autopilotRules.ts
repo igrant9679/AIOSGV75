@@ -267,14 +267,14 @@ const ON_TERMS = /^[\s,–—-]*(?:but|if|unless|only|once|when|until|till|after
 /** "Leave it off, because …" beside "It’s done" and "No": the thing to do isn't done */
 const LEAVE_IT = /^(?:leave|keep) (?:it|them|that|this|things) (?:off|on|out|alone|as (?:it is|they are))(?=$|\s*[.,:;!…–—(-]|\s+(?:because|since|as|so)\b)/;
 /** Which of its answers the advice names: "Yes, because …" is Yes, "The red one: …" is "the red one". Nothing sure, no button. */
-export function adviceButton(advice: string | undefined, say: string[]): string | undefined {
+export function adviceButton(advice: string | undefined, say: string[], /** the question asks whether to do something */ toDo = true): string | undefined {
   const norm = (s: string) => s.toLowerCase().replace(/[“”"'‘’*]+/g, "").replace(/^the\s+/, "").trim();
   const a = norm(advice ?? "");
   if (!a) return undefined;
   const left = say.length === 2 && /^it.?s done$/i.test(say[0]) && say[1] === "No" ? LEAVE_IT.exec(a) : null;
   if (left && !ON_TERMS.test(a.slice(left[0].length))) return "No";
-  // "I'd do it: …" under a plain question is its yes (rule 368)
-  if (say.length === 2 && say[0] === "Yes" && say[1] === "No" && /^do (?:it|that|this)(?=$|\s*[.:;!–—(]|\s+(?:because|since)\b)/.test(a)) return "Yes";
+  // "I'd do it: …" under a plain question is its yes (rule 368); under "Is it paid already?" it isn't
+  if (toDo && say.length === 2 && say[0] === "Yes" && say[1] === "No" && /^do (?:it|that|this)(?=$|\s*[.:;!–—(]|\s+(?:because|since)\b)/.test(a)) return "Yes";
   return [...say].sort((x, y) => y.length - x.length).find((w) => {
     const o = norm(w);
     const then = a.slice(o.length);
