@@ -73,6 +73,7 @@ assert.deepEqual(said, ["2 waiting on you, 1 running.", "1 of them holds somethi
 assert.ok(statusText({ waiting: [w("Which bell?", true)], running: 0 }).includes("Each holds something up:"));
 assert.ok(!/something up|The rest/.test(statusText({ waiting: [w("The roof")], running: 0 })), "a machine that doesn't say it yet");
 assert.ok(statusText({ waiting: Array.from({ length: 23 }, (_, k) => w(`Card ${k}`)), running: 0 }).endsWith("- and 3 more"));
+assert.ok(statusText({ waiting: Array.from({ length: 21 }, (_, k) => w(`Card ${k}`)), running: 0 }).endsWith("- Question: Card 20"), "never “and 1 more”");
 const two = statusText({ waiting: [], running: 0, elsewhere: [{ name: "Barn", waiting: 4, holds: 1 }, { name: "Mill", waiting: 2, holds: 0 }] }).split("\n");
 assert.deepEqual(two.slice(-2), ["In the network Barn: 4 waiting, 1 of them holds something up.", "In the network Mill: 2 waiting."]);
 console.log("what waits on you, asked in words: ok");

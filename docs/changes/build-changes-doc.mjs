@@ -225,6 +225,7 @@ const SECTIONS = [
       { name: "A line for each other network", date: "2 Jan", what: "**Inbox** and **Waiting on you** on the Hub say how many things wait on you there, how many of them hold something up, and of which kinds. Press the line to open that network's Inbox. In yours it stands above your own cards." },
       { name: "Only numbers and kinds", date: "2 Jan", what: "Each network counts for itself, and your master machine asks it every three minutes. What the things are about, and on which machine, stays in that network. A sign-in that ran out there isn't in the number, because it has a card of its own in your Inbox." },
       { name: "The answers say it too", date: "2 Jan", what: "**What should I do first?** on the Hub and on Telegram, and the status Claude reads through the connector, name the other networks with their numbers. So do the first line of the **Brief** and the morning message." },
+      { name: "What got done counts work only", date: "2 Jan", what: "On the Hub and in the brief, commits that only keep the books (a merge, a chore, a write-up) are no longer counted as something that got done, and the first line of a script can no longer stand there as if it were one." },
     ],
   },
   {
