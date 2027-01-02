@@ -5,7 +5,7 @@ import fsp from "fs/promises";
 import path from "path";
 import os from "os";
 import crypto from "crypto";
-import { parseClaudeLimit, type ClaudeLimitHit } from "./accountUsage";
+import { newestExtra, parseClaudeLimit, type ClaudeLimitHit } from "./accountUsage";
 import {
   UNSORTED,
   desktopAppTitles,
@@ -25,6 +25,7 @@ import { isProjectDirOf, livesIn } from "./folderRules";
 import { geminiFiles, readGemini } from "./geminiChats";
 import { launchSurface } from "./launchSurface";
 import { askFromTool } from "./needsYouRules";
+import { switchOf } from "./planUseRules";
 import { readNames } from "./sessionNaming";
 import { splitAcpId, type SessionTool } from "./sessionTools";
 import { hermesHasModel, hermesInstalled, hermesSessions } from "./hermesSessions";
@@ -119,6 +120,8 @@ export interface SubscriptionMeter {
   resetsAt?: number;
   /** every limit the tool tells about, each with when it was seen (rule 277); usedPercent is the fullest one */
   windows?: import("./planUseRules").PlanWindow[];
+  /** rule 378: what happens past the plan's limit, and whether that is charged now */
+  extra?: import("./planUseRules").ExtraUse;
   /** tokens used in the trailing 5 hours / 7 days (from local sessions) */
   tokens5h: number;
   tokens7d: number;
@@ -1286,7 +1289,7 @@ function geminiAccount(): { signedIn: boolean; account?: string } {
 export const accountFingerprint = (tool: string, id: string) => crypto.createHash("sha256").update(`mission-control:${tool}:${id}`).digest("hex").slice(0, 12);
 
 /** Account label only — reads ~/.claude.json's oauthAccount block, never credentials. */
-export async function claudeAccountLabel(): Promise<{ label: string; plan?: string; account?: string }> {
+export async function claudeAccountLabel(): Promise<{ label: string; plan?: string; account?: string; extra?: import("./planUseRules").ExtraUse }> {
   try {
     const o = JSON.parse(await fsp.readFile(CLAUDE_JSON, "utf8")) as {
       oauthAccount?: {
@@ -1297,6 +1300,8 @@ export async function claudeAccountLabel(): Promise<{ label: string; plan?: stri
         organizationType?: string;
         organizationRateLimitTier?: string | null;
         userRateLimitTier?: string | null;
+        hasExtraUsageEnabled?: boolean | null;
+        profileFetchedAt?: number;
       };
     };
     const a = o.oauthAccount;
@@ -1306,6 +1311,7 @@ export async function claudeAccountLabel(): Promise<{ label: string; plan?: stri
       label: who ? `Claude · ${who}` : "Claude",
       plan: claudePlanName(a.organizationType, a.userRateLimitTier ?? a.organizationRateLimitTier),
       account: a.accountUuid ? accountFingerprint("claude", a.accountUuid) : undefined,
+      extra: switchOf(a), // rule 378
     };
   } catch {
     return { label: "Claude" };
@@ -1350,6 +1356,7 @@ async function buildMeters(cache: CacheFile, foundTools: Set<SessionTool>): Prom
   const signIn = (await import("./claudeSignIn")).claudeSignedOut();
   // rule 277: what Claude said about its plan the last time it ran here for Daedalus
   const windows = hasClaude ? await import("./planUse").then((m) => m.planWindows(acct.account)).catch(() => []) : [];
+  const extra = hasClaude ? newestExtra([acct.extra, await import("./planUse").then((m) => m.planExtra(acct.account)).catch(() => undefined)], now) : undefined;
   const fullest = windows[0];
   meters.push({
     id: "claude",
@@ -1363,6 +1370,7 @@ async function buildMeters(cache: CacheFile, foundTools: Set<SessionTool>): Prom
     status: !hasClaude ? "not_set_up" : limitedNow ? "limited" : !fullest ? "unknown" : fullest.used >= 80 ? "near" : "ok",
     usedPercent: fullest?.used,
     ...(windows.length ? { windows } : {}),
+    ...(extra ? { extra } : {}),
     windowLabel: limitedNow ? (hit!.kind === "weekly" ? "weekly" : hit!.kind === "session" ? "5h window" : undefined) : fullest?.label,
     resetsAt: limitedNow ? hit!.resetsAt : fullest?.resetsAt,
     observedAt: limitedNow ? hit!.ts : (fullest?.at ?? hit?.ts),
