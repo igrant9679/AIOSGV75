@@ -254,7 +254,7 @@ const SECTIONS = [
   },
   {
     title: "Command says what is wrong, and where (1 Jan)",
-    intro: "Command is the page that answers whether everything is well. On a phone it was ten screens tall: the open sessions stood there twice, and answers from six days ago in full. What was wrong on your other machines was only a number (rule 353). Built and tested on 1 January, not released yet.",
+    intro: "Command is the page that answers whether everything is well. On a phone it was ten screens tall: the open sessions stood there twice, and answers from six days ago in full. What was wrong on your other machines was only a number (rule 353). Built and tested on 1 January, put live by Autopilot on 2 January (6d11b9c).",
     items: [
       { name: "The other machines tell you what is wrong", date: "1 Jan", what: "Each machine that has something of its own is a line with the name of the problem; press it to read the details and the fix. Before, it said \"2 issues\", and the reasons showed only under a mouse." },
       { name: "The self-test names the machine", date: "1 Jan", what: "On 1 January it said \"1 of 4 failed: Orchestration\" on all six machines and sent you looking. It now names the one that failed, and when Claude isn't signed in there it tells you to sign in again, and where." },
