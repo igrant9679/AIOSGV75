@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 2 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "2 January 2027",
-  version: "6.83",
+  version: "6.84",
 };
 
 const SUMMARY = [
@@ -85,6 +85,14 @@ const SECTIONS = [
       { name: "The email's own words count", date: "1 Jan", what: "When an automated email says that the incident is resolved or the site is back up, it is never listed or rung about as a problem, whatever its subject says. “You are told once it is resolved” is not taken for it: in doubt it stays an alarm." },
       { name: "Also when you were quicker", date: "1 Jan", what: "If you had pressed **Done** on the alarm, the later all-clear had nothing left to settle and became a new card. Now your phone says “Solved after 15 min”, once, and the email stands under Email → Today → **Over by itself** for three days." },
       { name: "Incidents too", date: "1 Jan", what: "The page that opens an incident for an app's failure alert read only the first words of an email, so an all-clear that began with the alarm's words could have opened a new one." },
+    ],
+  },
+  {
+    title: "Asked what waits on you, it answers from your Inbox (2 Jan)",
+    intro: "“What is waiting on me?” is an example in the guide, but no answer was given the Inbox's list, and “What should I do first?” went to a chat model that knows nothing of your machines (rule 381). Built and tested on 2 January, not released yet.",
+    items: [
+      { name: "The answer is your Inbox", date: "2 Jan", what: "Ask the Hub, Talos on Telegram, or Claude through the connector **What should I do first?**, **What is waiting on me?** or **What needs my attention?**. The answer says how many wait, names what holds something up first, and the rest in short, in the Inbox's own order. To-do lists from Work and GitHub are left out unless you ask for them." },
+      { name: "Auto knows where to ask", date: "2 Jan", what: "On the Hub such a question goes to Fleet by itself, and the line under the box says why before you send it. **What should I do first?** is the first of the example questions there." },
     ],
   },
   {
@@ -2471,6 +2479,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "2 Jan 2027", change: "6.84: asked what waits on you, the Hub answers from your Inbox (rule 381)." },
   { date: "2 Jan 2027", change: "6.83: the Inbox starts with what holds something up (rule 380)." },
   { date: "2 Jan 2027", change: "6.82: a payment says what it was for, and older receipts are read once more for it (rule 379)." },
   { date: "2 Jan 2027", change: "6.81: each Claude login says whether it is charged beyond its plan (rule 378)." },
