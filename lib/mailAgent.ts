@@ -812,7 +812,8 @@ interface Pass {
   s: MailSettings;
   st: State;
   seen: Set<string>;
-  out: { read: number; acted: number; asked: number; important: number; invites: number; looks: number; more: boolean; errors: string[] };
+  /** `busy`: another pass or rule was at work, so nothing was looked at */
+  out: { read: number; acted: number; asked: number; important: number; invites: number; looks: number; more: boolean; errors: string[]; busy?: true };
   ask: (part: Msg[]) => Promise<MailVerdict[]>;
 }
 
@@ -820,7 +821,7 @@ interface Pass {
 export async function runMail(o: Pass["o"] = {}): Promise<Pass["out"]> {
   const b = busy();
   const out: Pass["out"] = { read: 0, acted: 0, asked: 0, important: 0, invites: 0, looks: 0, more: false, errors: [] };
-  if (b.pass || b.rule) return { ...out, errors: [b.rule ? "one of your rules is being used on the inbox: try again in a minute" : "a pass is already running"] };
+  if (b.pass || b.rule) return { ...out, busy: true, errors: [b.rule ? "one of your rules is being used on the inbox: try again in a minute" : "a pass is already running"] };
   b.pass = true;
   b.passAt = Date.now();
   try {
