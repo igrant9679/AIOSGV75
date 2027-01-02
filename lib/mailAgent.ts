@@ -806,8 +806,6 @@ function noteSpend(st: State, a: Pick<MailAccount, "id">, m: Pick<Msg, "ref" | "
     (st.payments ??= []).unshift({ id: `pay-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, merchant: (v.paid.to ?? domain).slice(0, 100), domain, amount: v.paid.amount, when: v.paid.when, recurring: v.paid.recurring, subject: m.subject.slice(0, 200) });
   }
 }
-/** Mail that looks like money (receipts, invoices, renewals), for the ledger-only look-back: only these are classified. */
-const MONEY_RE = /receipt|invoice|payment|paid|order|subscription|renew|charged|charge|billing|bill\b|statement|purchase|your plan|membership|trial|refund|thank you for your/i;
 
 /** Read again from a little earlier each time: a message can turn up a few minutes after the time it carries. */
 const OVERLAP = 10 * 60_000;
@@ -819,7 +817,7 @@ const wantedOf = (act: PlannedAction, done: { kind: string; folder?: string }): 
 const row = (x: Omit<Activity, "id" | "at">): Activity => ({ id: crypto.randomBytes(5).toString("hex"), at: Date.now(), ...x });
 
 interface Pass {
-  o: { force?: boolean; backlogDays?: number; ledgerOnly?: boolean };
+  o: { force?: boolean; backlogDays?: number };
   s: MailSettings;
   st: State;
   seen: Set<string>;
@@ -904,7 +902,7 @@ export async function runMail(o: Pass["o"] = {}): Promise<Pass["out"]> {
     const s = await readSettings();
     const accounts = (await readAccounts()).filter((a) => a.enabled && (a.secret || a.refresh));
     const st = await readState();
-    const seen = new Set(o.ledgerOnly ? [...st.seen, ...(st.ledgerSeen ?? [])] : st.seen);
+    const seen = new Set(st.seen);
     const ask = await sorter(s);
     const left = (await readClean()).done.flatMap((d): WasDone[] => (d.unsubscribed || d.link ? [{ at: d.at, account: d.account, from: d.sender, kind: d.unsubscribed ? "unsubscribed" : "unsubscribe-link", how: "owner" }] : []));
     const pass: Pass = { o, s, st, seen, out, ask, left };
@@ -930,14 +928,12 @@ async function readMailbox(p: Pass, a: MailAccount): Promise<void> {
   const { o, st } = p;
   const fine = () => ({ lastRun: Date.now(), lastError: undefined, errorSince: undefined });
   const start = a.seenUntil ?? Date.now() - 2 * 86_400_000;
-  if (!o.ledgerOnly) {
-    await refreshWroteTo(a, st);
-    await mendNames(p, a).catch((e) => console.error("[mail] the emails without a sender wait for the next pass:", (e as Error).message));
-    await dropGone(p, a).catch(() => {}); // tidying the lists must not keep the mail from being read
-  }
+  await refreshWroteTo(a, st);
+  await mendNames(p, a).catch((e) => console.error("[mail] the emails without a sender wait for the next pass:", (e as Error).message));
+  await dropGone(p, a).catch(() => {}); // tidying the lists must not keep the mail from being read
   if (o.backlogDays) {
     const r = await readPart(p, a, Date.now() - o.backlogDays * 86_400_000);
-    if (r.more && !o.ledgerOnly) p.out.more = true;
+    if (r.more) p.out.more = true;
     return patchAccount(a.id, { ...fine(), seenUntil: a.seenUntil ?? start });
   }
   let until = start;
@@ -959,53 +955,49 @@ async function readPart(p: Pass, a: MailAccount, since: number): Promise<{ until
   const isNew = !o.backlogDays;
   const conn = await readNew(a, {
     since: isNew ? since - OVERLAP : since,
-    max: o.ledgerOnly ? 2000 : isNew ? PART : 400,
-    text: !o.ledgerOnly && needsText(s.rules),
+    max: isNew ? PART : 400,
+    text: needsText(s.rules),
     oldest: isNew,
-    ...(o.ledgerOnly ? {} : { skip: (ref: string) => seen.has(ref) }),
+    skip: (ref: string) => seen.has(ref),
   });
   const take = (m: Msg) => {
     seen.add(m.ref);
-    (o.ledgerOnly ? (st.ledgerSeen ??= []) : st.seen).push(m.ref);
+    st.seen.push(m.ref);
   };
   try {
-    if (!o.ledgerOnly) {
-      const keep = new Set(st.keep ?? []);
-      for (const m of conn.msgs) {
-        if (!m.messageId) continue;
-        // it was moved, and is in the inbox again: the owner dragged it back. That says the same as Put back (rule 151).
-        // (Older than the move, or it is a new email from a sender that repeats its Message-IDs.)
-        const was = st.activity.find((x) => x.messageId === m.messageId && x.account === a.id && (x.kind === "filed" || x.kind === "trashed") && !x.undone && m.date <= x.at);
-        if (was) {
-          was.undone = Date.now();
-          keep.add(m.messageId);
-          st.keep = [...(st.keep ?? []).filter((k) => k !== m.messageId), m.messageId].slice(-2000);
-          st.activity.unshift(row({ account: a.id, ref: m.ref, from: m.from, subject: m.subject, kind: "restored", folder: "Inbox", detail: "you moved it back yourself: it stays there", how: "owner" }));
-        }
-        if (keep.has(m.messageId)) take(m); // never classified or moved again
+    const keep = new Set(st.keep ?? []);
+    for (const m of conn.msgs) {
+      if (!m.messageId) continue;
+      // it was moved, and is in the inbox again: the owner dragged it back. That says the same as Put back (rule 151).
+      // (Older than the move, or it is a new email from a sender that repeats its Message-IDs.)
+      const was = st.activity.find((x) => x.messageId === m.messageId && x.account === a.id && (x.kind === "filed" || x.kind === "trashed") && !x.undone && m.date <= x.at);
+      if (was) {
+        was.undone = Date.now();
+        keep.add(m.messageId);
+        st.keep = [...(st.keep ?? []).filter((k) => k !== m.messageId), m.messageId].slice(-2000);
+        st.activity.unshift(row({ account: a.id, ref: m.ref, from: m.from, subject: m.subject, kind: "restored", folder: "Inbox", detail: "you moved it back yourself: it stays there", how: "owner" }));
       }
+      if (keep.has(m.messageId)) take(m); // never classified or moved again
     }
-    let fresh = conn.msgs.filter((m) => !seen.has(m.ref) && (!o.ledgerOnly || MONEY_RE.test(`${m.subject} ${m.from}`)));
+    let fresh = conn.msgs.filter((m) => !seen.has(m.ref));
     out.read += fresh.length;
     // rule 330: one email without a sender and a subject stays where it is, and is listed
     for (const m of fresh.filter(nameless)) {
       take(m);
-      if (!o.ledgerOnly && Date.now() - m.date < LOOK_FRESH) await noteLook(p, a, conn.imap, m, "unsorted", "Its sender and subject couldn't be read, so it stayed where it is.");
+      if (Date.now() - m.date < LOOK_FRESH) await noteLook(p, a, conn.imap, m, "unsorted", "Its sender and subject couldn't be read, so it stayed where it is.");
     }
     fresh = fresh.filter((m) => !seen.has(m.ref));
     // meeting invites (2026-12-20): listed and told, left in the inbox, never classified or moved
-    if (!o.ledgerOnly) {
-      for (const m of fresh) {
-        if (!(m.calendarHint || (m.graphType ?? "").startsWith("#microsoft.graph.eventMessage"))) continue;
-        if (await noteInvite(st, a, conn.imap, m, !isNew).catch(() => false)) {
-          take(m);
-          out.invites++;
-        }
+    for (const m of fresh) {
+      if (!(m.calendarHint || (m.graphType ?? "").startsWith("#microsoft.graph.eventMessage"))) continue;
+      if (await noteInvite(st, a, conn.imap, m, !isNew).catch(() => false)) {
+        take(m);
+        out.invites++;
       }
-      fresh = fresh.filter((m) => !seen.has(m.ref));
     }
+    fresh = fresh.filter((m) => !seen.has(m.ref));
     // rule 191: an app's failure alert becomes an incident and stays in the inbox, never classified or moved
-    if (isNew && !o.ledgerOnly) {
+    if (isNew) {
       const inc = await import("./incidents");
       for (const m of fresh) if (await inc.takeMailAlert({ account: a.id, ref: m.ref, from: m.from, subject: m.subject, snippet: m.snippet, date: m.date }, () => fullTextOf(a, conn.imap, m)).catch(() => false)) take(m);
       fresh = fresh.filter((m) => !seen.has(m.ref));
@@ -1017,14 +1009,14 @@ async function readPart(p: Pass, a: MailAccount, since: number): Promise<{ until
         const m = batch.find((x) => x.ref === v.ref)!;
         take(m);
         noteSpend(st, a, m, v);
-        if (!o.ledgerOnly) await handle(p, a, conn.imap, m, heardOver(v, m)); // a look-back for the ledger moves, asks and lists nothing
+        await handle(p, a, conn.imap, m, heardOver(v, m));
       }
       // no answer at all: Claude, not the mail. It is tried at the next passes, and given up on after the third.
       const tries = (st.tries ??= {});
       const given = r.silent ? r.left.filter((m) => (tries[m.ref] = (tries[m.ref] ?? 0) + 1) >= 3) : r.left;
       for (const m of given) {
         take(m);
-        if (!o.ledgerOnly) await handleUnsorted(p, a, conn.imap, m);
+        await handleUnsorted(p, a, conn.imap, m);
       }
       for (const m of batch) if (seen.has(m.ref)) delete tries[m.ref];
       await saveState(st);
