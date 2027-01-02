@@ -6514,7 +6514,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       goes to `#project-open` where the two stand under each other (below 1024 px), and "All projects" goes back. A page that lists on top and shows below does the same.
     - `node scripts/phone-widths.mjs` also names a field whose hint is cut off: there were a dozen. A hint is two or three words; an example belongs beside the field.
     - Flow: a session's finished replies in one lane are one chip, its newest, with how many (`onePerSession`, lib/flowRules.ts): eight places held one session eight
-      times. What failed, what went to several machines and what has no session stay on their own, and the day's numbers still count every reply.
+      times. What failed, what went to several machines and what has no session stay on their own, and the day's numbers still count every reply. A request that
+      somebody follows (`?track=`) and that has no chip of its own is asked for by itself and stands above the lanes.
     - A clock time has the same form everywhere ("2:02 PM": `clockTime`, `timeText`). Sessions, the Timeline and the reports had "14:02" beside it.
       scripts/test-hour-words.mjs refuses a new 24-hour time in the pages; files and logs (chatMarkdown, AgentLog, EventFeed) and the old frame's clock keep theirs.
     - A ready-made agent has `does` (AGENT_TEMPLATES, lib/fleetAgentRules.ts): one sentence for the owner. Its `task` is written for the agent, commands and all.
