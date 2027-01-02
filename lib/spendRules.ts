@@ -99,7 +99,7 @@ export function merchantKey(merchant: string, domain = ""): string {
     .slice(-2, -1)[0];
   const m = merchant
     .toLowerCase()
-    .replace(/\b(inc|llc|ltd|limited|corp|corporation|co|gmbh|plc|sa|bv|pty)\b\.?/g, "")
+    .replace(/\b(inc|llc|ltd|limited|corp|corporation|co|gmbh|plc|pbc|sa|bv|pty)\b\.?/g, "")
     .replace(/\.(com|net|org|io|co|ai|app)\b/g, "")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
@@ -207,9 +207,58 @@ export interface Month {
   count: number;
   /** payments whose email gives no amount: they are in no total, and the page says so (rule 375) */
   unsaid: number;
+  /** rule 377: who got it, the most first */
+  who: Company[];
+}
+export interface Company {
+  key: string;
+  name: string;
+  totals: Record<string, number>;
+  count: number;
+  unsaid: number;
 }
 /** "3 more payments don't say how much in the email." */
 export const unsaidWords = (n: number): string => `${n} more ${n === 1 ? "payment doesn't" : "payments don't"} say how much in the email.`;
+/**
+ * Each charge once. A receipt and its invoice come on one day with one amount; two receipts of one kind with two numbers are two charges
+ * (rule 377: a company that takes $10 twice in a day took $20). `a` is null for a charge whose email gives no amount.
+ */
+function charges(payments: PaymentIn[]): { p: PaymentIn; key: string; a: Money | null }[] {
+  const keyOf = (p: PaymentIn) => merchantKey(p.merchant, p.domain);
+  const day = (p: PaymentIn) => `${keyOf(p)}|${new Date(p.at).toDateString()}`;
+  const spent = payments.filter((p) => !notSpent(p));
+  const said = new Set(spent.filter((p) => parseAmount(p.amount)).map(day));
+  const seen = new Map<string, { counted: number; kinds: Map<string, Set<string>> }>();
+  const out: { p: PaymentIn; key: string; a: Money | null }[] = [];
+  for (const p of spent) {
+    const a = parseAmount(p.amount);
+    if (!a) {
+      if (!said.has(day(p))) out.push({ p, key: keyOf(p), a }); // the invoice beside a receipt that says it is the same charge
+      continue;
+    }
+    const id = `${day(p)}|${a.value}|${a.currency}`;
+    const same = seen.get(id) ?? { counted: 0, kinds: new Map<string, Set<string>>() };
+    seen.set(id, same);
+    const subject = p.subject.toLowerCase().trim();
+    const kind = subject.replace(/\S*\d\S*/g, "#");
+    const told = (same.kinds.get(kind) ?? new Set<string>()).add(subject);
+    same.kinds.set(kind, told);
+    if (told.size <= same.counted) continue;
+    same.counted++;
+    out.push({ p, key: keyOf(p), a });
+  }
+  return out;
+}
+const plus = (t: Record<string, number>, m: Money): void => void (t[m.currency] = Math.round(((t[m.currency] ?? 0) + m.value) * 100) / 100);
+/** Who got the most first. Amounts in different money can't be compared: the one most payments were made in goes first, then the next. */
+function mostFirst(who: Company[]): Company[] {
+  const used: Record<string, number> = {};
+  for (const c of who) for (const currency of Object.keys(c.totals)) used[currency] = (used[currency] ?? 0) + c.count;
+  const order = Object.keys(used).sort((a, b) => used[b] - used[a] || Number(b === "USD") - Number(a === "USD") || a.localeCompare(b));
+  const more = (a: Company, b: Company) => order.map((k) => (b.totals[k] ?? 0) - (a.totals[k] ?? 0)).find((d) => d) ?? 0;
+  return who.sort((a, b) => more(a, b) || b.count + b.unsaid - a.count - a.unsaid || a.name.localeCompare(b.name));
+}
+
 /** Spending per month (YYYY-MM) per currency, newest first, `months` of them. */
 export function monthlyTotals(payments: PaymentIn[], months = 12, now = Date.now()): Month[] {
   const d = new Date(now);
@@ -218,33 +267,65 @@ export function monthlyTotals(payments: PaymentIn[], months = 12, now = Date.now
     const m = new Date(d.getFullYear(), d.getMonth() - i, 1);
     keys.push(`${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}`);
   }
-  const rows = new Map(keys.map((k) => [k, { month: k, totals: {} as Record<string, number>, count: 0, unsaid: 0 }]));
-  const seen = new Set<string>();
-  const charge = (p: PaymentIn) => `${merchantKey(p.merchant, p.domain)}|${new Date(p.at).toDateString()}`;
-  const said = new Set(payments.filter((p) => parseAmount(p.amount)).map(charge));
-  for (const p of payments) {
+  const rows = new Map(keys.map((k) => [k, { month: k, totals: {} as Record<string, number>, count: 0, unsaid: 0, who: [] as Company[] }]));
+  for (const { p, key, a } of charges([...payments].sort((x, y) => y.at - x.at))) {
     const dt = new Date(p.at);
     const k = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
     const row = rows.get(k);
-    if (!row || notSpent(p)) continue;
-    const a = parseAmount(p.amount);
-    if (!a) {
-      if (!said.has(charge(p))) row.unsaid++; // the invoice beside a receipt that says it is the same charge
-      continue;
+    if (!row) continue;
+    let its = row.who.find((c) => c.key === key);
+    if (!its) row.who.push((its = { key, name: p.merchant || key, totals: {}, count: 0, unsaid: 0 })); // newest first: the name as it is written now
+    for (const x of [row, its]) {
+      if (!a) x.unsaid++;
+      else {
+        x.count++;
+        plus(x.totals, a);
+      }
     }
-    // the same charge reported twice (receipt + invoice, same day, same amount)
-    const dup = `${charge(p)}|${a.value}`;
-    if (seen.has(dup)) continue;
-    seen.add(dup);
-    row.totals[a.currency] = Math.round(((row.totals[a.currency] ?? 0) + a.value) * 100) / 100;
-    row.count++;
   }
+  for (const row of rows.values()) mostFirst(row.who);
   return keys.map((k) => rows.get(k)!);
+}
+
+/** Rule 377: several months as one: who got the most of all of it. */
+export function together(months: Month[]): Month {
+  const all: Month = { month: "", totals: {}, count: 0, unsaid: 0, who: [] };
+  const add = (to: { totals: Record<string, number>; count: number; unsaid: number }, x: { totals: Record<string, number>; count: number; unsaid: number }) => {
+    for (const [currency, value] of Object.entries(x.totals)) plus(to.totals, { currency, value });
+    to.count += x.count;
+    to.unsaid += x.unsaid;
+  };
+  for (const m of months) {
+    add(all, m);
+    for (const c of m.who) {
+      let its = all.who.find((x) => x.key === c.key);
+      if (!its) all.who.push((its = { key: c.key, name: c.name, totals: {}, count: 0, unsaid: 0 }));
+      add(its, c);
+    }
+  }
+  mostFirst(all.who);
+  return all;
+}
+const times = (n: number): string => `${n} payment${n === 1 ? "" : "s"}`;
+/** "$84.50 · 7 payments", "$12.00 · 2 payments, 1 without an amount", "2 payments, no amount" */
+export function companyWords(c: Pick<Company, "totals" | "count" | "unsaid">): string {
+  if (!c.count) return c.unsaid ? `${times(c.unsaid)}, no amount` : "nothing seen";
+  const n = c.count + c.unsaid;
+  return `${totalsWords(c.totals)}${n > 1 ? ` · ${times(n)}` : ""}${c.unsaid ? `, ${c.unsaid} without an amount` : ""}`;
+}
+/** For the month's message: "The largest: Seed Ltd. ($84.50 in 7 payments), Oakline ($60.00) and Fern Shop ($35.00)." */
+export function mostWords(m: Month): string {
+  const who = m.who.filter((c) => c.count);
+  if (!who.length) return "";
+  const one = (c: Company) => `${c.name} (${totalsWords(c.totals)}${c.count > 1 ? ` in ${times(c.count)}` : ""})`;
+  if (who.length === 1) return `All of it went to ${who[0].name.replace(/[.\s]+$/, "")}.`;
+  const named = who.slice(0, 3).map(one);
+  return `${who.length > 3 ? "The largest:" : "It went to"} ${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}.`;
 }
 
 export interface Flag {
   key: string;
-  kind: "renews-soon" | "price-up" | "only-receipts" | "due";
+  kind: "renews-soon" | "price-up" | "only-receipts" | "due" | "adds-up" | "extra-use";
   text: string;
   sub?: string;
   at?: number;
@@ -252,6 +333,30 @@ export interface Flag {
   since?: number;
   /** a payment that goes out by itself: news for the brief, nothing to do (rule 334) */
   auto?: true;
+  /** rule 377: said on the page only: it rings nowhere and is no card */
+  here?: true;
+}
+
+/**
+ * Rule 377: many small payments to one company in a month. None of them is a subscription, so nothing said what they come to. This month or the
+ * last one: four or more, and a tenth of that month's spending. A weekly subscription is four a month too: its cost stands in its own row.
+ */
+export function addsUp(months: Month[], subs: Pick<Subscription, "key" | "cadence">[] = []): Flag[] {
+  const weekly = new Set(subs.filter((s) => s.cadence === "weekly").map((s) => s.key));
+  const done = new Set<string>();
+  const out: Flag[] = [];
+  months.slice(0, 2).forEach((m, i) => {
+    for (const c of m.who) {
+      if (done.has(c.key) || weekly.has(c.key) || c.count < 4) continue;
+      const most = Object.entries(c.totals).find(([currency, value]) => value >= (m.totals[currency] ?? 0) / 10);
+      if (!most) continue;
+      done.add(c.key);
+      const before = months[i + 1]?.who.find((x) => x.key === c.key && x.count);
+      const name = (ym: string) => monthWords(ym).split(" ")[0];
+      out.push({ key: `adds:${c.key}:${m.month}`, kind: "adds-up", here: true, text: `${c.name}: ${times(c.count)} in ${name(m.month)}, ${totalsWords(c.totals)} together${before ? ` (${name(months[i + 1].month)}: ${before.count}, ${totalsWords(before.totals)})` : ""}.` });
+    }
+  });
+  return out;
 }
 
 /**
@@ -321,6 +426,13 @@ export function flagsFor(subs: Subscription[], dues: DueIn[], domains: Record<st
     if (by !== null && by - now < 7 * DAY && by - now > -2 * DAY) out.push({ key: `due:${d.id}`, kind: "due", at: by, since: Math.max(d.at, by - 7 * DAY), text: `${d.text}${d.amount ? ` (${d.amount})` : ""} ${dueWords(by, now)}.` });
   }
   return out;
+}
+
+/** Where usage credits are switched off: a team's are its owner's, on another page than one's own. */
+const creditsSwitch = (plan?: string): string => (/team|enterprise/i.test(plan ?? "") ? "Organization settings, Usage (an owner of the team)" : "Settings, Usage");
+/** Rule 378: a Claude login that is past its plan and charged by use: once a day while it lasts, and a new day begins at eight, not at midnight. */
+export function chargedFlags(logins: { account: string; label: string; plan?: string; at: number }[]): Flag[] {
+  return logins.map((l) => ({ key: `extra:${l.account}:${new Date(l.at - 8 * 3_600_000).toLocaleDateString("sv")}`, kind: "extra-use" as const, at: l.at, since: l.at, text: `${l.label} is past its plan and charged by use now. To stop it, switch off Usage credits on claude.ai: ${creditsSwitch(l.plan)}.` }));
 }
 
 /** Monthly cost of the subscriptions, per currency. */
