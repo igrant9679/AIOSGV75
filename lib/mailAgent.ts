@@ -22,6 +22,7 @@ import {
   sameMail,
   LOOK_FRESH,
   classifyPrompt,
+  SORTED_ON,
   cleanVips,
   isVip,
   looksBulk,
@@ -333,6 +334,8 @@ interface State {
   domains?: DomainSeen;
   /** refs a ledger-only look-back already read (kept apart from `seen` so sorting can still act on them) */
   ledgerSeen?: string[];
+  /** rule 375: per mailbox, how often Claude's answer about its receipts without an amount couldn't be used */
+  amountTries?: Record<string, number>;
   activity: Activity[];
   pending: Pending[];
   followups: FollowUp[];
@@ -815,14 +818,28 @@ export async function withoutAmount(): Promise<Payment[]> {
 export async function amountsRead(ids: string[]): Promise<void> {
   const st = await readState();
   for (const p of st.payments ?? []) if (ids.includes(p.id) && !hasDigit(p.amount)) Object.assign(p, { amount: undefined, noAmount: true });
+  for (const p of st.payments ?? []) if (ids.includes(p.id) && st.amountTries) delete st.amountTries[p.account];
   await saveState(st);
+}
+/** Claude gave no answer about these that can be used: after the third time they stay without an amount. Its limit and a sign-in that ran out don't count. */
+export async function amountsFailed(account: string, ids: string[], why: string): Promise<void> {
+  if (await claudeWaits(why)) return;
+  const st = await readState();
+  const n = ((st.amountTries ??= {})[account] = (st.amountTries[account] ?? 0) + 1);
+  await saveState(st);
+  if (n >= 3) await amountsRead(ids);
+}
+/** Is it only that Claude can't be asked just now: its limit, or a sign-in that ran out? */
+async function claudeWaits(why: string): Promise<boolean> {
+  const [{ isLimitError }, { isAuthExpired }] = await Promise.all([import("./fallbackPlan"), import("./signInRules")]);
+  return isLimitError(why) || isAuthExpired(why);
 }
 /** Rule 375: new mail that looks like money is read whole, unless its first lines name the amount: that often stands far below them. */
 async function readMoney(a: MailAccount, imap: Imap | undefined, list: Msg[]): Promise<void> {
   for (const m of list) {
     if (!looksLikeMoney(m.subject, m.from)) continue;
     const text = imap && hasAmount(m.snippet) ? m.snippet : await fullTextOf(a, imap, m).catch(() => ""); // then the first lines have to do
-    if (text.trim()) m.money = moneyText(text);
+    if (text.trim()) m.money = m.unsub ? moneyText(text) : moneyText(text, SORTED_ON.person, 1150);
   }
 }
 /** Mail that looks like money (receipts, invoices, renewals), for the ledger-only look-back: only these are classified. */

@@ -797,9 +797,11 @@ const CUR: Record<string, string> = { $: "USD", "US$": "USD", "€": "EUR", "£"
 export function moneyOf(s: string | undefined): { amount: number; currency: string } | null {
   if (!s) return null;
   const t = s.replace(/\s+/g, " ").trim();
-  const num = /(\d{1,3}(?:[,\s]\d{3})+|\d+)(?:\.(\d{1,2}))?/.exec(t);
+  // "1.234,56" and "12,50" as most of Europe writes them, else "1,234.50"
+  const eu = /\b([1-9]\d{0,2}(?:\.\d{3})+)(?:,(\d{1,2}))?(?![\d.,]*\d)|(\d+),(\d{1,2})(?![\d.,]*\d)/.exec(t);
+  const num = eu ? [eu[0], eu[1] ?? eu[3], eu[2] ?? eu[4]] : /(\d{1,3}(?:[,\s]\d{3})+|\d+)(?:\.(\d{1,2}))?/.exec(t);
   if (!num) return null;
-  const amount = Number(`${num[1].replace(/[,\s]/g, "")}.${num[2] ?? "0"}`);
+  const amount = Number(`${num[1].replace(eu ? /\./g : /[,\s]/g, "")}.${num[2] ?? "0"}`);
   if (!Number.isFinite(amount) || amount <= 0) return null;
   const code = /\b([A-Z]{3})\b/.exec(t.toUpperCase())?.[1];
   const sign = /(US\$|C\$|A\$|[$€£¥₹])/.exec(t)?.[1];
