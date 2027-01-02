@@ -13,7 +13,7 @@ import { firstPoints, plainWords } from "@/lib/morningRules";
 import { briefParts, briefState, type PointMarks } from "@/lib/briefPointRules";
 import BriefPoints from "./BriefPoints";
 import { keptRound, startRound, type Round } from "@/lib/oneByOneRules";
-import { byNewest } from "@/lib/snoozeRules";
+import { byNeed, holdSay } from "@/lib/snoozeRules";
 import { glyphOf } from "@/lib/glyphRules";
 import { sessionHref } from "@/lib/sessionAddress";
 import { waitFilters, waitGroup, type WaitGroup } from "@/lib/waitGroups";
@@ -491,6 +491,16 @@ function Steady({ ids, children }: { ids: string; children: React.ReactNode }) {
   return <div style={{ display: "contents", pointerEvents: settled ? undefined : "none" }}>{children}</div>;
 }
 
+/** Rule 380: the two parts of a mixed list: what holds something up, and what can be read when there is time for it. */
+function PartHead({ first }: { first: boolean }) {
+  return (
+    <h3 className={`text-[13px] font-semibold text-ink ${first ? "" : "mt-3"}`}>
+      {first ? "These hold something up" : "The rest"}
+      <span className="font-normal text-ink-faint">{first ? ": work stands still until you act, or their day is near" : ": nothing stands still for these"}</span>
+    </h3>
+  );
+}
+
 export default function InboxSection() {
   const [view, setView] = useState<View | null>(null);
   const me = useMe();
@@ -688,7 +698,7 @@ export default function InboxSection() {
   const canAct = view.me.role !== "viewer";
   const b = view.brief;
   const waiting = view.waiting.filter((i) => !gone.includes(i.id));
-  const shown = [...waiting, ...reading.filter((r) => !view.waiting.some((i) => i.id === r.id))].sort(byNewest);
+  const shown = [...waiting, ...reading.filter((r) => !view.waiting.some((i) => i.id === r.id))].sort(byNeed);
   const snoozed = (view.snoozed ?? []).filter((i) => !gone.includes(i.id));
   const asked = view.me.role === "owner" ? (focus ?? openDraft) : null;
   const askedItem = asked ? view.waiting.find((i) => i.draft === asked) : undefined;
@@ -703,6 +713,10 @@ export default function InboxSection() {
   /** one at a time, each question an Autopilot run keeps is a card of its own (rule 301) */
   const singles = askByAsk(waiting, Date.now(), SOON_MS).filter((i) => !gone.includes(i.id));
   const rows = shown.filter((i) => (!kind || waitGroup(i) === kind) && (!asked || i.draft !== asked) && !(first && (i.id === open?.id || (open?.session && i.sessionKey === open.session && i.id.startsWith("needs:")))));
+  // rule 380: where the part begins that nothing stands still for; said only while both parts are there
+  const drawn = withGroups(rows);
+  const calm = kind ? -1 : drawn.findIndex((d) => !("items" in d ? d.items.some((i) => i.holds) : d.one.holds));
+  const held = holdSay(waiting.filter((i) => i.holds).length, waiting.length);
   const start = () => {
     setOpen(null);
     setFocus(null);
@@ -732,7 +746,7 @@ export default function InboxSection() {
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <h2 className="text-[17px] font-semibold tracking-tight text-ink">{waiting.length ? `${waiting.length} waiting on you` : view.checking ? "Looking at what waits on you…" : "Nothing waits on you"}</h2>
-            <p className="text-[11px] text-ink-faint">{view.checking ? `from ${ago(view.at)} ago, looking again…` : `${singles.length > waiting.length ? `${singles.length} to answer in all · ` : ""}${view.running} running${piloted.length ? ` · ${piloted.length} on Autopilot` : ""}${snoozed.length ? ` · ${snoozed.length} snoozed` : ""}`}</p>
+            <p className="text-[11px] text-ink-faint">{view.checking ? `from ${ago(view.at)} ago, looking again…` : `${held ? `${held} · ` : ""}${singles.length > waiting.length ? `${singles.length} to answer in all · ` : ""}${view.running} running${piloted.length ? ` · ${piloted.length} on Autopilot` : ""}${snoozed.length ? ` · ${snoozed.length} snoozed` : ""}`}</p>
           </div>
           {canAct && !first && !asked && singles.length > 1 && (
             <button type="button" onClick={start} className="min-h-[44px] shrink-0 cursor-pointer rounded-xl border px-4 text-[14px] font-medium" style={{ borderColor: ACCENTS.violet.border, background: ACCENTS.violet.soft, color: ACCENTS.violet.base }}>
@@ -782,10 +796,12 @@ export default function InboxSection() {
         </div>
       )}
       <Steady ids={rows.map((i) => i.id).join(" ")}>
-      {withGroups(rows).map((d) => {
-        if ("items" in d) return <SignInsCard key={d.id} kind={d.kind} items={d.items} canAct={canAct} owner={view.me.role === "owner"} onDone={done} />;
+      {drawn.flatMap((d, n) => {
+        // beside the card, not around it: a card that moves from one part to the other keeps what is being typed in it
+        const head = calm > 0 && (n === 0 || n === calm) ? [<PartHead key={n ? "part-rest" : "part-first"} first={!n} />] : [];
+        if ("items" in d) return [...head, <SignInsCard key={d.id} kind={d.kind} items={d.items} canAct={canAct} owner={view.me.role === "owner"} onDone={done} />];
         const i = d.one;
-        return i.draft && parseRef(i.draft) ? <DraftCard key={i.id} id={i.draft} item={i} canAct={canAct} onOpen={(o) => setReading((l) => [...l.filter((x) => x.id !== i.id), ...(o ? [i] : [])])} onDone={(m) => done(m, i.id)} /> : <Waiting key={i.pilot && i.id.startsWith("pilot-ask:") ? `pilot-ask:${i.pilot.host}:${i.pilot.id}` : i.id} item={i} canAct={canAct} owner={view.me.role === "owner"} onDone={(m) => done(m, i.id)} />;
+        return [...head, i.draft && parseRef(i.draft) ? <DraftCard key={i.id} id={i.draft} item={i} canAct={canAct} onOpen={(o) => setReading((l) => [...l.filter((x) => x.id !== i.id), ...(o ? [i] : [])])} onDone={(m) => done(m, i.id)} /> : <Waiting key={i.pilot && i.id.startsWith("pilot-ask:") ? `pilot-ask:${i.pilot.host}:${i.pilot.id}` : i.id} item={i} canAct={canAct} owner={view.me.role === "owner"} onDone={(m) => done(m, i.id)} />];
       })}
       {waiting.length === 0 && !view.checking && <Nothing of={{ icon: "check", hue: "violet" }} seed="clear" className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[13px] text-ink-dim">You&apos;re clear. Approvals, questions and permission requests from every machine show here as they come.</Nothing>}
 
