@@ -36,6 +36,7 @@ import {
   recipientsOf,
   groupPending,
   lookFor,
+  beginning,
   mailTroubles,
   parseVerdicts,
   planFor,
@@ -350,6 +351,8 @@ interface State {
   seen: string[];
   /** rule 330: per mailbox, the emails that were sorted while their sender couldn't be read */
   mends?: Record<string, Mend>;
+  /** rule 376: per Microsoft mailbox, how often the one second look was tried (AGAIN.tries = that was it) */
+  again?: Record<string, number>;
   /** rule 151: Message-IDs the owner put back: never moved again */
   keep?: string[];
   lastReport?: number;
@@ -555,6 +558,10 @@ interface Msg {
   snippet: string;
   /** rule 375: an email about money, read whole: what the sorter gets of it in place of the snippet */
   money?: string;
+  /** Microsoft: the whole message, when it came with the list (rule 376) */
+  whole?: string;
+  /** Microsoft: nobody opened it yet */
+  unread?: boolean;
   /** the message itself, read only when one of the owner's rules looks for words in it */
   text?: string;
   unsub: ReturnType<typeof parseUnsub>;
@@ -583,19 +590,26 @@ export async function graphToken(a: MailAccount): Promise<string> {
 /**
  * A mailbox's inbox mail since a time, in the order it came. Of more than `max`: the newest, or with `oldest` the
  * oldest, so that nothing in between is passed over; `more` says there are others. `skip` leaves out what was read
- * before (it doesn't count for `max`); `text` = with the messages themselves.
+ * before (it doesn't count for `max`); `text` = with the messages themselves; `sort` = to be sorted: more than Outlook's
+ * preview of 255 characters is needed then (rule 376).
  */
-async function readNew(a: MailAccount, o: { since: number; max: number; text?: boolean; oldest?: boolean; skip?: (ref: string) => boolean }): Promise<{ msgs: Msg[]; more: boolean; close: () => Promise<void>; imap?: Imap }> {
+async function readNew(a: MailAccount, o: { since: number; max: number; text?: boolean; sort?: boolean; oldest?: boolean; skip?: (ref: string) => boolean }): Promise<{ msgs: Msg[]; more: boolean; close: () => Promise<void>; imap?: Imap }> {
   const { since, max, text = false } = o;
   const skip = (id: string | number) => !!o.skip?.(`${a.id}:${id}`);
   if (a.provider === "microsoft") {
     const token = await graphToken(a);
-    const { list, more } = await inboxSince(token, since, { max, text, oldest: o.oldest, skip });
+    const ask = (whole: boolean) => inboxSince(token, since, { max, text: whole, oldest: o.oldest, skip });
+    // Microsoft can't hand out that much at once: sorted on the preview, as good as nothing would be read otherwise
+    const { list, more } = await ask(text || !!o.sort).catch((e: { graphStatus?: number }) => {
+      if (text || !o.sort || (e.graphStatus ?? 504) < 500) throw e;
+      return ask(false);
+    });
     const msgs = list.map((m): Msg => {
       const h = (n: string) => m.internetMessageHeaders?.find((x) => x.name.toLowerCase() === n)?.value;
       // Outlook shows an alias as the mailbox's main address: the headers still have the one the sender wrote to
       const rcpt = [...[...(m.toRecipients ?? []), ...(m.ccRecipients ?? [])].map((r) => `${r.emailAddress?.name ?? ""} <${r.emailAddress?.address ?? ""}>`), ...RCPT_HEADERS.map((n) => decodeWords(h(n) ?? ""))].filter(Boolean).join(", ");
-      return { ref: `${a.id}:${m.id}`, id: m.id, rcpt, ...(text ? { text: (m.body?.content ?? "").slice(0, 40_000) } : {}), from: `${m.from?.emailAddress?.name ?? ""} <${m.from?.emailAddress?.address ?? ""}>`, to: (m.toRecipients ?? []).map((r) => r.emailAddress?.address).join(", "), subject: m.subject ?? "", date: Date.parse(m.receivedDateTime) || Date.now(), snippet: m.bodyPreview ?? "", unsub: parseUnsub(h("list-unsubscribe"), h("list-unsubscribe-post")), messageId: m.internetMessageId, graphType: m["@odata.type"] };
+      const whole = (m.body?.content ?? "").slice(0, 40_000);
+      return { ref: `${a.id}:${m.id}`, id: m.id, rcpt, ...(text ? { text: whole } : {}), ...(whole.trim() ? { whole } : {}), unread: m.isRead === false, from: `${m.from?.emailAddress?.name ?? ""} <${m.from?.emailAddress?.address ?? ""}>`, to: (m.toRecipients ?? []).map((r) => r.emailAddress?.address).join(", "), subject: m.subject ?? "", date: Date.parse(m.receivedDateTime) || Date.now(), snippet: beginning(whole.trim() ? whole : m.bodyPreview ?? ""), unsub: parseUnsub(h("list-unsubscribe"), h("list-unsubscribe-post")), messageId: m.internetMessageId, graphType: m["@odata.type"] };
     });
     return { msgs: o.oldest ? msgs : msgs.reverse(), more, close: async () => {} };
   }
@@ -727,6 +741,7 @@ async function sendFrom(a: MailAccount, m: OutMail): Promise<void> {
 
 /** Rule 191: a message's whole text (an alert's facts are below the preview). */
 async function fullTextOf(a: MailAccount, imap: Imap | undefined, m: Msg): Promise<string> {
+  if (m.whole) return m.whole;
   if (a.provider === "microsoft") return messageText(await graphToken(a), m.id);
   if (!imap) return m.snippet;
   const { mimeText } = await import("./incidentRules");
@@ -802,11 +817,11 @@ export async function amountsRead(ids: string[]): Promise<void> {
   for (const p of st.payments ?? []) if (ids.includes(p.id) && !hasDigit(p.amount)) Object.assign(p, { amount: undefined, noAmount: true });
   await saveState(st);
 }
-/** Rule 375: new mail that looks like money is read whole. Of Outlook's there is a preview of 255 characters only, and the amount stands below it. */
+/** Rule 375: new mail that looks like money is read whole, unless its first lines name the amount: that often stands far below them. */
 async function readMoney(a: MailAccount, imap: Imap | undefined, list: Msg[]): Promise<void> {
   for (const m of list) {
-    if (!looksLikeMoney(m.subject, m.from) || (imap && hasAmount(m.snippet))) continue;
-    const text = await fullTextOf(a, imap, m).catch(() => ""); // then the preview has to do
+    if (!looksLikeMoney(m.subject, m.from)) continue;
+    const text = imap && hasAmount(m.snippet) ? m.snippet : await fullTextOf(a, imap, m).catch(() => ""); // then the first lines have to do
     if (text.trim()) m.money = moneyText(text);
   }
 }
@@ -932,6 +947,7 @@ async function readMailbox(p: Pass, a: MailAccount): Promise<void> {
     await refreshWroteTo(a, st);
     await mendNames(p, a).catch((e) => console.error("[mail] the emails without a sender wait for the next pass:", (e as Error).message));
     await dropGone(p, a).catch(() => {}); // tidying the lists must not keep the mail from being read
+    await lookAgain(p, a).catch((e) => console.error("[mail] the second look waits for the next pass:", (e as Error).message));
   }
   if (o.backlogDays) {
     const r = await readPart(p, a, Date.now() - o.backlogDays * 86_400_000);
@@ -959,6 +975,7 @@ async function readPart(p: Pass, a: MailAccount, since: number): Promise<{ until
     since: isNew ? since - OVERLAP : since,
     max: o.ledgerOnly ? 2000 : isNew ? PART : 400,
     text: !o.ledgerOnly && needsText(s.rules),
+    sort: !o.ledgerOnly,
     oldest: isNew,
     ...(o.ledgerOnly ? {} : { skip: (ref: string) => seen.has(ref) }),
   });
@@ -1081,6 +1098,50 @@ async function handle(p: Pass, a: MailAccount, imap: Imap | undefined, m: Msg, v
       if (isGone(e)) break; // the owner was quicker
       st.activity.unshift(row({ account: a.id, ref: m.ref, from: m.from, subject: m.subject, kind: "failed", detail: `${act.kind}: ${(e as Error).message}`.slice(0, 300), how: "auto" }));
     }
+  }
+}
+
+/** Rule 376: the second look: how many days back, the most emails, and how often it is tried. */
+const AGAIN = { days: 7, most: 150, tries: 3 };
+/**
+ * Rule 376: until 2 January 2027 mail in Outlook was sorted on its first 255 characters, so what stood below them was missed. Once per mailbox,
+ * what came in the week before and still lies unread in the inbox is read again, whole: what somebody asks, what is due, what failed. It is
+ * listed like new mail, and nothing is moved. Left out: newsletters, what one of the owner's rules takes, and what is on a list already.
+ */
+async function lookAgain(p: Pass, a: MailAccount): Promise<void> {
+  const { st, s, seen } = p;
+  if (a.provider !== "microsoft") return;
+  const again = (st.again ??= {});
+  const tries = again[a.id] ?? 0;
+  if (tries >= AGAIN.tries) return;
+  if (!a.seenUntil) return void (again[a.id] = AGAIN.tries); // connected just now: all of it is read whole the first time
+  try {
+    const conn = await readNew(a, { since: Date.now() - AGAIN.days * 86_400_000, max: AGAIN.most, text: needsText(s.rules), sort: true, skip: (ref) => !seen.has(ref) });
+    const key = (x: { messageId?: string; from: string; subject: string }) => x.messageId || `${addressOf(x.from)} ${x.subject}`;
+    const listed = new Set([...(st.important ?? []), ...(st.looks ?? []), ...st.pending, ...st.followups, ...(st.invites ?? [])].filter((x) => x.account === a.id).map(key));
+    const list = conn.msgs.filter((m) => m.unread && !m.unsub && !listed.has(key(m)) && !(m.messageId && st.keep?.includes(m.messageId)) && !firstRule(s.rules, ruleMail(a, m)));
+    for (let i = 0; i < list.length; i += 20) {
+      const batch = list.slice(i, i + 20);
+      const r = await sortAll(batch, p.ask);
+      if (r.silent) throw new Error("no readable answer");
+      for (const v of r.verdicts) {
+        const m = batch.find((x) => x.ref === v.ref)!;
+        const known = knownSender(m.from, { wroteTo: st.wroteTo?.[a.id]?.addrs ?? null, own: [a.address], protectedSenders: s.protectedSenders });
+        noteFollowUp(st, a, m, { ...v, paid: undefined }, !known);
+        const vip = isVip(m.from, s.vips);
+        const alert = alertFor(v, { vip, known, protectedSender: isProtected(m.from, s.protectedSenders), tellFailed: isVip(m.from, s.tellFailed) });
+        const look = lookFor(v, { alert: alert.alert, at: m.date });
+        if (alert.alert) {
+          (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: alert.why.slice(0, 200), ...(v.summary && v.summary !== alert.why ? { says: v.summary.slice(0, 160) } : {}), ...(vip ? { vip: true } : {}), status: "open", messageId: m.messageId });
+          p.out.important++;
+        } else if (look?.list) noteLook(p, a, m, look.kind, look.why);
+      }
+      await saveState(st);
+    }
+    again[a.id] = AGAIN.tries;
+  } catch (e) {
+    if (!(e as Error).message.startsWith("Claude couldn't sort")) again[a.id] = tries + 1; // its limit is no try
+    throw e;
   }
 }
 

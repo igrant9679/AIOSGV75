@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 376, day: "2027-01-02", title: "Outlook mail is read past its first lines", say: "Until now only the first 255 characters were looked at, so a question, a deadline or a failure further down was missed. Unread mail of the last week gets a second look. Meetings with a call link have a Join the call button.", href: "/mail" },
   { rule: 375, day: "2027-01-02", title: "Your spending adds up", say: "Most receipts in Outlook mailboxes were noted without their amount, so the totals were too low: they are read whole now, older ones too. Refunds, statement credits and payments of a card's own bill no longer count as spending, and orders do.", href: "/spend" },
   { rule: 352, day: "2027-01-02", title: "Settings on two screens, with a search on top", say: "Type a word at the top and go to any setting of the app. Each part of Settings is one line that says how it stands, in amber when something needs you there, such as a sign-in that ran out; press it to open it.", href: "/settings" },
   { rule: 362, day: "2027-01-01", title: "Codex, Gemini and ZCode can know what was done", say: "Switch it on under Fleet → Session notes, and a new session in Codex, Gemini CLI or ZCode starts with what earlier sessions did in its project, as Claude Code's do. Codex asks you once on each machine to approve it.", href: "/fleet#session-notes" },

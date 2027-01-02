@@ -1,5 +1,5 @@
 import { counted } from "./countWords";
-import { readable } from "./mailRules";
+import { theirWords } from "./mailRules";
 
 /**
  * Rule 145, the pure half of "Look back 12 months" (lib/lookBack.ts): which emails look like money by their sender and subject, and what is
@@ -32,7 +32,7 @@ export const hasAmount = (text: string): boolean => new RegExp(AMOUNT).test(text
  * is 255 characters, and a long order names its items first: most receipts were noted without their amount.
  */
 export function moneyText(text: string, most = 900): string {
-  const all = readable(text);
+  const all = theirWords(text);
   if (all.length <= most) return all;
   const begin = 450;
   const places = (words: string) => [...all.matchAll(new RegExp(`\\b(?:${words})\\b[^$£€¥₹₦₩\\d]{0,40}(?:${AMOUNT})`, "gi"))].map((m) => ({ from: Math.max(begin, m.index - 30), to: m.index + m[0].length + 30 }));

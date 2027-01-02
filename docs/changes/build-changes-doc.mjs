@@ -36,8 +36,8 @@ const META = {
   title: "Mission Control: what changed this week",
   period: "24 November to 30 December 2026",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "1 January 2027",
-  version: "6.78",
+  updated: "2 January 2027",
+  version: "6.79",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Outlook mail is read past its first lines (2 Jan)",
+    intro: "Mail in Outlook and Office 365 mailboxes was sorted on its first 255 characters, a good part of which is often a company's warning about outside email (rule 376). Built and tested on 2 January, not released yet.",
+    items: [
+      { name: "What stands further down is found", date: "2 Jan", what: "Each new email now comes with its whole text, and the sorter reads as much of it as in Gmail. In a trial with made-up emails the old way missed a decision to make, a contract to sign and a failed backup; the new way found all three, and left the two harmless ones alone." },
+      { name: "A second look at the last week", date: "2 Jan", what: "Once per mailbox, unread emails of the last seven days are read again and listed if somebody asks something, something is due or something failed. Nothing is moved, and emails over a day old don't ring." },
+      { name: "Join the call", date: "2 Jan", what: "The link to a Zoom, Teams, Google Meet, Webex, Whereby or GoTo call is now found anywhere in a calendar entry, also where Microsoft has wrapped it, and the meeting and its brief have a button that opens it. Only links to those services are accepted." },
+    ],
+  },
   {
     title: "Your spending adds up (1 Jan)",
     intro: "The spend page's totals were wrong in both directions: most receipts from Outlook mailboxes had no amount, and money that came back counted as spent (rule 375). Built and tested on 1 January, not released yet.",
@@ -2369,6 +2378,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "2 Jan 2027", change: "6.79: Outlook mail is read past its first lines, and meetings have a Join the call button (rule 376)." },
   { date: "1 Jan 2027", change: "6.78: receipts are read to their total, and money back and card payments are no spending (rule 375)." },
   { date: "1 Jan 2027", change: "6.65: a new Codex, Gemini CLI or ZCode session can be told what earlier sessions did in its project, behind a switch (rule 362)." },
   { date: "1 Jan 2027", change: "6.64: sessions run directly in Codex, Gemini CLI and ZCode are followed like Claude Code's, and noted in the shared memory (rule 361)." },

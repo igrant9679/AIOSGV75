@@ -6237,6 +6237,22 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - A payment whose email gives no amount is counted beside the total (`unsaid`), on the page and in the message on the 1st.
     - A price "went up" only when it is higher than each of the three before it: two plans with one company are no price that rises every time.
 
+376. **What an email or a calendar entry says stands below its first lines: read it there.** (2027-01-02. Mail in Outlook was sorted on Microsoft's preview of 255
+    characters, in Gmail on 900. A mail filter's "CAUTION: This email originated from outside…" takes the first 170 of them. With made-up emails the real sorter
+    missed a decision to make, a lease to sign and a failed backup, and wrote "the rest is cut off"; read whole it found all three.)
+    lib/mailRules.ts, lib/meetingRules.ts (pure), lib/mailAgent.ts, lib/mailGraph.ts, lib/meetings.ts, components/hub/MeetingsSection.tsx; scripts/test-mail.mjs,
+    test-meetings.mjs, test-gmail-order.mjs.
+    - Outlook's new mail comes with its bodies (`readNew` with `sort`), so nothing is asked for one by one: `Msg.whole`. Can Microsoft not hand out that much (a
+      5xx or no answer), the preview has to do; where a rule looks for words it may not, and the mailbox is read at the next pass.
+    - `beginning` is what is kept of an email, `theirWords` what the sorter gets: without what a mail filter or a newsletter puts above it. Only at the top, and
+      only what such notes say; "Warning: the barn door is broken" is the sender's. A person's email is given to 1,600 characters, one with an unsubscribe
+      header to 900 (`SORTED_ON`).
+    - `realLinks`: Microsoft's Safe Links and Proofpoint put their own address around every link. Whoever looks at a link's site unwraps it first.
+    - `lookAgain`: once per Microsoft mailbox, what came in the week before and lies unread is read again, whole, and listed like new mail. Nothing is moved, and
+      what is over a day old rings nobody. Claude's limit is no try; three failures end it.
+    - A call's link in a calendar entry is looked for in the whole entry. `meetingLink` takes an address only when its SITE is one where calls are held
+      (strangers write invitations, and "evil.example/zoom.us/j/1" used to pass), for **Join the call** opens it: on the meeting's row, and on its brief.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

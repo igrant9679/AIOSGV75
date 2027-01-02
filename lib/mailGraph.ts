@@ -119,7 +119,7 @@ export interface GraphMessage {
 /**
  * Inbox messages received since a time, with their headers: the newest first, or the oldest first so a long gap is
  * caught up in order. `skip` leaves out the ones already read (they don't count for `max`); `more` = there are others.
- * `text` = the whole message too, as plain text.
+ * `text` = the whole message too, as plain text (Outlook's own preview is 255 characters: rule 376).
  */
 export async function inboxSince(token: string, since: number, o: { max: number; text?: boolean; oldest?: boolean; skip?: (id: string) => boolean }): Promise<{ list: GraphMessage[]; more: boolean }> {
   const { max, text } = o;
@@ -372,6 +372,8 @@ export interface GraphEvent {
   isCancelled?: boolean;
   location?: { displayName?: string };
   bodyPreview?: string;
+  /** the whole entry as plain text: a call's link stands below the preview (rule 376) */
+  body?: { content?: string };
   organizer?: { emailAddress?: { name?: string; address?: string } };
   attendees?: { emailAddress?: { name?: string; address?: string }; status?: { response?: string } }[];
   /** what the owner answered to the invitation */
@@ -380,11 +382,11 @@ export interface GraphEvent {
 }
 /** The calendar's events between two times (recurring ones expanded by Microsoft), times in UTC. */
 export async function calendarView(token: string, from: number, to: number): Promise<GraphEvent[]> {
-  const sel = "id,subject,start,end,isAllDay,isCancelled,location,bodyPreview,organizer,attendees,onlineMeeting,responseStatus";
+  const sel = "id,subject,start,end,isAllDay,isCancelled,location,bodyPreview,body,organizer,attendees,onlineMeeting,responseStatus";
   let url: string | undefined = `/me/calendarView?startDateTime=${new Date(from).toISOString()}&endDateTime=${new Date(to).toISOString()}&$select=${sel}&$top=100`;
   const out: GraphEvent[] = [];
   while (url && out.length < 300) {
-    const j: { value?: GraphEvent[]; "@odata.nextLink"?: string } = await g(token, url, { headers: { Prefer: 'outlook.timezone="UTC"' } });
+    const j: { value?: GraphEvent[]; "@odata.nextLink"?: string } = await g(token, url, { headers: { Prefer: 'outlook.timezone="UTC", outlook.body-content-type="text"' } });
     out.push(...(j.value ?? []));
     url = j["@odata.nextLink"];
   }
