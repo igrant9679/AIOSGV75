@@ -171,7 +171,7 @@ const SECTIONS = [
   },
   {
     title: "The Workbench opens where work goes on (1 Jan)",
-    intro: "The page offered 70 folders, most of them no projects, and opened on its own machine's newest one even while sessions were at work on another (rule 347). Built and tested on 1 January, not released yet.",
+    intro: "The page offered 70 folders, most of them no projects, and opened on its own machine's newest one even while sessions were at work on another (rule 347). Built, tested and put live by Autopilot on 1 January (c177b4f).",
     items: [
       { name: "The right project at once", date: "1 Jan", what: "It opens on the project you used last in that browser, or else the one a session is working in, on any of your machines. The five worked in lately stand under the name as buttons. Folders that are no projects (scratch folders, a program's own folders) come last in the list." },
       { name: "Three parts that say how they stand", date: "1 Jan", what: "Session, Changes and Save & share each carry a few words: at work now, 3 files, 2 to push, a check fails. On a phone you see one part at a time; at a desk the session stands beside the other two, with far more room for the code; on a wide screen you see all three." },
