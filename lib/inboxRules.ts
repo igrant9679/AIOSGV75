@@ -167,7 +167,7 @@ const tidy = (t: string) => (/^You are reviewing changes another coding session 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** What happened while you were away (the last 16 hours unless told since when), and what waits. No model: counts and titles. */
-export function briefFrom(board: { items: InboxItem[]; machines?: { label: string; online: boolean }[]; yours?: number }, now: number, sinceIn?: number, got?: (since: number) => NonNullable<Brief["did"]>): Brief {
+export function briefFrom(board: { items: InboxItem[]; machines?: { label: string; online: boolean }[]; yours?: number; /** rule 382: what waits in the owner's other networks */ elsewhere?: { name: string; waiting: number; holds: number }[] }, now: number, sinceIn?: number, got?: (since: number) => NonNullable<Brief["did"]>): Brief {
   const since = sinceIn && sinceIn > now - 7 * 24 * 3600e3 && sinceIn < now ? sinceIn : now - BRIEF_HOURS * 3600e3;
   const did = got?.(since) ?? [];
   // a session that said what it got done stands there, not under Finished as well
@@ -187,7 +187,8 @@ export function briefFrom(board: { items: InboxItem[]; machines?: { label: strin
   const ms = board.machines ?? [];
   const down = ms.filter((m) => !m.online).map((m) => m.label);
   // holdSay in lib/snoozeRules.ts, written out: this file imports nothing
-  const parts = [waiting ? `${plural(waiting, "thing is", "things are")} waiting on you${held && held < waiting ? `, ${held} ${held === 1 ? "holds" : "hold"} something up` : ""}` : "Nothing is waiting on you"];
+  const parts = [waiting ? `${plural(waiting, "thing is", "things are")} waiting on you${held && held < waiting ? `, ${held} ${held === 1 ? "holds" : "hold"} something up` : ""}` : `Nothing is waiting on you${board.elsewhere?.length ? " here" : ""}`];
+  for (const n of board.elsewhere?.slice(0, 3) ?? []) parts.push(`${n.waiting} ${n.waiting === 1 ? "waits" : "wait"} in ${n.name}${n.holds ? `, ${n.holds} ${n.holds === 1 ? "holds" : "hold"} something up` : ""}`);
   const steps = did.reduce((n, d) => n + d.n, 0);
   if (steps) parts.push(`${plural(steps + finished.length, "thing", "things")} got done`);
   else if (finished.length) parts.push(`${finished.length} finished`);

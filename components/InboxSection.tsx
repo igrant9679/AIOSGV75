@@ -23,6 +23,8 @@ import Glyph from "./ui/Glyph";
 import Nothing from "./ui/Nothing";
 import { ago } from "./hub/common";
 import { NotifySent } from "./hub/NotifySent";
+import OtherNetworks from "./hub/OtherNetworks";
+import type { NetWaits } from "@/lib/netWaitsRules";
 import { qrPath } from "@/lib/qr";
 import { Btn, Card, FoldCard, FullWords, post } from "./InboxParts";
 import { DraftCard } from "./hub/DraftCard";
@@ -59,6 +61,8 @@ interface View {
   offers?: BoardItem[];
   finished: BoardItem[];
   running: number;
+  /** what waits in the other networks the owner manages, in numbers (rule 382) */
+  elsewhere?: NetWaits[];
   /** sessions on Autopilot, on every machine (rule 276); an older machine has none */
   pilots?: PilotView[];
   brief: Brief;
@@ -745,7 +749,7 @@ export default function InboxSection() {
       ) : (
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
-            <h2 className="text-[17px] font-semibold tracking-tight text-ink">{waiting.length ? `${waiting.length} waiting on you` : view.checking ? "Looking at what waits on you…" : "Nothing waits on you"}</h2>
+            <h2 className="text-[17px] font-semibold tracking-tight text-ink">{waiting.length ? `${waiting.length} waiting on you` : view.checking ? "Looking at what waits on you…" : view.elsewhere?.length ? "Nothing waits on you here" : "Nothing waits on you"}</h2>
             <p className="text-[11px] text-ink-faint">{view.checking ? `from ${ago(view.at)} ago, looking again…` : `${held ? `${held} · ` : ""}${singles.length > waiting.length ? `${singles.length} to answer in all · ` : ""}${view.running} running${piloted.length ? ` · ${piloted.length} on Autopilot` : ""}${snoozed.length ? ` · ${snoozed.length} snoozed` : ""}`}</p>
           </div>
           {canAct && !first && !asked && singles.length > 1 && (
@@ -795,6 +799,8 @@ export default function InboxSection() {
           ))}
         </div>
       )}
+      {/* above the cards, whatever waits there: under twenty of them nobody would see it (rule 382) */}
+      {!kind && <OtherNetworks nets={view.elsewhere} />}
       <Steady ids={rows.map((i) => i.id).join(" ")}>
       {drawn.flatMap((d, n) => {
         // beside the card, not around it: a card that moves from one part to the other keeps what is being typed in it
@@ -803,7 +809,7 @@ export default function InboxSection() {
         const i = d.one;
         return [...head, i.draft && parseRef(i.draft) ? <DraftCard key={i.id} id={i.draft} item={i} canAct={canAct} onOpen={(o) => setReading((l) => [...l.filter((x) => x.id !== i.id), ...(o ? [i] : [])])} onDone={(m) => done(m, i.id)} /> : <Waiting key={i.pilot && i.id.startsWith("pilot-ask:") ? `pilot-ask:${i.pilot.host}:${i.pilot.id}` : i.id} item={i} canAct={canAct} owner={view.me.role === "owner"} onDone={(m) => done(m, i.id)} />];
       })}
-      {waiting.length === 0 && !view.checking && <Nothing of={{ icon: "check", hue: "violet" }} seed="clear" className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[13px] text-ink-dim">You&apos;re clear. Approvals, questions and permission requests from every machine show here as they come.</Nothing>}
+      {waiting.length === 0 && !view.checking && <Nothing of={{ icon: "check", hue: "violet" }} seed="clear" className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-[13px] text-ink-dim">{view.elsewhere?.length ? "You're clear in this network." : "You're clear."} Approvals, questions and permission requests from every machine show here as they come.</Nothing>}
 
       {!kind && view.me.role === "owner" && <PilotsOn pilots={piloted} onDone={done} />}
 

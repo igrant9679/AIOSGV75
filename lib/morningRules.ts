@@ -366,6 +366,8 @@ export interface MorningMessage extends MorningNow {
   yours: number;
   /** what was held through the quiet hours */
   held: string[];
+  /** rule 382: the owner's other networks, a line each ("Barn: 4 waiting, 1 holds something up") */
+  elsewhere?: string[];
 }
 
 const more = (n: number) => (n > 0 ? [`- and ${n} more`] : []);
@@ -376,7 +378,8 @@ export function morningMessage(o: MorningMessage): string {
   const out: string[] = [`☀️ ${day}`];
   if (o.paused) out.push("The fleet is PAUSED.");
   if (o.written?.trim()) out.push("", plainWords(o.written));
-  out.push("", o.waiting.length ? `Waiting on you (${o.waiting.length}):` : "Nothing is waiting on you.", ...o.waiting.slice(0, 6).map((i) => `- ${waitingLine(i, 160)}`), ...more(o.waiting.length - 6));
+  out.push("", o.waiting.length ? `Waiting on you (${o.waiting.length}):` : `Nothing is waiting on you${o.elsewhere?.length ? " here" : ""}.`, ...o.waiting.slice(0, 6).map((i) => `- ${waitingLine(i, 160)}`), ...more(o.waiting.length - 6));
+  if (o.elsewhere?.length) out.push("", "In your other networks:", ...o.elsewhere.slice(0, 6).map((x) => `- ${x}`), ...more(o.elsewhere.length - 6));
   // the brief covers this; without one, the sessions themselves say how far they are
   if (!o.written?.trim() && o.worked.length) out.push("", `Worked on since ${o.now - o.since > 30 * 3_600_000 ? new Date(o.since).toLocaleDateString("en-US", { weekday: "long" }) : "yesterday"}:`, ...o.worked.slice(0, 6).map((w) => `- ${w.title} (${w.machine})${w.said ? `: ${clip(plainWords(w.said), 160)}` : ""}`), ...more(o.worked.length - 6));
   if (o.agents.length) out.push("", "Today:", ...o.agents);
