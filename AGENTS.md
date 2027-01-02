@@ -6237,7 +6237,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Live sessions: who waits first, then who may be stuck, then who works; an idle one is two lines. What is under way and has no row there stands below
       (`alsoUnderWay`): a mission, and a session whose steps can't be read (Hermes, ACP) or whose machine sent no list; "Running now" counts them.
     - Run somewhere: the chosen machine with its reasons, the others behind "Choose another machine"; a task sent more than a day ago is a line that
-      opens (`runsSent`), one that still runs stays whole.
+      opens (`runsSent`), one that still runs stays whole. A long text that was sent shows its first eight lines and "Show all of it", here and in the sessions
+      (`LongWords` in SessionPanel): the first live look found one that made the page four phone screens longer.
     - "Done, last day" is the Hub's own figure (rule 345) and "Fullest plan" goes by login (`usePlans`), not by what this machine's tools say.
     - "New sessions by machine" names the machines that had some, in the machines' own colours (`machineSeries`; classes `.fleet-work` and
       `.machine-colours` carry --m1..--m8), up to eight; a chart measures its width when it is drawn (`useWidth`), so it works in a part that opens later.
