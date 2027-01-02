@@ -81,7 +81,7 @@ const SECTIONS = [
   },
   {
     title: "Outlook mail is read past its first lines (2 Jan)",
-    intro: "Mail in Outlook and Office 365 mailboxes was sorted on its first 255 characters, a good part of which is often a company's warning about outside email (rule 376). Built and tested on 2 January, not released yet.",
+    intro: "Mail in Outlook and Office 365 mailboxes was sorted on its first 255 characters, a good part of which is often a company's warning about outside email (rule 376). Built, tested and put live by Autopilot on 2 January (3a9f477).",
     items: [
       { name: "What stands further down is found", date: "2 Jan", what: "Each new email now comes with its whole text, and the sorter reads as much of it as in Gmail. In a trial with made-up emails the old way missed a decision to make, a contract to sign and a failed backup; the new way found all three, and left the two harmless ones alone." },
       { name: "A second look at the last week", date: "2 Jan", what: "Once per mailbox, unread emails of the last seven days are read again and listed if somebody asks something, something is due or something failed. Nothing is moved, nothing rings, and what became an incident or belongs to the calendar is left out. Can Microsoft or Claude not answer, it goes on an hour later with what is left." },
