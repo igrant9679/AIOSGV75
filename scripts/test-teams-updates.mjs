@@ -375,6 +375,10 @@ t("rule 193: recipients are cleaned; a draft's ticks come only from the stream's
   assert.deepEqual(R.pickRecipients(e), ["pat@example.com", "sam@example.com"], "ticked by default");
   assert.deepEqual(R.pickRecipients(e, ["LEE@example.org", "intruder@example.net"]), ["lee@example.org"], "an address can't be added from a draft");
   assert.deepEqual(R.pickRecipients(undefined), []);
+  // rule 391: somebody taken off the list gets nothing from a draft written before; none at all when the stream is gone
+  assert.deepEqual(R.stillListed(e, ["pat@example.com", "gone@example.com"]), ["pat@example.com"]);
+  assert.deepEqual(R.stillListed(e, undefined), []);
+  assert.deepEqual(R.stillListed(undefined, ["pat@example.com"]), []);
   assert.ok(R.sameRecipients(["a@example.com", "b@example.com"], ["B@example.com", "a@example.com"]));
   assert.ok(!R.sameRecipients(["a@example.com"], []));
   assert.ok(R.sameRecipients(undefined, undefined));

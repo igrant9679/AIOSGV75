@@ -19,6 +19,7 @@ import {
   emailParts,
   pickRecipients,
   sameRecipients,
+  stillListed,
   cleanQuiet,
   cleanWatch,
   lastReplies,
@@ -481,17 +482,20 @@ async function postSite(run: TuRun, st: TuStream): Promise<void> {
 /**
  * Rule 193: after the post, email it from the owner's mailbox to the people ticked on the draft (the Yes covered them:
  * `approve` checks the ticks it was shown). One email per person, so nobody sees the others' addresses; a person
- * already sent to is never sent again (Send the emails again tries only the failures).
+ * already sent to is never sent again (Send the emails again tries only the failures), and nobody who was taken off the
+ * stream's list since (rule 391). Says how many went and how many are off the list.
  */
-async function emailRun(id: string): Promise<void> {
+async function emailRun(id: string): Promise<{ sent: number; off: number }> {
   const s = readSync();
   const run = s.runs.find((r) => r.id === id);
   const st = run && s.streams.find((x) => x.id === run.stream);
   // a post's emails go once it has landed; an email-only update's (rule 198) while it is being sent
-  if (!run || !run.text || !(run.state === "posted" || (run.via === "email" && run.state === "posting")) || !run.emailTo?.length) return;
+  if (!run || !run.text || !(run.state === "posted" || (run.via === "email" && run.state === "posting")) || !run.emailTo?.length) return { sent: 0, off: 0 };
   const sent = new Set((run.emailed ?? []).filter((e) => e.ok).map((e) => e.to));
-  const todo = run.emailTo.filter((a) => !sent.has(a));
-  if (!todo.length) return;
+  const left = run.emailTo.filter((a) => !sent.has(a));
+  const todo = stillListed(st?.email, left);
+  const off = left.length - todo.length;
+  if (!left.length) return { sent: 0, off };
   const { sendAsOwner } = await import("./mailAgent");
   const { subject, body } = emailParts(run.text);
   const html = textToHtml(run.text);
@@ -506,11 +510,14 @@ async function emailRun(id: string): Promise<void> {
   }
   await update((x) => {
     const y = x.runs.find((z) => z.id === id);
-    if (y) y.emailed = [...(y.emailed ?? []).filter((e) => !todo.includes(e.to)), ...results];
+    if (y) y.emailed = [...(y.emailed ?? []).filter((e) => !left.includes(e.to)), ...results];
   });
   const bad = results.filter((r) => !r.ok);
   if (bad.length) await notify(`Update email not sent: ${run.streamName}`, `${bad.length} of ${results.length}: ${bad[0].error}`);
+  return { sent: results.length - bad.length, off };
 }
+
+const OFF_LIST = "whoever it was meant for isn't on this stream's email list any more";
 
 /**
  * Rule 198: an email-only update. The Yes covered the text and the ticked people; nothing is posted to Teams or the site.
@@ -518,13 +525,13 @@ async function emailRun(id: string): Promise<void> {
  * not yet sent. It moves the stream's email coverage, never its post coverage: the chat hasn't seen it.
  */
 async function emailOnly(run: TuRun, st: TuStream): Promise<void> {
-  await emailRun(run.id);
+  const { off } = await emailRun(run.id);
   const after = readSync().runs.find((r) => r.id === run.id);
   const ok = (after?.emailed ?? []).filter((e) => e.ok && (after?.emailTo ?? []).includes(e.to));
   const now = Date.now();
   if (!ok.length) {
     const bad = (after?.emailed ?? []).find((e) => !e.ok);
-    await patchRun(run.id, { state: "failed", route: "email", error: `Not emailed: ${bad?.error ?? "no mailbox of yours could send it"}`.slice(0, 400), finishedAt: now });
+    await patchRun(run.id, { state: "failed", route: "email", error: `Not emailed: ${bad?.error ?? (off ? OFF_LIST : "no mailbox of yours could send it")}`.slice(0, 400), finishedAt: now });
     return;
   }
   await update((x) => {
@@ -886,6 +893,8 @@ export async function teamsUpdatesView(now = Date.now(), forPage = false) {
     }),
     runs: s.runs.slice(0, 150).map((r) => ({
       ...r,
+      // who would get it if the Yes came now: nobody who was taken off the stream's list since (rule 391)
+      ...(r.state === "drafted" && r.emailTo ? { emailTo: stillListed(s.streams.find((x) => x.id === r.stream)?.email, r.emailTo) } : {}),
       html: r.text && (r.state === "drafted" || r.state === "approved" || r.state === "posting" || r.state === "posted" || r.state === "failed") ? textToHtml(r.text) : undefined,
       replyCount: rep[r.id]?.count ?? 0,
       replies: rep[r.id]?.list.slice(-30).reverse(),
@@ -1132,14 +1141,15 @@ export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name
         if (!r || !r.text) throw err("No such draft.", 404);
         if (r.state !== "drafted") throw err(`It is ${r.state}: there is no draft waiting for a Yes.`, 409);
         if (typeof b.hash !== "string" || b.hash !== r.hash || r.text !== r0?.text) throw err("The draft changed since this page showed it: look at it again, then press Yes.", 409);
-        if (!sameRecipients(r.emailTo, b.to ?? [])) throw err("Who gets it by email changed since this page showed it: look at the ticks again, then press Yes.", 409);
+        const to = stillListed(s.streams.find((x) => x.id === r.stream)?.email, r.emailTo);
+        if (!sameRecipients(to, b.to ?? [])) throw err("Who gets it by email changed since this page showed it: look at the ticks again, then press Yes.", 409);
         if (problems.length) throw err(`Held: ${problems.join("; ")}. Edit the text first.`, 409);
-        if (r.via === "email" && !r.emailTo?.length) throw err("Tick who gets it by email first: an email-only update goes to nobody else.", 409);
-        Object.assign(r, { state: "approved", approvedBy: actor.name, approvedAt: Date.now(), error: undefined });
+        if (r.via === "email" && !to.length) throw err("Tick who gets it by email first: an email-only update goes to nobody else.", 409);
+        Object.assign(r, { state: "approved", approvedBy: actor.name, approvedAt: Date.now(), error: undefined, emailTo: to.length ? to : undefined });
         // rule 269: another draft with the same changes in it steps back, or they would be posted twice
         const twice = new Set(alsoCovered(r, s.runs));
         for (const x of s.runs) if (twice.has(x.id)) Object.assign(x, { state: "declined", declinedBy: "Daedalus", declinedAt: Date.now(), reason: "Its changes go out with the other draft you said Yes to.", finishedAt: Date.now() });
-        if (r.via === "email") return { said: `Approved: emailing it to ${r.emailTo!.length} ${r.emailTo!.length === 1 ? "person" : "people"} within a minute. Nothing is posted.` };
+        if (r.via === "email") return { said: `Approved: emailing it to ${to.length} ${to.length === 1 ? "person" : "people"} within a minute. Nothing is posted.` };
         return { said: `Approved: posting to ${r.target === "site" ? r.chatName : `"${r.chatName}"`} within a minute.${twice.size ? ` ${twice.size === 1 ? "Another draft" : `${twice.size} other drafts`} with the same changes stepped back.` : ""}` };
       });
     }
@@ -1178,10 +1188,10 @@ export async function teamsUpdatesPost(b: Record<string, unknown>, actor: { name
     case "email-retry": {
       const r = readSync().runs.find((x) => x.id === id);
       if (!r || r.state !== "posted" || !(r.emailed ?? []).some((e) => !e.ok)) throw err("Only a posted update whose email didn't go can be sent again.", 409);
-      await emailRun(id);
+      const { sent, off } = await emailRun(id);
       const after = readSync().runs.find((x) => x.id === id);
       const bad = (after?.emailed ?? []).filter((e) => !e.ok);
-      return { said: bad.length ? `Still not sent to ${bad.length}: ${bad[0].error}` : "Sent." };
+      return { said: bad.length ? `Still not sent to ${bad.length}: ${bad[0].error}` : sent || !off ? "Sent." : `Not sent: ${OFF_LIST}.` };
     }
     case "redraft": {
       // rule 261: a draft that wasn't made: asked for again as it was (the same recap, by email only, or question)

@@ -6855,6 +6855,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       stream): with `lost` nothing is emailed. `senders()` in lib/mailSend.ts answers undefined when it can't read: that isn't "none".
     - A new thing that emails somebody: show `FromPick` under "To", send its `from`, and return `sentFrom`.
       The updates and the Incidents page were missed at first: the test now finds every page that emails.
+    - `stillListed`: somebody taken off a stream's email list gets nothing any more, also not from a draft written before or from Send
+      it again. The page, the Inbox card, the Yes and the sending all count that way.
     - Mailboxes belong to a network (rule 84's data stays apart): a second network needs its own sign-in, with the same Microsoft app ID.
     - Tests: scripts/test-sender.mjs.
 

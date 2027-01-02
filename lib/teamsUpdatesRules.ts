@@ -1303,6 +1303,12 @@ export function pickRecipients(email: TuEmail | undefined, picked?: unknown): st
   return list.filter((p) => want.has(p.address)).map((p) => p.address);
 }
 
+/**
+ * Who a draft's email goes to now: its ticks that still stand on the stream's list. Somebody taken off that list gets no
+ * email any more, also from a draft written before, and the page then doesn't count them either (rule 391).
+ */
+export const stillListed = (email: TuEmail | undefined, to: string[] | undefined): string[] => pickRecipients(email, to ?? []);
+
 /** Two recipient lists are the same ticks (the Yes is to the text AND to who gets it by email). */
 export const sameRecipients = (a: string[] | undefined, b: unknown) => {
   const x = [...(a ?? [])].sort();

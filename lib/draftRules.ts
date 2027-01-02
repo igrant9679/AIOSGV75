@@ -129,7 +129,8 @@ export function updateDraft(
   const site = r.target === "site";
   const email = r.via === "email";
   const question = r.kind === "question";
-  const to = r.emailTo ?? [];
+  // somebody taken off the stream's list since it was written isn't counted, and gets nothing (rule 391)
+  const to = (r.emailTo ?? []).filter((a) => list.some((p) => p.address === a));
   const forums = r.chatName.replace(/^MeYouSocial:\s*/, "");
   const where = email ? "email only (nothing is posted)" : site ? `the MeYouSocial forums (${forums}), as the AI team` : `the Teams chat \u201c${r.chatName}\u201d`;
   return {

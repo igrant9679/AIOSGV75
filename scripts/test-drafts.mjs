@@ -47,6 +47,9 @@ await t("an update by email only: nobody ticked = no Yes, in words", () => {
   assert.equal(R.yesProblem(v([])), "Tick who gets it.");
   assert.match(R.yesProblem(v([], [])), /Nobody is on its email list/);
   assert.equal(R.yesProblem(v(["pat@example.org"])), null);
+  // taken off the stream's list after it was written: not counted, not sent to, and alone = no Yes (rule 391)
+  assert.equal(R.yesProblem(v(["gone@example.org"])), "Tick who gets it.");
+  assert.deepEqual(v(["pat@example.org", "gone@example.org"]).yes.body.to, ["pat@example.org"]);
   assert.equal(v(["pat@example.org"]).yes.label, "Yes, email it");
 });
 await t("a held draft can't be sent, and a question for members covers no changes", () => {
