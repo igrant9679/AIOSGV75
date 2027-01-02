@@ -230,6 +230,9 @@ t("the brief names a client once, however many updates are drafted for them", ()
 t("a payment that goes out by itself is a line in the brief, not a card", () => {
   const spend = [{ key: "due:a", kind: "due", text: "Card payment ($40.00) goes out by itself Monday, January 4.", at: NOW + 3 * 86_400_000, auto: true }];
   assert.equal(R.agentItems({ spend }, NOW).length, 0);
+  const charged = { key: "extra:claude:abc:2026-12-10", kind: "extra-use", text: "Nina's login is past its plan and charged by use now.", at: NOW };
+  assert.equal(R.agentItems({ spend: [charged] }, NOW)[0].kindLabel, "Charged by use"); // rule 378
+  assert.match(JSON.stringify(R.agentDay({ spend: [charged] }, NOW)), /charged by use now/);
   const d = R.agentDay({ spend }, NOW);
   assert.match(d.lines.join(" "), /goes out by itself Monday/);
   assert.ok(!/bill/.test(JSON.stringify(d.short ?? "")), "nothing is due");

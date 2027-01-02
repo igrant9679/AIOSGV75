@@ -45,6 +45,54 @@ export function readRateEvent(e: unknown, at: number): PlanWindow[] {
   return all.length ? all : typeof info.rateLimitType === "string" ? one(info.rateLimitType, info) : [];
 }
 
+/**
+ * Rule 378: what happens when a plan's limit is reached. "off": work stops, and nothing more is charged. "on": it goes on, and is charged by
+ * use (Claude calls it usage credits, before that extra usage). "using": that is so now. "empty": switched on, but the credit is used up or its spending cap reached, so work stops.
+ */
+export interface ExtraUse {
+  says: "off" | "on" | "using" | "empty";
+  at: number;
+  /** "using": when the limit that was passed starts again, ms: from then on the plan pays again */
+  until?: number;
+  /** read in the login's own profile, which knows the switch and nothing else */
+  switch?: true;
+}
+const SAYS = ["off", "on", "using", "empty"];
+/** Why it is refused, as Claude Code 2.1.358 lists it. What isn't here means that nobody switched it on (disabled, a limit of 0). */
+const REFUSED: Record<string, ExtraUse["says"] | null> = { out_of_credits: "empty", org_level_disabled_until: "empty", fetch_error: null, unknown: null };
+const ms = (v: unknown): number | undefined => ((n) => (n === undefined ? n : n < 1e12 ? n * 1000 : n))(num(v));
+/** From the same line as the limits; null when it doesn't say (an older version). */
+export function readExtra(e: unknown, at: number): ExtraUse | null {
+  const o = e as { type?: unknown; rate_limit_info?: { overageStatus?: unknown; overageDisabledReason?: unknown; isUsingOverage?: unknown; resetsAt?: unknown } } | null;
+  const i = o?.type === "rate_limit_event" ? o.rate_limit_info : null;
+  if (!i || typeof i !== "object") return null;
+  const until = ms(i.resetsAt);
+  if (i.isUsingOverage === true) return { says: "using", at, ...(until ? { until } : {}) };
+  if (i.overageStatus === "allowed" || i.overageStatus === "allowed_warning") return { says: "on", at };
+  if (i.overageStatus !== "rejected") return null;
+  const why = String(i.overageDisabledReason ?? "");
+  const says = why in REFUSED ? REFUSED[why] : "off";
+  return says && { says, at };
+}
+/** From another machine or a file: only what this knows. */
+export function cleanExtra(raw: unknown): ExtraUse | undefined {
+  const x = raw as ExtraUse | null | undefined;
+  return x && SAYS.includes(x.says) && num(x.at) !== undefined ? { says: x.says, at: x.at, ...(num(x.until) ? { until: x.until } : {}), ...(x.switch === true ? { switch: true as const } : {}) } : undefined;
+}
+/** The switch as Claude Code keeps it in the login's profile: known before anything ran here. */
+export function switchOf(profile: { hasExtraUsageEnabled?: unknown; profileFetchedAt?: unknown } | null | undefined): ExtraUse | undefined {
+  const at = num(profile?.profileFetchedAt);
+  return typeof profile?.hasExtraUsageEnabled === "boolean" && at !== undefined ? { says: profile.hasExtraUsageEnabled ? "on" : "off", at, switch: true } : undefined;
+}
+/** One line for a login, in words. */
+export const extraWords = (x: ExtraUse): string =>
+  ({
+    off: "Usage credits are off: at the limit work stops, and nothing is charged beyond the plan.",
+    on: "Usage credits are on: past the limit work goes on, and is charged on top of the plan.",
+    using: "Past its plan: its work is charged by use now (usage credits).",
+    empty: "Usage credits are on, but used up or at their spending cap: at the limit work stops.",
+  })[x.says];
+
 /** Readings of one account put together: the newest of each limit, without those that have started again since. */
 export function mergeWindows(lists: (PlanWindow[] | undefined)[], now: number): PlanWindow[] {
   const by = new Map<string, PlanWindow>();
