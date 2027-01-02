@@ -62,6 +62,7 @@ const SECTIONS = [
       { name: "From, on every draft that is emailed", date: "2 Jan", what: "Under who an email goes to now stands **From**, with your other mailboxes to choose from. That goes for a client's update, a meeting's follow-up, a website watcher's email and the note after an incident. Product updates show the mailbox of their stream, on their own page too." },
       { name: "Your usual sender", date: "2 Jan", what: "**Email → Mailboxes & settings → Your usual sender** is the mailbox your emails go from when nothing else is chosen; it used to be the one connected first. A client can have its own under **Client pulse → Clients & settings**." },
       { name: "Never from another address", date: "2 Jan", what: "If the mailbox chosen for an email isn't connected any more, the draft says so. The email used to go from another mailbox without a word." },
+      { name: "Taken off the list, no more emails", date: "2 Jan", what: "Somebody you take off an update's email list doesn't get the drafts that were waiting already either. Before, such a draft could still have gone to them although its card didn't show their name any more." },
       { name: "A network without a mailbox says so", date: "2 Jan", what: "The draft and the page say that no email can go out from there yet, with a link to connect one. For Microsoft the ID of your app can be copied on the **Email** page of the other network." },
     ],
   },
