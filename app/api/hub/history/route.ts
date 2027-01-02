@@ -1,5 +1,5 @@
 import os from "node:os";
-import { addEntry, fleetHistoryView, forgetEntry, historyView, patchEntry, whenOf } from "@/lib/hubHistory";
+import { addEntry, fleetHistoryView, forgetEntry, historyView, oneEntry, patchEntry, whenOf } from "@/lib/hubHistory";
 import { cleanSince } from "@/lib/hubHistoryRules";
 import { actorOf } from "@/lib/people";
 
@@ -16,6 +16,8 @@ export const dynamic = "force-dynamic";
  *   → { entries[] {id, at, when (local time), q, route, via, answer, card {text, state}, job {machine, status, key}, group {items[]}, channel (telegram|jarvis|connector; absent = the Hub)}, total }
  *   Since rule 159 it also holds what was asked of Talos on Telegram, JARVIS and the Claude connector.
  *   Every word of q must appear in the question, the answer or who answered; questions that contain the words come first.
+ * GET ?id=<entry id> → { entry, working }: one of one's own questions kept on THIS machine (null: none), and whether its answer is still
+ *   being worked out here (rule 385: what the Hub's page asks when it was closed before the answer came).
  *   An Agent answer that arrived after the Hub page was closed is filled in from the job. A team member sees only their own.
  * POST {action:"add", q, route, answer?, via?, card?, job?, group?} → { entry }   (the Hub page, when a question is sent)
  * POST {action:"patch", id, answer?, via?, card?, job?, group?}       → { entry }   (as the answer arrives)
@@ -25,6 +27,8 @@ export async function GET(req: Request) {
   try {
     const me = await actorOf(req);
     const u = new URL(req.url).searchParams;
+    const id = (u.get("id") ?? "").slice(0, 40);
+    if (id) return Response.json(await oneEntry(id, { by: me.role === "owner" ? undefined : me.id }));
     const o = {
       q: (u.get("q") ?? "").slice(0, 200),
       route: u.get("route") ?? undefined,

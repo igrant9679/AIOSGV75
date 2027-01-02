@@ -1,6 +1,8 @@
 import { slowJson } from "@/lib/slowJson";
 import { runAgentText } from "@/lib/runners";
 import { routablePool } from "@/lib/router";
+import { keepAnswer } from "@/lib/hubHistory";
+import { actorOf } from "@/lib/people";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +37,7 @@ interface Turn {
  */
 export async function POST(request: Request) {
   // agent: answer with this agent instead of routing (the Hub's engine picker); "auto" or missing = route
-  const body = (await request.json()) as { prompt?: string; history?: Turn[]; agent?: string };
+  const body = (await request.json()) as { prompt?: string; history?: Turn[]; agent?: string; /** the question's place in the Hub's history: the answer goes there too (rule 385) */ hid?: string };
   const agent = typeof body.agent === "string" && /^[\w.-]{1,60}$/.test(body.agent) ? body.agent : "auto";
   const prompt = (body.prompt ?? "").toString().trim();
   if (!prompt) return Response.json({ error: "prompt is required" }, { status: 400 });
@@ -50,7 +52,7 @@ export async function POST(request: Request) {
       : prompt;
 
   // an agent can take minutes: answer at once and keep the line open, or the web front gives up (rule 106)
-  return slowJson(async () => {
+  const answer = async () => {
     const r = await runAgentText(agent, transcript);
     return {
       text: r.text,
@@ -59,5 +61,15 @@ export async function POST(request: Request) {
       routedTo: r.routedTo ?? (agent !== "auto" ? agent : undefined),
       reason: r.routeReason,
     };
-  });
+  };
+  const who = async () => {
+    const a = await actorOf(request);
+    return { by: a.role === "owner" ? undefined : a.id };
+  };
+  return slowJson(() =>
+    keepAnswer(body.hid, who, answer, (r) => ({
+      answer: r.error ? `That didn't work: ${r.error}` : (r.text ?? "No response."),
+      ...(r.routedTo ? { via: `answered by ${r.routedTo}${r.reason ? ` (${r.reason})` : ""}` } : {}),
+    })),
+  );
 }

@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 2 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "2 January 2027",
-  version: "6.87",
+  version: "6.88",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "The Hub keeps your conversation (2 Jan)",
+    intro: "It was gone as soon as you left the page, and with it any answer that was still on its way (rule 385). Built and tested on 2 January, not released yet.",
+    items: [
+      { name: "Come back to it", date: "2 Jan", what: "Follow a link in an answer, or put the phone away: the conversation is still on the **Hub** when you return, for an hour after its last word. An answer that came meanwhile stands in it, and the next question still knows what was said. It is kept in that browser only, apart for each network and each person." },
+      { name: "No answer lost on the way", date: "2 Jan", what: "When the page is closed or the line breaks while a machine is still working on the answer, the machine puts it aside and the page fetches it when it is back. If a question was never sent off, the Hub says so and **Ask again** puts it back in the box." },
+      { name: "Start over", date: "2 Jan", what: "Empties the box, also while an answer is on its way; before, only loading the page again did that. What you asked stays under **Recent questions**." },
+    ],
+  },
   {
     title: "Flow says what came of each request (2 Jan)",
     intro: "A machine's last results were a tick and a name, and the same name could stand there eight times (rule 384). Built and tested on 2 January, not released yet.",
@@ -2663,6 +2672,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "2 Jan 2027", change: "6.88: the Hub keeps your conversation when you leave the page (rule 385)." },
   { date: "2 Jan 2027", change: "6.87: on Flow each of a machine's last results says what came of it (rule 384)." },
   { date: "2 Jan 2027", change: "6.86: on a day without a written brief, the morning brief on your phone names what to do first (rule 383)." },
   { date: "2 Jan 2027", change: "6.85: your Inbox and the Hub say what waits on you in your other networks (rule 382)." },

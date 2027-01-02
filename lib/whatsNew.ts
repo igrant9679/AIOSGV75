@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 385, day: "2027-01-02", title: "The Hub keeps your conversation", say: "You can follow a link in an answer, or put your phone away, and the conversation is still there when you come back, with any answer that came meanwhile. It stays for an hour after its last word. Start over empties the box, also while you wait for an answer.", href: "/" },
   { rule: 384, day: "2027-01-02", title: "Flow says what came of each request", say: "Each of a machine's last results on Flow now says in a line or two what was done, or why it failed, and when. Before, it was a tick and a name, and you had to press it to learn more.", href: "/flow" },
   { rule: 383, day: "2027-01-02", title: "Your phone's morning brief says what comes first", say: "On a day without a written brief, a weekend for instance, the morning brief on your phone now names what to do first, up to three lines, instead of only counting. Then come your other networks and what today holds.", href: "/inbox" },
   { rule: 382, day: "2027-01-02", title: "See what waits in your other networks", say: "Your Inbox and the Hub now say how much waits on you in another network you manage, how much of it holds something up, and of which kinds. Press the line to open the Inbox there. What the things are about stays in that network.", href: "/inbox" },

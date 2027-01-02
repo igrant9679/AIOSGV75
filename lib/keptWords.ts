@@ -9,6 +9,8 @@ import { netNow, personNow } from "./pageNet";
 const PREFIX = "mc-words|";
 const DAY = 86_400_000;
 export const WORDS_DAYS = 14;
+/** the Hub's conversation stands on the same shelf (rule 385), with answers in it: a day at the most */
+const daysOf = (slot: string): number => (slot.endsWith("|talk") ? 1 : WORDS_DAYS);
 /** so many texts are kept in one browser; the oldest go first */
 export const WORDS_MOST = 60;
 
@@ -32,7 +34,7 @@ function left(raw: string | null): Left | null {
 
 export function leftOn(shelf: Shelf, slot: string, now: number): Left | null {
   const l = left(shelf.getItem(slot));
-  return l && now - l.at < WORDS_DAYS * DAY ? l : null;
+  return l && now - l.at < daysOf(slot) * DAY ? l : null;
 }
 
 /** Takes away what is too old, and the oldest above `most`. */
@@ -43,7 +45,7 @@ export function tidy(shelf: Shelf, now: number, most = WORDS_MOST): void {
     if (slot?.startsWith(PREFIX)) mine.push({ slot, at: left(shelf.getItem(slot))?.at ?? 0 });
   }
   mine.sort((a, b) => b.at - a.at);
-  for (const [i, m] of mine.entries()) if (i >= most || now - m.at >= WORDS_DAYS * DAY) shelf.removeItem(m.slot);
+  for (const [i, m] of mine.entries()) if (i >= most || now - m.at >= daysOf(m.slot) * DAY) shelf.removeItem(m.slot);
 }
 
 /** Nothing but spaces is nothing to keep. A full shelf gives up its oldest half once; if that isn't enough, the page alone has the words. */

@@ -62,6 +62,39 @@ export function patchEntry(id: string, raw: unknown, who: Who): Promise<HubEntry
   });
 }
 
+/** rule 385: questions this machine is answering right now, in every part of the server */
+const answering = ((globalThis as { __mcHubAsks?: Set<string> }).__mcHubAsks ??= new Set<string>());
+
+/**
+ * Rule 385: the Hub's page asks, and may be gone before the answer is there (a phone that put it to sleep). What was worked out goes into
+ * the question's entry here, before it goes over the line, so the page finds it when it is opened again.
+ */
+export async function keepAnswer<T>(id: unknown, who: () => Promise<Who>, run: () => Promise<T>, say: (r: T) => { answer: string; via?: string; card?: unknown }): Promise<T> {
+  if (typeof id !== "string" || !id) return run();
+  const hid = id.slice(0, 40);
+  const put = async (p: unknown) => void (await patchEntry(hid, p, await who()).catch(() => null));
+  answering.add(hid);
+  try {
+    const r = await run();
+    await put(say(r));
+    return r;
+  } catch (e) {
+    await put({ answer: `I couldn't do that: ${(e as Error)?.message ?? e}`, via: "Daedalus" });
+    throw e;
+  } finally {
+    answering.delete(hid);
+  }
+}
+
+/** One question of one's own, and whether its answer is still being worked out here. */
+export async function oneEntry(id: string, who: Who): Promise<{ entry: HubEntry | null; working: boolean }> {
+  // asked first: an answer that lands between the two is in the entry already
+  const working = answering.has(id);
+  await fillIn().catch(() => {});
+  const e = (await readAll()).find((x) => x.id === id);
+  return e && mine(e, who, false) ? { entry: e, working } : { entry: null, working: false };
+}
+
 export function forgetEntry(id: string, who: Who, owner: boolean): Promise<boolean> {
   return change((all) => {
     const i = all.findIndex((e) => e.id === id);

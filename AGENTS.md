@@ -159,6 +159,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `healthAlertRules.ts` (when a health check is worth a message, and when "healthy again" is true; rule 237),
   `netWaitsRules.ts` + `netWaits.ts` + `components/hub/OtherNetworks.tsx` (how much waits in the other networks, in numbers; rule 382),
   `cameOfRules.ts` (what came of a finished request, in a line or two, on Flow; rule 384),
+  `hubTalkRules.ts` + `components/hub/hubTalk.ts` (the Hub's conversation, held outside the page; rule 385),
   `netAlerts.ts` + `netAlertRules.ts` (rule 216: a managed network's alerts reach the owner through their own network; the
   whole words sealed for the owner's devices, rule 257), `frontLinkRules.ts` (a link that opens one page of one network; rule 257),
   `menuGroups.ts` (the menu's groups, the number beside the Inbox) + `components/useWaiting.ts` (one shared count of what
@@ -6757,6 +6758,19 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       answer is only the name again: then the chip stays one line.
     - It goes only on the chips of the last results (`ended`), with `times` and when. What waits or runs has its own second line. The four columns
       stand from 1024 px on: on a phone held sideways the time had pushed the name out of its chip. The trail's answer goes through `plainText` too.
+385. **The Hub's conversation outlives the page.** (2027-01-02. It was `useState` of the page. Who followed a link in an answer came back to an empty
+    box, the next question began a new Hermes session, and an answer that came meanwhile was shown to nobody. A phone that put the app to sleep did
+    that to every question that took longer than a glance.)
+    - components/hub/hubTalk.ts holds it outside the page (`useTalk`, `setTurns`, `addTurn`, `setBusy`, `setHermes`): what follows a job goes on after the
+      page is left. Nothing in components/HubSection.tsx keeps a turn, `busy` or the Hermes session in a `useState` or `useRef` of its own.
+    - lib/hubTalkRules.ts (pure, no imports, scripts/test-hub-talk.mjs): on the shelf of lib/keptWords.ts, per network and person, under "talk". An
+      hour after its last word (`TALK_MS`), a day while a machine still works for it; 30 turns, 20,000 characters of one, and it says where the rest is.
+      Its slot leaves the shelf after a day, not two weeks: answers stand in it, not only typed words.
+    - Loaded anew, `loose` says what to ask about again: jobs and groups are followed, Hermes too (`job.door`), and a question without an answer
+      is looked up with GET /api/hub/history?id=. For that the machine that answers a Hub question puts the answer into its entry itself
+      (`keepAnswer`, lib/hubHistory.ts; `hid` in /api/talos and /api/auto) before it sends it. `working` tells "not yet" from "never sent off".
+    - "Start over" works while an answer is on its way (before, only loading the page anew let go of it): `round` goes up, and what was under way
+      puts its answer into the history alone. A new async path in the Hub must add its turns with `addTurn`, never with a copy of its own.
 
 ## Dev cycle (production server auto-starts at login)
 

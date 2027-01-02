@@ -3,7 +3,7 @@ import { TALOS_GUIDE, askFleet, buildManual, cardText, commandFleet, confirmCard
 import { localDoor, relayed } from "@/lib/routineRules";
 import { askGoesToDoor } from "@/lib/frontDoorRules";
 import { readTalosSettings, saveTalosSettings } from "@/lib/talosNotify";
-import { keepAsked, noteCardState } from "@/lib/hubHistory";
+import { keepAnswer, keepAsked, noteCardState } from "@/lib/hubHistory";
 import { actorOf } from "@/lib/people";
 import { cardStands, pressUntil } from "@/lib/cardRules";
 
@@ -24,7 +24,10 @@ function askedFrom(req: Request, b: Record<string, unknown>): "hub" | "telegram"
 /** Answer, then keep the question and answer (never in the way of the answer). */
 async function kept<T extends { say?: string; card?: { id: string; text: string } }>(req: Request, b: Record<string, unknown>, q: string, run: () => Promise<T>): Promise<T> {
   const from = askedFrom(req, b);
-  if (from === "hub" || !q.trim()) return run();
+  if (!q.trim()) return run();
+  // the Hub keeps its own questions; the answer is put in from here as well, for a page that is gone by then (rule 385)
+  if (from === "hub")
+    return keepAnswer(b.hid, async () => { const a = await actorOf(req); return { by: a.role === "owner" ? undefined : a.id }; }, run, (r) => ({ answer: r.say ?? "", via: "Daedalus", ...(r.card ? { card: r.card } : {}) }));
   const me = await actorOf(req).catch(() => null);
   const who = { by: me && me.role !== "owner" ? me.id : undefined, web: req.headers.get("x-mc-web-front") === "1" && from !== "connector", channel: from };
   try {

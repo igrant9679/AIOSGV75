@@ -11,6 +11,8 @@ import Emblem from "./Emblem";
 import { hubRoute, type HubRoute } from "@/lib/hubRoute";
 import { mentionsMachine, parseTargets, targetsText, type Targets } from "@/lib/machineTargets";
 import { isSignInFailure } from "@/lib/fleetAgentRules";
+import { ANSWER_MS, ended, fromHistory, type Loose, type TalkJob, type TalkTurn } from "@/lib/hubTalkRules";
+import { addTurn, askedAs, historyChanged, setBusy, setHermes, setTurns, startOver, talkNow, useTalk } from "./hub/hubTalk";
 import { stallStep, stallWhy } from "@/lib/hubFollowRules";
 import type { Board } from "@/lib/board";
 import MicButton from "./MicButton";
@@ -36,9 +38,11 @@ import { codeFolder, homeInText, type ProjectHome } from "@/lib/projectHomesRule
 
 type Mode = "auto" | "hermes" | HubRoute;
 type Tier = "auto" | "fast" | "balanced" | "best";
-interface GroupItem { jobId: string; machine: string; status: string; text?: string; key?: string }
-interface Turn { who: "you" | "mc"; text: string; via?: string; card?: { id: string; text: string; state?: string }; job?: { id: string; machine: string; status: string; key?: string }; group?: { id: string; items: GroupItem[] }; hid?: string }
 interface Candidate { host: string; label: string; ok: boolean; folder?: string; reasons: string[]; blocked?: string; account?: string; plan?: string; bots?: { name: string; title?: string }[] }
+
+/** what was said before, as both kinds of answer want it */
+interface Said { who: string; text: string; role: string; content: string }
+const said = (turns: TalkTurn[]): Said[] => turns.slice(-6).map((t) => ({ who: t.who === "you" ? "owner" : "mission control", text: t.text, role: t.who === "you" ? "user" : "assistant", content: t.text }));
 
 const TIER_MODEL: Record<Exclude<Tier, "auto">, string> = { fast: "haiku", balanced: "sonnet", best: "opus" };
 const post = async (url: string, body: unknown, method = "POST") => (await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
@@ -84,16 +88,14 @@ export default function HubSection() {
   const [access, setAccess] = useState<"answer" | "edit">("answer");
   const [account, setAccount] = useState("");
   const [accountNames, setAccountNames] = useState<Record<string, string>>({});
-  const [turns, setTurns] = useState<Turn[]>([]);
-  const [busy, setBusy] = useState(false);
+  // rule 385: the conversation isn't this page's own, so it is still there when somebody comes back to it
+  const { turns, busy, gone, kept: histBump } = useTalk((left) => goOn(left));
   const [board, setBoard] = useState<Board | null>(null);
   const done = useGotDone();
   const [cands, setCands] = useState<Candidate[]>([]);
   const feed = useRef<HTMLDivElement>(null);
   // rule 158: each question is kept in this machine's Hub history; its answer is patched in as it arrives
-  const [histBump, setHistBump] = useState(0);
   const hidRef = useRef<string | undefined>(undefined);
-  const sentRef = useRef(new Map<string, string>());
 
   // rule 153: another page can open the Hub with a request typed in (?ask=…&mode=agent); nothing is sent until Send
   useEffect(() => {
@@ -182,9 +184,8 @@ export default function HubSection() {
   }, []);
   const doorReady = owner && !!door?.ready && !!door.host;
   const viaHermes = doorReady && (mode === "hermes" || (mode === "auto" && route !== "agent"));
-  // the Hub's conversation with Hermes is one Hermes session: its id comes back with each answer
-  // the Hub's Hermes conversation: a session lives on ONE machine's Bot, so a standby starts its own
-  const hermesSid = useRef<{ sid: string; on: string } | undefined>(undefined);
+  // the Hub's conversation with Hermes is one Hermes session: its id comes back with each answer (`hermes` of the talk, rule 385).
+  // A session lives on ONE machine's Bot, so a standby starts its own
   const aimed = route === "agent" ? targets : null;
   const chatEngines = useMemo(
     () => [
@@ -196,33 +197,11 @@ export default function HubSection() {
     ],
     [system, agents, registry],
   );
-  const pushTurn = (t: Turn, hid?: string) => setTurns((x) => [...x, t.who === "mc" && !t.hid && hid ? { ...t, hid } : t]);
-  const push = pushTurn;
-  useEffect(() => {
-    const latest = new Map<string, Turn>();
-    for (const t of turns) if (t.who === "mc" && t.hid) latest.set(t.hid, t);
-    if (!latest.size) return;
-    const timer = setTimeout(() => {
-      for (const [hid, t] of latest) {
-        // while a job runs only its state is kept, not every progress line
-        const running = !!t.job && !["done", "error", "expired"].includes(t.job.status);
-        const body = { ...(running ? {} : { answer: t.text }), via: t.via, card: t.card, job: t.job, group: t.group };
-        const sig = JSON.stringify(body);
-        if (sentRef.current.get(hid) === sig) continue;
-        const first = !sentRef.current.has(hid);
-        sentRef.current.set(hid, sig);
-        void post("/api/hub/history", { action: "patch", id: hid, ...(first && running ? { answer: t.text } : {}), ...body })
-          .then(() => setHistBump((n) => n + 1))
-          .catch(() => {});
-      }
-    }, 700);
-    return () => clearTimeout(timer);
-  }, [turns]);
+  const pushTurn = (t: TalkTurn, hid?: string) => addTurn(t.who === "mc" && !t.hid && hid ? { ...t, hid } : t);
   const continueFrom = (e: HubEntry) => {
     setTurns((x) => [...x, { who: "you", text: e.q }, { who: "mc", text: e.answer || "(no answer was kept)", via: `${e.via ? `${e.via} · ` : ""}from ${new Date(e.at).toLocaleString()}`, ...(e.job ? { job: e.job } : {}), ...(e.group ? { group: e.group } : {}) }]);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
-  const patchLast = (fn: (t: Turn) => Turn) => setTurns((x) => (x.length ? [...x.slice(0, -1), fn(x[x.length - 1])] : x));
 
   // Agent mode on Auto: a machine that turns out not to be signed in is skipped and the next one tried
   // (up to three), as the Agents page already does. `retry` is what to send again and where it has been.
@@ -268,7 +247,7 @@ export default function HubSection() {
 
   const startAgent = async (q: string, tried: string[], forced?: string, hidIn?: string) => {
     const hid = hidIn ?? hidRef.current;
-    const push = (t: Turn) => pushTurn(t, hid);
+    const push = (t: TalkTurn) => pushTurn(t, hid);
     const chosen = forced ?? (machine === "auto" ? undefined : machine);
     // rule 199: on Auto, a request naming a project with a home goes to that home and nowhere else
     const home = !chosen ? homeInText(q, homes)?.home : undefined;
@@ -343,7 +322,7 @@ export default function HubSection() {
   }, []);
   const fanOut = async (q: string, t: Targets) => {
     const hid = hidRef.current;
-    const push = (x: Turn) => pushTurn(x, hid);
+    const push = (x: TalkTurn) => pushTurn(x, hid);
     const r = await post("/api/hub/sessions", { action: "fanout", hosts: t.all ? undefined : t.hosts, all: t.all, tool, bot: tool === "hermes" && bot !== "default" ? bot : undefined, prompt: q, access, collect: true, model: (tool === "claude" || tool === "glm") && tier !== "auto" ? TIER_MODEL[tier] : undefined });
     if (r.error) return push({ who: "mc", text: r.error });
     const started = (r.started ?? []) as { host: string; label: string; job: { id: string; status: string } }[];
@@ -359,47 +338,86 @@ export default function HubSection() {
     void followGroup(r.group, started.map((x) => x.job.id));
   };
 
+  /** The answer to a question whose page was closed, or whose line broke: the machine that was asked puts it into the history (rule 385). */
+  const answerKept = async (q: string, hid?: string) => {
+    const round = talkNow().round;
+    const until = Date.now() + ANSWER_MS;
+    let none = 0;
+    for (; hid && none < 3 && Date.now() < until; await new Promise((r) => setTimeout(r, 4000))) {
+      if (talkNow().round !== round) return;
+      const r = (await fetch(`/api/hub/history?id=${encodeURIComponent(hid)}`).then((x) => x.json()).catch(() => null)) as { entry?: HubEntry | null; working?: boolean } | null;
+      if (!r || r.entry === undefined) continue; // that machine can't be asked just now
+      const t = fromHistory(r.entry, hid);
+      if (t) {
+        pushTurn(t, hid);
+        if (t.job && !ended(t.job.status)) void followJob(t.job.id, undefined, t.job.machine);
+        if (t.group) void followGroup(t.group.id, t.group.items.map((i) => i.jobId));
+        return;
+      }
+      none = r.working ? 0 : none + 1;
+    }
+    if (talkNow().round !== round) return;
+    const over = !hid || none >= 3;
+    pushTurn({ who: "mc", text: over ? "No answer came: the page was closed, or lost its connection, before this was sent off." : "This is taking long. When the answer comes, it will stand under Recent questions.", again: q }, hid);
+  };
+
   // The old answer, used when Hermes can't give one: the fleet's own answer, or a model's.
-  const answerOldWay = async (q: string, hid: string | undefined, history: { who: string; text: string; role: string; content: string }[], lead = "") => {
-    if (route === "chat") {
-      const r = await post("/api/auto", { prompt: q, history: history.map((h) => ({ role: h.role, content: h.content })), agent: engine });
+  const answerOldWay = async (q: string, hid: string | undefined, history: Said[], lead = "", way: HubRoute = route) => {
+    // the line broke while the machine was still working on it (a phone that went to sleep): the answer is in the history when it is done
+    const asked = (url: string, body: unknown) => post(url, body).catch((e) => (hid ? null : Promise.reject(e)));
+    if (way === "chat") {
+      const r = await asked("/api/auto", { prompt: q, history: history.map((h) => ({ role: h.role, content: h.content })), agent: engine, hid });
+      if (!r) return answerKept(q, hid!);
       pushTurn({ who: "mc", text: lead + (r.error ? `That didn't work: ${r.error}` : (r.text ?? "No response.")), via: r.routedTo ? `answered by ${r.routedTo}${r.reason ? ` (${r.reason})` : ""}` : undefined }, hid);
     } else {
-      const r = await post("/api/talos", { op: "command", text: q, history, screen: true, from: "hub" });
+      const r = await asked("/api/talos", { op: "command", text: q, history, screen: true, from: "hub", hid });
+      if (!r) return answerKept(q, hid!);
       pushTurn({ who: "mc", text: lead + (r.error ? `I couldn't do that: ${r.error}` : (r.say ?? "")), via: product, card: r.card }, hid);
     }
   };
-  const askHermes = async (q: string, hid: string | undefined, history: { who: string; text: string; role: string; content: string }[]) => {
+  const hermesCant = async (q: string, hid: string | undefined, history: Said[], who: string, label: string, why: string, way?: HubRoute) => {
+    setHermes(undefined);
+    await answerOldWay(q, hid, history, `*${who} on ${label} couldn't answer (${why.replace(/\s+/g, " ").slice(0, 200)}), so ${product} answered instead.*\n\n`, way);
+  };
+  const askHermes = async (q: string, hid: string | undefined, history: Said[]) => {
     const d = door!;
     const who = d.name ?? "Hermes";
-    const fallBack = async (why: string) => {
-      hermesSid.current = undefined;
-      await answerOldWay(q, hid, history, `*${who} on ${d.label} couldn't answer (${why.replace(/\s+/g, " ").slice(0, 200)}), so ${product} answered instead.*\n\n`);
-    };
+    const round = talkNow().round;
+    const fallBack = (why: string) => hermesCant(q, hid, history, who, d.label ?? d.host ?? "", why);
     const on = `${d.host}/${d.bot ?? "default"}`;
-    const resume = hermesSid.current?.on === on ? hermesSid.current.sid : undefined;
+    const was = talkNow().hermes;
+    const resume = was?.on === on ? was.sid : undefined;
     const r = await post("/api/hub/sessions", { action: "new", host: d.host, folder: "~", tool: "hermes", bot: d.bot && d.bot !== "default" ? d.bot : undefined, door: true, resume, access: "answer", prompt: doorPrompt(q, { first: !resume }), dispatch: "The Hub, answered by Hermes (front door)" });
     const job = r.job ?? r;
+    if (talkNow().round !== round) return; // "Start over" was pressed meanwhile
     if (r.error || !job?.id || job.status === "error") return fallBack(String(r.error ?? job?.error ?? "it couldn't be started"));
-    const started = Date.now();
-    pushTurn({ who: "mc", text: `${who} is working on it…`, via: `${who} on ${d.label} · with your fleet's tools`, job: { id: job.id, machine: d.label ?? d.host ?? "", status: job.status } }, hid);
-    while (Date.now() - started < 15 * 60_000) {
+    const at = { who, label: d.label ?? d.host ?? "", on, from: Date.now() };
+    const mine: TalkJob = { id: job.id, machine: at.label, status: job.status, door: at };
+    pushTurn({ who: "mc", text: `${who} is working on it…`, via: `${who} on ${at.label} · with your fleet's tools`, job: mine }, hid);
+    await followHermes(mine, at, q, hid, history);
+  };
+  const followHermes = async (job: TalkJob, { who, label, on, from: started }: NonNullable<TalkJob["door"]>, q: string, hid: string | undefined, history: Said[], way?: HubRoute) => {
+    const round = talkNow().round;
+    do {
       // rule 203: Hermes answers over an open line, so a short answer is there in seconds; look often at first
       await new Promise((res) => setTimeout(res, Date.now() - started < 30_000 ? 1000 : 3000));
-      const secs = Math.round((Date.now() - started) / 1000);
+      if (talkNow().round !== round) return;
+      let secs = Math.round((Date.now() - started) / 1000);
       try {
         const j = await (await fetch(`/api/hub/sessions?job=${encodeURIComponent(job.id)}`)).json();
-        const cur = (j.jobs ?? []).find((x: { id: string }) => x.id === job.id) as { status: string; reply?: string; error?: string; resultKey?: string; effort?: string; answeredWith?: string; progress?: { text?: string; steps?: string[] } } | undefined;
-        if (cur && ["done", "error", "expired"].includes(cur.status)) {
+        const cur = (j.jobs ?? []).find((x: { id: string }) => x.id === job.id) as { status: string; createdAt?: number; finishedAt?: number; reply?: string; error?: string; resultKey?: string; effort?: string; answeredWith?: string; progress?: { text?: string; steps?: string[] } } | undefined;
+        if (cur && ended(cur.status)) {
+          // looked at later than it was done: what it took, not when somebody came back
+          if (cur.finishedAt && cur.createdAt) secs = Math.min(secs, Math.max(1, Math.round((cur.finishedAt - cur.createdAt) / 1000)));
           if (cur.status === "done" && cur.reply) {
             const sid = String(cur.resultKey ?? "").match(/^hermes:(.+)$/)?.[1];
-            if (sid) hermesSid.current = { sid, on };
-            setTurns((x) => x.map((t) => (t.job?.id === job.id ? { ...t, text: cur.reply!, via: `${who} on ${d.label} · ${secs} s${cur.answeredWith ? ` · ${cur.answeredWith}` : ""}${cur.effort ? ` · ${cur.effort === "xhigh" ? "very high" : cur.effort} effort` : ""}`, job: { ...t.job!, status: "done", key: cur.resultKey } } : t)));
+            if (sid) setHermes({ sid, on });
+            setTurns((x) => x.map((t) => (t.job?.id === job.id ? { ...t, text: cur.reply!, via: `${who} on ${label} · ${secs} s${cur.answeredWith ? ` · ${cur.answeredWith}` : ""}${cur.effort ? ` · ${cur.effort === "xhigh" ? "very high" : cur.effort} effort` : ""}`, job: { ...t.job!, status: "done", key: cur.resultKey } } : t)));
             return;
           }
           // it failed: take its line away and give the old answer in its place
           setTurns((x) => x.filter((t) => t.job?.id !== job.id));
-          return fallBack(String(cur.error ?? cur.status));
+          return hermesCant(q, hid, history, who, label, String(cur.error ?? cur.status), way);
         }
         const steps = cur?.progress?.steps ?? [];
         const written = (cur?.progress?.text ?? "").trim();
@@ -408,6 +426,21 @@ export default function HubSection() {
       } catch {
         /* next round */
       }
+    } while (Date.now() - started < 15 * 60_000);
+    setTurns((x) => x.map((t) => (t.job?.id === job.id && !ended(t.job.status) ? { ...t, text: `${who} has been at it for more than 15 minutes. Its answer will stand under Recent questions, and here when you open the Hub again.` } : t)));
+  };
+  /** Loaded anew: what was running is followed again, and the last question gets its answer (rule 385). */
+  const goOn = (left: Loose[]) => {
+    const round = talkNow().round;
+    const wait = (answer: Promise<void>) => {
+      setBusy(true);
+      void answer.finally(() => talkNow().round === round && setBusy(false));
+    };
+    for (const l of left) {
+      if (l.kind === "group") void followGroup(l.id, l.ids);
+      else if (l.kind === "question") wait(answerKept(l.q, l.hid));
+      else if (l.job.door) wait(followHermes(l.job, l.job.door, l.q, l.hid, said(talkNow().turns.slice(0, -2)), "fleet"));
+      else void followJob(l.job.id, undefined, l.job.machine);
     }
   };
 
@@ -415,14 +448,18 @@ export default function HubSection() {
     const q = text.trim();
     if (!q || busy) return;
     setText("");
-    push({ who: "you", text: q });
+    const history = said(turns);
+    const round = talkNow().round;
+    pushTurn({ who: "you", text: q });
     setBusy(true);
     const hid = await post("/api/hub/history", { action: "add", q, route })
       .then((r) => (typeof r.entry?.id === "string" ? (r.entry.id as string) : undefined))
       .catch(() => undefined);
     hidRef.current = hid;
-    if (hid) setHistBump((n) => n + 1);
-    const history = turns.slice(-6).map((t) => ({ who: t.who === "you" ? "owner" : "mission control", text: t.text, role: t.who === "you" ? "user" : "assistant", content: t.text }));
+    if (hid) {
+      askedAs(hid, q, round);
+      historyChanged();
+    }
     try {
       if (viaHermes) {
         await askHermes(q, hid, history);
@@ -439,9 +476,9 @@ export default function HubSection() {
         await startAgent(q, []);
       }
     } catch (e) {
-      push({ who: "mc", text: (e as Error).message }, hid);
+      pushTurn({ who: "mc", text: (e as Error).message }, hid);
     } finally {
-      setBusy(false);
+      if (talkNow().round === round) setBusy(false);
     }
   };
   const answerCard = async (id: string, reply: "yes" | "no") => {
@@ -449,7 +486,6 @@ export default function HubSection() {
     const r = await post("/api/talos", { op: "confirm", id, reply, ...(reply === "yes" ? { late: true } : {}) });
     setTurns((x) => x.map((t) => (t.card?.id === id ? { ...t, card: { ...t.card, state: r.error ? `failed: ${r.error}` : r.status === "done" ? "done" : r.status === "failed" ? `failed: ${r.error ?? ""}` : (r.status ?? "cancelled") } } : t)));
   };
-  void patchLast;
 
   const first = (net?.ownerName || "").split(" ")[0];
   return (
@@ -458,13 +494,26 @@ export default function HubSection() {
       <HubHero board={board} done={done} name={first} />
 
       <div className="hub-ask panel flex min-w-0 flex-col gap-3 p-4">
-        <p className="text-[15px] font-semibold text-ink">Ask <Product /></p>
+        <div className="flex items-baseline gap-3">
+          <p className="text-[15px] font-semibold text-ink">Ask <Product /></p>
+          {turns.length > 0 && (
+            <button type="button" onClick={startOver} title="Empties this box, also while an answer is on its way. What you asked stays under Recent questions." className="ml-auto cursor-pointer text-[12px] text-ink-dim underline hover:text-ink">
+              Start over
+            </button>
+          )}
+        </div>
         {turns.length > 0 && (
           <div ref={feed} className="flex max-h-[46vh] flex-col gap-2 overflow-y-auto pr-1">
+            {!!gone && <p className="self-center text-[11px] text-ink-faint">What you asked before that is under Recent questions.</p>}
             {turns.map((t, i) => (
               <div key={i} className={`max-w-[88%] rounded-xl border border-line px-3 py-2 ${t.who === "you" ? "self-end" : "self-start"}`} style={t.who === "you" ? { background: "var(--surface-panel-2)" } : undefined}>
                 {t.via && <p className="pb-0.5 text-[11px] text-ink-faint">{t.via}</p>}
                 <div className="text-[13px] leading-6 text-ink">{t.who === "mc" ? <Markdown>{t.text || "…"}</Markdown> : t.text}</div>
+                {t.again && (
+                  <button type="button" onClick={() => giveText(t.again!)} className="mt-1 cursor-pointer text-[12px] text-ink-dim underline hover:text-ink">
+                    Ask again
+                  </button>
+                )}
                 {t.card && (
                   <div className="mt-2 rounded-lg border px-3 py-2" style={{ borderColor: "color-mix(in srgb, var(--ac-amber) 45%, transparent)" }}>
                     <p className="whitespace-pre-wrap text-[12px] text-ink-dim">{t.card.text}</p>
