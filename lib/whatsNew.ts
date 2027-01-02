@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 388, day: "2027-01-02", title: "Tasks keep every word you wrote", say: "A task of more than 200 characters lost its end, and lines written under a task in Obsidian were gone after the next change on the page. Both stay now, and the page shows the lines under their task. Long texts on cards end with a whole word and “…”.", href: "/tasks" },
   { rule: 387, day: "2027-01-02", title: "No project report gets lost in an update", say: "When an update restarted the machine that was writing a project report, the report said “Writing…” for good and never came. It is now written again by itself. And a report that failed once is no longer written several times over.", href: "/reports" },
   { rule: 386, day: "2027-01-02", title: "The Inbox is light on a phone", say: "While the Inbox, the Hub or the Board is open, it now fetches only what changed. On a phone the Inbox took about 16 MB of data an hour; now it is a small part of that, and a slow line keeps up.", href: "/inbox" },
   { rule: 385, day: "2027-01-02", title: "The Hub keeps your conversation", say: "You can follow a link in an answer, or put your phone away, and the conversation is still there when you come back, with any answer that came meanwhile. It stays for an hour after its last word. Start over empties the box, also while you wait for an answer.", href: "/" },

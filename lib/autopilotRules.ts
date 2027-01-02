@@ -214,7 +214,16 @@ export const saysNothing = (t: string): boolean => EMPTY_LIST.test(t.trim());
 
 /** as long as the list keeps it (`mergeForMe`); a longer one ends where a word does, and says so */
 const ITEM_MAX = 600;
-const fit = (t: string): string => (t.length <= ITEM_MAX ? t : `${t.slice(0, ITEM_MAX - 1).replace(/\s+\S*$/, "")}…`);
+const fit = (t: string, max = ITEM_MAX): string => (t.length <= max ? t : `${t.slice(0, max - 1).replace(/\s+\S{0,40}$/, "").replace(/[\s,;:(–—-]+$/, "")}…`);
+/** Rule 388: what a long question ends with (what the session would choose, the answers it wrote out) makes its buttons and stays; the middle gives way. */
+function fitAsk(t: string): string {
+  if (t.length <= ITEM_MAX) return t;
+  const offered = OFFERED.exec(t)?.[0] ?? "";
+  const body = offered ? t.slice(0, -offered.length) : t;
+  const at = [...body.matchAll(WOULD)].at(-1)?.index ?? (body.endsWith("?") ? body.length - 1 : body.length);
+  const end = body.slice(at) + offered;
+  return end.length > ITEM_MAX / 2 ? fit(t) : fit(body.slice(0, at), ITEM_MAX - end.length) + end;
+}
 
 // ─── what the session itself would choose (rule 306) ───
 
@@ -319,7 +328,7 @@ function whatCame(list: ForMe[] | undefined): string {
   if (!owed.length) return "";
   return [
     "You have my answer to these. When you have acted on one, or can't, say in a few words what came of it, each on a line of its own with its number:",
-    ...owed.map((x) => `${x.n}. ${clean(adviceIn(x.text).text, 200)}`),
+    ...owed.map((x) => `${x.n}. ${fit(clean(adviceIn(x.text).text, ITEM_MAX), 200)}`),
     `Like \`OUTCOME ${owed[0].n}: …\`, once for each, only when it is so.`,
   ].join("\n");
 }
@@ -352,7 +361,7 @@ function harvest(reply: string | undefined, start: RegExp, most = 15): string[] 
   const seen = new Set<string>();
   return out
     .map((t) => t.replace(/`/g, "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim())
-    .map(fit)
+    .map(fitAsk)
     .filter((t) => t.length >= 4 && !EMPTY_LIST.test(t))
     .filter((t) => {
       const k = testKey(t);
@@ -642,7 +651,7 @@ function stillMine(list: ForMe[] | undefined): string {
   const bare = open.filter((x) => !x.advised && x.text.includes("?") && !adviceIn(x.text).advice).map((x) => x.n!);
   return [
     "On my list from you already (I answer when I can). Don't write these under FOR ME: again:",
-    ...open.map((x) => `${x.n}. ${clean(adviceIn(x.text).text, 200)}`),
+    ...open.map((x) => `${x.n}. ${fit(clean(adviceIn(x.text).text, ITEM_MAX), 300)}`),
     `If I have done one of them, or you no longer need it, say so with its number on a line of its own, like \`SETTLED: ${open[0].n}\`. Only when you have seen that it is so.`,
     open.length >= FOR_ME_MANY ? "That is a lot for one person. Look once whether some of them are one question, or have an answer you can find yourself, and add only what matters more than these." : "",
     bare.length ? `You didn't say what you would choose for ${bare.join(", ")}. Where you have a view, add it now, each on a line of its own with its number, like \`ADVICE ${bare[0]}: I'd say yes, because …\`. Leave out the ones you have none on.` : "",
@@ -838,7 +847,7 @@ export interface DidLine {
 }
 const STEPS_KEEP = 12;
 /** The commits of one turn as they are kept: the newest dozen, each on one line, and how many there were. */
-export const didSteps = (steps: { text: string }[]): string[] => steps.slice(-STEPS_KEEP).map((x) => clean(x.text, 140));
+export const didSteps = (steps: { text: string }[]): string[] => steps.slice(-STEPS_KEEP).map((x) => fit(clean(x.text, 400), 140));
 export const didParts = (steps: { text: string }[] | undefined): Pick<DidLine, "steps" | "made"> => (steps?.length ? { steps: didSteps(steps), ...(steps.length > STEPS_KEEP ? { made: steps.length } : {}) } : {});
 export const DID_KEEP = 40;
 /** The list with what a turn got done: one line a turn (its last word counts), the same words twice running are one. */

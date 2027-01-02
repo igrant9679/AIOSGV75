@@ -2,6 +2,7 @@ import fs from "fs/promises";
 import path from "path";
 import { vaultInfo, vaultAvailable } from "./vault";
 import { runAgentText } from "./runners";
+import { cutWords } from "./plainAlertRules";
 import { readStored, replaceFile } from "./safeWrite";
 
 /**
@@ -69,7 +70,7 @@ function extractRoles(body: string): { title: string; userText: string; assistan
   }
   const userText = userParts.join("\n").trim();
   const assistantText = asstParts.join("\n").trim();
-  const title = (userText.split(/\n/).find((l) => l.trim()) || userText || "(no prompt)").trim().slice(0, 140);
+  const title = cutWords(userText.split(/\n/).find((l) => l.trim()) || userText || "(no prompt)", 140);
   return { title, userText, assistantText };
 }
 
@@ -155,7 +156,7 @@ async function parseHistoryFile(file: string): Promise<Exchange[]> {
         // synthetic, ordered — history has no clock, but sorting needs a key
         time: `00:${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`,
         host: "imported",
-        title: title.slice(0, 140),
+        title: cutWords(title, 140),
         userText: "",
         assistantText: text,
         turns: bullets || 1,

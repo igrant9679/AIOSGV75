@@ -376,6 +376,8 @@ export function classifyPrompt(items: MailInput[], folders: Record<MailKind, str
 
 const REPEATS = ["monthly", "yearly", "weekly", "quarterly"];
 const str = (x: unknown, max: number) => (typeof x === "string" && x.trim() ? x.trim().slice(0, max) : undefined);
+/** The same for a sentence the owner reads: it ends where a word does and says that it was cut (rule 388). */
+const said = (x: unknown, n: number) => { const s = typeof x === "string" ? x.trim() : ""; return !s ? undefined : s.length <= n ? s : `${s.slice(0, n - 1).replace(/\s+\S{0,40}$/, "").replace(/[\s,;:(–—-]+$/, "")}…`; };
 
 /** An amount has a number in it: "unknown" and "not stated" are none (rule 375). */
 const sum = (x: unknown) => ((s) => (s && /\d/.test(s) ? s : undefined))(str(typeof x === "number" ? String(x) : x, 40));
@@ -415,17 +417,17 @@ export function parseVerdicts(j: unknown, refs: string[], folders: Record<MailKi
       kind,
       folder: folders[kind] ?? "",
       sure,
-      summary: str(o.summary, 200) ?? "",
+      summary: said(o.summary, 200) ?? "",
       paid: (kind === "paid" || (kind === "order" && sum(p?.amount))) && p ? { amount: sum(p.amount), to: str(p.to, 100), when: str(p.when, 40), recurring: p.recurring === true || undefined, ...(paidFor(p.what, str(p.to, 100)) ? { what: paidFor(p.what, str(p.to, 100)) } : {}), ...(p.back === true ? { back: true as const } : p.card === true ? { card: true as const } : {}) } : undefined,
-      due: kind === "due" && d && str(d.what, 200) ? { what: str(d.what, 200)!, amount: sum(d.amount), by: str(d.by, 40), to: str(d.to, 100), ...(REPEATS.includes(d.repeats as never) ? { repeats: d.repeats as NonNullable<MailVerdict["due"]>["repeats"] } : {}), ...(d.autopay === true ? { autopay: true } : {}) } : undefined,
-      asked: kind === "asked" && a && str(a.what, 300) ? { who: str(a.who, 100) ?? "someone", what: str(a.what, 300)!, by: str(a.by, 40) } : undefined,
+      due: kind === "due" && d && str(d.what, 200) ? { what: said(d.what, 200)!, amount: sum(d.amount), by: str(d.by, 40), to: str(d.to, 100), ...(REPEATS.includes(d.repeats as never) ? { repeats: d.repeats as NonNullable<MailVerdict["due"]>["repeats"] } : {}), ...(d.autopay === true ? { autopay: true } : {}) } : undefined,
+      asked: kind === "asked" && a && str(a.what, 300) ? { who: str(a.who, 100) ?? "someone", what: said(a.what, 300)!, by: str(a.by, 40) } : undefined,
       ...(cold ? { cold: true } : {}),
       unsubscribe: o.unsubscribe === true && (kind === "newsletter" || kind === "promo"),
       junk: kind === "junk" || o.junk === true,
       ...(matters ? { important: true } : {}),
       ...(fails ? { failed: true } : {}),
       ...(over ? { over: true } : {}),
-      ...(fails || matters ? { why: str(o.why, 160) ?? str(o.summary, 160) ?? "" } : {}),
+      ...(fails || matters ? { why: said(o.why, 160) ?? said(o.summary, 160) ?? "" } : {}),
     });
   }
   return out;

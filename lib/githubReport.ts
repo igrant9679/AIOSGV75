@@ -1,4 +1,5 @@
 import { claudeName, modelFor } from "./aiModels";
+import { cutWords } from "./plainAlertRules";
 import type { ClaudeModel } from "./controlRules";
 import fs from "fs";
 import fsp from "fs/promises";
@@ -495,7 +496,7 @@ async function summarizeRepo(r: RepoReport, days: number): Promise<{ summary?: R
   const j = extractJson<{ about?: string; week?: string; waiting?: unknown; health?: string; status?: string }>(res.text);
   if (!j?.week) return { error: "the summary didn't come back in the expected shape" };
   const status = j.status === "attention" || j.status === "active" ? j.status : "quiet";
-  return { summary: { about: String(j.about ?? "").slice(0, 400), week: String(j.week).slice(0, 1200), waiting: Array.isArray(j.waiting) ? j.waiting.map(String).slice(0, 8) : [], health: String(j.health ?? "").slice(0, 400), status, model: claudeName(modelFor("github")) } };
+  return { summary: { about: cutWords(String(j.about ?? ""), 600), week: cutWords(String(j.week), 2000), waiting: Array.isArray(j.waiting) ? j.waiting.map(String).slice(0, 8) : [], health: cutWords(String(j.health ?? ""), 600), status, model: claudeName(modelFor("github")) } };
 }
 
 async function summarizeAll(report: GithubReport): Promise<{ overall?: GithubReport["overall"]; error?: string }> {
@@ -534,7 +535,7 @@ async function summarizeAll(report: GithubReport): Promise<{ overall?: GithubRep
   const j = extractJson<{ headline?: string; narrative?: string; priorities?: unknown; quiet?: string }>(res.text);
   if (!j?.headline) return { error: "the overview didn't come back in the expected shape" };
   const priorities = Array.isArray(j.priorities) ? (j.priorities as Any[]).slice(0, 8).map((p) => ({ repo: String(p?.repo ?? ""), action: String(p?.action ?? ""), why: String(p?.why ?? "") })) : [];
-  return { overall: { headline: String(j.headline).slice(0, 300), narrative: String(j.narrative ?? "").slice(0, 3000), priorities, quiet: String(j.quiet ?? "").slice(0, 400), model: claudeName(modelFor("github-overview")) } };
+  return { overall: { headline: cutWords(String(j.headline), 400), narrative: cutWords(String(j.narrative ?? ""), 4000), priorities, quiet: cutWords(String(j.quiet ?? ""), 1200), model: claudeName(modelFor("github-overview")) } };
 }
 
 // ─── activity feed ───

@@ -1,5 +1,6 @@
 import { counted } from "./countWords";
 import { modelFor } from "./aiModels";
+import { cutWords } from "./plainAlertRules";
 import { isAuthExpired } from "./signInRules";
 import fsp from "fs/promises";
 import path from "path";
@@ -191,7 +192,7 @@ async function followBuilds(): Promise<void> {
     }).catch(() => {});
     await change((st) => {
       const x = st.tasks[tid];
-      if (x) Object.assign(x, { status: run.state === "done" ? "review" : "failed", note: text.slice(0, 600) });
+      if (x) Object.assign(x, { status: run.state === "done" ? "review" : "failed", note: cutWords(text, 600) });
     });
   }
 }
@@ -266,7 +267,7 @@ async function build(id: unknown): Promise<{ said: string }> {
   await mutateTasks((all) => {
     let w = all.find((x) => x.id === taskId);
     if (!w) {
-      w = { id: taskId, repo, title: `${t.type === "bug" ? "Fix" : "Build"}: ${t.title}`.slice(0, 200), source: { kind: "community", label: `MeYouSocial ${t.type} #${t.id} (${t.product_name})`, url: t.url }, owner: false, priority: tri?.severity === "high" ? 1 : 2, status: "doing", assignee: { kind: "none" }, access: "edit", firstSeen: now, lastSeen: now, updatedAt: now, history: [] };
+      w = { id: taskId, repo, title: cutWords(`${t.type === "bug" ? "Fix" : "Build"}: ${t.title}`, 200), source: { kind: "community", label: `MeYouSocial ${t.type} #${t.id} (${t.product_name})`, url: t.url }, owner: false, priority: tri?.severity === "high" ? 1 : 2, status: "doing", assignee: { kind: "none" }, access: "edit", firstSeen: now, lastSeen: now, updatedAt: now, history: [] };
       all.push(w);
     }
     w.status = "doing";

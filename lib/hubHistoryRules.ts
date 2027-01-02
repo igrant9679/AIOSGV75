@@ -99,7 +99,8 @@ export const Q_MAX = 4000;
 export const ANSWER_MAX = 40_000;
 const ENDED = ["done", "error", "expired"];
 
-const s = (v: unknown, max: number) => String(v ?? "").slice(0, max);
+/** cut at a limit, and it says so (rule 388) */
+const s = (v: unknown, max: number) => { const t = String(v ?? ""); return t.length > max ? `${t.slice(0, max - 1).replace(/\s+\S{0,40}$/, "")}…` : t; };
 const one = (v: unknown, max: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 const isId = (v: unknown, max = 64): v is string => typeof v === "string" && /^[\w:.-]{2,}$/.test(v) && v.length <= max;
 

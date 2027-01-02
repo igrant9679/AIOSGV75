@@ -86,6 +86,8 @@ export interface AgentFacts {
 
 const DAY = 86_400_000;
 const PLACEHOLDER = /\[(what we agreed|next steps)\]/i;
+/** Rule 388: cut where a word ends, and it says so. Just as long as the limit and with no end: an older version cut it there. */
+const cut = (s: string, n: number): string => (s.length < n || (s.length === n && !/[\p{L}\p{N},]$/u.test(s)) ? s : `${s.slice(0, n - 1).replace(/\s+\S{0,40}$/, "").replace(/[\s,;:(–—-]+$/, "")}…`);
 const nameOf = (from: string) => (/^\s*"?([^"<]+?)"?\s*</.exec(from.slice(0, 300))?.[1] ?? from).trim().slice(0, 60);
 /** "Harbour Bank: Your statement", or in words what couldn't be read of it (rule 330) */
 const mailTitle = (from: string, subject: string, max = 110) => {
@@ -136,7 +138,7 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       about: "mail:pending",
       kindLabel: "Email agent",
       title: pend.length > 1 ? `${pendingWords(pend)} for your OK` : leave ? `Unsubscribe from ${nameOf(newest.from)}?` : `An email waits for your OK${newest.subject.trim() ? `: ${newest.subject.slice(0, 80)}` : ""}`,
-      detail: pend.slice(0, 3).map((p) => `${mailTitle(p.from, p.subject, 60)} (${p.why.slice(0, 60)})`).join(" · "),
+      detail: pend.slice(0, 3).map((p) => `${mailTitle(p.from, p.subject, 60)} (${cut(p.why, 60)})`).join(" · "),
       at: newest.at,
       href: "/mail",
       ...(pend.length === 1 ? { also: ruleFrom(newest.id) } : {}),
@@ -185,7 +187,7 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
       id: `agent:mail:failed:${l[0].id}`,
       kindLabel: "Failure notice (email)",
       title: mailTitle(l[0].from, l[0].subject),
-      detail: [l[0].why.slice(0, 160), l[0].site?.slice(0, 200) ?? "", l[0].stands ? STANDS : "", l.length > 1 ? `and ${l.length - 1} more from there` : ""].filter(Boolean).join(" · ") || undefined,
+      detail: [cut(l[0].why, 160), l[0].site ? cut(l[0].site, 200) : "", l[0].stands ? STANDS : "", l.length > 1 ? `and ${l.length - 1} more from there` : ""].filter(Boolean).join(" · ") || undefined,
       at: l[0].at,
       href: "/mail",
       also: ruleFrom(l[0].id),
@@ -198,12 +200,12 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
   for (const x of waitingMail(f.mail?.important, now).slice(0, 8)) {
     const ids = x.ids ?? [x.id];
     const rule = ruleOf(x.why);
-    const why = rule && x.went ? `your rule (${rule.slice(0, 80)}) put it in ${x.went}` : x.why.slice(0, 160);
+    const why = rule && x.went ? `your rule (${rule.slice(0, 80)}) put it in ${x.went}` : cut(x.why, 160);
     push({
       id: `agent:mail:important:${x.id}`,
       kindLabel: "Important email",
       title: mailTitle(x.from, x.subject),
-      detail: [x.ask ? `Asked of you: ${x.ask.text.slice(0, 160)}${byWords(x.ask.by)}` : rule && x.says ? x.says.slice(0, 160) : "", x.site?.slice(0, 200) ?? "", why, x.stands ? STANDS : "", ids.length > 1 ? `and ${ids.length - 1} earlier about the same` : ""].filter(Boolean).join(" · ") || undefined,
+      detail: [x.ask ? `Asked of you: ${cut(x.ask.text, 160)}${byWords(x.ask.by)}` : rule && x.says ? cut(x.says, 160) : "", x.site ? cut(x.site, 200) : "", why, x.stands ? STANDS : "", ids.length > 1 ? `and ${ids.length - 1} earlier about the same` : ""].filter(Boolean).join(" · ") || undefined,
       at: x.at,
       ...untilDay(x.ask?.by, now),
       href: "/mail",
@@ -221,7 +223,7 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
     push({
       id: `agent:mail:invite:${v.id}`,
       kindLabel: "Meeting invite",
-      title: `${v.title.slice(0, 110)} · ${v.when}`,
+      title: `${cut(v.title, 110)} · ${v.when}`,
       detail: `From ${v.organizer || nameOf(v.from)}${v.location ? ` · ${v.location.slice(0, 80)}` : ""}`,
       at: v.at,
       ...(v.start !== undefined && v.start > now ? { ends: v.start } : {}),
@@ -238,7 +240,7 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
     push({
       id: `agent:mail:asked:${a.id}`,
       kindLabel: "Asked of you (email)",
-      title: a.text.slice(0, 140),
+      title: cut(a.text, 140),
       detail: `From ${nameOf(a.from)}${byWords(a.by)}`,
       at: a.at,
       ...untilDay(a.by, now),
@@ -256,7 +258,7 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
     push({
       id: `agent:watch:${c.id}`,
       kindLabel: "Website watcher",
-      title: `${c.watchName}: ${c.summary.slice(0, 120)}`,
+      title: `${c.watchName}: ${cut(c.summary, 120)}`,
       detail: c.draft.kind === "email" ? `A drafted email to ${c.draft.to}${c.draft.subject ? `: ${c.draft.subject}` : ""}` : `A drafted message for ${c.draft.to || "the site"}: copy it and send it there yourself.`,
       at: c.at,
       href: "/watch",
@@ -271,7 +273,7 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
     push({
       id: `agent:meeting:${m.key}`,
       kindLabel: "Meeting follow-up",
-      title: `Follow-up for ${m.title.slice(0, 100)}`,
+      title: `Follow-up for ${cut(m.title, 100)}`,
       detail: gaps ? "Drafted with gaps for what was agreed: open it, fill them in, then send." : `To ${m.to || "nobody yet"}: ${m.subject}`,
       at: m.end,
       href: "/meetings",
@@ -285,18 +287,18 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
     const id = `agent:spend:${s.key}`;
     // the day to pay it by, or to stop a plan before it renews. A bill that is overdue still has to be paid; what has renewed is over
     const until = s.kind === "due" || s.kind === "renews-soon" ? untilDay(s.at, now) : {};
-    push({ id, ...until, ...(s.kind === "due" && s.at !== undefined && !until.ends ? { holds: true as const } : {}), kindLabel: s.kind === "due" ? "Bill due" : s.kind === "renews-soon" ? "Renewal soon" : s.kind === "price-up" ? "Price went up" : s.kind === "extra-use" ? "Charged by use" : "Still using it?", title: s.text.slice(0, 160), at: s.since ?? s.at, href: "/spend", actions: [board(id)] });
+    push({ id, ...until, ...(s.kind === "due" && s.at !== undefined && !until.ends ? { holds: true as const } : {}), kindLabel: s.kind === "due" ? "Bill due" : s.kind === "renews-soon" ? "Renewal soon" : s.kind === "price-up" ? "Price went up" : s.kind === "extra-use" ? "Charged by use" : "Still using it?", title: cut(s.text, 160), at: s.since ?? s.at, href: "/spend", actions: [board(id)] });
   }
   // site health: a site with serious problems now
   for (const s of f.sites ?? []) {
     // rule 152: a certificate running out (and not renewing) is told even when it is only "medium"
     if (s.cert && !s.high) {
       const id = `agent:cert:${s.id}:${s.cert.slice(0, 50)}`;
-      push({ id, kindLabel: "Certificate", title: `${s.name}: ${s.cert.slice(0, 160)}`, at: s.at, href: "/sites", actions: [{ label: "Check again", style: "primary", method: "POST", path: "/api/site-health", body: { action: "check", id: s.id }, said: "Queued: results in a minute or two." }, board(id)] });
+      push({ id, kindLabel: "Certificate", title: `${s.name}: ${cut(s.cert, 160)}`, at: s.at, href: "/sites", actions: [{ label: "Check again", style: "primary", method: "POST", path: "/api/site-health", body: { action: "check", id: s.id }, said: "Queued: results in a minute or two." }, board(id)] });
     }
     if (!s.high) continue;
     const id = `agent:site:${s.id}:${s.high}:${s.first.slice(0, 40)}`;
-    push({ id, kindLabel: "Site health", title: `${s.name}: ${s.high} serious problem${s.high === 1 ? "" : "s"}`, detail: `${s.first.slice(0, 160)}${s.medium ? ` (and ${s.medium} more to fix)` : ""}`, at: s.at, href: "/sites", actions: [{ label: "Check again", style: "primary", method: "POST", path: "/api/site-health", body: { action: "check", id: s.id }, said: "Queued: results in a minute or two." }, board(id)] });
+    push({ id, kindLabel: "Site health", title: `${s.name}: ${s.high} serious problem${s.high === 1 ? "" : "s"}`, detail: `${cut(s.first, 160)}${s.medium ? ` (and ${s.medium} more to fix)` : ""}`, at: s.at, href: "/sites", actions: [{ label: "Check again", style: "primary", method: "POST", path: "/api/site-health", body: { action: "check", id: s.id }, said: "Queued: results in a minute or two." }, board(id)] });
   }
   // client pulse: this week's drafts not sent
   for (const p of f.pulse ?? []) {
@@ -375,10 +377,10 @@ export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
     if (due) short.push(many(due, "bill or renewal due", "bills or renewals due"));
   }
   if (f.sites) {
-    for (const s of f.sites) if (s.cert && !s.high) lines.push(`🔒 ${s.name}: ${s.cert.replace(/^The security certificate/, "its certificate").slice(0, 200)}`);
+    for (const s of f.sites) if (s.cert && !s.high) lines.push(`🔒 ${s.name}: ${cut(s.cert.replace(/^The security certificate/, "its certificate"), 200)}`);
     const bad = f.sites.filter((s) => s.high);
     if (bad.length) {
-      lines.push(`🩺 ${bad.map((s) => `${s.name}: ${many(s.high, "serious problem", "serious problems")}${s.first ? ` (${s.first.slice(0, 90)})` : ""}`).join("; ")}`);
+      lines.push(`🩺 ${bad.map((s) => `${s.name}: ${many(s.high, "serious problem", "serious problems")}${s.first ? ` (${cut(s.first, 90)})` : ""}`).join("; ")}`);
       short.push(many(bad.length, "site with problems", "sites with problems"));
     } else if (f.sites.length) {
       const checked = f.sites.filter((s) => s.at && now - s.at < 2 * DAY).length;
@@ -389,11 +391,11 @@ export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
   // rule 191: incidents that wait on the owner (a fix to ship, a project to name, a note to send)
   const inc = f.incidents ?? [];
   if (inc.length) {
-    lines.push(`🚨 ${many(inc.length, "incident waits", "incidents wait")} on you: ${inc.slice(0, 3).map((i) => i.title.slice(0, 90)).join("; ")}${inc.length > 3 ? `; and ${inc.length - 3} more` : ""}`);
+    lines.push(`🚨 ${many(inc.length, "incident waits", "incidents wait")} on you: ${inc.slice(0, 3).map((i) => cut(i.title, 90)).join("; ")}${inc.length > 3 ? `; and ${inc.length - 3} more` : ""}`);
   }
   const report = f.mail?.report;
   const reported = report && new Date(report.at).toDateString() === new Date(now).toDateString() ? reportLine(report.line) : "";
-  if (reported) lines.push(`📬 ${reported.slice(0, 260)}`);
+  if (reported) lines.push(`📬 ${cut(reported, 260)}`);
   const asks: string[] = [];
   const imp = waitingMail(f.mail?.important, now).length;
   if (imp) asks.push(`${many(imp, "important email", "important emails")} open`);

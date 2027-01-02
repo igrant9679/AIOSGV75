@@ -55,6 +55,7 @@ import { ANSWERED_SHOWN, GONE_SAYS, type PilotView } from "./autopilotViewRules"
 import { readOn, rests } from "./growingFile";
 import { spanWords } from "./mailMatterRules";
 import { laterSay } from "./midTurnRules";
+import { cutWords } from "./plainAlertRules";
 import { mustRead, readStored, replaceFile } from "./safeWrite";
 import { inFolder } from "./testServerRules";
 import { freshSoFar, SO_FAR_WANT, soFar, takeSoFar, writtenSince, type SoFar } from "./turnSoFarRules";
@@ -477,7 +478,7 @@ export async function autopilotStop(folderIn: unknown, opts: { now?: boolean; id
   if (job && (job.status === "queued" || job.status === "sent")) await withdrawJob(job.id, "Autopilot was stopped before this was sent.").catch(() => {});
   else if (opts.now && job?.status === "running") await startJob({ mode: "stop", jobId: job.id }).catch(() => {});
   const kept = (r.forMe ?? []).filter((x) => !x.done);
-  const left = kept.length ? ` It had kept ${kept.length === 1 ? "this" : `${kept.length} things`} for you: ${kept.slice(0, 3).map((x) => x.text.slice(0, 160)).join(" · ")}${kept.length > 3 ? " …" : ""}` : "";
+  const left = kept.length ? ` It had kept ${kept.length === 1 ? "this" : `${kept.length} things`} for you: ${kept.slice(0, 3).map((x) => cutWords(x.text, 160)).join(" · ")}${kept.length > 3 ? " …" : ""}` : "";
   return { reply: `${opts.now && !job?.live ? "Autopilot stopped, and its turn too." : "Autopilot stopped. A turn already running finishes; nothing new is sent."}${left}` };
 }
 
@@ -506,7 +507,7 @@ export async function autopilotTell(b: { id?: unknown; what?: unknown; item?: un
       if (spares) r.free = r.rest!.until ?? Date.now() + 3_600_000;
       if (!text) return spares ? `It goes on now and uses the rest of your plan. When the plan resets, it leaves you ${r.until?.keep ?? 0}% as before.` : "It goes on now.";
       r.answers = [...(r.answers ?? []), { q: "", a: text, say: true }].slice(-FOR_ME_KEEP);
-      note(r, `You wrote: ${text.slice(0, 120)}`);
+      note(r, `You wrote: ${cutWords(text, 120)}`);
       return r.rest ? "Sent. It goes on with that." : soon ? "Sent. It reads this at its next step." : laterSay("this", held.worked, held.old);
     }
     if (b.what === "rest") {
@@ -521,7 +522,7 @@ export async function autopilotTell(b: { id?: unknown; what?: unknown; item?: un
       // not told yet that it holds for all: then there is nothing to take back but that
       const fresh = (r.answers ?? []).find((x) => x.item === s.id && x.all && !x.handed);
       if (fresh) delete fresh.all;
-      else r.answers = [...(r.answers ?? []), { q: "", a: `Ask me again before each step like this one: “${s.q}” What I said about it (“${s.a.slice(0, 200)}”) holds no more for others like it.`, say: true }].slice(-FOR_ME_KEEP);
+      else r.answers = [...(r.answers ?? []), { q: "", a: `Ask me again before each step like this one: “${s.q}” What I said about it (“${cutWords(s.a, 200)}”) holds no more for others like it.`, say: true }].slice(-FOR_ME_KEEP);
       note(r, `You ended a standing answer: ${s.a.slice(0, 80)}`);
       return fresh ? "It asks you about each of those again." : `It asks you about each of those again. ${r.rest?.kind === "plan" ? "It is told when it goes on." : r.rest ? "It is told now." : soon ? "It reads that at its next step." : "It is told with its next message, when this turn is over."}`;
     }
@@ -573,7 +574,7 @@ export async function autopilotTell(b: { id?: unknown; what?: unknown; item?: un
       return "It already has that answer.";
     }
     r.answers = [...(r.answers ?? []).filter((x) => x !== waits), { q, a: text, item: item.id, ...(say ? { say: true } : {}), ...(was !== undefined ? { was } : {}), ...(forAll ? { all: true as const } : stood ? { ended: true as const } : {}), ...(stood ? { stood } : {}) }].slice(-FOR_ME_KEEP);
-    note(r, `${was !== undefined || waits ? "You changed your answer" : "You answered"}: ${text.slice(0, 120)}${forAll ? " (and for every question like it)" : ""}`);
+    note(r, `${was !== undefined || waits ? "You changed your answer" : "You answered"}: ${cutWords(text, 120)}${forAll ? " (and for every question like it)" : ""}`);
     return r.rest?.kind === "plan" ? "Kept. It gets your answer when it goes on." : r.rest ? "Sent. It goes on with your answer." : soon ? "Sent. It reads your answer at its next step." : laterSay("your answer", held.worked, held.old);
   });
   void autopilotTick().catch(() => {});
@@ -589,7 +590,7 @@ async function waitsFor(run: AutopilotRun): Promise<{ worked: string; old: boole
 /** as many as there can be questions, and more: an answer must never be pushed out by the ones after it */
 const FOR_ME_KEEP = 60;
 /** Rule 325: what no longer fits the owner's list is said in the run's own story. */
-const fellOff = (r: AutopilotRun) => (x: ForMe): void => note(r, `Your list was full, so its oldest question fell off: ${adviceIn(x.text).text.slice(0, 200)}`);
+const fellOff = (r: AutopilotRun) => (x: ForMe): void => note(r, `Your list was full, so its oldest question fell off: ${cutWords(adviceIn(x.text).text, 200)}`);
 
 /**
  * Rule 293: what the owner told this session since its turn began, for its panel to put in at its next step. Handed over once; until

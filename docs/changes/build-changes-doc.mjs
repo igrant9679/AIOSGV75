@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 2 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "2 January 2027",
-  version: "6.90",
+  version: "6.91",
 };
 
 const SUMMARY = [
@@ -47,6 +47,17 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Tasks keep every word you wrote (2 Jan)",
+    intro: "Found while looking for texts that stop in the middle of a word (rule 388). Built and tested on 2 January, not released yet.",
+    items: [
+      { name: "Repaired: words lost from the Tasks note", date: "2 Jan", what: "The **Tasks** page is a note you can also edit in Obsidian. The page read at most 200 characters of a task and wrote the whole note back at every change, so the rest of a longer line was gone. So were lines written by hand under a task, and with more than 500 tasks the last ones. All of it stays now, each of your own sections where you put it. A task typed on the page may have 2,000 characters; a longer one is refused and stays in the box." },
+      { name: "The lines under a task on its card", date: "2 Jan", what: "Steps and remarks you write under a task in Obsidian now show on its card, and go with it when it moves to another lane or is deleted." },
+      { name: "One change at a time", date: "2 Jan", what: "A project run, the Orchestrator and the page could each write the note at the same moment, and one of the changes was lost. They now wait for each other on the same machine." },
+      { name: "Cut texts say that they are cut", date: "2 Jan", what: "On cards of the **Inbox**, in alerts about email, in the weekly overview on **GitHub** and in the Hub's history a long text stopped wherever the limit fell, sometimes in the middle of a word. It now ends with a whole word and “…”, and the overview on GitHub has more room, so its last paragraph is no longer cut." },
+      { name: "Long questions keep their buttons", date: "2 Jan", what: "A question from a session on Autopilot that is longer than 600 characters lost its end, and with it the answers it offers. Now the middle gives way." },
+    ],
+  },
   {
     title: "No project report gets lost in an update (2 Jan)",
     intro: "Two December reports said “Writing…” for good (rule 387). Built and tested on 2 January, not released yet.",
@@ -2691,6 +2702,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "2 Jan 2027", change: "6.91: the Tasks note keeps every word and line written in it, and texts that are cut say so (rule 388)." },
   { date: "2 Jan 2027", change: "6.90: a project report that an update cut off is written again, and none is written several times (rule 387)." },
   { date: "2 Jan 2027", change: "6.89: the Inbox, the Hub and the Board fetch only what changed (rule 386)." },
   { date: "2 Jan 2027", change: "6.88: the Hub keeps your conversation when you leave the page (rule 385)." },

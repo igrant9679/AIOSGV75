@@ -10,7 +10,7 @@ import { readConfig } from "./cluster";
 import { runAgentText } from "./runners";
 import { createApproval, listApprovals } from "./approvals";
 import { sendTelegram } from "./telegram";
-import { readTasks, writeTasks, newTaskId } from "./tasks";
+import { runOffBoard, runOnBoard } from "./tasks";
 import { pickHermesModel, readRunPicker, readWorkerModelSettings } from "./nousModels";
 import { cliAvailable } from "./cliAvailable";
 import { codexSignedOut } from "./codexSignIn";
@@ -888,31 +888,8 @@ const PLANNER_AGENT: Record<Run["planner"], string> = { auto: "claude", claude: 
 
 // ─── the board ───
 
-async function boardAdd(title: string): Promise<string | undefined> {
-  try {
-    const { tasks, preamble } = await readTasks();
-    const task = { id: newTaskId(), title: `🧭 ${title.slice(0, 160)}`, status: "in_progress" as const, createdAt: Date.now(), updatedAt: Date.now() };
-    tasks.unshift(task);
-    await writeTasks(tasks, preamble);
-    return task.id;
-  } catch {
-    return undefined;
-  }
-}
-
-async function boardFinish(taskId: string | undefined, ok: boolean): Promise<void> {
-  if (!taskId) return;
-  try {
-    const { tasks, preamble } = await readTasks();
-    const task = tasks.find((x) => x.id === taskId);
-    if (!task) return;
-    task.status = ok ? "done" : "pending"; // a failed run goes back to Pending for a human look
-    task.updatedAt = Date.now();
-    await writeTasks(tasks, preamble);
-  } catch {
-    /* board unavailable - not fatal */
-  }
-}
+const boardAdd = (title: string): Promise<string | undefined> => runOnBoard("🧭", title);
+const boardFinish = runOffBoard;
 
 // ─── the steps ───
 

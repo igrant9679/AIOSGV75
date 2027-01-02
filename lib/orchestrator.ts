@@ -2,7 +2,7 @@ import fs from "fs/promises";
 import path from "path";
 import { runAgentText } from "./runners";
 import { sendTelegram } from "./telegram";
-import { readTasks, writeTasks, newTaskId } from "./tasks";
+import { runOffBoard, runOnBoard } from "./tasks";
 import { vaultInfo, vaultAvailable, todayStamp } from "./vault";
 import { readStored, replaceFile } from "./safeWrite";
 
@@ -177,37 +177,8 @@ function assemblePrompt(o: Orchestration): string {
   ].join("\n");
 }
 
-async function addBoardTask(goal: string): Promise<string | null> {
-  try {
-    const { tasks, preamble } = await readTasks();
-    const task = {
-      id: newTaskId(),
-      title: `🤖 ${goal.slice(0, 160)}`,
-      status: "in_progress" as const,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    };
-    tasks.unshift(task);
-    await writeTasks(tasks, preamble);
-    return task.id;
-  } catch {
-    return null;
-  }
-}
-
-async function finishBoardTask(taskId: string | null, ok: boolean): Promise<void> {
-  if (!taskId) return;
-  try {
-    const { tasks, preamble } = await readTasks();
-    const task = tasks.find((t) => t.id === taskId);
-    if (!task) return;
-    task.status = ok ? "done" : "pending"; // failures return to Pending for a human look
-    task.updatedAt = Date.now();
-    await writeTasks(tasks, preamble);
-  } catch {
-    /* board unavailable — not fatal */
-  }
-}
+const addBoardTask = async (goal: string): Promise<string | null> => (await runOnBoard("🤖", goal)) ?? null;
+const finishBoardTask = runOffBoard;
 
 async function archive(o: Orchestration): Promise<string | undefined> {
   if (!(await vaultAvailable())) return undefined;

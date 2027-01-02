@@ -39,7 +39,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `orchestrator.ts` (goal → plan → dispatch-to-auto-or-pinned-workers →
   review → ≤2 reworks → assemble; kanban + vault + Telegram lifecycle),
   `attention.ts` (blocked-on-owner aggregator + Telegram nudges),
-  `tasks.ts` (vault-backed kanban: `Agentic OS/Tasks.md`, hand-edits adopted),
+  `tasks.ts` (vault-backed kanban: `Agentic OS/Tasks.md`, hand-edits adopted and kept, rule 388),
   `schedules.ts` + `scheduler.ts` (30s tick armed in `instrumentation.ts`),
   `watchers.ts`, `approvals.ts` (Telegram-answerable gates), `runners.ts`
   (non-streaming agent execution), `router.ts` (Auto), `retrieval.ts` +
@@ -6806,6 +6806,20 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       for says so and waits for them. The new try takes the place of the one that was cut off (`withTry`).
     - `mayWrite` asks the LAST try. `log.find` gave the first: failed once, then written well, it was due again every ten minutes.
     - Whoever keeps "running" in a file needs both: who is at it now (a Set in memory), and what becomes of it when nobody is.
+
+388. **What the owner wrote is never cut, and what is shown cut says so.** (2027-01-02, found while looking for texts that end in the middle
+    of a word: an email card on the Inbox ended "the digest shows aut". The Tasks board read 200 characters of a line and wrote the whole
+    note back at every change: the rest of a long line was gone, and so was every line written by hand under a task, and the 501st task.)
+    - lib/tasks.ts: a note that is read in parts and written back WHOLE must carry what it didn't understand. `Board` = tasks (each with
+      `under`, its lines below it), `heads` (lines between a lane's heading and its first task), `preamble` and `tail` (own sections, where
+      they stood, with their empty lines). A box further in without an id is a step of the task above, not a task.
+    - `changeTasks(change)` is the one way to change it (rule 319's `inTurn`); `runOnBoard`/`runOffBoard` for a run or the Orchestrator. Too
+      long (`TITLE_MAX`) is refused with words, nothing is saved and the text stays in the box.
+    - Sentences the owner reads are cut with `cutWords` (lib/plainAlertRules.ts), or in a file without imports with its own few signs of it
+      (`said` in mailRules, `cut` in agentWaitingRules, `fit` in autopilotRules, `short` in autopilotViewRules): where a word ends, then "…". `cut` also mends one an older version cut.
+    - A question for the owner over 600 characters gives way in the middle (`fitAsk`): what the session would choose and the answers in
+      brackets stand at its end and make its buttons. A session is shown 300 characters of its open questions, not 200.
+    - Tests: scripts/test-task-board.mjs, test-cut-words.mjs (it also refuses a bare `.slice(0, N)` on such a text in five files).
 
 ## Dev cycle (production server auto-starts at login)
 

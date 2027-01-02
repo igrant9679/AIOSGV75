@@ -1114,7 +1114,7 @@ async function handle(p: Pass, a: MailAccount, imap: Imap | undefined, m: Msg, v
   const known = knownSender(m.from, { wroteTo: st.wroteTo?.[a.id]?.addrs ?? null, own: [a.address], protectedSenders: s.protectedSenders });
   noteFollowUp(st, a, m, v, !known);
   // rule 334: which earlier email it settles is looked up when the whole mailbox has been read (settleOver)
-  if (v.over || (v.paid?.amount && !v.paid.back)) (st.overs ??= []).unshift({ id: `o-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, from: m.from, subject: m.subject.slice(0, 200), messageId: m.messageId, says: v.summary.slice(0, 160), ...(v.over ? {} : { amount: v.paid!.amount }), ...(o.backlogDays ? { toldAt: 0 } : {}) });
+  if (v.over || (v.paid?.amount && !v.paid.back)) (st.overs ??= []).unshift({ id: `o-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, from: m.from, subject: m.subject.slice(0, 200), messageId: m.messageId, says: cutWords(v.summary, 160), ...(v.over ? {} : { amount: v.paid!.amount }), ...(o.backlogDays ? { toldAt: 0 } : {}) });
   const vip = isVip(m.from, s.vips);
   const alert = alertFor(v, { vip, known, protectedSender: isProtected(m.from, s.protectedSenders), tellFailed: isVip(m.from, s.tellFailed) });
   // rule 243: the owner's own rule for it, the first that fits
@@ -1122,7 +1122,7 @@ async function handle(p: Pass, a: MailAccount, imap: Imap | undefined, m: Msg, v
   if (alert.alert || rule?.tell) {
     const own = !alert.alert ? { rule: rule!.id } : {};
     if (!alert.alert) alert.why = `your rule: ${ruleLabel(rule!)}`;
-    (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: alert.why.slice(0, 200), ...own, ...(v.summary && v.summary !== alert.why ? { says: v.summary.slice(0, 160) } : {}), ...(vip ? { vip: true } : {}), status: "open", heard: true, messageId: m.messageId, ...(await siteOf(a, imap, m, !!rule?.tell || isVip(m.from, s.tellFailed))), ...(o.backlogDays ? { toldAt: 0 } : {}) });
+    (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: cutWords(alert.why, 200), ...own, ...(v.summary && v.summary !== alert.why ? { says: cutWords(v.summary, 160) } : {}), ...(vip ? { vip: true } : {}), status: "open", heard: true, messageId: m.messageId, ...(await siteOf(a, imap, m, !!rule?.tell || isVip(m.from, s.tellFailed))), ...(o.backlogDays ? { toldAt: 0 } : {}) });
     out.important++;
   }
   // what the owner set comes first, on a mailbox on trial too: it goes where the rule says and is never asked about
@@ -1218,7 +1218,7 @@ async function lookAgain(p: Pass, a: MailAccount): Promise<void> {
         const alert = alertFor(v, { vip, known, protectedSender: isProtected(m.from, s.protectedSenders), tellFailed: isVip(m.from, s.tellFailed) });
         const look = lookFor(v, { alert: alert.alert, at: m.date });
         if (alert.alert) {
-          (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: alert.why.slice(0, 200), ...(v.summary && v.summary !== alert.why ? { says: v.summary.slice(0, 160) } : {}), ...(vip ? { vip: true } : {}), status: "open", heard: true, messageId: m.messageId, toldAt: 0, ...(await siteOf(a, undefined, m, isVip(m.from, s.tellFailed))) });
+          (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: cutWords(alert.why, 200), ...(v.summary && v.summary !== alert.why ? { says: cutWords(v.summary, 160) } : {}), ...(vip ? { vip: true } : {}), status: "open", heard: true, messageId: m.messageId, toldAt: 0, ...(await siteOf(a, undefined, m, isVip(m.from, s.tellFailed))) });
           p.out.important++;
         } else if (look?.list) await noteLook(p, a, undefined, m, look.kind, look.why);
       }
@@ -1253,7 +1253,7 @@ async function handleUnsorted(p: Pass, a: MailAccount, imap: Imap | undefined, m
 }
 
 async function noteLook(p: Pass, a: MailAccount, imap: Imap | undefined, m: Msg, kind: LookKind, why: string): Promise<void> {
-  (p.st.looks ??= []).unshift({ id: `l-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, messageId: m.messageId, from: m.from, subject: keptSubject(m.from, m.subject), kind, why: why.slice(0, 200), status: "open", ...(await siteOf(a, imap, m, false)) });
+  (p.st.looks ??= []).unshift({ id: `l-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, messageId: m.messageId, from: m.from, subject: keptSubject(m.from, m.subject), kind, why: cutWords(why, 200), status: "open", ...(await siteOf(a, imap, m, false)) });
   p.out.looks++;
 }
 
@@ -2186,7 +2186,7 @@ async function tellImportant(st: State, s: MailSettings, accounts: MailAccount[]
   const t = await readTalosSettings().catch(() => null);
   if (t && inQuiet(new Date(), t.quietFrom, t.quietTo)) return stale.length > 0;
   const name = (id: string) => accounts.find((a) => a.id === id)?.label ?? "";
-  const line = (x: Important) => `${who(x.from)}: ${x.subject.slice(0, 90)}${byRule(x.why) ? (x.says ? ` (${x.says.slice(0, 120)})` : say.length > 1 ? ` (${x.why.slice(0, 120)})` : "") : x.why ? ` (${x.why.slice(0, 120)})` : ""}${x.site ? `. ${siteSays(x.site, Date.now())}` : ""}`;
+  const line = (x: Important) => `${who(x.from)}: ${cutWords(x.subject, 90)}${byRule(x.why) ? (x.says ? ` (${cutWords(x.says, 120)})` : say.length > 1 ? ` (${cutWords(x.why, 120)})` : "") : x.why ? ` (${cutWords(x.why, 120)})` : ""}${x.site ? `. ${siteSays(x.site, Date.now())}` : ""}`;
   const say = byMatter(tell); // rule 334: two emails about one matter are one line
   const title = toldTitle(say.map((x) => ({ why: x.why, about: aboutSite(x) })), name(say[0].account));
   await import("./push").then((m) => m.sendPush({ title, body: cutWords(line(say[0]), 280) + (say.length > 1 ? ` (and ${say.length - 1} more)` : ""), tag: "mail-important", url: "/mail" })).catch(() => {});
@@ -2242,7 +2242,7 @@ async function tellOver(st: State, s: MailSettings): Promise<boolean> {
   const { readTalosSettings, inQuiet } = await import("./talosNotify");
   const t = await readTalosSettings().catch(() => null);
   if (t && inQuiet(new Date(), t.quietFrom, t.quietTo)) return old.length > 0;
-  const line = (x: OverMark) => `${who(x.was!.from)}: ${x.was!.subject.slice(0, 90)}${x.says ? ` (${x.says.slice(0, 120)})` : ""}`;
+  const line = (x: OverMark) => `${who(x.was!.from)}: ${cutWords(x.was!.subject, 90)}${x.says ? ` (${cutWords(x.says, 120)})` : ""}`;
   const title = tell.length > 1 ? `${tell.length} problems are over` : tell[0].amount ? "The payment went through" : tell[0].looked ? tell[0].looked : tell[0].at > tell[0].was!.at ? `Solved after ${spanWords(tell[0].at - tell[0].was!.at)}` : "Solved";
   await import("./push").then((m) => m.sendPush({ title, body: cutWords(line(tell[0]), 280) + (tell.length > 1 ? ` (and ${tell.length - 1} more)` : ""), tag: "mail-over", url: "/mail" })).catch(() => {});
   await import("./telegram").then((m) => m.sendTelegram([`✅ ${title}`, ...tell.slice(0, 8).map((x) => `- ${line(x)}`)].join("\n"), { pushed: true })).catch(() => {});
@@ -2432,7 +2432,7 @@ async function tellInvites(st: State, s: MailSettings, accounts: MailAccount[]):
   const t = await readTalosSettings().catch(() => null);
   if (t && inQuiet(new Date(), t.quietFrom, t.quietTo)) return stale.length > 0;
   const name = (id: string) => accounts.find((a) => a.id === id)?.label ?? "";
-  const line = (x: MailInvite) => `${x.title.slice(0, 90)}: ${whenText(x)}, from ${x.organizer?.name || who(x.from)}`;
+  const line = (x: MailInvite) => `${cutWords(x.title, 90)}: ${whenText(x)}, from ${x.organizer?.name || who(x.from)}`;
   const title = tell.length === 1 ? `Meeting invite${name(tell[0].account) ? ` · ${name(tell[0].account)}` : ""}` : `${tell.length} meeting invites`;
   await import("./push").then((m) => m.sendPush({ title, body: cutWords(line(tell[0]), 280) + (tell.length > 1 ? ` (and ${tell.length - 1} more)` : ""), tag: "mail-invite", url: "/mail" })).catch(() => {});
   await import("./telegram").then((m) => m.sendTelegram([`📅 ${title}`, ...tell.slice(0, 8).map((x) => `- ${line(x)}`), "Accept or decline on the Board or in Email (Daedalus); Accept also puts it on your LevelUp calendar."].join("\n"), { pushed: true })).catch(() => {});
@@ -2453,7 +2453,7 @@ export async function sendToLevelup(what: "important" | "followup" | "invite", i
   if (what === "important") {
     const x = (st.important ?? []).find((y) => y.id === id);
     if (!x) throw Object.assign(new Error("That email is no longer listed."), { status: 404 });
-    const r = await levelupCapture({ kind: "task", ref: `mail:imp:${x.id}`, title: `${who(x.from)}: ${x.subject || "(no subject)"}`.slice(0, 300), notes: [x.why, "", `From ${x.from} (${label(x.account)}), flagged important by Daedalus.`].join("\n").trim(), tags: ["email"], priority: "High" });
+    const r = await levelupCapture({ kind: "task", ref: `mail:imp:${x.id}`, title: cutWords(`${who(x.from)}: ${x.subject || "(no subject)"}`, 300), notes: [x.why, "", `From ${x.from} (${label(x.account)}), flagged important by Daedalus.`].join("\n").trim(), tags: ["email"], priority: "High" });
     x.levelup = r.id ?? "yes";
     for (const g of st.followups) if (g.kind === "asked" && !g.levelup && sameMail(x, g)) g.levelup = x.levelup; // rule 271
     await saveState(st);
@@ -2465,7 +2465,7 @@ export async function sendToLevelup(what: "important" | "followup" | "invite", i
   const c: Capture =
     f.kind === "due"
       ? paymentTask(f, label(f.account))
-      : { kind: "task", ref: `mail:fu:${f.id}`, title: (f.kind === "asked" ? `Reply to ${f.text}` : `Check: ${f.text}`).slice(0, 300), notes: `From the email "${f.subject.slice(0, 200)}" (${label(f.account)}), found by Daedalus.`, ...(due ? { due } : {}), tags: ["email"], priority: f.kind === "asked" ? "High" : "Medium" };
+      : { kind: "task", ref: `mail:fu:${f.id}`, title: cutWords(f.kind === "asked" ? `Reply to ${f.text}` : `Check: ${f.text}`, 300), notes: `From the email "${f.subject.slice(0, 200)}" (${label(f.account)}), found by Daedalus.`, ...(due ? { due } : {}), tags: ["email"], priority: f.kind === "asked" ? "High" : "Medium" };
   const r = await levelupCapture(c);
   f.levelup = r.id ?? "yes";
   f.levelupError = undefined;
@@ -2538,12 +2538,12 @@ export function reportText(st: Pick<State, "activity" | "pending" | "followups" 
   const looks = (st.looks ?? []).filter((x) => x.status === "open");
   const unread = mailTroubles(accounts.map((a) => ({ ...a, enabled: a.enabled !== false })));
   const lines: string[] = [`Email, the last ${Math.round((Date.now() - since) / 3_600_000)} hours: ${unread.length ? `${unread.map((t) => t.label).join(", ")} not read (${unread.some((t) => t.signIn) ? "sign in again" : "no answer"}), ` : ""}${important.length ? `${important.length} important, ` : ""}${looks.length ? `${looks.length} to look at, ` : ""}${filed.length} filed, ${trashed.length} moved to Trash, ${unsub.length} unsubscribed, ${st.pending.length} waiting for you.`];
-  if (important.length) lines.push("", "Important:", ...important.slice(0, 15).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"${x.why ? `: ${(byRule(x.why) && x.says ? x.says : x.why).slice(0, 120)}` : ""}${asks.has(x.id) ? `. Asked of you: ${asks.get(x.id)!.text}${asks.get(x.id)!.by ? ` (by ${asks.get(x.id)!.by})` : ""}` : ""}`), ...(important.length > 15 ? [`- and ${important.length - 15} more`] : []));
+  if (important.length) lines.push("", "Important:", ...important.slice(0, 15).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${cutWords(x.subject, 80)}"${x.why ? `: ${cutWords(byRule(x.why) && x.says ? x.says : x.why, 120)}` : ""}${asks.has(x.id) ? `. Asked of you: ${asks.get(x.id)!.text}${asks.get(x.id)!.by ? ` (by ${asks.get(x.id)!.by})` : ""}` : ""}`), ...(important.length > 15 ? [`- and ${important.length - 15} more`] : []));
   if (st.keeps?.length) lines.push("", "Keeps going down:", ...st.keeps.slice(0, 5).map((h) => `- ${habitTitle(h)}. ${habitSays(h, Date.now())}`));
-  if (solved.length) lines.push("", "Over by itself:", ...solved.slice(0, 15).map((x) => `- ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"${x.over?.says ? `: ${x.over.says.slice(0, 120)}` : ""}`), ...(solved.length > 15 ? [`- and ${solved.length - 15} more`] : []));
+  if (solved.length) lines.push("", "Over by itself:", ...solved.slice(0, 15).map((x) => `- ${addressOf(x.from)}: "${cutWords(x.subject, 80)}"${x.over?.says ? `: ${cutWords(x.over.says, 120)}` : ""}`), ...(solved.length > 15 ? [`- and ${solved.length - 15} more`] : []));
   if (unread.length) lines.push("", "Not being read:", ...unread.map((t) => `- ${t.label}, since ${new Date(t.since).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}: ${t.error.slice(0, 160)}`));
-  if (looks.length) lines.push("", "May need a look (left in the inbox):", ...looks.slice(0, 15).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"${x.kind === "failed" ? `: ${x.why.slice(0, 120)}` : x.kind === "unknown" ? ": says it is important, from someone you never wrote to" : ": couldn't be sorted"}`), ...(looks.length > 15 ? [`- and ${looks.length - 15} more`] : []));
-  if (trashed.length) lines.push("", "Moved to Trash (recoverable for about 30 days):", ...trashed.slice(0, 40).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${x.subject.slice(0, 80)}"`), ...(trashed.length > 40 ? [`- and ${trashed.length - 40} more`] : []));
+  if (looks.length) lines.push("", "May need a look (left in the inbox):", ...looks.slice(0, 15).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${cutWords(x.subject, 80)}"${x.kind === "failed" ? `: ${cutWords(x.why, 120)}` : x.kind === "unknown" ? ": says it is important, from someone you never wrote to" : ": couldn't be sorted"}`), ...(looks.length > 15 ? [`- and ${looks.length - 15} more`] : []));
+  if (trashed.length) lines.push("", "Moved to Trash (recoverable for about 30 days):", ...trashed.slice(0, 40).map((x) => `- ${name(x.account)}: ${addressOf(x.from)}: "${cutWords(x.subject, 80)}"`), ...(trashed.length > 40 ? [`- and ${trashed.length - 40} more`] : []));
   if (unsub.length) lines.push("", "Unsubscribed:", ...unsub.map((x) => `- ${addressOf(x.from)} (${x.detail ?? ""})`));
   if (newPaid.length) lines.push("", "Paid:", ...newPaid.map((f) => `- ${f.text}${f.amount ? `: ${f.amount}` : ""}`));
   const due = open.filter((f) => f.kind === "due");

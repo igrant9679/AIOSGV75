@@ -37,6 +37,9 @@ interface ScheduleLite {
   nextRun: number;
 }
 
+/** What stands under a task in the note, without the signs it is written with. */
+const underWords = (lines: string[]) => lines.map((l) => l.replace(/^\s*(?:[-*+]\s+)?(?:\[([ xX])\]\s*)?/, (_, x?: string) => (x === undefined ? (/^\s*[-*+]\s/.test(l) ? "· " : "") : x === " " ? "○ " : "✓ "))).join("\n");
+
 /** /tasks: the to-do board. What there is to do stands first (rule 357); the Orchestrator and the schedules are a line each below it. */
 export default function TasksSection() {
   const { addEvent } = useMission();
@@ -129,8 +132,9 @@ export default function TasksSection() {
       >
         <div className="flex items-start gap-2">
           <p className="min-w-0 flex-1 text-[13.5px] leading-5 text-ink [overflow-wrap:anywhere]">{task.title}</p>
-          <RemoveButton what={`the task “${task.title}”`} onRemove={() => remove(task)} size={12} />
+          <RemoveButton what={`the task “${task.title}”${task.under ? " and the lines under it" : ""}`} onRemove={() => remove(task)} size={12} />
         </div>
+        {task.under && <p className="whitespace-pre-line pt-0.5 text-[12px] leading-5 text-ink-dim [overflow-wrap:anywhere]">{underWords(task.under)}</p>}
         <div className="flex items-center justify-between gap-2 pt-1">
           <span className="text-[11px] text-ink-faint">{agoWords(task.updatedAt, now)}</span>
           <span className="flex gap-1.5">

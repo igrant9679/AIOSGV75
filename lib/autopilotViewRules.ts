@@ -128,7 +128,7 @@ export const isQuiet = (p: Pick<PilotView, "quiet">, now: number): boolean => p.
 /** Rule 297: "Kitchen PC hasn't answered since 7:46 PM. What you see here is from then." */
 export const quietSay = (p: Pick<PilotView, "quiet" | "label">, now: number): string => (isQuiet(p, now) ? `${p.label} hasn't answered since ${clock(p.quiet!, now)}. What you see here is from then.` : "");
 
-const short = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const short = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 1).replace(/\s+\S{0,40}$/, "").replace(/[\s,;:(–—-]+$/, "")}…` : s);
 /** Rule 297: what became of the owner's word: on its way, or not taken there. */
 export function sentSay(s: Sent | undefined, label: string, now: number): string {
   if (!s) return "";
@@ -413,7 +413,7 @@ export function pilotItems(pilots: PilotView[], now: number) {
           id: `pilot-ask:${p.host}:${p.id}${card ? `:${from}` : ""}`,
           about: `pilot-ask:${p.host}:${p.id}${blocked ? ":stands" : sparing ? ":spares" : stuck ? ":stuck" : ""}`,
           kindLabel: blocked ? "Autopilot waits for you" : stuck ? "Autopilot stands still" : sparing ? "Autopilot is resting" : quiet ? "Kept for you" : "Kept for you, it goes on meanwhile",
-          detail: blocked ? p.rest!.why : stuck ? p.stuck!.why : sparing ? pilotNow(p, now) : asks.map((x) => x.text).join(" · ").slice(0, 600),
+          detail: blocked ? p.rest!.why : stuck ? p.stuck!.why : sparing ? pilotNow(p, now) : short(asks.map((x) => x.text).join(" · "), 600),
           state: "waiting" as const,
           at: card ? from : Math.max(...asks.map((x) => x.at)),
           ...(card ? {} : { told: true }),

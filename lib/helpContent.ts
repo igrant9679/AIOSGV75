@@ -571,7 +571,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
     what: "Your to-do board: what is pending, in progress and done. Below it, one line for the Orchestrator (quick deliverables made by several agents) and one for what runs by itself.",
     useFor: ["Tracking your own work", "Seeing tasks the AIs created (they start with 🤖 or 🧭)"],
     steps: [{ title: "Use it", items: ["Type a task at the top and press Enter.", "**Start** moves it to In progress, **Done** finishes it. **Not started** and **Open again** take it back. At a desk you can also drag it."] }],
-    tips: ["The board is the note Agentic OS/Tasks.md: it syncs to your other machines and you can edit it in Obsidian."],
+    tips: ["The board is the note Agentic OS/Tasks.md: it syncs to your other machines and you can edit it in Obsidian. What you write there under a task shows on its card."],
     guide: ["ops-pages", "orchestrator-attention"],
   },
   "/schedule": {

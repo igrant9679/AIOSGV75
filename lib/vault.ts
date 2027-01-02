@@ -258,7 +258,7 @@ const MEMORY_HEADER = `# Shared Memory\n\n#agentic-os/memory\n\nFacts saved by y
  */
 /** One change of a note at a time: what was read for it is still what stands there when it is saved (rule 319). */
 const noteTurns = ((globalThis as { __mcNoteTurns?: Map<string, Promise<unknown>> }).__mcNoteTurns ??= new Map<string, Promise<unknown>>());
-function inTurn<T>(file: string, run: () => Promise<T>): Promise<T> {
+export function inTurn<T>(file: string, run: () => Promise<T>): Promise<T> {
   const mine = (noteTurns.get(file) ?? Promise.resolve()).catch(() => {}).then(run);
   noteTurns.set(file, mine);
   const over = () => {
