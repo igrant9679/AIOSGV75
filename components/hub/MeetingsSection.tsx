@@ -5,6 +5,7 @@ import { counted } from "@/lib/countWords";
 import Link from "next/link";
 import { useState } from "react";
 import { agentGlyph } from "@/lib/glyphRules";
+import { meetingLink } from "@/lib/meetingRules";
 import Markdown from "../Markdown";
 import Nothing from "../ui/Nothing";
 import { SmallButton } from "./SessionPanel";
@@ -29,6 +30,17 @@ type View = {
 };
 const who = (ps: Person[]) => ps.map((p) => p.name || p.email).filter(Boolean).join(", ") || "no one else listed";
 const time = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+
+/** Rule 376: one tap into the call, from the row and from the brief the phone's alert opens. */
+function Join({ of }: { of?: Upcoming }) {
+  const at = of && of.end > Date.now() && !of.cancelled ? meetingLink(of.link) : undefined;
+  if (!at) return null;
+  return (
+    <a href={at} target="_blank" rel="noreferrer" title={`Opens ${new URL(at).hostname}`} className="small-btn rounded-md border px-2 py-1 font-mono text-[10px] transition-colors hover:bg-white/[0.06]" style={{ borderColor: "var(--page-accent)", color: "var(--page-accent)" }}>
+      Join the call
+    </a>
+  );
+}
 
 /** Rule 321: the owner's own word on whether entries of this name get a brief by themselves. */
 function Choice({ title, to, busy, run, children }: { title: string; to: "always" | "never"; busy: string | null; run: ReturnType<typeof useAgentApi<View>>["run"]; children: string }) {
@@ -121,7 +133,7 @@ export default function MeetingsSection() {
                 <span className="w-full shrink-0 text-[12px] text-ink-faint sm:w-32">{when(e.start)}</span>
                 <div className="min-w-0 flex-1">
                   <p className="text-ink">{e.title}</p>
-                  <p className="truncate text-[12px] text-ink-faint">{who(e.others)} · {e.source}{e.link ? " · call link" : e.location ? ` · ${e.location}` : ""}</p>
+                  <p className="truncate text-[12px] text-ink-faint">{who(e.others)} · {e.source}{!e.link && e.location ? ` · ${e.location}` : ""}</p>
                   {s?.briefs && (
                     <p className="flex flex-wrap items-center gap-x-3 text-[12px] text-ink-faint">
                       {!e.wants && e.why && <span>No brief by itself: {e.why}.</span>}
@@ -129,6 +141,7 @@ export default function MeetingsSection() {
                     </p>
                   )}
                 </div>
+                <Join of={e} />
                 {e.briefed ? <span className="text-[12px] text-ink-faint">brief ready</span> : e.asked ? <span className="text-[12px]" style={AMBER}>writing…</span> : <SmallButton disabled={!!busy} onClick={() => void run(`b${e.key}`, { action: "brief", key: e.key }, () => "Writing the brief: a minute or two.")}>{e.wants ? "Brief now" : "Brief anyway"}</SmallButton>}
               </div>
             ))}
@@ -146,6 +159,7 @@ export default function MeetingsSection() {
                       {b.choice === "never" ? <><span>It gets no more briefs.</span><Choice title={b.title} to="always" busy={busy} run={run}>Brief it each time</Choice></> : <Choice title={b.title} to="never" busy={busy} run={run}>Never brief it again</Choice>}
                     </p>
                   </div>
+                  <Join of={next.find((e) => e.key === b.key)} />
                   <SmallButton onClick={() => setOpen(isOpen ? "" : b.key)}>{isOpen ? "Hide" : "Show"}</SmallButton>
                   <SmallButton disabled={!!busy} onClick={() => void run(`d${b.key}`, { action: "dismiss", key: b.key }, () => "Hidden.")}>Dismiss</SmallButton>
                 </div>

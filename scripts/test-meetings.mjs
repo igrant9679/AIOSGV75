@@ -45,6 +45,37 @@ t("folded lines, escapes, people, call links, cancelled", () => {
   assert.equal(x.cancelled, true);
   assert.equal(R.wantsBrief(x, []), false);
 });
+t("rule 376: only an address that joins a call, at a site where calls are held", () => {
+  for (const link of [
+    "https://us02web.zoom.us/j/123456?pwd=x.1",
+    "https://oak.zoom.us/my/nina",
+    "https://oak.zoomgov.com/j/16012345?pwd=b",
+    "https://teams.microsoft.com/l/meetup-join/19%3ameeting_x%40thread.v2/0?context=%7b%7d",
+    "https://teams.microsoft.com/meet/23412341234?p=AbC",
+    "https://dod.teams.microsoft.us/l/meetup-join/19x",
+    "https://teams.live.com/meet/987",
+    "https://meet.google.com/abc-defg-hij",
+    "https://oak.webex.com/oak/j.php?MTID=m1",
+    "https://whereby.com/garden",
+    "https://meet.goto.com/123",
+  ])
+    assert.equal(R.meetingLink(`Agenda: https://garden.example/plan.\nJoin here: <${link}>, thank you`), link);
+  for (const no of [
+    "https://evil.example/zoom.us/j/1",
+    "https://zoom.us.evil.example/j/1",
+    "https://evilzoom.us/j/1",
+    "https://us02web.zoom.us@evil.example/j/1",
+    "https://meet.google.com.evil.example/abc",
+    "http://zoom.us/j/1",
+    "https://us02web.zoom.us/u/kd1",
+    "https://teams.microsoft.com/meetingOptions/?organizerId=1",
+    "https://www.webex.com/downloads",
+    "https://meet.google.com",
+  ])
+    assert.equal(R.meetingLink(no), undefined, no);
+  assert.equal(R.meetingLink(undefined, "Room 4", "(https://meet.google.com/abc-defg-hij)."), "https://meet.google.com/abc-defg-hij");
+  assert.equal(R.meetingLink('<a href="https://oak.zoom.us/j/1?a=1&amp;pwd=2">'), "https://oak.zoom.us/j/1?a=1&pwd=2");
+});
 t("weekly on two days, with an exception and a moved occurrence", () => {
   const ics = cal(
     ev(["UID:w", "DTSTART;TZID=Europe/London:20261207T100000", "DTEND;TZID=Europe/London:20261207T103000", "RRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=6", "EXDATE;TZID=Europe/London:20261209T100000", "SUMMARY:Standup"]),
