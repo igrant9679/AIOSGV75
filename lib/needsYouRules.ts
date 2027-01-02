@@ -140,7 +140,8 @@ const I_WOULD = /\bi(?:'d|'ll| would| will| can| could)\b(?!'t| not)/i;
 /** what an app does for the people who use it */
 const FOR_USERS = /\b(?:users?|visitors?|people|someone|somebody|anyone|everyone|members?|customers?|clients?|guests?|(?:an?|the) (?:owner|admin|person)|who|they|whoever)\b/i;
 
-export function asksSignIn(s: string): boolean {
+/** `report` = from a session that keeps what it needs on a list of its own: "its sign-in has run out" tells how things stand there */
+export function asksSignIn(s: string, report = false): boolean {
   if (!SIGN_IN.test(s) && !/\/login\b/.test(s)) return false;
   const own = unquoted(s).replace(ITEM, "");
   if (OFFER.test(own)) return false;
@@ -152,7 +153,7 @@ export function asksSignIn(s: string): boolean {
     if (m && (to || !FOR_USERS.test(own)) && !I_WOULD.test(own.slice(0, m.index))) return true;
   }
   if (ONCE_SIGNED.test(own) && THEN_I.test(own)) return true;
-  const at = AT_SIGN_IN.exec(own);
+  const at = report ? null : AT_SIGN_IN.exec(own);
   return !!at && !FOR_USERS.test(own) && !CASE.test(own.slice(0, at.index));
 }
 
@@ -419,9 +420,10 @@ function plainYesNo(question: string, pars: string[], shown: string, goOn = fals
  * What the reply asks of the owner, judged from its last paragraph (and the one before when the last is short), or
  * null when it doesn't ask anything that blocks the work. `goesOn`: the owner told this session to keep going by itself,
  * so "Do you want me to push it?" at its end isn't an offer after finished work, it is what it stopped for (rule 250).
+ * `report`: it ended in the form Autopilot asks for, which has a list for what it needs (rule 281).
  */
-export function asksOwner(reply: string | null | undefined, goesOn = false): OwnerAsk | null {
-  const ask = judge(reply, goesOn);
+export function asksOwner(reply: string | null | undefined, goesOn = false, report = false): OwnerAsk | null {
+  const ask = judge(reply, goesOn, report);
   // 'Sign in, then say "done".': its own words are the answer (rule 263), under an ask that shows what they are for
   const named = namedWords(reply, true);
   if (!named?.say.length) return ask;
@@ -435,7 +437,7 @@ export function asksOwner(reply: string | null | undefined, goesOn = false): Own
   return { ...ask, text, say };
 }
 
-function judge(reply: string | null | undefined, goesOn: boolean): OwnerAsk | null {
+function judge(reply: string | null | undefined, goesOn: boolean, report: boolean): OwnerAsk | null {
   if (!reply) return null;
   const pars = plain(String(reply))
     .split(/\n\s*\n/)
@@ -469,7 +471,7 @@ function judge(reply: string | null | undefined, goesOn: boolean): OwnerAsk | nu
 
   // a real question at the end comes before a sign-in that only stands in a list above it
   const asked = /\?\s*$/.test(sents[sents.length - 1]) && !OFFER.test(sents[sents.length - 1]);
-  const signIn = sents.find((s) => asksSignIn(s) && (!asked || TO_YOU.test(s)));
+  const signIn = sents.find((s) => asksSignIn(s, report) && (!asked || TO_YOU.test(s)));
   if (signIn) return { reason: "sign-in", text: telling(signIn, pars) };
 
   // a real question at the very end (not an optional offer)
