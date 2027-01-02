@@ -6566,6 +6566,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       behind (`testsSay`). A test server that holds much is named first: that one can be stopped.
     - A run is known by the tool's own file (`testTool`), never by its name somewhere in a path: Playwright's MCP server, its Python driver, the editor's test panel
       and a folder called playwright-garden run for days and are nobody's leftovers. Jest's workers count under a jest only, for bundlers use the same package.
+      npm and npx start a tool on Windows as `node_modules\.bin\\..\jest\bin\jest.js`: that way of writing it counts too.
     - The list of what holds the memory uses the same names as the one for the processor (`useLabel`, lib/machineLoad.ts): the tool, not its helper's file name, and
       Windows' own programs by what they are for.
 
