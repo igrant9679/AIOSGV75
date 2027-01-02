@@ -4981,6 +4981,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       of one ("the sign-in has expired", "still on the sign-in page"). Not: what an app does for its users (FOR_USERS), what would
       happen (CASE), the session's own plan (I_WOULD), how to look at a link or a preview, an offer.
     - A question at the very end comes first when the sign-in only stands in a list above it.
+    - A report in Autopilot's form (`inTheForm`: it has TESTS: or FOR ME:) keeps what it needs on its own list, so "its sign-in has run out" in its
+      text is news. Taken for a wait, it stood on the owner's list as a question without one (2 January 2027). Orders and questions still count.
     - A closing list of what is the owner's ("Still yours:", "What I need from you:", "Your step:") is a wait (YOURS).
     - Any change here: compare old and new on real endings first; they stay out of the repository.
 282. **What Autopilot keeps for the owner stays one short, true list.** (2026-12-30.) The session never saw what stood on it: it asked the
