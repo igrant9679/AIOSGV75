@@ -34,7 +34,7 @@ const { Document, Packer, Paragraph, TextRun, HeadingLevel, Table, TableRow, Tab
 
 const META = {
   title: "Mission Control: what changed this week",
-  period: "24 November to 30 December 2026",
+  period: "24 November 2026 to 2 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "2 January 2027",
   version: "6.78",
