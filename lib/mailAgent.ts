@@ -900,9 +900,12 @@ export async function moneyKnown(): Promise<(key: string, account: string, at: n
 /**
  * Reads what `load` brings for what was paid; nothing is moved, asked or listed. `keys`: all that count as read after it, also those that are gone by now.
  * `others`: when other mail than receipts last came, by domain. False: the mail is being read just now, nothing was done.
+ * The mail agent looks each minute, in the same second as the spend agent, whether there is anything to do: that moment is waited for
+ * (given up at once, the two missed each other minute after minute, and no amount was filled in).
  */
 export async function noteMoney(load: () => Promise<MoneyMail[]>, keys: string[], others: Map<string, number> = new Map()): Promise<boolean> {
   const b = busy();
+  for (let i = 0; (b.pass || b.rule) && i < 15; i++) await new Promise((f) => setTimeout(f, 200));
   if (b.pass || b.rule) return false;
   b.pass = true;
   try {
