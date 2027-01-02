@@ -52,7 +52,7 @@ export async function gatherAgentFacts(): Promise<AgentFacts> {
   if (moduleOn("spend") && moduleOn("mail")) {
     try {
       const { spendView } = await import("./spend");
-      f.spend = (await spendView()).flags.map((x) => ({ key: x.key, kind: x.kind, text: x.text, at: x.at, since: x.since, ...(x.auto ? { auto: true as const } : {}) }));
+      f.spend = (await spendView()).flags.filter((x) => !x.here).map((x) => ({ key: x.key, kind: x.kind, text: x.text, at: x.at, since: x.since, ...(x.auto ? { auto: true as const } : {}) }));
     } catch {}
   }
   if (moduleOn("sitehealth")) {
