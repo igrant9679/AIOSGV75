@@ -8,8 +8,8 @@ import { promisify } from "util";
 import { runAgentText } from "./runners";
 import { vaultInfo, vaultAvailable, todayStamp } from "./vault";
 import { readStored, replaceFile } from "./safeWrite";
-import { broughtIn, AS_A_PAGE, chatsOf, GEMINI_ONLY, geminiIn, isGeminiRow, isTakeout, NOT_READ, turnOf, type GeminiTurn } from "./geminiExportRules";
-import { runQuiet } from "./runQuiet";
+import { AS_A_PAGE, broughtIn, chatsOf, DAMAGED, geminiFile, isEmptyList, isGeminiList, isGeminiRow, isTakeout, NONE_IN, NOT_READ, turnOf, type GeminiTurn } from "./geminiExportRules";
+import { zipEntries, zipStart, zipTake } from "./zipRead";
 
 /**
  * LLM History Import — ingest ChatGPT / Claude.ai / Gemini app data exports and distill them
@@ -47,6 +47,10 @@ export interface ConvoMeta {
   processed: boolean;
   /** Content fingerprint — lets "already distilled" survive an id change. */
   fp?: string | null;
+  /** rule 374: how its first question and answer begin, as a hash: many conversations begin with the same question */
+  opens?: string;
+  /** rule 374: how many messages it had when it was distilled; with a good deal more it is due again */
+  doneAt?: number;
 }
 
 export interface ImportJob {
@@ -277,6 +281,7 @@ async function forEachConversationInFile(
   onConvo: (c: ImportedConversation) => void,
 ): Promise<{ seen: number; error?: string }> {
   let seen = 0;
+  const google = takeoutOf(file);
   if (await rootIsArray(file)) {
     // rule 374: Google's list has a row for each question, newest first: they are put together once all are read
     const turns: GeminiTurn[] = [];
@@ -289,26 +294,27 @@ async function forEachConversationInFile(
         } catch {
           continue; // one malformed record shouldn't sink the file
         }
-        if (isGeminiRow(obj)) {
+        if (!google && !isGeminiRow(obj)) {
+          const c = parseOne(obj);
+          if (!c || !c.messages.length) continue;
+          seen++;
+          onConvo(c);
+        } else if (isGeminiRow(obj)) {
           rows++;
           const t = turnOf(obj);
           if (t) turns.push(t);
-          continue;
         }
-        const c = parseOne(obj);
-        if (!c || !c.messages.length) continue;
-        seen++;
-        onConvo(c);
       }
       for (const c of chatsOf(turns)) {
         seen++;
         onConvo({ ...c, source: "gemini" });
       }
-      return { seen, ...(rows && !turns.length ? { error: `${path.basename(file)}: ${NOT_READ(rows)}` } : {}) };
+      return { seen, ...(rows && !turns.length ? { error: `${google ?? path.basename(file)}: ${NOT_READ(rows)}` } : {}) };
     } catch (e) {
       return { seen, error: `${path.basename(file)}: ${(e as Error).message}` };
     }
   }
+  if (google) return { seen };
   // Non-array root (a wrapper object) — small in practice, read it whole.
   try {
     const raw = await fs.readFile(file, "utf8");
@@ -331,39 +337,60 @@ async function walkJson(dir: string, acc: string[] = []): Promise<string[]> {
   return acc;
 }
 
+/** Where a file lies that came out of a Google export: that export's name, or null. Only Gemini's rows are read there, nothing else. */
+const takeoutOf = (file: string): string | null => /([^\\/]+)[\\/]Takeout[\\/]/i.exec(file)?.[1].replace(/-extracted$/, "") ?? null;
+/** what stands in the exports folder of a zip: the rows, or only the word that Google made a web page of them */
+const OURS = path.join("Takeout", "Gemini");
+const A_PAGE = "only a web page.txt";
+
 /**
- * Rule 374: only Gemini's own rows out of a Google Takeout zip. It can hold mail, photos and searches too: none of that is unpacked,
- * copied or read. False: there are none in it; null: it couldn't be opened (just now). Windows' own tar reads zips (the Mac's does too).
+ * Rule 374: only Gemini's own rows out of a Google Takeout zip. It can hold mail, photos and searches too: none of that is unpacked, copied or
+ * kept. A file that is called like the list is looked at where it lies first (`isGeminiList`). "page": Google made a web page of it, "gems" and
+ * "empty": see NONE_IN; "none": nothing of that name in it; null: it can't be read whole (just now), and nothing of it was kept.
  */
-async function takeGemini(zip: string, out: string): Promise<boolean | null> {
-  const tar = process.platform === "win32" ? path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
-  const names = await runQuiet(tar, ["-tf", zip], { timeoutMs: 120_000 });
-  if (names.code !== 0) return null;
-  const has = geminiIn(names.out.split("\n"));
-  if (!has.rows && !has.page) return false;
-  await fs.mkdir(out, { recursive: true });
-  // one pattern a run: it ends with an error when a pattern fits nothing
-  for (const only of GEMINI_ONLY) await runQuiet(tar, ["-xf", zip, "-C", out, only], { timeoutMs: 120_000 });
-  return true;
+async function takeGemini(zip: string, out: string): Promise<"rows" | "page" | "gems" | "empty" | "none" | null> {
+  const all = await zipEntries(zip);
+  if (!all) return null;
+  const half = `${out}.part`;
+  try {
+    await fs.rm(half, { recursive: true, force: true });
+    await fs.mkdir(half, { recursive: true });
+    let n = 0;
+    let empty = false;
+    for (const e of all) {
+      if (geminiFile(e.name) !== "rows") continue;
+      const start = await zipStart(zip, e);
+      if (isGeminiList(start)) await zipTake(zip, e, path.join(half, `activity-${++n}.json`));
+      else empty ||= isEmptyList(start);
+    }
+    const page = !n && all.some((e) => geminiFile(e.name) === "page");
+    if (page) await fs.writeFile(path.join(half, A_PAGE), AS_A_PAGE);
+    if (!n && !page) return empty ? "empty" : all.some((e) => /^Takeout[\\/]Gemini[\\/]/i.test(e.name)) ? "gems" : "none";
+    await fs.mkdir(path.join(out, "Takeout"), { recursive: true });
+    await fs.rm(path.join(out, OURS), { recursive: true, force: true }); // what an earlier look at the same export left
+    await fs.rename(half, path.join(out, OURS));
+    return n ? "rows" : "page";
+  } catch {
+    return null;
+  } finally {
+    await fs.rm(half, { recursive: true, force: true }).catch(() => {});
+  }
 }
 
-/** Google's page form of the same list, which nothing here reads */
+/** The exports Google made as a web page, which nothing here reads. */
 async function pagesOnly(dir: string): Promise<string[]> {
   const pages: string[] = [];
-  let good = ""; // the newest that could be read (Google puts the date first in the name): what came before it is settled
   for (const e of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
-    const name = e.name.replace(/-extracted$/, "");
-    if (!e.isDirectory() || !isTakeout(`${name}.zip`)) continue;
-    const has = geminiIn((await fs.readdir(path.join(dir, e.name), { recursive: true }).catch(() => [])) as string[]);
-    if (has.rows) good = name > good ? name : good;
-    else if (has.page) pages.push(name);
+    if (!e.isDirectory()) continue;
+    const there = (await fs.readdir(path.join(dir, e.name, OURS)).catch(() => [])) as string[];
+    if (there.includes(A_PAGE)) pages.push(`${e.name.replace(/-extracted$/, "")}: ${AS_A_PAGE}`);
   }
-  return pages.filter((n) => n > good).map((n) => `${n}: ${AS_A_PAGE}`);
+  return pages;
 }
 
-/** Best-effort: unzip any *.zip exports in place (Windows) so the user can just drop the ZIP. */
-async function extractZips(dir: string): Promise<void> {
-  if (process.platform !== "win32") return;
+/** Best-effort: unzip any *.zip exports in place (Windows) so the user can just drop the ZIP. Says which of them can't be opened. */
+async function extractZips(dir: string): Promise<string[]> {
+  const broken: string[] = [];
   const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
   for (const e of entries) {
     if (!e.isFile() || !e.name.toLowerCase().endsWith(".zip")) continue;
@@ -375,10 +402,19 @@ async function extractZips(dir: string): Promise<void> {
     } catch {
       /* extract below */
     }
-    if (isTakeout(e.name)) {
-      await takeGemini(zip, out);
+    const inIt = await zipEntries(zip);
+    if (!inIt) {
+      broken.push(`${e.name}: ${DAMAGED}`);
       continue;
     }
+    // an export of Google's is known by what is in it, whatever its name: its mail and photos stay in the zip
+    if (isTakeout(e.name) || inIt.some((x) => /^Takeout[\\/]/i.test(x.name))) {
+      const got = await takeGemini(zip, out);
+      if (got === null) broken.push(`${e.name}: ${DAMAGED}`);
+      else if (got === "gems" || got === "empty") broken.push(`${e.name}: ${NONE_IN[got]}`);
+      continue;
+    }
+    if (process.platform !== "win32") continue;
     try {
       await pexec(
         "powershell",
@@ -389,6 +425,7 @@ async function extractZips(dir: string): Promise<void> {
       /* best effort — user can extract manually */
     }
   }
+  return broken;
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
@@ -435,6 +472,7 @@ function metaOf(c: ImportedConversation): ScanRec {
     wordCount: wordCount(c),
     processed: false,
     fp: fingerprint(c),
+    ...(c.messages.length > 1 ? { opens: hashId(c.messages.slice(0, 2).map((m) => norm(m.text).slice(0, 200)).join("|")) } : {}),
     head: headOf(c),
   };
 }
@@ -465,11 +503,11 @@ export interface DedupResult {
  */
 export async function scanRecords(): Promise<DedupResult> {
   const dir = exportsDir();
-  await extractZips(dir);
+  const warnings = await extractZips(dir);
   const files = await walkJson(dir);
 
   let seen = 0;
-  const warnings: string[] = [];
+  let good = ""; // the newest export of Google's that gave something (the date comes first in its name): what was wrong with an earlier one is settled
   const byId = new Map<string, ScanRec>();
   for (const f of files) {
     const r = await forEachConversationInFile(f, (c) => {
@@ -479,8 +517,11 @@ export async function scanRecords(): Promise<DedupResult> {
     });
     seen += r.seen;
     if (r.error) warnings.push(r.error);
+    const google = takeoutOf(f);
+    if (google && r.seen && google > good) good = google;
   }
   warnings.push(...(await pagesOnly(dir)));
+  const open = [...new Set(warnings)].filter((w) => !isTakeout(`${w.split(": ")[0].replace(/\.zip$/i, "")}.zip`) || w.split(": ")[0] > good);
 
   // pass 2 — content fingerprint
   const byFp = new Map<string, ScanRec>();
@@ -502,7 +543,7 @@ export async function scanRecords(): Promise<DedupResult> {
   }
 
   const records = [...kept, ...byFp.values()];
-  return { records, duplicates: Math.max(0, seen - records.length), warnings };
+  return { records, duplicates: Math.max(0, seen - records.length), warnings: open };
 }
 
 /**
@@ -542,14 +583,27 @@ export async function scan(): Promise<ImportState> {
   // "Already distilled" is remembered by id AND by content fingerprint, so a
   // conversation re-exported under a new id is still recognised as done.
   const doneIds = new Set(prev.conversations.filter((c) => c.processed).map((c) => c.id));
-  const doneFps = new Set(
-    prev.conversations.filter((c) => c.processed && c.fp).map((c) => c.fp as string),
-  );
+  const before = new Map(prev.conversations.map((c) => [c.id, c]));
+  // the same first question isn't the same conversation: how the answer begins must fit too (one noted before that was kept has only the first)
+  const doneFps = new Map<string, Set<string | undefined>>();
+  for (const c of prev.conversations) if (c.processed && c.fp) doneFps.set(c.fp, (doneFps.get(c.fp) ?? new Set()).add(c.opens));
+  const sameAsDone = (r: ScanRec): boolean => {
+    const had = r.fp ? doneFps.get(r.fp) : undefined;
+    return !!had && (had.has(r.opens) || (r.source !== "gemini" && had.has(undefined)));
+  };
+  // rule 374: one that went on since (a quarter more, two messages at least) is read again: nothing else would ever bring the rest in
+  const wentOn = (r: ScanRec, doneAt: number): boolean => r.messageCount >= doneAt + 2 && r.messageCount >= doneAt * 1.25;
   const sources: Record<string, number> = {};
   const conversations: ConvoMeta[] = records.map((r) => {
     sources[r.source] = (sources[r.source] ?? 0) + 1;
     const { head: _head, ...meta } = r; // `head` is scan-only, never persisted
-    return { ...meta, processed: doneIds.has(r.id) || (r.fp ? doneFps.has(r.fp) : false) };
+    const known = before.get(r.id);
+    if (!doneIds.has(r.id)) {
+      const same = sameAsDone(r);
+      return { ...meta, processed: same, ...(same ? { doneAt: r.messageCount } : known?.doneAt ? { doneAt: known.doneAt } : {}) };
+    }
+    const doneAt = known?.doneAt ?? known?.messageCount ?? r.messageCount;
+    return { ...meta, processed: !wentOn(r, doneAt), doneAt };
   });
   const state: ImportState = {
     scannedAt: Date.now(),
@@ -806,7 +860,10 @@ export async function startDistill(writer = "claude", max = 40): Promise<ImportS
           const s = await readState();
           for (const c of batches[bi]) {
             const m = s.conversations.find((x) => x.id === c.id);
-            if (m) m.processed = true;
+            if (m) {
+              m.processed = true;
+              m.doneAt = m.messageCount;
+            }
           }
           done += batches[bi].length;
           s.job = {
@@ -903,7 +960,11 @@ export function looksLikeChatExport(name: string): boolean {
 async function tellBroughtIn(old: ImportState, now: ImportState): Promise<void> {
   const fresh: Record<string, number> = {};
   for (const [s, n] of Object.entries(now.sources)) fresh[s] = Math.max(0, n - (old.sources[s] ?? 0));
-  const { title, body } = broughtIn(fresh, (now.warnings ?? []).filter((w) => !old.warnings?.includes(w)));
+  const done = new Set(old.conversations.filter((c) => c.processed).map((c) => c.id));
+  const wentOn = now.conversations.filter((c) => !c.processed && done.has(c.id)).length;
+  await tell(broughtIn(fresh, (now.warnings ?? []).filter((w) => !old.warnings?.includes(w)), wentOn));
+}
+async function tell({ title, body }: { title: string; body: string }): Promise<void> {
   await import("./push").then((m) => m.sendPush({ title, body, tag: "chat-import", url: "/import" })).catch(() => {});
   await import("./telegram").then((m) => m.sendTelegram(`${title}\n${body}`, { pushed: true })).catch(() => {});
 }
@@ -915,10 +976,11 @@ export async function autoImportTick(): Promise<void> {
   if (!(await vaultAvailable())) return;
   const { isPaused } = await import("./fleetPause");
   if (isPaused()) return;
-  let st0: { seen: Record<string, number>; lastDistill?: number } = { seen: {} };
+  /** `bad`: a Google export that couldn't be opened, its size then and how often */
+  let st0: { seen: Record<string, number>; lastDistill?: number; bad?: Record<string, { size: number; times: number }> } = { seen: {} };
   try {
     const j = await readStored(AUTO_FILE) as Partial<typeof st0>;
-    st0 = { seen: j.seen ?? {}, lastDistill: j.lastDistill };
+    st0 = { seen: j.seen ?? {}, lastDistill: j.lastDistill, bad: j.bad };
   } catch {
     /* first time */
   }
@@ -935,8 +997,21 @@ export async function autoImportTick(): Promise<void> {
     await fs.mkdir(exportsDir(), { recursive: true });
     if (google) {
       const got = await takeGemini(path.join(downloads, n), path.join(exportsDir(), `${n.replace(/\.zip$/i, "")}-extracted`));
-      if (got) copied++;
-      if (got !== null) st0.seen[n] = st.size; // one that is still being written is looked at again
+      if (got === "rows" || got === "page") copied++;
+      if (got === "gems" || got === "empty") await tell({ title: "No Gemini conversations in that export", body: NONE_IN[got] });
+      if (got !== null) {
+        st0.seen[n] = st.size;
+        delete st0.bad?.[n];
+        continue;
+      }
+      // one that is still being written is looked at again; the same size again and again is no download any more
+      const had = st0.bad?.[n];
+      const times = had?.size === st.size ? had.times + 1 : 1;
+      st0.bad = { ...st0.bad, [n]: { size: st.size, times } };
+      if (times < 4) continue;
+      await tell({ title: "Your Google export can't be opened", body: `${n}: ${DAMAGED}` });
+      st0.seen[n] = st.size;
+      delete st0.bad[n];
       continue;
     }
     await fs.copyFile(path.join(downloads, n), path.join(exportsDir(), n)).then(() => copied++).catch(() => {});

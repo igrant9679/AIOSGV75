@@ -106,25 +106,46 @@ export function chatsOf(turns: GeminiTurn[]): GeminiChat[] {
 
 /** Google's own name for such a zip: "takeout-20270101T120000Z-1-001.zip". It can hold mail, photos, anything. */
 export const isTakeout = (name: string): boolean => /^takeout-\d{8}T\d{6}Z[\w()\- ]*\.zip$/i.test(name);
-/** Which of a Takeout zip's files are Gemini's: the rows, and the same as a web page (what Google makes unless JSON was chosen). */
-export function geminiIn(names: string[]): { rows: boolean; page: boolean } {
-  const ours = names.filter((n) => /(?:^|[\\/])[^\\/]*gemini[^\\/]*[\\/][^\\/]+$/i.test(n.trim()));
-  return { rows: ours.some((n) => /\.json\s*$/i.test(n)), page: ours.some((n) => /activity\.html\s*$/i.test(n)) };
+const bare = (s: string): string => s.toLowerCase().replace(/[\s_-]+/g, "");
+/**
+ * "Takeout/My Activity/Gemini Apps/MyActivity.json": the list of what was done in Gemini ("rows", which may still be something else: `isGeminiList`
+ * looks), or the same as a web page, which Google makes unless JSON was chosen. In every language the page is called like the folder above its own
+ * ("Meine Aktivitäten/Gemini-Apps/MeineAktivitäten.html"). A folder of the owner's own ("Drive/Gemini project/…") is none of it.
+ */
+export function geminiFile(name: string): "rows" | "page" | null {
+  const p = name.split(/[\\/]/);
+  if (p.length !== 4 || p[0].toLowerCase() !== "takeout" || !/gemini|\bbard\b/i.test(p[2])) return null;
+  if (/\.json$/i.test(p[3])) return "rows";
+  const page = /^(.+)\.html?$/i.exec(p[3])?.[1];
+  return page && (bare(page) === bare(p[1]) || /^my ?activity$/i.test(page)) ? "page" : null;
 }
-/** …for the unpacking program: only these leave the zip */
-export const GEMINI_ONLY = ["*[Gg]emini*/*.json", "*[Gg]emini*/*ctivity.html"];
+/** By how a file begins: a list whose first row was done in Gemini. Anything else with such a name stays in the zip. */
+export function isGeminiList(start: string): boolean {
+  const first = start.slice(0, 4_000);
+  return /^\uFEFF?\s*\[\s*\{/.test(first) && /"(?:header|products)"\s*:\s*(?:\[\s*)?"[^"]{0,60}\b(?:gemini|bard)\b/i.test(first) && !/"(?:mapping|chat_messages|messages)"\s*:/.test(first.slice(0, 400));
+}
+export const isEmptyList = (start: string): boolean => /^\uFEFF?\s*\[\s*\]\s*$/.test(start);
+/** Nothing of Gemini's in it, though the owner chose something of that name: what to choose instead. */
+export const NONE_IN = {
+  gems: "It holds Google's “Gemini” part (your Gems), not your conversations. Make it again with My Activity chosen, in it only Gemini Apps, and JSON for “Activity records”.",
+  empty: "Google's list of what you did in the Gemini app is empty. Perhaps Gemini Apps Activity is switched off there.",
+};
+export const DAMAGED = "This zip is damaged or didn't arrive whole. Download it again.";
 export const AS_A_PAGE = "Google made this export as a web page, which can't be read here. Make it again and choose JSON for “Activity records” (Multiple formats).";
 
 /** What the owner is told once an export from Downloads was looked at: how many conversations are new by source, and what couldn't be read */
-export function broughtIn(fresh: Record<string, number>, trouble: string[]): { title: string; body: string } {
+export function broughtIn(fresh: Record<string, number>, trouble: string[], wentOn = 0): { title: string; body: string } {
   const name: Record<string, string> = { chatgpt: "ChatGPT", claude: "Claude", gemini: "Gemini" };
   const from = Object.keys(fresh).filter((s) => fresh[s] > 0);
   const n = from.reduce((sum, s) => sum + fresh[s], 0);
   const who = from.length === 1 && name[from[0]] ? `${name[from[0]]} chats` : "chats";
   // which file it was stands first in a warning: the owner has just made the one
-  const why = trouble.map((w) => w.replace(/^\S+: /, "")).join(" ");
+  const why = [...new Set(trouble.map((w) => w.replace(/^[^:]{1,120}: /, "")))].join(" ");
+  const more = wentOn ? `${wentOn === 1 ? "1 conversation" : `${wentOn} conversations`} went on since the last export.` : "";
+  const sums = "Claude sums them up for the shared memory, at most 40 a day.";
+  if (!n && more) return { title: "Your chats are in", body: `${more} ${sums}${why ? ` ${why}` : ""}` };
   if (!n) return trouble.length ? { title: "Your chat export can't be read", body: why } : { title: "Your chat export holds nothing new", body: "Every conversation in it is here already." };
-  return { title: `Your ${who} are in`, body: `${n === 1 ? "1 conversation is" : `${n} conversations are`} new. Claude sums them up for the shared memory, at most 40 a day.${why ? ` ${why}` : ""}` };
+  return { title: `Your ${who} are in`, body: `${n === 1 ? "1 conversation is" : `${n} conversations are`} new.${more ? ` ${more}` : ""} ${sums}${why ? ` ${why}` : ""}` };
 }
 
 export const NOT_READ = (rows: number): string => `${rows === 1 ? "1 row" : `${rows} rows`} about Gemini, and none with a question or an answer that can be read. Google may have changed the form of its export.`;

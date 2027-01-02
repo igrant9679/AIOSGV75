@@ -132,7 +132,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `fileLinkRules.ts` + `components/ui/FileLinks.tsx` (a file named in a session's words opens in the Workbench, at its line; rule 364),
   `clipRules.ts` + `rawFile.ts` + app/api/code/raw + components/workbench/MediaView.tsx (a clip, a sound, a PDF or a big picture played and shown
   there, and any file downloaded; rule 366),
-  `llmImport.ts` + `geminiExportRules.ts` (/import: ChatGPT's, Claude.ai's and the Gemini app's conversations out of their exports; rules 66, 374),
+  `llmImport.ts` + `geminiExportRules.ts` + `zipRead.ts` (/import: ChatGPT's, Claude.ai's and the Gemini app's conversations out of their exports; rules 66, 374),
   `threadPartsRules.ts` (the session page's conversation: what is folded away is left out, and only its blocks that changed travel; rule 318),
   `runQuiet.ts` + `onPath.ts` + `computerName.ts` (another program is run, or looked for, without the server waiting for it; rule 295),
   `plainStart.ts` (a program that is given someone's words gets them exactly as they are, with no shell in between; rule 314),
@@ -6584,15 +6584,23 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       authors describe them differently, so `turnOf` takes every shape told of (`safeHtmlItem` as a list, an object or words; `Request` / `Response` under
       `details`) and rows are put together by the id in their address, else by pauses over 30 minutes (`chatsOf`; the id then is the first question's time, so the
       next export knows it again). **No real export has been read yet**: one that gives nothing says so on Import (`NOT_READ`) with the number of rows.
-    - A Takeout zip may hold mail, photos, searches. `takeGemini` lists it and unpacks only `GEMINI_ONLY`; it is never copied or unpacked whole, in Downloads nor in
-      the exports folder. The form Google makes unless JSON was chosen (a web page) isn't read: Import says what to choose (`AS_A_PAGE`).
+    - A Takeout zip may hold mail, photos, searches. `takeGemini` reads its list of files and takes out `geminiFile`s alone: the activity list of a folder called
+      Gemini…, exactly three folders deep, that also begins like one (`isGeminiList`). **A name alone never decides what leaves somebody's zip**: a folder of their
+      own may be called "My gemini notes", and what is taken goes to a model later. Nothing else is opened, copied or unpacked, in Downloads nor in the exports
+      folder, and in a folder unpacked by hand the same rule holds (`takeoutOf`).
+    - The list is read by lib/zipRead.ts (node alone; scripts/test-zip-read.mjs, zips made byte by byte by scripts/make-zip.mjs), not by Windows' tar: that one fails
+      on names in other scripts. A file is taken whole or not at all (length and checksum), a zip without an end is a download still going on; the same size at four
+      looks in a row means damaged, and is said once (`DAMAGED`). The form Google makes unless JSON was chosen (a web page) isn't read: Import says what to choose
+      (`AS_A_PAGE`); an export with Gems but no conversations, or an empty list, is said as what it is (`NONE_IN`).
+    - A later export holds the old conversations again. One is known by its first question AND answer, never by the question alone ("hi" opens many); it is due again
+      when it has gone on by a quarter and two messages (`doneAt`).
     - The owner leaves the zip and goes away, so one message says what came of it (`broughtIn`: how many are new, or why it can't be read); what couldn't be read
       stands on Import also when nothing at all was found, until a later export from Google could be read.
     - One that can't be opened yet is looked at again at the next pass; a new source of chats needs a name in `chatSource` (sessionReportRules) and `SOURCE_LABEL`
       (ImportSection).
 
-375. **A total counts what was spent, all of it, and says what it doesn't know.** (2027-01-02. On the owner's spend page 19 of 29 payments had no amount, all but
-    two of them from an Outlook mailbox, three statement credits and two payments of a card's own bill stood in the ledger as spending, and nothing said so.)
+375. **A total counts what was spent, all of it, and says what it doesn't know.** (2027-01-02. On the owner's spend page most payments had no amount, nearly
+    all from an Outlook mailbox, statement credits and payments of a card's own bill stood in the ledger as spending, and nothing said so.)
     lib/spendRules.ts, lib/lookBackRules.ts (pure), lib/mailAgent.ts; scripts/test-spend.mjs, test-look-back.mjs, test-mail.mjs, test-gmail-order.mjs.
     - Outlook gives a preview of 255 characters, and receipts begin with hundreds of characters nobody sees. So new mail that looks like money is read whole before
       it is sorted (`readMoney`; in Gmail only when its first lines give no amount), and the sorter gets `moneyText`: how it begins, and the places further down
