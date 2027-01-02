@@ -2440,7 +2440,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     European decimals), `merchantKey` (a payment processor's name gives way to the sender's domain), `cadenceOf` (the
     median gap names a rhythm, and two thirds of the gaps must agree, a missed month counting: irregular shopping is not
     a subscription), `findSubscriptions` (one charge per day per merchant; a single receipt counts only when it says it
-    renews), `monthlyTotals` per currency, `flagsFor` (renews within 4 days, 21 for yearly; a price rise; a bill due within
+    renews), `monthlyTotals` per currency and company (rule 377), `flagsFor` (renews within 4 days, 21 for yearly; a price rise; a bill due within
     7 days; receipts only for 90+ days unless marked Keep). Each flag is told once (phone + Telegram); last month's total
     on the 1st after 9:00. **Look back 12 months** is a request (rule 1) that the same instance as the mail tick runs, one step a
     minute (`lookBackStep`, lib/lookBack.ts): first every mailbox is looked through, the whole year, in every folder but Trash, Spam,
@@ -6630,6 +6630,19 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - An app's alerts are still judged on the first lines (255 characters in Outlook, 1,200 in Gmail), and "received in error" is no failure (`looksLikeAlert`).
     - A call's link in a calendar entry is looked for in the whole entry. `meetingLink` takes an address only when its SITE is one where calls are held
       (strangers write invitations, and "evil.example/zoom.us/j/1" used to pass), for **Join the call** opens it: on the meeting's row, and on its brief.
+
+377. **Small payments to one company are added up, and who got a month's money is one press away.** (2027-01-02. Many small payments to one
+    company without a rhythm are no subscription, so the page said nowhere what they come to.)
+    lib/spendRules.ts (pure), lib/spend.ts, lib/builtinAgents.ts, components/hub/SpendSection.tsx; scripts/test-spend.mjs.
+    - `monthlyTotals` counts through `charges` and gives every month its companies (`who`, the most first). They add up to the month's own total, count and
+      `unsaid`: a new way of counting goes into `charges`, never beside it. `together` is all months as one.
+    - Two receipts of one kind with two numbers on one day are two charges, also with the same amount; a receipt and its invoice are one, and so is one email in
+      two mailboxes. Before, a second payment of the same amount on the same day was lost.
+    - `addsUp`: four payments or more to one company in this month or the last, and a tenth of that month's spending, unless it is a weekly subscription (that
+      has its own row). Such a flag carries `here`: a line under "Worth a look", no message and no card on the Board. Whoever reads `flags` for a message or a
+      card leaves out `here`.
+    - The message on the 1st names who got the most (`mostWords`), and the spend agent gets each month's companies, so "what did we pay them in December" has an
+      answer in the Hub. More than 20 in a month: it is told how many are left out (rule 145).
 
 ## Dev cycle (production server auto-starts at login)
 

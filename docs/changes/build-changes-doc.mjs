@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 2 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "2 January 2027",
-  version: "6.79",
+  version: "6.80",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Who got a month's money (2 Jan)",
+    intro: "Many small payments to one company can come to a large part of a month. Without a rhythm they are no subscription, so the page said nowhere what they come to (rule 377). Built and tested on 2 January, not released yet.",
+    items: [
+      { name: "A month opens its companies", date: "2 Jan", what: "Under By month on Subscriptions & spend, each month is a button. It opens the companies that were paid, the most first, with the sum and the number of payments; payments whose email gives no amount are named as such. All months together does the same for everything seen. The newest month with more than one company stands open." },
+      { name: "Many small payments are added up", date: "2 Jan", what: "Four or more payments to one company in this month or the last, together a tenth of the month or more, get a line under Worth a look with their sum and the month before. It shows on that page only: no message, no card." },
+      { name: "The message on the 1st says who got the most", date: "2 Jan", what: "Last month's total now comes with the three companies that got the most. The Hub can answer what was paid to a company in a month, too." },
+      { name: "Repaired: a second payment of the same amount on one day", date: "2 Jan", what: "Two receipts from one company on one day with the same amount were taken for one payment. Two different receipt numbers are two payments now; a receipt and its invoice are still one." },
+    ],
+  },
   {
     title: "Your Gemini app chats can come in too (1 Jan)",
     intro: "Conversations in the Gemini app are kept by Google, not on your computers. Google's own export is the way to them, as it is for ChatGPT and Claude (rule 374). Built and tested on 1 January, not released yet.",
@@ -2590,6 +2600,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "2 Jan 2027", change: "6.80: a month on Subscriptions & spend opens the companies that were paid, and many small payments to one company are added up (rule 377)." },
   { date: "2 Jan 2027", change: "6.79: Outlook mail is read past its first lines, and meetings have a Join the call button (rule 376)." },
   { date: "1 Jan 2027", change: "6.78: receipts are read to their total, and money back and card payments are no spending (rule 375)." },
   { date: "1 Jan 2027", change: "6.77: conversations from the Gemini app come in through Google's own export (rule 374)." },
