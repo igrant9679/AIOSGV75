@@ -776,7 +776,7 @@ export function quickAnswers(text: string): QuickAnswers {
 }
 /** What stands behind the answers only tells something ("I found none on either page.") or says by when: it asks for nothing more, and hangs on nothing. */
 const saysOnly = (rest: string): boolean =>
-  !/[?\[\]]/.test(rest) && !/\b(?:if|unless|otherwise|or else)\b/i.test(rest) && rest.split(/(?<=[.!])\s+/).every((x) => BY_WHEN.test(x) || !(ORDER.test(x) || OWN_WORDS.test(x) || /^(?:or|please)\b/i.test(x)));
+  !/[?\[\]]/.test(rest) && !/\b(?:i|we)(?:['’]d)? (?:\w+ )?(?:need|want|require|miss|wait for)\b|\b(?:is|are) (?:still |also )?missing\b/i.test(rest) && !/\b(?:if|unless|otherwise|or else)\b/i.test(rest) && rest.split(/(?<=[.!])\s+/).every((x) => BY_WHEN.test(x) || !(ORDER.test(x) || OWN_WORDS.test(x) || /^(?:or|please)\b/i.test(x)));
 /** Which answer to it costs money, reaches people or can't be undone: a yes, or perhaps the no as well ("Keep them? If not, I delete them.") */
 function costs(text: string, /** its answers are written out, so each says what it does */ named = false): QuickAnswers["sure"] {
   if (!isCostly(text)) return undefined;
@@ -784,8 +784,21 @@ function costs(text: string, /** its answers are written out, so each says what 
   const not = IF_NOT.exec(plain);
   if (not && isCostly(plain.slice(not.index))) return "all";
   if (named) return true;
-  const q = plain.split(/(?<=[.!?])\s+/).find((x) => /\?[)”"]*$/.test(x)) ?? plain;
+  const q = askedIn(plain);
   return !ABOUT_DOING.test(q) || (KEEP.test(q) && !isCostly(q)) ? "all" : true;
+}
+/** the question itself, without what stands around it */
+const askedIn = (plain: string): string => plain.split(/(?<=[.!?])\s+/).find((x) => /\?[)”"]*$/.test(x)) ?? plain;
+/** Does it ask whether something is to be done ("May I …?"), and not how things are ("Is it paid already?")? */
+export const asksToDo = (text: string): boolean => ABOUT_DOING.test(askedIn(text.replace(/\s+/g, " ").trim()));
+/**
+ * The same, with what the session would choose counted in, which stands apart from the question (rule 306): "Should I keep the old
+ * copies? I'd delete them." is a question whose no deletes them (rule 368).
+ */
+export function sureWith(q: QuickAnswers, advice: string | undefined): QuickAnswers["sure"] {
+  if (!advice || !isCostly(advice) || !q.say.length || q.say.includes(DONE_IT)) return q.sure;
+  if (q.sure === "all" || q.say.every((w) => w === "No")) return "all";
+  return costs(`${q.text} ${advice}`, q.say.join() !== "Yes,No") ?? q.sure;
 }
 /** Its words speak of money, of other people or of what can't be undone. */
 export const isCostly = (text: string): boolean => heavy(text) || COSTS.test(text) || REACHES.test(text) || GO_LIVE.test(text);
