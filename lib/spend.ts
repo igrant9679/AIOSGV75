@@ -85,14 +85,17 @@ export async function spendTick(): Promise<void> {
   busy = true;
   try {
     const st0 = await read();
-    // the 12-month look-back, asked for on the page
-    if (st0.lookBack?.requestedAt && !st0.lookBack.startedAt) {
+    // the 12-month look-back, asked for on the page. Begun and not ended = the server was restarted in the middle (every update does that):
+    // it goes on, and what it had read isn't read again
+    if (st0.lookBack?.requestedAt && !st0.lookBack.finishedAt) {
       st0.lookBack.startedAt = Date.now();
       await write(st0);
       const { runMail } = await import("./mailAgent");
       const r = await runMail({ force: true, backlogDays: 365, ledgerOnly: true }).catch((e: Error) => ({ read: 0, acted: 0, asked: 0, errors: [e.message] }));
       const st1 = await read();
-      st1.lookBack = { ...st1.lookBack, finishedAt: Date.now(), result: `Read ${r.read} money-looking messages.${r.errors.length ? ` ${r.errors.join("; ")}` : ""}` };
+      // the mail agent is reading new mail just now: the next look in a minute tries again
+      if ("busy" in r && r.busy) st1.lookBack = { requestedAt: st1.lookBack?.requestedAt ?? Date.now() };
+      else st1.lookBack = { ...st1.lookBack, finishedAt: Date.now(), result: `Read ${counted(r.read, "message")} that looked like money.${r.errors.length ? ` ${r.errors.join("; ")}` : ""}` };
       await write(st1);
     }
     const { flags, st, months } = await compute();
