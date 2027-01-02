@@ -98,6 +98,26 @@ t("rule 377: two receipts of one day are two charges, a receipt and its invoice 
   assert.equal(count(on("Your receipt #1"), on("Your receipt #1")), 1, "the same email in two mailboxes");
   assert.equal(count(on("Your receipt #1"), on("Your receipt #2", "$41")), 2);
 });
+t("rule 379: a company's payments say what they were for, the most frequent first", () => {
+  const on = (daysAgo, what, o = {}) => pay("Seed", daysAgo, "$40", { what, subject: `Your receipt #${daysAgo}`, ...o });
+  const ps = [on(1, "Extra seats"), on(2, "Grower plan"), on(3, "grower plan."), on(4), on(33, "Grower plan"), pay("Barn", 1, "$5")];
+  const m = R.monthlyTotals(ps, 3, NOW);
+  assert.deepEqual(m[0].who.map((c) => c.what), [[{ what: "Grower plan", n: 2 }, { what: "Extra seats", n: 1 }], undefined], "a receipt that names nothing adds nothing");
+  assert.deepEqual(R.together(m).who[0].what, [{ what: "Grower plan", n: 3 }, { what: "Extra seats", n: 1 }]);
+  assert.deepEqual(m[0].who[0].what[0], { what: "Grower plan", n: 2 }, "adding them up changes no month");
+  // the receipt names it, its invoice of the same day is the one that counts, or the other way round
+  for (const two of [[on(1, "Grower plan"), on(1, undefined, { subject: "Your invoice #7" })], [on(1, undefined), on(1, "Grower plan", { subject: "Your invoice #7" })]]) {
+    const [c] = R.monthlyTotals(two, 1, NOW)[0].who;
+    assert.deepEqual([c.count, c.what], [1, [{ what: "Grower plan", n: 1 }]]);
+  }
+  const some = (...w) => w.map((what, i) => ({ what, n: w.length - i }));
+  assert.equal(R.whatWords(undefined), "");
+  assert.equal(R.whatWords(some("Grower plan", "Extra seats")), "Grower plan ×2 · Extra seats");
+  assert.equal(R.whatWords(some("A", "B", "C", "D")), "A ×4 · B ×3 · C ×2 · D", "one more is named too");
+  assert.equal(R.whatWords(some("A", "B", "C", "D", "E")), "A ×5 · B ×4 · C ×3 · 2 other things");
+  const many = Array.from({ length: 5 }, (_, i) => on(1 + i, i ? "Grower plan" : "Extra seats"));
+  assert.equal(R.addsUp(R.monthlyTotals(many, 12, NOW), [])[0].text, "Seed: 5 payments in December, $200.00 together. For: Grower plan ×4 · Extra seats.");
+});
 t("rule 377: many small payments to one company are said, and only on the page", () => {
   const some = (n, from, amount = "$40", who = "Seed") => Array.from({ length: n }, (_, i) => pay(who, from + i * 1.3, amount, { subject: `Your receipt #${from}-${i}` }));
   const flags = (ps, subs = []) => R.addsUp(R.monthlyTotals(ps, 12, NOW), subs);

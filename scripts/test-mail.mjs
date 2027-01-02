@@ -40,6 +40,12 @@ t("rule 375: an amount has a number in it; money back and card payments are told
   for (const amount of ["unknown", "not stated", "-", "", null]) assert.equal(say({ kind: "paid", paid: { amount, to: "Shop" } }).paid.amount, undefined, String(amount));
   assert.equal(say({ kind: "paid", paid: { amount: 12.5, to: "Shop" } }).paid.amount, "12.5");
   assert.equal(say({ kind: "due", due: { what: "Bill", amount: "unknown" } }).due.amount, undefined);
+  // rule 379: what it was for, unless that says nothing
+  const what = (x) => say({ kind: "paid", paid: { amount: "$3", to: "Seed Ltd.", what: x } }).paid.what;
+  for (const s of ["Grower plan", "Two rakes and 3 more", "Subscription box of bulbs", "Seed credits"]) assert.equal(what(s), s);
+  assert.equal(what("  Grower\n plan "), "Grower plan");
+  for (const s of [undefined, "", 7, "seed ltd.", "Payment", "monthly subscription", "Your order", "Unknown", "not stated", "N/A", "Invoice."]) assert.equal(what(s), undefined, String(s));
+  assert.equal(say({ kind: "due", due: { what: "Water" }, paid: { what: "Water" } }).paid, undefined);
   assert.deepEqual(say({ kind: "paid", paid: { amount: "$3", to: "Oak", back: true, card: true } }).paid, { amount: "$3", to: "Oak", when: undefined, recurring: undefined, back: true });
   assert.equal(say({ kind: "paid", paid: { amount: "$3", to: "Oak", card: true } }).paid.card, true);
   assert.equal(say({ kind: "paid", paid: { amount: "$3", to: "Oak", back: "no" } }).paid.back, undefined);

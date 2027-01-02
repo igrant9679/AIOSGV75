@@ -16,6 +16,8 @@ export interface PaymentIn {
   back?: boolean;
   /** rule 375: it only pays off the owner's own card */
   card?: boolean;
+  /** rule 379: what was paid for, as the email names it */
+  what?: string;
 }
 export interface DueIn {
   id: string;
@@ -216,27 +218,54 @@ export interface Company {
   totals: Record<string, number>;
   count: number;
   unsaid: number;
+  /** rule 379: what the payments were for, the most frequent first */
+  what?: What[];
+}
+interface What {
+  what: string;
+  n: number;
+}
+/** One more of it; "Creator plan" and "creator plan." are one thing. */
+function also(list: What[], what: string, n = 1): void {
+  const plain = (s: string) => s.toLowerCase().replace(/[\s.,;:]+$/, "");
+  const had = list.find((x) => plain(x.what) === plain(what));
+  if (had) had.n += n;
+  else list.push({ what, n });
+  list.sort((a, b) => b.n - a.n);
+}
+/** "Creator plan ×7 · Storage", "… · 2 other things" */
+export function whatWords(list: What[] | undefined, most = 3): string {
+  const all = list ?? [];
+  const shown = all.length === most + 1 ? all : all.slice(0, most); // "1 other thing" says less than its name
+  return [...shown.map((x) => `${x.what}${x.n > 1 ? ` ×${x.n}` : ""}`), ...(all.length > shown.length ? [`${all.length - shown.length} other things`] : [])].join(" · ");
 }
 /** "3 more payments don't say how much in the email." */
 export const unsaidWords = (n: number): string => `${n} more ${n === 1 ? "payment doesn't" : "payments don't"} say how much in the email.`;
 /**
  * Each charge once. A receipt and its invoice come on one day with one amount; two receipts of one kind with two numbers are two charges
- * (rule 377: a company that takes $10 twice in a day took $20). `a` is null for a charge whose email gives no amount.
+ * (rule 377: a company that takes $10 twice in a day took $20). `a` is null for a charge whose email gives no amount. `what` may stand in either
+ * of the two (rule 379).
  */
-function charges(payments: PaymentIn[]): { p: PaymentIn; key: string; a: Money | null }[] {
+function charges(payments: PaymentIn[]): { p: PaymentIn; key: string; a: Money | null; what?: string }[] {
   const keyOf = (p: PaymentIn) => merchantKey(p.merchant, p.domain);
   const day = (p: PaymentIn) => `${keyOf(p)}|${new Date(p.at).toDateString()}`;
   const spent = payments.filter((p) => !notSpent(p));
   const said = new Set(spent.filter((p) => parseAmount(p.amount)).map(day));
   const seen = new Map<string, { counted: number; kinds: Map<string, Set<string>> }>();
-  const out: { p: PaymentIn; key: string; a: Money | null }[] = [];
+  const sameOf = (p: PaymentIn, a: Money) => `${day(p)}|${a.value}|${a.currency}`;
+  const named = new Map<string, string>();
+  for (const p of spent) {
+    const a = p.what ? parseAmount(p.amount) : null;
+    if (a && !named.has(sameOf(p, a))) named.set(sameOf(p, a), p.what!);
+  }
+  const out: { p: PaymentIn; key: string; a: Money | null; what?: string }[] = [];
   for (const p of spent) {
     const a = parseAmount(p.amount);
     if (!a) {
-      if (!said.has(day(p))) out.push({ p, key: keyOf(p), a }); // the invoice beside a receipt that says it is the same charge
+      if (!said.has(day(p))) out.push({ p, key: keyOf(p), a, what: p.what }); // the invoice beside a receipt that says it is the same charge
       continue;
     }
-    const id = `${day(p)}|${a.value}|${a.currency}`;
+    const id = sameOf(p, a);
     const same = seen.get(id) ?? { counted: 0, kinds: new Map<string, Set<string>>() };
     seen.set(id, same);
     const subject = p.subject.toLowerCase().trim();
@@ -245,7 +274,7 @@ function charges(payments: PaymentIn[]): { p: PaymentIn; key: string; a: Money |
     same.kinds.set(kind, told);
     if (told.size <= same.counted) continue;
     same.counted++;
-    out.push({ p, key: keyOf(p), a });
+    out.push({ p, key: keyOf(p), a, what: p.what ?? named.get(id) });
   }
   return out;
 }
@@ -268,13 +297,14 @@ export function monthlyTotals(payments: PaymentIn[], months = 12, now = Date.now
     keys.push(`${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}`);
   }
   const rows = new Map(keys.map((k) => [k, { month: k, totals: {} as Record<string, number>, count: 0, unsaid: 0, who: [] as Company[] }]));
-  for (const { p, key, a } of charges([...payments].sort((x, y) => y.at - x.at))) {
+  for (const { p, key, a, what } of charges([...payments].sort((x, y) => y.at - x.at))) {
     const dt = new Date(p.at);
     const k = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
     const row = rows.get(k);
     if (!row) continue;
     let its = row.who.find((c) => c.key === key);
     if (!its) row.who.push((its = { key, name: p.merchant || key, totals: {}, count: 0, unsaid: 0 })); // newest first: the name as it is written now
+    if (what) also((its.what ??= []), what);
     for (const x of [row, its]) {
       if (!a) x.unsaid++;
       else {
@@ -301,6 +331,7 @@ export function together(months: Month[]): Month {
       let its = all.who.find((x) => x.key === c.key);
       if (!its) all.who.push((its = { key: c.key, name: c.name, totals: {}, count: 0, unsaid: 0 }));
       add(its, c);
+      for (const w of c.what ?? []) also((its.what ??= []), w.what, w.n);
     }
   }
   mostFirst(all.who);
@@ -353,7 +384,7 @@ export function addsUp(months: Month[], subs: Pick<Subscription, "key" | "cadenc
       done.add(c.key);
       const before = months[i + 1]?.who.find((x) => x.key === c.key && x.count);
       const name = (ym: string) => monthWords(ym).split(" ")[0];
-      out.push({ key: `adds:${c.key}:${m.month}`, kind: "adds-up", here: true, text: `${c.name}: ${times(c.count)} in ${name(m.month)}, ${totalsWords(c.totals)} together${before ? ` (${name(months[i + 1].month)}: ${before.count}, ${totalsWords(before.totals)})` : ""}.` });
+      out.push({ key: `adds:${c.key}:${m.month}`, kind: "adds-up", here: true, text: `${c.name}: ${times(c.count)} in ${name(m.month)}, ${totalsWords(c.totals)} together${before ? ` (${name(months[i + 1].month)}: ${before.count}, ${totalsWords(before.totals)})` : ""}.${c.what?.length ? ` For: ${whatWords(c.what).replace(/\.$/, "")}.` : ""}` });
     }
   });
   return out;
