@@ -1,6 +1,9 @@
 // node --experimental-strip-types scripts/test-flow.mjs : where every request is (lib/flowRules.ts)
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 const { buildFlow, findRequest, sourceOf, dedupeJobs, onePerSession } = await import("../lib/flowRules.ts");
+registerHooks({ resolve: (x, c, next) => next(/^\.\.?\//.test(x) && !/\.\w+$/.test(x) ? `${x}.ts` : x, c) });
+const { cameOf } = await import("../lib/cameOfRules.ts");
 
 const now = 1_000_000_000;
 const min = 60_000;
@@ -145,5 +148,24 @@ assert.equal(v.groups.length, 0);
   const before = JSON.stringify(list);
   assert.deepEqual(onePerSession(list).map((x) => [x.id, x.times]), [["a3", 3], ["b1", undefined], ["a-bad", undefined], ["c1", undefined], ["c2", undefined], ["g1", undefined]]);
   assert.equal(JSON.stringify(list), before, "what it is given stays as it is: the counts and the trails are made from it");
+}
+// rule 384: a result says what came of it, not only who it was
+{
+  const done = (text, more = {}) => cameOf({ title: "Garden shop", stage: "done", result: { text }, ...more });
+  assert.equal(done("The till takes cards again, and it is live. I chose this because two orders had failed on it in one morning, and nobody in the shop had seen why until the evening came. Next comes the bell."), "The till takes cards again, and it is live.", "whole sentences, as far as they fit");
+  assert.equal(done("## Garden shop\n\n**Done:** the `till` takes [cards](https://shop.example/till) again."), "Done: the till takes cards again.", "no signs, and not its name once more");
+  assert.equal(done("Checked the beds\n- rhubarb is in\n- the hose leaks"), "Checked the beds. rhubarb is in. the hose leaks", "lines without a stop don't run into each other");
+  const long = done(`${"The roof of the barn was measured and the old tiles were counted, ".repeat(6)}and that was all.`);
+  assert.ok(long.length <= 160 && long.endsWith("…") && !/\s…$/.test(long), long);
+  assert.equal(done("garden shop"), "", "its name alone says nothing new");
+  assert.equal(done(""), "");
+  assert.equal(done("  \n "), "");
+  assert.equal(cameOf({ title: "Garden shop", stage: "done" }), "");
+  const bad = (error, more = {}) => cameOf({ title: "Barn", stage: "failed", result: { error, text: "half an answer" }, ...more });
+  assert.equal(bad("Claude is signed out on Office PC.\nRun `claude auth login` there."), "Claude is signed out on Office PC. Run claude auth login there.", "why it failed, not what it had said before");
+  assert.ok(bad(`The port was taken. ${"Another program holds it. ".repeat(20)}`).length <= 160);
+  assert.equal(bad("killed by signal 15", { stopped: true }), "", "stopped on purpose: the mark says it");
+  assert.equal(bad(undefined), "");
+  for (const stage of ["held", "queued", "running"]) assert.equal(cameOf({ title: "Barn", stage, result: { text: "Old answer." } }), "", "not ended: nothing came of it yet");
 }
 console.log("flow: all passed");

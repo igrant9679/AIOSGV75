@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 2 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "2 January 2027",
-  version: "6.86",
+  version: "6.87",
 };
 
 const SUMMARY = [
@@ -47,6 +47,14 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Flow says what came of each request (2 Jan)",
+    intro: "A machine's last results were a tick and a name, and the same name could stand there eight times (rule 384). Built and tested on 2 January, not released yet.",
+    items: [
+      { name: "What was done, and when", date: "2 Jan", what: "Each of the last results on **Flow** now has the first words of its answer under its name, and when it ended. One that failed says why, in red. Press it for the whole trail, as before." },
+      { name: "More room for it", date: "2 Jan", what: "The column for results is wider, the one for what waits narrower: it is empty most of the time. On a phone a result takes the whole width." },
+    ],
+  },
   {
     title: "Your Gemini app chats can come in too (1 Jan)",
     intro: "Conversations in the Gemini app are kept by Google, not on your computers. Google's own export is the way to them, as it is for ChatGPT and Claude (rule 374). Built and tested on 1 January, not released yet.",
@@ -2655,6 +2663,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "2 Jan 2027", change: "6.87: on Flow each of a machine's last results says what came of it (rule 384)." },
   { date: "2 Jan 2027", change: "6.86: on a day without a written brief, the morning brief on your phone names what to do first (rule 383)." },
   { date: "2 Jan 2027", change: "6.85: your Inbox and the Hub say what waits on you in your other networks (rule 382)." },
   { date: "2 Jan 2027", change: "6.84: asked what waits on you, the Hub answers from your Inbox (rule 381)." },

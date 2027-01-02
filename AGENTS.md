@@ -158,6 +158,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   since it asked, so a tapped answer comes too late, rule 242),
   `healthAlertRules.ts` (when a health check is worth a message, and when "healthy again" is true; rule 237),
   `netWaitsRules.ts` + `netWaits.ts` + `components/hub/OtherNetworks.tsx` (how much waits in the other networks, in numbers; rule 382),
+  `cameOfRules.ts` (what came of a finished request, in a line or two, on Flow; rule 384),
   `netAlerts.ts` + `netAlertRules.ts` (rule 216: a managed network's alerts reach the owner through their own network; the
   whole words sealed for the owner's devices, rule 257), `frontLinkRules.ts` (a link that opens one page of one network; rule 257),
   `menuGroups.ts` (the menu's groups, the number beside the Inbox) + `components/useWaiting.ts` (one shared count of what
@@ -6749,6 +6750,12 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - `agentDay`: `short` has only what today holds beside the cards (meetings, bills, sites with problems): a card that waits is counted and named
       already. What only says that all is well stands last (`calm`). `reportLine` drops the email report's noughts and its "N waiting for you",
       which the next line says. "No meetings today" only before noon: the list doesn't go back further than six hours.
+384. **On Flow a result says what came of it.** (2027-01-02. "Last results" were a tick and a session's name. A walk through the pages with a real
+    day's data found one name eight times in a lane, and what each had done only behind a press.)
+    - `cameOf` (lib/cameOfRules.ts, pure, scripts/test-flow.mjs): the first whole sentences of the answer up to 160 characters, or why it failed;
+      without Markdown's signs, without a first line that only repeats the name. Nothing for what was stopped on purpose, and nothing when the
+      answer is only the name again: then the chip stays one line.
+    - It goes only on the chips of the last results (`ended`), with `times` and when. What waits or runs has its own second line.
 
 ## Dev cycle (production server auto-starts at login)
 

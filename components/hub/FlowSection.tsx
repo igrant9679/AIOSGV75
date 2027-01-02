@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { quietLanes } from "@/lib/flowRules";
 import type { FlowGroup, FlowLane, FlowRequest, FlowStage, FlowView } from "@/lib/flowRules";
+import { cameOf } from "@/lib/cameOfRules";
+import { dayTime } from "@/lib/hourWords";
 import { RequestTrail, STAGE_COLOR } from "./RequestTrail";
 
 const STAGES: { id: FlowStage; label: string }[] = [
@@ -13,7 +15,8 @@ const STAGES: { id: FlowStage; label: string }[] = [
   { id: "failed", label: "Failed (24 h)" },
 ];
 
-function Chip({ r, sel, onPick, wide }: { r: FlowRequest; sel: boolean; onPick: (id: string) => void; wide?: boolean }) {
+function Chip({ r, sel, onPick, wide, ended }: { r: FlowRequest; sel: boolean; onPick: (id: string) => void; wide?: boolean; /** among the last results: what came of it and when (rule 384) */ ended?: boolean }) {
+  const came = ended ? cameOf(r) : "";
   const color = r.needsYou ? "var(--ac-amber)" : STAGE_COLOR[r.stage];
   const mark = r.stage === "held" ? "!" : r.stage === "queued" ? `#${r.position ?? "?"}` : r.stage === "running" ? (r.needsYou ? "!" : "▶") : r.stage === "done" ? "✓" : r.stopped ? "■" : "✕";
   return (
@@ -22,17 +25,21 @@ function Chip({ r, sel, onPick, wide }: { r: FlowRequest; sel: boolean; onPick: 
       onClick={() => onPick(r.id)}
       aria-pressed={sel}
       title={`${r.title}${r.times ? `\n${r.times} answers in the last 24 hours; this is the newest` : ""}\n${r.source}${r.machine ? ` → ${r.machine}` : ""}${r.waitingOn ? `\nWaiting for ${r.waitingOn}` : ""}${r.liveStep ? `\n${r.liveStep}` : ""}`}
-      className={`flex min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-1 text-left text-[11px] transition-colors hover:bg-white/[0.05] ${wide ? "w-full" : "max-w-[230px]"}`}
+      className={`flex min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-1 text-left text-[11px] transition-colors hover:bg-white/[0.05] ${wide || ended ? "w-full" : "max-w-[230px]"}`}
       style={{ borderColor: sel ? "var(--page-accent)" : `color-mix(in srgb, ${color} 40%, transparent)`, background: sel ? "color-mix(in srgb, var(--page-accent) 12%, transparent)" : `color-mix(in srgb, ${color} 8%, transparent)`, outline: sel ? "1px solid var(--page-accent)" : undefined }}
     >
-      <span className="shrink-0 font-mono text-[10px] font-semibold" style={{ color }}>
+      <span className={`shrink-0 font-mono text-[10px] font-semibold ${came ? "self-start pt-px" : ""}`} style={{ color }}>
         {mark}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-ink">{r.title}</span>
+        <span className="flex items-baseline gap-1.5">
+          <span className="min-w-0 flex-1 truncate text-ink">{r.title}</span>
+          {ended && r.times && <span className="shrink-0 text-[10px] text-ink-faint">×{r.times}</span>}
+          {ended && <span className="shrink-0 text-[10px] text-ink-faint">{dayTime(r.at, Date.now())}</span>}
+        </span>
+        {came && <span className="mt-0.5 line-clamp-2 leading-4" style={{ color: r.stage === "failed" ? "var(--ac-rose)" : "var(--color-ink-dim)" }}>{came}</span>}
         {wide && (r.liveStep || r.waitingOn) && <span className="block truncate font-mono text-[10px]" style={{ color }}>{r.needsYou ? `needs you: ${r.liveStep}` : (r.liveStep ?? `waiting for ${r.waitingOn}`)}</span>}
       </span>
-      {r.times && <span className="shrink-0 text-[10px] text-ink-faint">×{r.times}</span>}
     </button>
   );
 }
@@ -43,7 +50,7 @@ function Lane({ l, sel, onPick }: { l: FlowLane; sel: string | null; onPick: (id
   const empty = <span className="font-mono text-[10px] text-ink-faint">—</span>;
   return (
     <div className="border-b border-line py-2.5 last:border-b-0">
-      <div className="grid grid-cols-1 gap-2 md:grid-cols-[130px_minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1fr)] md:items-start">
+      <div className="grid grid-cols-1 gap-2 md:grid-cols-[130px_minmax(0,0.8fr)_minmax(0,1.2fr)_minmax(0,1.5fr)] md:items-start">
         <div>
           <p className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
             <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: l.online ? "var(--ac-lime)" : "var(--color-ink-faint)" }} title={l.online ? "online" : "off or unreachable"} />
@@ -64,7 +71,7 @@ function Lane({ l, sel, onPick }: { l: FlowLane; sel: string | null; onPick: (id
         </div>
         <div className={`flex-wrap gap-1 ${l.recent.length ? "flex" : "hidden md:flex"}`}>
           <span className="w-full font-mono text-[9px] uppercase tracking-wider text-ink-faint md:hidden">Results</span>
-          {l.recent.length ? l.recent.map((r) => <Chip key={r.id} r={r} sel={sel === r.id} onPick={onPick} />) : empty}
+          {l.recent.length ? l.recent.map((r) => <Chip key={r.id} r={r} sel={sel === r.id} onPick={onPick} ended />) : empty}
         </div>
       </div>
       {open && (
@@ -112,7 +119,7 @@ function Groups({ groups, sel, onPick }: { groups: FlowGroup[]; sel: string | nu
               </div>
               <div className="mt-1.5 flex flex-wrap gap-1">
                 {g.members.map((r) => (
-                  <Chip key={r.id} r={{ ...r, title: `${r.machine ?? "?"}${r.stage === "done" && r.result?.text ? `: ${r.result.text}` : r.stage === "failed" ? `: ${r.result?.error ?? "failed"}` : ""}` }} sel={sel === r.id} onPick={onPick} />
+                  <Chip key={r.id} r={{ ...r, title: `${r.machine ?? "?"}${cameOf(r) ? `: ${cameOf(r)}` : r.stage === "failed" && !r.stopped ? ": failed" : ""}` }} sel={sel === r.id} onPick={onPick} />
                 ))}
                 {g.members.length < g.size && <span className="self-center font-mono text-[10px] text-ink-faint">+{g.size - g.members.length} not heard from yet</span>}
               </div>
@@ -240,7 +247,7 @@ export default function FlowSection() {
           </button>
         </div>
         <p className="font-mono text-[10px] leading-4 text-ink-faint">
-          # = place in that machine&apos;s line (#1 goes next) · ! = held for you · ▶ = running · ✓ done · ✕ failed · ■ stopped. Click any request for its trail.
+          # = place in that machine&apos;s line (#1 goes next) · ! = held for you · ▶ = running · ✓ done · ✕ failed · ■ stopped · ×3 = one session&apos;s three answers, the newest shown. Click any request for its trail.
           {data?.unread.length ? ` Couldn't read ${data.unread.join(", ")} directly: their requests show as far as this machine knows them.` : ""}
         </p>
         {showSummary && (
@@ -302,7 +309,7 @@ export default function FlowSection() {
       )}
 
       <div className="panel px-4 py-2">
-        <div className={`hidden grid-cols-[130px_minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1fr)] gap-2 border-b border-line pb-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-faint ${busy.length ? "md:grid" : ""}`}>
+        <div className={`hidden grid-cols-[130px_minmax(0,0.8fr)_minmax(0,1.2fr)_minmax(0,1.5fr)] gap-2 border-b border-line pb-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-faint ${busy.length ? "md:grid" : ""}`}>
           <span>Machine</span>
           <span>Line (in order)</span>
           <span>Running now</span>
