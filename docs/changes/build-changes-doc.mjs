@@ -237,7 +237,7 @@ const SECTIONS = [
   },
   {
     title: "Is Claude costing more than its plan? (2 Jan)",
-    intro: "With usage credits switched on, a Claude login goes on past its plan's limit and is charged by use. Claude says so each time it runs, and Daedalus didn't pass it on (rule 378). Built and tested on 2 January, not released yet.",
+    intro: "With usage credits switched on, a Claude login goes on past its plan's limit and is charged by use. Claude says so each time it runs, and Daedalus didn't pass it on (rule 378). Built, tested and put live by Autopilot on 2 January (b8bf382).",
     items: [
       { name: "Each login says it", date: "2 Jan", what: "Fleet, Accounts now has a line for each Claude login: usage credits are off (at the limit work stops), on (past the limit work is charged on top of the plan), used up or at their cap, or being charged now. It is known from the login itself, also before anything ran there. How full your plans are, on Analytics, says it when it is on." },
       { name: "You are told when it starts to cost", date: "2 Jan", what: "While a login is past its plan and charged by use, the spend agent tells you once a day on your phone and Telegram, with a card on the Board. To stop it, switch off Usage credits on claude.ai, under Settings, Usage (a team's owner: Organization settings, Usage); nothing there is changed for you." },
@@ -245,7 +245,7 @@ const SECTIONS = [
   },
   {
     title: "Who got a month's money (2 Jan)",
-    intro: "Many small payments to one company can come to a large part of a month. Without a rhythm they are no subscription, so the page said nowhere what they come to (rule 377). Built and tested on 2 January, not released yet.",
+    intro: "Many small payments to one company can come to a large part of a month. Without a rhythm they are no subscription, so the page said nowhere what they come to (rule 377). Built, tested and put live by Autopilot on 2 January (b8bf382).",
     items: [
       { name: "A month opens its companies", date: "2 Jan", what: "Under By month on Subscriptions & spend, each month is a button. It opens the companies that were paid, the most first, with the sum and the number of payments; payments whose email gives no amount are named as such. All months together does the same for everything seen. The newest month with more than one company stands open." },
       { name: "Many small payments are added up", date: "2 Jan", what: "Four or more payments to one company in this month or the last, together a tenth of the month or more, get a line under Worth a look with their sum and the month before. It shows on that page only: no message, no card." },
