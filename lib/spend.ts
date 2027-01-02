@@ -1,6 +1,7 @@
 import { counted } from "./countWords";
 import fsp from "fs/promises";
 import path from "path";
+import { lookBackSays, type LookBack } from "./lookBackRules";
 import { findSubscriptions, flagsFor, monthlyTotals, monthWords, subscriptionTotals, totalsWords, type Flag } from "./spendRules";
 import { readStored, replaceFile } from "./safeWrite";
 
@@ -8,16 +9,16 @@ import { readStored, replaceFile } from "./safeWrite";
  * Rule 145: subscriptions & spend, built on the email agent's ledger (lib/mailAgent.ts `payments`, every receipt the
  * classifier saw). It runs on the agents' home with the mail. No model of its own: the classifier already read the
  * mail. Each new flag (a renewal within days, a price that went up, a bill due, a subscription that only sends
- * receipts) is told once: phone + Telegram. On the 1st, last month's total. The 12-month look-back reads only mail
- * that looks like money and moves nothing (runMail ledgerOnly); it is a request the scheduler instance carries out,
- * the same instance that sorts mail, so the two never run at once (rule 1).
+ * receipts) is told once: phone + Telegram. On the 1st, last month's total. The 12-month look-back (lib/lookBack.ts) reads
+ * only mail that looks like money and moves nothing; it is a request the scheduler instance carries out, a part a
+ * minute, the same instance that sorts mail, so the two never run at once (rule 1).
  */
 
 const FILE = path.join(process.cwd(), "data", "spend.json");
 interface SpendStore {
   marks: Record<string, "keep" | "cancel">;
   told: Record<string, number>;
-  lookBack?: { requestedAt?: number; startedAt?: number; finishedAt?: number; result?: string };
+  lookBack?: LookBack;
   lastMonthly?: string;
 }
 async function read(): Promise<SpendStore> {
@@ -75,6 +76,39 @@ async function tell(title: string, lines: string[], tag: string): Promise<void> 
   await import("./telegram").then((m) => m.sendTelegram(`💳 ${title}\n${lines.map((l) => `- ${l}`).join("\n")}`.slice(0, 3500), { pushed: true })).catch(() => {});
 }
 
+/**
+ * The 12-month look back, asked for on the page: one step of it. True: it goes on at the next tick. Begun and not ended = the server was
+ * restarted in the middle (every update does that): it goes on, and what it had read isn't read again.
+ */
+async function lookBack(): Promise<boolean> {
+  const lb = (await read()).lookBack;
+  if (!lb?.requestedAt || lb.finishedAt) return false;
+  const keep = async (now: LookBack) => {
+    const st = await read(); // Keep / To cancel may have been pressed meanwhile
+    st.lookBack = now;
+    await write(st);
+    return !now.finishedAt;
+  };
+  const { lookBackStep, forgetLookBack } = await import("./lookBack");
+  const end = (read: number, found: number, left: number, trouble: string[]) => {
+    forgetLookBack();
+    return keep({ ...lb, read, found, finishedAt: Date.now(), result: lookBackSays({ read, found, left, trouble }) });
+  };
+  if ((lb.looks ?? 0) > LOOKS_MOST) return end(lb.read ?? 0, lb.found ?? 0, 0, ["It was cut off again and again, so it stopped. What was read stays: press it again to go on."]);
+  if (!lb.startedAt) await keep({ ...lb, startedAt: (lb.startedAt = Date.now()) });
+  try {
+    const step = await lookBackStep(lb.requestedAt);
+    if (!step) return true; // new mail is being read just now: in a minute again
+    const before = lb.read ?? 0;
+    const now: LookBack = step.looked ? { ...lb, looks: (lb.looks ?? 0) + 1, found: before + step.found } : { ...lb, read: before + step.read };
+    return step.done ? await end(now.read ?? 0, now.found ?? 0, step.left, step.trouble) : await keep(now);
+  } catch (e) {
+    return end(lb.read ?? 0, lb.found ?? 0, 0, [`It stopped: ${(e as Error).message} What was read stays: press it again to go on.`]);
+  }
+}
+/** every update restarts the server, and a look back takes minutes: more often than this something else is wrong */
+const LOOKS_MOST = 6;
+
 let busy = false;
 export async function spendTick(): Promise<void> {
   if (busy) return;
@@ -84,20 +118,7 @@ export async function spendTick(): Promise<void> {
   if (!moduleOn("spend") || !moduleOn("mail")) return;
   busy = true;
   try {
-    const st0 = await read();
-    // the 12-month look-back, asked for on the page. Begun and not ended = the server was restarted in the middle (every update does that):
-    // it goes on, and what it had read isn't read again
-    if (st0.lookBack?.requestedAt && !st0.lookBack.finishedAt) {
-      st0.lookBack.startedAt = Date.now();
-      await write(st0);
-      const { runMail } = await import("./mailAgent");
-      const r = await runMail({ force: true, backlogDays: 365, ledgerOnly: true }).catch((e: Error) => ({ read: 0, acted: 0, asked: 0, errors: [e.message] }));
-      const st1 = await read();
-      // the mail agent is reading new mail just now: the next look in a minute tries again
-      if ("busy" in r && r.busy) st1.lookBack = { requestedAt: st1.lookBack?.requestedAt ?? Date.now() };
-      else st1.lookBack = { ...st1.lookBack, finishedAt: Date.now(), result: `Read ${counted(r.read, "message")} that looked like money.${r.errors.length ? ` ${r.errors.join("; ")}` : ""}` };
-      await write(st1);
-    }
+    if (await lookBack()) return; // with half a year read, a price "went up" that didn't: what there is to say waits for the whole
     const { flags, st, months } = await compute();
     const fresh = flags.filter((f: Flag) => !st.told[f.key] && !f.auto); // what pays itself stands in the brief
     if (fresh.length) {
