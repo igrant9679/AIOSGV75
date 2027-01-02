@@ -110,6 +110,11 @@ t("rule 379: a company's payments say what they were for, the most frequent firs
     const [c] = R.monthlyTotals(two, 1, NOW)[0].who;
     assert.deepEqual([c.count, c.what], [1, [{ what: "Grower plan", n: 1 }]]);
   }
+  const names = (...ps) => R.monthlyTotals(ps, 1, NOW)[0].who.map((c) => [c.count, R.whatWords(c.what)])[0];
+  const mail = (subject, what) => on(1, what, { subject });
+  assert.deepEqual(names(mail("Your receipt #1", "Grower plan"), mail("Your receipt #2")), [2, "Grower plan"], "the second names nothing: nothing is guessed from the first");
+  assert.deepEqual(names(mail("Your receipt #1", "Grower plan"), mail("Your invoice #7", "Grower plan"), mail("Your receipt #2", "Extra seats"), mail("Your invoice #8", "Extra seats")), [2, "Grower plan · Extra seats"]);
+  assert.deepEqual(names(mail("Your receipt #1"), mail("Your receipt #1", "Grower plan")), [1, "Grower plan"], "the same email in two mailboxes");
   const some = (...w) => w.map((what, i) => ({ what, n: w.length - i }));
   assert.equal(R.whatWords(undefined), "");
   assert.equal(R.whatWords(some("Grower plan", "Extra seats")), "Grower plan ×2 · Extra seats");
