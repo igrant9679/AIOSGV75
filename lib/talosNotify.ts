@@ -214,7 +214,10 @@ async function sendMorning(snap: Any, held: string[]): Promise<boolean> {
   if (!(await telegramTakes({ pushed: true }))) return held.length ? sendTelegram(`While it was quiet:\n${held.slice(-10).join("\n")}`) : true;
   const { facts, yours } = await morning.morningNow(morning.sinceLast((await readMorning()).digest?.at, Date.now()), snap);
   const agents = (await import("./agentWaiting").then((m) => m.agentDayView()).catch(() => null))?.lines ?? [];
-  return sendTelegram(morningMessage({ ...facts, written: (await morning.todaysBrief())?.text, agents, yours, held }), { pushed: true });
+  const elsewhere = await Promise.all([import("./netWaits"), import("./netWaitsRules")])
+    .then(async ([n, r]) => (await n.waitsElsewhere()).map((w) => `${w.name}: ${r.waitsSay(w)}`))
+    .catch(() => []);
+  return sendTelegram(morningMessage({ ...facts, written: (await morning.todaysBrief())?.text, agents, yours, held, elsewhere }), { pushed: true });
 }
 
 let busy = false;

@@ -241,6 +241,13 @@ export function whatWords(list: What[] | undefined, most = 3): string {
 }
 /** "3 more payments don't say how much in the email." */
 export const unsaidWords = (n: number): string => `${n} more ${n === 1 ? "payment doesn't" : "payments don't"} say how much in the email.`;
+const wordsOf = (s: string): string[] => s.toLowerCase().replace(/\b(?:inc|llc|ltd|limited|corp|corporation|gmbh|plc|pbc)\b\.?/g, " ").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+/** What it was for, unless that only says the company again: "Garden Cloud" from Garden Cloud, or from "Seed Ltd. (Garden Cloud)". */
+export function whatFor(p: Pick<PaymentIn, "what" | "merchant">): string | undefined {
+  if (!p.what) return undefined;
+  const company = new Set(wordsOf(p.merchant));
+  return wordsOf(p.what).every((w) => company.has(w)) ? undefined : p.what;
+}
 /**
  * Each charge once. A receipt and its invoice come on one day with one amount; two receipts of one kind with two numbers are two charges
  * (rule 377: a company that takes $10 twice in a day took $20). `a` is null for a charge whose email gives no amount. `what` may stand in either
@@ -257,7 +264,7 @@ function charges(payments: PaymentIn[]): { p: PaymentIn; key: string; a: Money |
   for (const p of spent) {
     const a = parseAmount(p.amount);
     if (!a) {
-      if (!said.has(day(p))) out.push({ p, key: keyOf(p), a, what: p.what }); // the invoice beside a receipt that says it is the same charge
+      if (!said.has(day(p))) out.push({ p, key: keyOf(p), a, what: whatFor(p) }); // the invoice beside a receipt that says it is the same charge
       continue;
     }
     const id = `${day(p)}|${a.value}|${a.currency}`;
@@ -266,7 +273,7 @@ function charges(payments: PaymentIn[]): { p: PaymentIn; key: string; a: Money |
     const subject = p.subject.toLowerCase().trim();
     const kind = subject.replace(/\S*\d\S*/g, "#");
     const told = same.kinds.get(kind) ?? new Map<string, string | undefined>();
-    told.set(subject, told.get(subject) ?? p.what);
+    told.set(subject, told.get(subject) ?? whatFor(p));
     same.kinds.set(kind, told);
     if (told.size <= same.counted.length) continue;
     const one = { p, key: keyOf(p), a };
