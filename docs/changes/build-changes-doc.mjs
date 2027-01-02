@@ -68,7 +68,7 @@ const SECTIONS = [
   },
   {
     title: "Reports, Tasks, Appearance and Tools on a phone (1 Jan)",
-    intro: "These were the last long pages: on a phone Appearance was fourteen screens long and Reports seven. Going through them also brought real faults to light (rule 357). Built and tested on 1 January, not released yet.",
+    intro: "These were the last long pages: on a phone Appearance was fourteen screens long and Reports seven. Going through them also brought real faults to light (rule 357). Built and tested on 1 January, put live by Autopilot on 2 January (7908ca07).",
     items: [
       { name: "A report opens on its own page", date: "1 Jan", what: "A tap on a ready-made report used to draw it far below the whole list, so nothing seemed to happen. Now it opens under its own name, and **All reports** or Back returns to where you were. Its charts are drawn for the width of the screen, and the quick search finds each of the 25 reports by name." },
       { name: "Sessions are counted right", date: "1 Jan", what: "Session Insights counted every small run that a program starts (an email being sorted, a note being written) as a session of yours: 1,050 in a month instead of about 200. Project Pulse and Machine Activity did the same. Now they are left out of the sessions, their prompts and tokens still count, and the report says how many there were." },
@@ -79,7 +79,7 @@ const SECTIONS = [
   },
   {
     title: "One reason, one message (1 Jan)",
-    intro: "On New Year's morning a machine's Claude sign-in had run out. The daily self-test failed because of it and your phone rang; nine minutes later the same thing came again as a “Sign in again” card. And when several sign-ins end in the same days, the Inbox filled with long cards that all said the same. Now it is one message and one card (rule 356). Built and tested on 1 January, not released yet.",
+    intro: "On New Year's morning a machine's Claude sign-in had run out. The daily self-test failed because of it and your phone rang; nine minutes later the same thing came again as a “Sign in again” card. And when several sign-ins end in the same days, the Inbox filled with long cards that all said the same. Now it is one message and one card (rule 356). Built and tested on 1 January, put live by Autopilot on 2 January (7908ca07).",
     items: [
       { name: "One card for the same sign-in", date: "1 Jan", what: "When two or more machines need the same sign-in (Claude, Google AI Ultra or Codex), the Inbox shows one card. What is true of all of them stands there once; below it each machine has a line that says how it stands (“ran out 3 hours ago”, “ends by 4 Jan at the latest”) and its own **Sign in again** button. **more** shows the rest about that machine." },
       { name: "Snooze them together", date: "1 Jan", what: "**Snooze all 3** puts off the whole card at once, never past the moment the first of them ends. **Snooze this one** is behind **more**." },
