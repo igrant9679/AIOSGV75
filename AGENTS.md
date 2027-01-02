@@ -5126,6 +5126,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       what the session last wrote between two steps. A commit is one whose command is `git commit` and whose result came back: git's
       reply line names it, a quiet one (`-q`) is taken at its command's word when the command didn't fail. Text that only looks like
       git's reply (a file, a log) is no commit. Thinking is not shown: only what the session wrote to the person.
+      (2027-01-02) A `<<` after the commit on the same line belongs to it only when nothing joins another command in between (`stillIts`):
+      a script's first line had stood there as work. Commits that only keep the books are no step (`BOOKS`: wip, fixup, chore, a merge, a write-up).
     - `PilotView.sofar` carries both to every page; a page waits at most 0.7 s for the first reading of a long record (1 GB: about a
       second) and has it at the next look. When the turn ends its commits stay with its line (`did[].steps`).
     - `keepSoFar`: lines under `FOR ME:` (and `SETTLED:`) written in the middle of a turn are taken over at once; `heardAt` says up to
@@ -6485,7 +6487,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - A sign-in that ran out there isn't counted: it is a card of the home Inbox already (rules 200, 267).
     - `elsewhere` in /api/inbox and /api/board, the owner's only. In the Inbox a line above the cards (under them nobody saw it, with twenty of them);
       on the Hub at the end of "Waiting on you". It opens that network's Inbox. The number beside Inbox stays this network's own.
-    - The brief's first line (also on the phone in the morning) and Telegram's morning message say it too.
+    - The brief's first line, the phone's morning brief (also when a written brief's points follow, `briefNote`) and Telegram's morning message say it too.
     - "You're clear" is said of this network alone while something waits in another one. `waitFacts` gets `otherNetworks`, `daedalus_status` a line for each.
 
 ## Dev cycle (production server auto-starts at login)
