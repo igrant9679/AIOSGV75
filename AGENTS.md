@@ -2439,7 +2439,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     European decimals), `merchantKey` (a payment processor's name gives way to the sender's domain), `cadenceOf` (the
     median gap names a rhythm, and two thirds of the gaps must agree, a missed month counting: irregular shopping is not
     a subscription), `findSubscriptions` (one charge per day per merchant; a single receipt counts only when it says it
-    renews), `monthlyTotals` per currency, `flagsFor` (renews within 4 days, 21 for yearly; a price rise; a bill due within
+    renews), `monthlyTotals` per currency and company (rule 377), `flagsFor` (renews within 4 days, 21 for yearly; a price rise; a bill due within
     7 days; receipts only for 90+ days unless marked Keep). Each flag is told once (phone + Telegram); last month's total
     on the 1st after 9:00. **Look back 12 months** is a request (rule 1) that the same instance as the mail tick runs, one step a
     minute (`lookBackStep`, lib/lookBack.ts): first every mailbox is looked through, the whole year, in every folder but Trash, Spam,
@@ -6602,6 +6602,37 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - An app's alerts are still judged on the first lines (255 characters in Outlook, 1,200 in Gmail), and "received in error" is no failure (`looksLikeAlert`).
     - A call's link in a calendar entry is looked for in the whole entry. `meetingLink` takes an address only when its SITE is one where calls are held
       (strangers write invitations, and "evil.example/zoom.us/j/1" used to pass), for **Join the call** opens it: on the meeting's row, and on its brief.
+
+377. **Small payments to one company are added up, and who got a month's money is one press away.** (2027-01-02. Many small payments to one
+    company without a rhythm are no subscription, so the page said nowhere what they come to.)
+    lib/spendRules.ts (pure), lib/spend.ts, lib/builtinAgents.ts, components/hub/SpendSection.tsx; scripts/test-spend.mjs.
+    - `monthlyTotals` counts through `charges` and gives every month its companies (`who`, the most first; amounts in different money are never compared as
+      numbers: the money most payments were made in goes first). They add up to the month's own total, count and
+      `unsaid`: a new way of counting goes into `charges`, never beside it. `together` is all months as one.
+    - Two receipts of one kind with two numbers on one day are two charges, also with the same amount; a receipt and its invoice are one, and so is one email in
+      two mailboxes. Before, a second payment of the same amount on the same day was lost.
+    - `addsUp`: four payments or more to one company in this month or the last, and a tenth of that month's spending, unless it is a weekly subscription (that
+      has its own row). Such a flag carries `here`: a line under "Worth a look", no message and no card on the Board. Whoever reads `flags` for a message or a
+      card leaves out `here`.
+    - The message on the 1st names who got the most (`mostWords`), and the spend agent gets each month's companies, so "what did we pay them in December" has an
+      answer in the Hub. More than 20 in a month: it is told how many are left out (rule 145).
+
+378. **A Claude login says whether it costs more than its plan.** (2027-01-02. The owner runs everything on subscriptions. The line every headless run
+    prints about the limits (rule 277) also says whether paid use beyond the plan is switched on, and nobody read it.)
+    lib/planUseRules.ts, lib/spendRules.ts (pure), lib/planUse.ts, lib/accountUsage.ts, lib/spend.ts; scripts/test-plan-use.mjs, test-spend.mjs, test-agent-waiting.mjs.
+    - `readExtra`: `isUsingOverage` = charged now; `overageStatus` allowed = on, rejected = off, or used up (`out_of_credits`, or a
+      spending cap reached: `org_level_disabled_until`). A line that doesn't say, or couldn't find out (`unknown`, `fetch_error`), changes nothing. Kept in data/plan-use.json beside the figures, by login, and sent with the login's meter (`extra`).
+    - "Charged now" (`newestExtra`, lib/accountUsage.ts) isn't ended by the next small call on another model that wasn't charged: only by off or used up, by the
+      limit starting again (`until`), or when nobody has repeated it for six hours.
+    - The login's own profile (`oauthAccount` in ~/.claude.json: `hasExtraUsageEnabled`, `switchOf`) says whether it is switched on before anything ran there. It
+      knows nothing else, so `newestExtra` lets it speak only where no run has, when it was switched off since, or after a day.
+    - Claude's name for it is **usage credits** (it was "extra usage"): our texts say that, for it is what the owner looks for under Settings, Usage.
+    - Fleet, Accounts says it for every login; the rings on Analytics only when it is on or charged now.
+    - `chargedFlags`: a login charged now is a flag of the spend agent: told once a day (a day begins at eight: nothing repeats itself at midnight), a card on
+      the Board, a line in the brief, and where to switch it off: a team's owner has another page than a person. It reads this network's machines. What is told is
+      noted in a fresh copy of data/spend.json: looking takes a while, and a Keep or To cancel pressed meanwhile was lost.
+    - It can't see the API: credit bought in the Console has no such line. Daedalus itself never uses an Anthropic key; the check "Subscriptions, not API tokens"
+      names one that is set on a machine, and says that a Claude opened in a terminal there uses it.
 
 ## Dev cycle (production server auto-starts at login)
 

@@ -1,3 +1,4 @@
+import type { ExtraUse } from "./planUseRules";
 import type { SubscriptionMeter } from "./sessions";
 
 /**
@@ -39,6 +40,8 @@ export interface AccountUsage {
   resetsAt?: number;
   /** rule 340: every limit of the plan, the fullest first; one that started again since it was seen counts as 0 */
   windows: { label: string; used: number; resetsAt?: number }[];
+  /** rule 378: what happens past the plan's limit, from all its machines */
+  extra?: ExtraUse;
   /** when the limit figure was seen, and on which machine */
   observedAt?: number;
   observedOn?: string;
@@ -105,6 +108,26 @@ function limitedNow(m: SubscriptionMeter, now: number): boolean {
   return now - (m.observedAt ?? 0) < H5;
 }
 
+/** "Charged now" is over when no run has said so for this long, and as soon as the limit that was passed starts again. */
+const USING_FOR = 6 * 3_600_000;
+const SAYS: ExtraUse["says"][] = ["off", "on", "using", "empty"];
+/**
+ * Readings of one login put together. The newest line of a run counts: it knows why, and whether anything is charged. But "charged now" isn't
+ * over because the next small call, on another model with a limit of its own, wasn't charged: only "off" or "used up" ends it early. The login's own
+ * switch counts where no run has said anything, when it was switched off since, or when it is on and no run has said otherwise for a day.
+ */
+export function newestExtra(list: (ExtraUse | undefined)[], now: number): ExtraUse | undefined {
+  const all = list.flatMap((x) => (x && SAYS.includes(x.says) && Number.isFinite(x.at) ? x : [])).sort((a, b) => b.at - a.at); // another machine may run another version
+  const runs = all.filter((x) => !x.switch);
+  const set = all.find((x) => x.switch);
+  const using = runs.find((x) => x.says === "using" && now < Math.min(x.at + USING_FOR, x.until ?? Infinity));
+  const ended = using && runs.some((x) => x.at > using.at && x.says !== "on" && x.says !== "using");
+  const told = using && !ended ? using : runs[0];
+  const ran = told?.says === "using" && told !== using ? { says: "on" as const, at: told.at } : told;
+  if (!ran || !set) return ran ?? set;
+  return set.at > ran.at && (set.says === "off" || (ran.says === "off" && set.at - ran.at > 24 * 3_600_000)) ? set : ran;
+}
+
 export function accountUsage(machines: UsageMachine[], now = Date.now()): AccountUsage[] {
   const groups = new Map<string, { m: SubscriptionMeter; host: string; label: string; stale?: boolean }[]>();
   for (const mc of machines) {
@@ -141,7 +164,7 @@ export function accountUsage(machines: UsageMachine[], now = Date.now()): Accoun
     const wl = top?.label || undefined;
     const wm = windowMinutes(wl);
     const projectedFullAt =
-      !limited && top && !reset && usedPercent !== undefined && top.resetsAt && wm ? projectFull(usedPercent, top.at, top.resetsAt, wm) : undefined;
+      !limited && top && !reset && usedPercent !== undefined && usedPercent < 100 && top.resetsAt && wm ? projectFull(usedPercent, top.at, top.resetsAt, wm) : undefined;
 
     const tokens5h = g.reduce((n, x) => n + (x.m.tokens5h ?? 0), 0);
     const tokens7d = g.reduce((n, x) => n + (x.m.tokens7d ?? 0), 0);
@@ -167,6 +190,7 @@ export function accountUsage(machines: UsageMachine[], now = Date.now()): Accoun
       windowLabel: limited?.m.windowLabel ?? wl,
       resetsAt: limited ? limited.m.resetsAt : reset ? undefined : top?.resetsAt,
       windows: readings.map((w) => (w.resetsAt !== undefined && w.resetsAt < now ? { label: w.label, used: 0 } : { label: w.label, used: w.used, resetsAt: w.resetsAt })).sort((x, y) => y.used - x.used),
+      extra: newestExtra(g.map((x) => x.m.extra), now),
       observedAt: limited?.m.observedAt ?? top?.at,
       observedOn: where,
       status,
