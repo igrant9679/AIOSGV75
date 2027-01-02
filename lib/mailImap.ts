@@ -300,10 +300,10 @@ export class Imap {
   }
 
   /** UIDs in the selected folder whose From contains this address (the server matches a substring: check the answer). */
-  async searchFrom(address: string): Promise<number[]> {
+  async searchFrom(address: string, since?: number): Promise<number[]> {
     const a = address.replace(/["\\\r\n]/g, "").slice(0, 200);
     if (!a) return [];
-    const r = await this.cmd(`UID SEARCH FROM "${a}"`, 60_000);
+    const r = await this.cmd(`UID SEARCH ${since ? `SINCE ${imapDate(since)} ` : ""}FROM "${a}"`, 60_000);
     const l = r.lines.find((x) => x.startsWith("* SEARCH"));
     return l ? l.slice(8).trim().split(/\s+/).filter(Boolean).map(Number).filter(Number.isFinite) : [];
   }
