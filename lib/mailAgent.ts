@@ -1148,9 +1148,9 @@ async function lookAgain(p: Pass, a: MailAccount): Promise<void> {
         const alert = alertFor(v, { vip, known, protectedSender: isProtected(m.from, s.protectedSenders), tellFailed: isVip(m.from, s.tellFailed) });
         const look = lookFor(v, { alert: alert.alert, at: m.date });
         if (alert.alert) {
-          (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: alert.why.slice(0, 200), ...(v.summary && v.summary !== alert.why ? { says: v.summary.slice(0, 160) } : {}), ...(vip ? { vip: true } : {}), status: "open", heard: true, messageId: m.messageId });
+          (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: alert.why.slice(0, 200), ...(v.summary && v.summary !== alert.why ? { says: v.summary.slice(0, 160) } : {}), ...(vip ? { vip: true } : {}), status: "open", heard: true, messageId: m.messageId, ...(await siteOf(a, undefined, m, isVip(m.from, s.tellFailed))) });
           p.out.important++;
-        } else if (look?.list) noteLook(p, a, m, look.kind, look.why);
+        } else if (look?.list) await noteLook(p, a, undefined, m, look.kind, look.why);
       }
       await saveState(st);
     }
