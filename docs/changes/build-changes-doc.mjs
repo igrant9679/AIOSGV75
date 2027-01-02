@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 2 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "2 January 2027",
-  version: "6.91",
+  version: "6.92",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "No more pages that stand still for 19 seconds (2 Jan)",
+    intro: "Seen while checking the last release: on one computer the data of the Work and Email pages broke off now and then (rule 389). Built and tested on 2 January, not released yet.",
+    items: [
+      { name: "Repaired: large answers that got lost inside the computer", date: "2 Jan", what: "On that computer a page sometimes stood still for 19 seconds and then showed nothing, and a second try worked. The cause isn't in Daedalus: when one program hands another on the same computer more than 64 KB in one piece, Windows there sometimes loses it, tries again for 19 seconds and gives up. A tiny test server had the same trouble: 16 of 23 large answers were lost. In small pieces more than 26,000 arrived, one after the other." },
+      { name: "It holds for everything Daedalus sends on its own computer", date: "2 Jan", what: "Pages, lists, pictures and clips, what your phone fetches through that computer, and long questions to a local model or to Hermes. What goes to another computer travels as before." },
+      { name: "Not covered: other programs", date: "2 Jan", what: "Which program or driver loses the pieces isn't known. Other programs on that computer that hand each other large pieces can still meet it." },
+    ],
+  },
   {
     title: "Tasks keep every word you wrote (2 Jan)",
     intro: "Found while looking for texts that stop in the middle of a word (rule 388). Built, tested and put live on 2 January (13affaec), on the owner's word.",
@@ -2703,6 +2712,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "2 Jan 2027", change: "6.92: on one computer large answers got lost between its own programs and a page stood still for 19 seconds; Daedalus now sends them in small pieces (rule 389)." },
   { date: "2 Jan 2027", change: "6.91: the Tasks note keeps every word and line written in it, typed text that is too long is refused instead of cut, and texts that are cut say so (rule 388)." },
   { date: "2 Jan 2027", change: "6.90: a project report that an update cut off is written again, and none is written several times (rule 387)." },
   { date: "2 Jan 2027", change: "6.89: the Inbox, the Hub and the Board fetch only what changed (rule 386)." },

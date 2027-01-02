@@ -6823,6 +6823,18 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       or sent; the page keeps the text. An answer to a run on Autopilot was cut at 4,000 characters, an email to a client at 8,000.
     - Tests: scripts/test-task-board.mjs, test-cut-words.mjs (it also refuses a bare `.slice(0, N)` on such texts in the files that had them).
 
+389. **Inside one computer nothing is handed over in a piece of 64 KB or more.** (2027-01-02. On one Windows 11 PC the data of the Inbox,
+    Work and Email pages broke off now and then after 19 seconds. A bare server of ten lines did the same, so it wasn't this app: what is
+    written at once to 127.0.0.1 and is longer than 64 KB goes out as ONE packet, and there that packet gets lost again and again until
+    Windows gives up (0.3 + 0.6 + 1.2 + 2.4 + 4.8 + 9.6 s). Written whole 16 of 23 answers were lost, in pieces none of 26,000.)
+    - lib/smallPieces.ts: `startSmallPieces()` is called in instrumentation.ts before anything else. Node announces each connection
+      (`net.server.socket`, `net.client.socket`); `inPieces` puts itself in front of the socket's `_write` and `_writev`, so it holds for
+      pages, lists, files, the web front's relay, and for long prompts to a local model or Hermes. No route has to think of it.
+    - Only when the other end is this computer (`isHere`); to another computer a build still goes over in one go.
+    - Writing in pieces higher up doesn't help: Node gathers what is written in one moment into one piece again.
+    - "Broke off after 19 seconds" on 127.0.0.1 in another program = this. Look at the size of what it sends before looking at its code.
+    - Tests: scripts/test-small-pieces.mjs.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

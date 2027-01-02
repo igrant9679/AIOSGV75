@@ -2,6 +2,8 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     // rule 295: this computer's name is asked for once; first, because everything below asks for it
     (await import("./lib/computerName")).rememberComputerName();
+    // rule 389: nothing goes to another program of this computer in a piece that Windows may lose
+    (await import("./lib/smallPieces")).startSmallPieces();
     // Hermes 0.23+ has its own launcher (hermes/bin/hermes.exe); prefer it over the old venv one (rule 72)
     const { preferHermesLauncher } = await import("./lib/hermesBin");
     const l = preferHermesLauncher();
