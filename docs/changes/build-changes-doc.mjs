@@ -60,7 +60,7 @@ const SECTIONS = [
   },
   {
     title: "Fleet on one screen (1 Jan)",
-    intro: "Fleet was the longest page of all: on a phone you scrolled through more than thirty screens, and nothing said which part was worth opening (rule 349). Built and tested on 1 January, not released yet.",
+    intro: "Fleet was the longest page of all: on a phone you scrolled through more than thirty screens, and nothing said which part was worth opening (rule 349). Built, tested and put live by Autopilot on 1 January (5eae42f).",
     items: [
       { name: "Your machines first", date: "1 Jan", what: "On a phone each machine is a card with a button for every plan it has: how much is used, how many sessions are open. At a desk it stays a table. Press one and its sessions appear below." },
       { name: "Everything else says how it stands", date: "1 Jan", what: "Versions, accounts, backups, the web front and the rest, twenty parts in all, are one line each, in four groups: 'All 6 up to date', 'Last copy 3 h ago', 'Connected'. Amber is only for what you can do something about. Press a line to open it; links from elsewhere open the right one by themselves." },
