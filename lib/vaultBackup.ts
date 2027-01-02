@@ -133,6 +133,13 @@ export async function runBackup(due?: number): Promise<string> {
     // one history across machines: start from the repository's latest copy (the working tree is untouched)
     const f = await git(["fetch", "origin", "main"], 300_000);
     if (f.code === 0) await git(["reset", "--mixed", "origin/main"]);
+    else {
+      // GitHub answers and has no copy yet (2): the first one is made, whatever an earlier try left here. Anything else: nothing can be told,
+      // and the commit of a try that couldn't be sent would read "no changes since the last copy", which ends the night for every machine
+      const empty = (await git(["ls-remote", "--exit-code", "origin", "refs/heads/main"], 60_000)).code === 2;
+      if (!empty) throw new Error(`the last copy on GitHub couldn't be read: ${f.err.trim().slice(-200)}`);
+      await git(["update-ref", "-d", "HEAD"]);
+    }
     // the repository knows whether tonight's copy is made; the note about it may be an older one that came back
     const made = due !== undefined && f.code === 0 ? copySince((await git(["log", "-1", "--format=%ct%x09%s", "origin/main"])).out, due) : null;
     if (made) {
@@ -142,8 +149,8 @@ export async function runBackup(due?: number): Promise<string> {
     }
     const add = await git(["add", "-A"], 600_000);
     if (add.code !== 0) throw new Error(`git add: ${add.err.trim().slice(0, 200)}`);
-    // anything that looks like a key or token stays out of GitHub
-    const staged = (await git(["diff", "--cached", "--name-only", "--diff-filter=AM", "-z"])).out.split("\0").filter(Boolean);
+    // anything that looks like a key or token stays out of GitHub; a note that got another name counts as a new one, or git calls it "renamed" and it isn't looked at
+    const staged = (await git(["diff", "--cached", "--name-only", "--no-renames", "--diff-filter=d", "-z"])).out.split("\0").filter(Boolean);
     const held: string[] = [];
     const unread: string[] = []; // couldn't be looked through: not checked is not clean, so it waits for tomorrow's copy
     for (const rel of staged) {
