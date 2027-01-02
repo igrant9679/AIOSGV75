@@ -105,8 +105,14 @@ export function statusText(j) {
   if (j.error) return `Daedalus couldn't say: ${String(j.error).slice(0, 300)}`;
   const w = Array.isArray(j.waiting) ? j.waiting : [];
   const lines = [String(j.brief?.line || "").trim(), `${w.length} waiting on you, ${Number(j.running) || 0} running.`];
-  for (const i of w.slice(0, 12)) lines.push(`- ${String(i.kindLabel || "")}: ${String(i.title || "").slice(0, 160)}${i.machine ? ` (${i.machine})` : ""}`);
-  if (w.length > 12) lines.push(`- and ${w.length - 12} more`);
+  // rule 381: they come in the Inbox's order, first what holds something up; an older machine doesn't say which those are
+  const held = w.filter((i) => i && i.holds).length;
+  if (held) lines.push(held < w.length ? `${held} of them ${held === 1 ? "holds" : "hold"} something up (work stands still until you act, or the day is near):` : "Each holds something up:");
+  w.slice(0, 20).forEach((i, n) => {
+    if (held && n === held) lines.push("The rest:");
+    lines.push(`- ${String(i.kindLabel || "")}: ${String(i.title || "").slice(0, 160)}${i.machine ? ` (${i.machine})` : ""}`);
+  });
+  if (w.length > 20) lines.push(`- and ${w.length - 20} more`);
   return lines.filter(Boolean).join("\n");
 }
 
