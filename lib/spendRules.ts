@@ -251,30 +251,32 @@ function charges(payments: PaymentIn[]): { p: PaymentIn; key: string; a: Money |
   const day = (p: PaymentIn) => `${keyOf(p)}|${new Date(p.at).toDateString()}`;
   const spent = payments.filter((p) => !notSpent(p));
   const said = new Set(spent.filter((p) => parseAmount(p.amount)).map(day));
-  const seen = new Map<string, { counted: number; kinds: Map<string, Set<string>> }>();
-  const sameOf = (p: PaymentIn, a: Money) => `${day(p)}|${a.value}|${a.currency}`;
-  const named = new Map<string, string>();
-  for (const p of spent) {
-    const a = p.what ? parseAmount(p.amount) : null;
-    if (a && !named.has(sameOf(p, a))) named.set(sameOf(p, a), p.what!);
-  }
   const out: { p: PaymentIn; key: string; a: Money | null; what?: string }[] = [];
+  // one company's emails of one day about one amount: by kind (receipt, invoice), what each is for
+  const seen = new Map<string, { counted: typeof out; kinds: Map<string, Map<string, string | undefined>> }>();
   for (const p of spent) {
     const a = parseAmount(p.amount);
     if (!a) {
       if (!said.has(day(p))) out.push({ p, key: keyOf(p), a, what: p.what }); // the invoice beside a receipt that says it is the same charge
       continue;
     }
-    const id = sameOf(p, a);
-    const same = seen.get(id) ?? { counted: 0, kinds: new Map<string, Set<string>>() };
+    const id = `${day(p)}|${a.value}|${a.currency}`;
+    const same = seen.get(id) ?? { counted: [], kinds: new Map<string, Map<string, string | undefined>>() };
     seen.set(id, same);
     const subject = p.subject.toLowerCase().trim();
     const kind = subject.replace(/\S*\d\S*/g, "#");
-    const told = (same.kinds.get(kind) ?? new Set<string>()).add(subject);
+    const told = same.kinds.get(kind) ?? new Map<string, string | undefined>();
+    told.set(subject, told.get(subject) ?? p.what);
     same.kinds.set(kind, told);
-    if (told.size <= same.counted) continue;
-    same.counted++;
-    out.push({ p, key: keyOf(p), a, what: p.what ?? named.get(id) });
+    if (told.size <= same.counted.length) continue;
+    const one = { p, key: keyOf(p), a };
+    same.counted.push(one);
+    out.push(one);
+  }
+  // rule 379: as many names as one kind gives: a receipt that names nothing takes its invoice's, never another receipt's
+  for (const { counted, kinds } of seen.values()) {
+    const names = [...kinds.values()].map((k) => [...k.values()].filter((x): x is string => !!x)).sort((x, y) => y.length - x.length)[0];
+    counted.forEach((c, i) => void (c.what = names[i]));
   }
   return out;
 }
