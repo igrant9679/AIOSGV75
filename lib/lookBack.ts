@@ -1,7 +1,7 @@
-import { connectedAccounts, graphToken, imapFor, noteMoney, moneyKnown, type MailAccount, type MoneyMail } from "./mailAgent";
-import { messageText, throughMail } from "./mailGraph";
+import { amountsRead, connectedAccounts, graphToken, imapFor, noteMoney, moneyKnown, withoutAmount, type MailAccount, type MoneyMail } from "./mailAgent";
+import { cameAt, messageText, throughMail } from "./mailGraph";
 import { imapPlacesOf, outlookPlaces } from "./mailHabits";
-import { looksLikeMoney, MOST_READ } from "./lookBackRules";
+import { looksLikeMoney, MOST_READ, moneyText } from "./lookBackRules";
 import { addressOf, domainOf } from "./mailRules";
 
 /**
@@ -35,7 +35,7 @@ interface Look {
   /** when a sender of receipts last wrote about something else: "nothing but receipts" is judged by it */
   others?: Map<string, number>;
 }
-const kept = globalThis as unknown as { __mcLookBack?: Look };
+const kept = globalThis as unknown as { __mcLookBack?: Look; /** mailboxes that didn't answer about the amounts, and when they are asked again */ __mcAmounts?: Map<string, number> };
 
 async function through(a: MailAccount, since: number, take: (m: Omit<Found, "a" | "key"> & { mid?: string }) => void): Promise<void> {
   if (a.provider === "microsoft") {
@@ -87,20 +87,23 @@ async function lookThrough(asked: number): Promise<Look> {
   return look;
 }
 
+/** An Outlook email's whole text; null: it was moved or deleted meanwhile. */
+const textOf = (token: string, id: string): Promise<string | null> =>
+  messageText(token, id).catch((e: { graphStatus?: number }) => {
+    if (e.graphStatus !== 404) throw e;
+    return null;
+  });
 /** the emails themselves, as far as they are still where they were */
 async function load(part: Found[]): Promise<MoneyMail[]> {
   const out: MoneyMail[] = [];
   for (const a of new Map(part.map((x) => [x.a.id, x.a])).values()) {
     const mine = part.filter((x) => x.a.id === a.id);
-    const as = (x: Found, snippet: string): MoneyMail => ({ account: a.id, key: x.key, at: x.at, from: x.from, subject: x.subject, snippet });
+    const as = (x: Found, text: string): MoneyMail => ({ account: a.id, key: x.key, at: x.at, from: x.from, subject: x.subject, money: moneyText(text) });
     if (a.provider === "microsoft") {
       const token = await graphToken(a);
       for (const x of mine) {
-        const text = await messageText(token, x.gid!).catch((e: { graphStatus?: number }) => {
-          if (e.graphStatus !== 404) throw e;
-          return null; // moved or deleted meanwhile
-        });
-        if (text !== null) out.push(as(x, text.replace(/<https?:[^>\s]*>|https?:\/\/\S+/g, " ").replace(/\s+/g, " ").trim().slice(0, 1200)));
+        const text = await textOf(token, x.gid!);
+        if (text !== null) out.push(as(x, text));
       }
       continue;
     }
@@ -109,7 +112,7 @@ async function load(part: Found[]): Promise<MoneyMail[]> {
       for (const folder of new Set(mine.map((x) => x.folder!))) {
         await imap.select(folder);
         const here = new Map(mine.filter((x) => x.folder === folder).map((x) => [x.uid!, x]));
-        for (const m of await imap.fetch(folder, [...here.keys()])) if (here.has(m.uid)) out.push(as(here.get(m.uid)!, m.snippet));
+        for (const m of await imap.fetch(folder, [...here.keys()], true)) if (here.has(m.uid)) out.push(as(here.get(m.uid)!, m.text ?? m.snippet));
       }
     } finally {
       await imap.close().catch(() => {});
@@ -132,6 +135,36 @@ export async function lookBackStep(asked: number): Promise<{ found: number; read
   look.others = undefined; // noted with the first part
   look.todo = look.todo.slice(PART);
   return says(part.length);
+}
+/**
+ * Rule 375: Outlook receipts that were sorted by their preview, which ends before the amount, are read whole once, a part a minute. Each is found
+ * again by the second it came in: it lies in another folder by now, under another id. One mailbox that doesn't answer, or Claude, is asked again
+ * half an hour later.
+ */
+export async function amountsStep(): Promise<void> {
+  const again = (kept.__mcAmounts ??= new Map());
+  const missing = await withoutAmount();
+  if (!missing.length) return;
+  for (const a of await connectedAccounts()) {
+    const mine = missing.filter((p) => p.account === a.id).slice(0, PART);
+    if (a.provider !== "microsoft" || !mine.length || (again.get(a.id) ?? 0) > Date.now()) continue;
+    again.set(a.id, Date.now() + 30 * 60_000);
+    const load = async (): Promise<MoneyMail[]> => {
+      const token = await graphToken(a);
+      const out: MoneyMail[] = [];
+      for (const p of mine) {
+        const from = (m: { from?: { emailAddress?: { name?: string; address?: string } } }) => `${m.from?.emailAddress?.name ?? ""} <${m.from?.emailAddress?.address ?? ""}>`;
+        const there = (await cameAt(token, p.at)).filter((m) => domainOf(addressOf(from(m))) === p.domain);
+        const m = there.find((x) => (x.subject ?? "").slice(0, 200) === p.subject) ?? there[0];
+        const text = m ? await textOf(token, m.id) : null;
+        if (text !== null) out.push({ account: a.id, key: p.ref, at: p.at, from: from(m), subject: p.subject, money: moneyText(text) });
+      }
+      return out;
+    };
+    const done = await noteMoney(load, []).catch((e: Error) => void console.error(`[spend] the amounts of ${mine.length} receipts wait:`, e.message));
+    if (done) await amountsRead(mine.map((p) => p.id));
+    if (done !== undefined) again.delete(a.id); // read, or the mail agent is at work just now
+  }
 }
 /** It has ended: nothing of it stays in memory. */
 export const forgetLookBack = (): void => void delete kept.__mcLookBack;
