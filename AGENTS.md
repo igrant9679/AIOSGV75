@@ -6564,6 +6564,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - `testRuns` (lib/testServerRules.ts, scripts/test-test-servers.mjs) adds up vitest, jest, pytest and Playwright per project, from 1 GB; the load carries the three
       biggest as `tests`. Health's memory check says whose they are, and that the memory comes back when they end; past two hours, that they may have been left
       behind (`testsSay`). A test server that holds much is named first: that one can be stopped.
+    - A run is known by the tool's own file (`testTool`), never by its name somewhere in a path: Playwright's MCP server, its Python driver, the editor's test panel
+      and a folder called playwright-garden run for days and are nobody's leftovers. Jest's workers count under a jest only, for bundlers use the same package.
     - The list of what holds the memory uses the same names as the one for the processor (`useLabel`, lib/machineLoad.ts): the tool, not its helper's file name, and
       Windows' own programs by what they are for.
 373. **A session that hears nothing while it works takes one step a turn.** (2027-01-01: a session's window stood open from before rule 293's panel. Its Autopilot
