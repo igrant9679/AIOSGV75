@@ -6,6 +6,7 @@ import { accountUsage, usedByReset, windowGone, windowMinutes, windowWords, type
 import type { HubSnapshot } from "@/lib/activity";
 import { counted } from "@/lib/countWords";
 import { accountsSay } from "@/lib/fleetSaysRules";
+import { extraWords } from "@/lib/planUseRules";
 import Panel from "../ui/Panel";
 import { SOURCE_META, ago, until, useHub } from "./common";
 
@@ -137,6 +138,7 @@ function Ring({ a, now }: { a: AccountUsage; now: number }) {
           <span>At this pace about {by}% by then.</span>
         ) : null}
         {others.length > 0 && <span>{others.map((w) => `${windowWords(w.label).replace(/^./, (c) => c.toUpperCase())}: ${Math.round(w.used)}%`).join(" · ")}</span>}
+        {(a.extra?.says === "using" || a.extra?.says === "on") && <span className={a.extra.says === "using" ? "text-neon-rose" : "text-neon-amber"}>{extraWords(a.extra)}</span>}
         <span title={a.machines.map((m) => m.label).join(", ")}>{a.machines.length > 1 ? `One plan for ${a.machines.length} machines` : `Used on ${a.machines[0].label}`}</span>
       </div>
     </div>
