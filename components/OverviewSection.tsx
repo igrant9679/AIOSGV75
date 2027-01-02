@@ -13,7 +13,7 @@ import StatusOrb from "./ui/StatusOrb";
 import NumberTicker from "./ui/NumberTicker";
 import Avatar, { type AvatarKind } from "./Avatar";
 import SystemVitals from "./SystemVitals";
-import EventFeed from "./EventFeed";
+import Lately from "./hub/Lately";
 import AttentionPanel from "./AttentionPanel";
 import { useMission } from "./store";
 
@@ -156,6 +156,7 @@ export default function OverviewSection() {
         <FleetWork />
       </div>
       <div className="flex flex-col gap-4 xl:col-span-2">
+        <Lately delay={0.06} />
         <SystemVitals />
 
         <Panel title="Agent Fleet" delay={0.08}>
@@ -231,8 +232,6 @@ export default function OverviewSection() {
             </div>
           </Panel>
         )}
-
-        <EventFeed delay={0.14} />
       </div>
 
       <div className="flex flex-col gap-4">

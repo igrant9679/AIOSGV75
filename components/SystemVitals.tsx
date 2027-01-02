@@ -21,7 +21,7 @@ export default function SystemVitals({ delay = 0 }: { delay?: number }) {
   const diskPct = system?.diskUsed && system.diskTotal ? (system.diskUsed / system.diskTotal) * 100 : null;
 
   return (
-    <Panel title="Host Vitals · VPS/Local Computer" delay={delay}>
+    <Panel title="This computer" delay={delay}>
       <div className="flex flex-wrap items-center justify-around gap-x-6 gap-y-3 px-4 py-3">
         <div className="flex flex-col items-center">
           <Gauge value={system?.cpu ?? 0} label="CPU Load" unit="%" accent="cyan" size={168} />

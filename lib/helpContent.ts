@@ -394,9 +394,9 @@ const RUN_STEPS = [
 
 export const PAGE_HELP: Record<string, PageHelp> = {
   "/overview": {
-    what: "The overview: what your machines did, this computer's vitals, your agents, and anything blocked on you.",
+    what: "The overview: what your machines did, what the sessions did lately, this computer's vitals, your agents, and anything blocked on you.",
     useFor: ["What was done today and in the last weeks, by machine and project", "A quick glance at whether everything is up", "Seeing if anything needs your attention", "This computer's CPU, memory and disk"],
-    tips: ["Lime means healthy, amber degraded, rose needs attention.", "Command is the more useful home screen day to day; you can make it your start page in Appearance."],
+    tips: ["Under Lately, press a session's name to open it; Timeline has all of it.", "Lime means healthy, amber degraded, rose needs attention.", "Command is the more useful home screen day to day; you can make it your start page in Appearance."],
     guide: ["ops-pages", "the-deck"],
   },
   "/command": {

@@ -130,18 +130,19 @@ function Row({ a, busy, run, reload }: { a: Agent; busy: string | null; run: Run
         <div className="min-w-0 flex-1">
           {/* the whole row leads to the agent's page; what stands on top of it leads elsewhere */}
           <Link href={a.href} className="text-[14px] font-semibold text-ink after:absolute after:inset-0">{a.name}</Link>
+          {/* floating, so a long line goes on under the buttons as wide as the row: beside them a phone had seven lines of three words */}
+          <div className="relative z-10 float-right ml-3 flex items-center gap-2">
+            {a.waiting > 0 && (
+              <Link href="/inbox" className="whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: "var(--ac-amber)", color: "var(--on-accent)" }} title="Waiting on you (also on the Board and in the Inbox)">
+                {a.waiting} for you
+              </Link>
+            )}
+            <button type="button" aria-expanded={more} aria-label={`${more ? "Less" : "More"} about ${a.name}`} onClick={() => { setMore(!more); setOpened(true); }} className="small-btn cursor-pointer rounded-md border border-line px-2 py-1 font-mono text-[10px] text-ink-dim hover:text-ink">
+              {more ? "less" : "more"}
+            </button>
+          </div>
           <p className="text-[12px] leading-[1.45] text-ink-faint [overflow-wrap:anywhere]">{a.status}</p>
           {needsStart(a) && <p className="pt-0.5 text-[12px] leading-[1.45]" style={{ color: "var(--ac-amber)" }}>To start: {a.setup}</p>}
-        </div>
-        <div className="relative z-10 flex shrink-0 items-center gap-2">
-          {a.waiting > 0 && (
-            <Link href="/inbox" className="whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: "var(--ac-amber)", color: "var(--on-accent)" }} title="Waiting on you (also on the Board and in the Inbox)">
-              {a.waiting} for you
-            </Link>
-          )}
-          <button type="button" aria-expanded={more} aria-label={`${more ? "Less" : "More"} about ${a.name}`} onClick={() => { setMore(!more); setOpened(true); }} className="small-btn cursor-pointer rounded-md border border-line px-2 py-1 font-mono text-[10px] text-ink-dim hover:text-ink">
-            {more ? "less" : "more"}
-          </button>
         </div>
       </div>
       {/* under the name, as wide as the row: beside the buttons a phone had room for three words of it */}

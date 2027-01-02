@@ -137,6 +137,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `quickFindRules.ts` + `quickFindItems.ts` + `app/api/find` + `components/CommandPalette.tsx` (the quick search: a page, a setting, an answer, a
   conversation or a project from one's own words; rule 296),
   `stepWords.ts` (what a session is doing right now, in plain words; rule 288; a command line in words, PowerShell too: rule 365; what the usual ones are for: rule 370),
+  `latelyRules.ts` + `components/hub/Lately.tsx` (what the sessions did lately, on the Overview), `agentVersion.ts` (a version in few words); rule 371,
   `morning.ts` + `morningRules.ts` + `morningOnce.ts` (one morning message with the written brief on top; what a brief and a weekly schedule are told; rule 238),
   `briefPointRules.ts` + `briefCheck.ts` + `components/BriefPoints.tsx` (the brief's points, ticked off during the day; rule 270),
   `autopilotRules.ts` + `autopilot.ts` + `autopilotViewRules.ts` + `autopilotFleet.ts` + `components/hub/Pilot.tsx` (Autopilot, also until the owner stops it; rules 155, 276, 278, 279;
@@ -6516,7 +6517,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Flow: a session's finished replies in one lane are one chip, its newest, with how many (`onePerSession`, lib/flowRules.ts): eight places held one session eight
       times. What failed, what went to several machines and what has no session stay on their own, and the day's numbers still count every reply.
     - A clock time has the same form everywhere ("2:02 PM": `clockTime`, `timeText`). Sessions, the Timeline and the reports had "14:02" beside it.
-      scripts/test-hour-words.mjs refuses a new 24-hour time in the pages; files and logs (chatMarkdown, AgentLog, EventFeed) and the old frame's clock keep theirs.
+      scripts/test-hour-words.mjs refuses a new 24-hour time in the pages; files (chatMarkdown) and the old frame's clock keep theirs.
     - A ready-made agent has `does` (AGENT_TEMPLATES, lib/fleetAgentRules.ts): one sentence for the owner. Its `task` is written for the agent, commands and all.
 370. **A command that many sessions use is said by what it is for.** (2027-01-02. Rule 365 left "Running npx tsc --noEmit" and "Running git show 9f1c2e:lib/…"
     as they were. Of 5,132 commands on one computer that nobody had described, 2,707 read like that; now 1,652 do.)
@@ -6525,6 +6526,15 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - What can lose something or reaches others keeps its own words on purpose: `git reset`, `git checkout beds.md`, `git push --force`, `npm publish`, `gh pr merge`,
       `curl … | bash`, a POST. And one command in a line that isn't known leaves the whole line as it is written. The tests hold both lists; a new phrase needs a line in each.
     - A script's line leaves out what only the shell knows ("$S") and where its words go. A name and password in an address are never shown (`siteOf`).
+371. **A list of what happened holds what happened, and text beside buttons goes on under them.** (2027-01-02. The Overview's "Event Stream" had four lines the page
+    wrote itself when it opened, "Telemetry link established" among them, while the machines had 60 real events to tell.)
+    - "Lately" (components/hub/Lately.tsx, `lately` in lib/latelyRules.ts, scripts/test-lately.mjs) shows the sessions' own events from /api/hub/events: what one session
+      did several times in a row is one line; a window closed with nothing it did in sight is none. What only this browser knows (`addEvent` in the store: a note that
+      wasn't saved, a chat's reply) stands folded under it. `addEvent` is for something that happened, not for "all is as it should be".
+    - A text beside a badge or a button that can't shrink had 120 px on a phone: seven lines of three words. On an agent's card the buttons float
+      (components/hub/BuiltinAgents.tsx); a wider pair of buttons gets a line of its own (`basis-full sm:flex-1`). scripts/phone-widths.mjs names such a text
+      (five lines or more in about half of its card); it needs real data to show, so look at the page with some.
+    - A version is shown without the commit it was built from (`plainVersion`, lib/agentVersion.ts), a role in full ("backup", not "BACK").
 
 ## Dev cycle (production server auto-starts at login)
 

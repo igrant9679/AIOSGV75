@@ -3,6 +3,7 @@ import fs from "fs";
 import { exeExists } from "@/lib/exeExists";
 import os from "os";
 import { AGENT_DEFS } from "@/lib/agents-config";
+import { plainVersion } from "@/lib/agentVersion";
 import { readRegistry } from "@/lib/registry";
 import type { AgentInfo } from "@/lib/types";
 
@@ -52,7 +53,7 @@ function probe(binary: string, versionArgs: string[]): Promise<ProbeResult> {
     execFile(binary, versionArgs, { shell: true, timeout: 45_000 }, (err, stdout) => {
       const result: ProbeResult = err
         ? { available: false, version: null }
-        : { available: true, version: stdout.trim().split("\n")[0] || null };
+        : { available: true, version: plainVersion(stdout) || null };
       cache.set(binary, { result, expires: result.available ? Infinity : Date.now() + 60_000 });
       resolve(result);
     });

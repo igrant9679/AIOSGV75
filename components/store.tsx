@@ -191,7 +191,6 @@ export function MissionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // poll system vitals
-  const greeted = useRef(false);
   useEffect(() => {
     let alive = true;
     const tick = async () => {
@@ -202,11 +201,6 @@ export function MissionProvider({ children }: { children: ReactNode }) {
         setSystem(stats);
         setCpuHistory((h) => [...h, stats.cpu].slice(-40));
         setMemHistory((h) => [...h, (stats.memUsed / stats.memTotal) * 100].slice(-40));
-        if (!greeted.current) {
-          greeted.current = true;
-          addEvent("SYSTEM", `Telemetry link established with ${stats.hostname}`, "lime");
-          if (stats.claudeVersion) addEvent("CLAUDE", `CLI bridge online — v${stats.claudeVersion}`, "cyan");
-        }
       } catch {
         /* server not ready yet */
       }
@@ -271,7 +265,7 @@ export function MissionProvider({ children }: { children: ReactNode }) {
         const { data: s } = await askFor<{ ok: boolean; base: string }>("/api/vault/status");
         if (!s) return false; // Daedalus didn't answer: that says nothing about the vault
         setVaultOk(s.ok);
-        addEvent("VAULT", s.ok ? `Obsidian vault linked — ${s.base}` : "Obsidian vault not reachable", s.ok ? "lime" : "rose");
+        if (!s.ok) addEvent("VAULT", "The vault can’t be reached", "rose");
         return true;
       }),
     [addEvent],
@@ -411,11 +405,12 @@ export function MissionProvider({ children }: { children: ReactNode }) {
           const prev = agentAvailability.current.get(a.id);
           if (prev === a.available) continue; // only log changes
           agentAvailability.current.set(a.id, a.available);
+          if (prev === undefined && a.available) continue; // that it answers, as it should, is no event (rule 371)
           addEvent(
             a.name.toUpperCase(),
             a.available
-              ? `${a.name} responder ${prev === false ? "back online" : "detected"} (${a.version ?? "unknown"})`
-              : `${a.name} offline — '${a.binary}' not responding (will re-probe)`,
+              ? `${a.name} answers again${a.version ? ` (${a.version})` : ""}`
+              : `${a.name} doesn’t answer ('${a.binary}'); it is asked again by itself`,
             a.available ? a.accent : "rose",
           );
         }

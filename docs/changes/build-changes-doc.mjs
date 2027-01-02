@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 1 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 January 2027",
-  version: "6.73",
+  version: "6.74",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "The Overview says what really happened (1 Jan)",
+    intro: "Its Event Stream only held lines the page wrote about itself as it opened (rule 371). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "Lately", date: "1 Jan", what: "In its place, right under what the fleet did, stands **Lately**: what the sessions on every machine did, newest first. A session that finished several turns in a row is one line with how many; a question says so; the first words of what it said stand below. Press a name to open the session, or **Timeline** for everything." },
+      { name: "On a phone", date: "1 Jan", what: "On the Agents page a card's text was pressed into a narrow column beside its buttons, up to seven lines of three words. It goes on under them now, and a meeting's brief has its buttons below its text." },
+      { name: "Plain words", date: "1 Jan", what: "\"WORK, PRIM, BACK\" beside the machines is gone: only the master and the backup are named, in full. Windows is called by its name, and Hermes's version no longer takes four lines." },
+    ],
+  },
   {
     title: "What a session does, without the jargon (1 Jan)",
     intro: "The line that says what a session is doing still showed many commands as they were typed (rule 370). Built and tested on 1 January, not released yet.",
@@ -2531,6 +2540,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.74: the Overview lists what the sessions did; text beside buttons on a phone (rule 371)." },
   { date: "1 Jan 2027", change: "6.73: what a session does in words instead of commands (rule 370)." },
   { date: "1 Jan 2027", change: "6.72: Projects and Flow on a phone, hints that fit their fields, one way to write a time (rule 369)." },
   { date: "1 Jan 2027", change: "6.71: times say which day, the Mission Log says when and why, a resting Autopilot isn't called at work, and a search model is never an agent (rule 368)." },

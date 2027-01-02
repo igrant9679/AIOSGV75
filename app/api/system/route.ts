@@ -42,7 +42,8 @@ export async function GET() {
     memUsed: os.totalmem() - os.freemem(),
     memTotal: os.totalmem(),
     uptime: os.uptime(),
-    platform: `${os.type()} ${os.release()}`,
+    // "Windows 11 Pro, build 26300": the kernel's own "Windows_NT 10.0" names no Windows a person has (rule 371)
+    platform: os.platform() === "win32" ? `${os.version()}, build ${os.release().split(".")[2]}` : `${os.type()} ${os.release()}`,
     hostname: os.hostname(),
     claudeVersion,
     ...(claudeSignedOut() ? { claudeSignedOut: true } : {}),

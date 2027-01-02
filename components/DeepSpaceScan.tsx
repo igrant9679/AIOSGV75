@@ -333,7 +333,8 @@ function GroupHealth({ cluster }: { cluster: ClusterStatus | null }) {
               {isMaster && (
                 <span className="shrink-0 rounded bg-neon-lime/10 px-1.5 py-0.5 font-mono text-[8px] tracking-wide text-neon-lime">MASTER</span>
               )}
-              <span className="shrink-0 font-mono text-[9px] uppercase text-ink-faint">{n.role.slice(0, 4)}</span>
+              {/* most are workstations: only what is something else is said, and in full (rule 371) */}
+              {!isMaster && n.role !== "workstation" && <span className="shrink-0 text-[10px] text-ink-faint">{n.role}</span>}
               <span className="w-7 shrink-0 text-right font-mono text-[9px] text-ink-faint">{seen(n.ts)}</span>
             </div>
           );

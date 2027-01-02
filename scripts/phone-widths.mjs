@@ -1,7 +1,7 @@
 // Rule 57: does every page hold a phone's width? Looks at each page of a RUNNING Daedalus in a browser without a window and names what
 // runs past the screen's edge or is cut off there (a panel hides what sticks out of it, so the page itself measures fine), what you press or
 // fill in that sticks out of its own card or lies half outside a row that cuts it (rule 342), what is squeezed
-// to a few letters' width, a field whose hint doesn't fit in it (rule 369), and a number with the wrong word ("1 runs", lib/countWords.ts).
+// to a few letters' width or stands beside a button in many short lines (rule 371), a field whose hint doesn't fit in it (rule 369), and a number with the wrong word ("1 runs", lib/countWords.ts).
 //   node scripts/phone-widths.mjs [http://localhost:3000] [390x844,440x950,852x393] [/work,/runs]
 // It only opens pages and presses nothing. Class names and sizes are printed, of a page's words only the "1 runs". Needs Edge or Chrome.
 import { spawn } from "node:child_process";
@@ -75,6 +75,17 @@ function measure() {
     const [b, s] = [e.getBoundingClientRect(), getComputedStyle(e)];
     if (own.length < 40 || !b.width || s.whiteSpace === "nowrap" || s.position === "absolute" || e.closest("details:not([open]) > :not(summary)")) continue;
     if (b.width < 110 && b.height > 80) say.push(`squeezed: ${e.tagName.toLowerCase()} ${Math.round(b.width)} wide, ${Math.round(b.height)} high ${cls(e)}`);
+  }
+  // many short lines beside something, where the card has room for the words under it (rule 371)
+  for (const e of document.querySelectorAll("main p, main span, main div, main li, main a")) {
+    const own = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim();
+    const [b, s] = [e.getBoundingClientRect(), getComputedStyle(e)];
+    if (own.length < 40 || !b.width || W > 700 || s.position === "absolute" || e.closest("details:not([open]) > :not(summary)")) continue;
+    const lines = Math.round((b.height - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom)) / (parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.4));
+    let card = e.parentElement;
+    while (card && card.tagName !== "MAIN" && !(parseFloat(getComputedStyle(card).borderTopWidth) >= 1 && parseFloat(getComputedStyle(card).borderTopRightRadius) >= 8)) card = card.parentElement;
+    const room = (card ?? document.body).getBoundingClientRect().width;
+    if (lines > 4 && b.width < room * 0.55) say.push(`${lines} short lines, ${Math.round(b.width)} wide in a card of ${Math.round(room)}: ${cls(e)}`);
   }
   for (const e of document.querySelectorAll("main input:is([type=text], [type=password], [type=search], :not([type])), main textarea")) {
     const w = e.getBoundingClientRect().width;

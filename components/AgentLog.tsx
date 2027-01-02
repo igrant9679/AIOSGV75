@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { ACCENTS } from "@/lib/accents";
 import Panel from "./ui/Panel";
+import { clockTime } from "./hub/common";
 import { useMission } from "./store";
 
 /** Per-agent activity log — the global event stream filtered to one agent. */
@@ -29,7 +30,7 @@ export default function AgentLog({ source, delay = 0.15 }: { source: string; del
                   className="flex items-baseline gap-2 rounded px-1.5 py-0.5 font-mono text-[10.5px] leading-5"
                 >
                   <span className="shrink-0 tabular-nums text-ink-faint">
-                    {new Date(e.ts).toLocaleTimeString("en-US", { hour12: false })}
+                    {clockTime(e.ts)}
                   </span>
                   <span aria-hidden className="mt-1 h-1.5 w-1.5 shrink-0 self-center rounded-full" style={{ background: c.base }} />
                   <span className="min-w-0 break-words text-ink-dim">{e.text}</span>
