@@ -8,7 +8,7 @@ import { promisify } from "util";
 import { runAgentText } from "./runners";
 import { vaultInfo, vaultAvailable, todayStamp } from "./vault";
 import { readStored, renameOver, replaceFile } from "./safeWrite";
-import { AS_A_PAGE, broughtIn, chatsOf, DAMAGED, geminiFile, isEmptyList, isGeminiList, isGeminiRow, isTakeout, NONE_IN, NOT_READ, turnOf, type GeminiTurn } from "./geminiExportRules";
+import { AS_A_PAGE, broughtIn, chatsOf, DAMAGED, exportOf, geminiFile, isEmptyList, isGeminiList, isGeminiRow, isTakeout, NONE_IN, NOT_READ, turnOf, type GeminiTurn } from "./geminiExportRules";
 import { zipEntries, zipStart, zipTake } from "./zipRead";
 
 /**
@@ -337,8 +337,14 @@ async function walkJson(dir: string, acc: string[] = []): Promise<string[]> {
   return acc;
 }
 
-/** Where a file lies that came out of a Google export: that export's name, or null. Only Gemini's rows are read there, nothing else. */
-const takeoutOf = (file: string): string | null => /([^\\/]+)[\\/]Takeout[\\/]/i.exec(file)?.[1].replace(/-extracted$/, "") ?? null;
+/**
+ * Where a file lies that came out of a Google export: that export's name, or null. Only Gemini's rows are read there, nothing else. Counted
+ * from the exports folder: one that itself lies under a folder called Takeout holds ChatGPT's and Claude's exports all the same.
+ */
+const takeoutOf = (file: string): string | null => {
+  const m = /(?:^|[\\/])(?:([^\\/]+)[\\/])?Takeout[\\/]/i.exec(path.relative(exportsDir(), file));
+  return m && (m[1]?.replace(/-extracted$/, "") ?? "Takeout");
+};
 /** what stands in the exports folder of a zip: the rows, or only the word that Google made a web page of them */
 const OURS = path.join("Takeout", "Gemini");
 const A_PAGE = "only a web page.txt";
@@ -507,7 +513,7 @@ export async function scanRecords(): Promise<DedupResult> {
   const files = await walkJson(dir);
 
   let seen = 0;
-  let good = ""; // the newest export of Google's that gave something (the date comes first in its name): what was wrong with an earlier one is settled
+  let good = ""; // the newest export of Google's that gave something: what was wrong with an earlier one, or with another part of it, is settled
   const byId = new Map<string, ScanRec>();
   for (const f of files) {
     const r = await forEachConversationInFile(f, (c) => {
@@ -517,11 +523,11 @@ export async function scanRecords(): Promise<DedupResult> {
     });
     seen += r.seen;
     if (r.error) warnings.push(r.error);
-    const google = takeoutOf(f);
-    if (google && r.seen && google > good) good = google;
+    const from = exportOf(takeoutOf(f) ?? "");
+    if (r.seen && from > good) good = from;
   }
   warnings.push(...(await pagesOnly(dir)));
-  const open = [...new Set(warnings)].filter((w) => !isTakeout(`${w.split(": ")[0].replace(/\.zip$/i, "")}.zip`) || w.split(": ")[0] > good);
+  const open = [...new Set(warnings)].filter((w) => !exportOf(w) || exportOf(w) > good);
 
   // pass 2 — content fingerprint
   const byFp = new Map<string, ScanRec>();
@@ -552,7 +558,7 @@ export async function scanRecords(): Promise<DedupResult> {
  * so we never need to hold full message bodies — which is what makes importing
  * a 500MB+ archive possible at all.
  */
-async function loadDistillDocs(ids: Set<string>): Promise<DistillDoc[]> {
+async function loadDistillDocs(ids: Map<string, number>): Promise<DistillDoc[]> {
   const files = await walkJson(exportsDir());
   const byId = new Map<string, { doc: DistillDoc; messages: number; words: number }>();
   for (const f of files) {
@@ -563,7 +569,7 @@ async function loadDistillDocs(ids: Set<string>): Promise<DistillDoc[]> {
       // richest copy wins here too
       if (prev && (prev.messages > c.messages.length || (prev.messages === c.messages.length && prev.words >= words))) return;
       byId.set(c.id, {
-        doc: { id: c.id, title: c.title, source: c.source, text: condense(c) },
+        doc: { id: c.id, title: c.title, source: c.source, text: condense(c, ids.get(c.id)), upTo: c.messages.length },
         messages: c.messages.length,
         words,
       });
@@ -585,24 +591,26 @@ export async function scan(): Promise<ImportState> {
   const doneIds = new Set(prev.conversations.filter((c) => c.processed).map((c) => c.id));
   const before = new Map(prev.conversations.map((c) => [c.id, c]));
   // the same first question isn't the same conversation: how the answer begins must fit too (one noted before that was kept has only the first)
-  const doneFps = new Map<string, Set<string | undefined>>();
-  for (const c of prev.conversations) if (c.processed && c.fp) doneFps.set(c.fp, (doneFps.get(c.fp) ?? new Set()).add(c.opens));
-  const sameAsDone = (r: ScanRec): boolean => {
+  const doneFps = new Map<string, Map<string | undefined, number>>();
+  for (const c of prev.conversations) {
+    if (!c.processed || !c.fp) continue;
+    const had = doneFps.get(c.fp) ?? new Map<string | undefined, number>();
+    doneFps.set(c.fp, had.set(c.opens, Math.max(had.get(c.opens) ?? 0, c.doneAt ?? c.messageCount)));
+  }
+  /** how many messages of it were read under another id */
+  const doneElsewhere = (r: ScanRec): number | undefined => {
     const had = r.fp ? doneFps.get(r.fp) : undefined;
-    return !!had && (had.has(r.opens) || (r.source !== "gemini" && had.has(undefined)));
+    return had?.get(r.opens) ?? (r.source !== "gemini" ? had?.get(undefined) : undefined);
   };
-  // rule 374: one that went on since (a quarter more, two messages at least) is read again: nothing else would ever bring the rest in
+  // rule 374: one that went on since (a quarter more, two messages at least) is due again, from where it was read to: nothing else would ever bring the rest in
   const wentOn = (r: ScanRec, doneAt: number): boolean => r.messageCount >= doneAt + 2 && r.messageCount >= doneAt * 1.25;
   const sources: Record<string, number> = {};
   const conversations: ConvoMeta[] = records.map((r) => {
     sources[r.source] = (sources[r.source] ?? 0) + 1;
     const { head: _head, ...meta } = r; // `head` is scan-only, never persisted
     const known = before.get(r.id);
-    if (!doneIds.has(r.id)) {
-      const same = sameAsDone(r);
-      return { ...meta, processed: same, ...(same ? { doneAt: r.messageCount } : known?.doneAt ? { doneAt: known.doneAt } : {}) };
-    }
-    const doneAt = known?.doneAt ?? known?.messageCount ?? r.messageCount;
+    const doneAt = doneIds.has(r.id) ? (known?.doneAt ?? known?.messageCount ?? r.messageCount) : doneElsewhere(r);
+    if (doneAt === undefined) return { ...meta, processed: false, ...(known?.doneAt ? { doneAt: known.doneAt } : {}) };
     return { ...meta, processed: !wentOn(r, doneAt), doneAt };
   });
   const state: ImportState = {
@@ -626,13 +634,17 @@ export interface DistillDoc {
   title: string;
   source: string;
   text: string;
+  /** how many messages it had when it was read */
+  upTo: number;
 }
 
-function condense(c: ImportedConversation): string {
-  const lines = c.messages.map((m) => `${m.role === "user" ? "U" : "A"}: ${m.text.replace(/\s+/g, " ").trim()}`);
+/** `from`: so many of its messages were summed up before. Only what came after them is sent, with the question an answer there belongs to. */
+function condense(c: ImportedConversation, from = 0): string {
+  const at = from > 0 && from < c.messages.length ? (c.messages[from].role === "user" ? from : from - 1) : 0;
+  const lines = c.messages.slice(at).map((m) => `${m.role === "user" ? "U" : "A"}: ${m.text.replace(/\s+/g, " ").trim()}`);
   let out = lines.join("\n");
   if (out.length > CONDENSE_CHARS) out = out.slice(0, CONDENSE_CHARS) + "…";
-  return `TITLE: ${c.title} [${c.source}]\n${out}`;
+  return `TITLE: ${c.title} [${c.source}]${at ? " (goes on from an earlier note: only its new part)" : ""}\n${out}`;
 }
 
 /**
@@ -813,7 +825,7 @@ export async function startDistill(writer = "claude", max = 40): Promise<ImportS
   void (async () => {
     // Load ONLY the condensed text for the picked ids (~1.6KB each) — never the
     // full archive, which can be hundreds of MB.
-    const docs = await loadDistillDocs(new Set(picked.map((c) => c.id)));
+    const docs = await loadDistillDocs(new Map(picked.map((c) => [c.id, c.doneAt ?? 0])));
     const order = new Map(picked.map((c, i) => [c.id, i]));
     docs.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
     const batches = chunk(docs, BATCH_SIZE);
@@ -862,7 +874,7 @@ export async function startDistill(writer = "claude", max = 40): Promise<ImportS
             const m = s.conversations.find((x) => x.id === c.id);
             if (m) {
               m.processed = true;
-              m.doneAt = m.messageCount;
+              m.doneAt = c.upTo;
             }
           }
           done += batches[bi].length;
@@ -919,7 +931,10 @@ export async function startDistill(writer = "claude", max = 40): Promise<ImportS
 /** Clear processed flags (so a re-distill covers everything again). Vault notes are left in place. */
 export async function resetProcessed(): Promise<ImportState> {
   const state = await readState();
-  for (const c of state.conversations) c.processed = false;
+  for (const c of state.conversations) {
+    c.processed = false;
+    delete c.doneAt; // from its first message on
+  }
   state.job = { ...EMPTY_JOB };
   await writeState(state);
   return state;
@@ -969,6 +984,14 @@ async function tell({ title, body }: { title: string; body: string }): Promise<v
   await import("./telegram").then((m) => m.sendTelegram(`${title}\n${body}`, { pushed: true })).catch(() => {});
 }
 
+/** Has some part of this export of Google's brought conversations in? */
+async function hasRows(from: string): Promise<boolean> {
+  for (const d of await fs.readdir(exportsDir()).catch(() => [] as string[])) {
+    if (exportOf(d) === from && (await fs.readdir(path.join(exportsDir(), d, OURS)).catch(() => [] as string[])).some((f) => f.endsWith(".json"))) return true;
+  }
+  return false;
+}
+
 export async function autoImportTick(): Promise<void> {
   if (Date.now() - (autoG.__mcAutoImportAt ?? 0) < 30 * 60_000) return;
   if (await (await import("./lightMode")).backgroundWaits()) return; // rules 130, 188: light = off, gentle = night or a quiet processor
@@ -988,6 +1011,8 @@ export async function autoImportTick(): Promise<void> {
   const names = await fs.readdir(downloads).catch(() => [] as string[]);
   const old = await readState();
   let copied = 0;
+  /** exports of Google's with a part that has no conversations: another part of it may hold them */
+  const none = new Map<string, keyof typeof NONE_IN>();
   for (const n of names) {
     const google = isTakeout(n);
     if (!google && !looksLikeChatExport(n)) continue;
@@ -998,7 +1023,10 @@ export async function autoImportTick(): Promise<void> {
     if (google) {
       const got = await takeGemini(path.join(downloads, n), path.join(exportsDir(), `${n.replace(/\.zip$/i, "")}-extracted`));
       if (got === "rows" || got === "page") copied++;
-      if (got === "gems" || got === "empty") await tell({ title: "No Gemini conversations in that export", body: NONE_IN[got] });
+      if (got === "gems" || got === "empty") {
+        if (names.some((x) => /\.(crdownload|part|partial|opdownload|download)$/i.test(x))) continue; // its other parts may be on their way: looked at again
+        none.set(exportOf(n), none.get(exportOf(n)) ?? got);
+      }
       if (got !== null) {
         st0.seen[n] = st.size;
         delete st0.bad?.[n];
@@ -1017,6 +1045,7 @@ export async function autoImportTick(): Promise<void> {
     await fs.copyFile(path.join(downloads, n), path.join(exportsDir(), n)).then(() => copied++).catch(() => {});
     st0.seen[n] = st.size;
   }
+  for (const [from, why] of none) if (!(await hasRows(from))) await tell({ title: "No Gemini conversations in that export", body: NONE_IN[why] });
   // a new export: one capped pass now. An older backlog: one capped pass a day (it spends Claude usage).
   const state = await readState();
   const waiting = state.conversations.filter((c) => !c.processed).length;

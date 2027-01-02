@@ -10,7 +10,7 @@ import { makeZip } from "./make-zip.mjs";
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gemini-export-"));
 const home = path.join(dir, "home");
 const downloads = path.join(home, "Downloads");
-const exportsTo = path.join(dir, "exports");
+const exportsTo = path.join(dir, "Takeout", "exports"); // what the folder above is called says nothing about what lies in it
 for (const d of [downloads, exportsTo, path.join(dir, "data"), path.join(dir, "vault")]) fs.mkdirSync(d, { recursive: true });
 Object.assign(process.env, { USERPROFILE: home, HOME: home, LLM_EXPORTS_DIR: exportsTo });
 const stub = (code) => `data:text/javascript,${encodeURIComponent(code)}`;
@@ -207,11 +207,58 @@ const again = async () => {
     zip("takeout-20270112T120000Z-1-001.zip", { "Takeout/My Activity/Gemini Apps/MyActivity.json": JSON.stringify([row(9_000, day, "Water the beds."), ...[1, 2, 3].map((i) => row(9_000 + i, `And after that, number ${i}?`, `Rest ${i}.`)), row(10_440, day, "Mow the lawn."), row(11_880, day, "Mend the gate.")]) });
     const s = await again();
     assert.equal(globalThis.__asked.length, asked + 1);
-    for (const x of [/Rest 1\./, /Mow the lawn/, /Mend the gate/]) assert.match(globalThis.__asked.at(-1), x);
+    for (const x of [/Rest 1\./, /Mow the lawn/, /Mend the gate/, /goes on from an earlier note/]) assert.match(globalThis.__asked.at(-1), x);
+    assert.doesNotMatch(globalThis.__asked.at(-1), /Water the beds/, "what was summed up before isn't paid for again");
     assert.match(globalThis.__told.at(-1).body, /^2 conversations are new\. 1 conversation went on since the last export\. Claude sums them up/);
     assert.ok(s.conversations.every((c) => c.processed));
     await again();
     assert.equal(globalThis.__asked.length, asked + 1, "once");
+  });
+  await t("a long one that went on: its new part is read, not its beginning again, also where the export gives it another name", async () => {
+    const first = "What goes into the plan for the garden this year, bed by bed, and in which order?";
+    const long = (upTo) => Array.from({ length: upTo }, (_, i) => ({ sender: i % 2 ? "assistant" : "human", text: `${i ? `Part ${i}.` : first} ${"Rhubarb and hay. ".repeat(40)}` }));
+    const put = (id, upTo) => fs.writeFileSync(path.join(exportsTo, "chats.json"), JSON.stringify([{ uuid: id, name: "Garden plan", created_at: "2026-12-01T10:00:00Z", chat_messages: long(upTo) }]));
+    const read = async () => {
+      await I.startDistill("claude", 40);
+      await settle();
+      return (await I.readState()).conversations.find((c) => c.title === "Garden plan");
+    };
+    put("g-1", 20);
+    assert.deepEqual([(await read()).doneAt, /goes on/.test(globalThis.__asked.at(-1))], [20, false]);
+    const asked = globalThis.__asked.length;
+    put("g-1", 22); // too little to be worth it
+    assert.deepEqual([(await read()).doneAt, globalThis.__asked.length], [20, asked]);
+    put("g-1", 30);
+    assert.deepEqual([(await read()).doneAt, globalThis.__asked.length], [30, asked + 1]);
+    assert.match(globalThis.__asked.at(-1), /goes on from an earlier note: only its new part\)\nU: Part 20\./);
+    assert.doesNotMatch(globalThis.__asked.at(-1), /bed by bed/);
+    put("g-2", 30); // the same one under another id
+    assert.deepEqual([(await read()).doneAt, globalThis.__asked.length], [30, asked + 1]);
+    put("g-3", 41);
+    assert.deepEqual([(await read()).doneAt, globalThis.__asked.length], [41, asked + 2]);
+    assert.match(globalThis.__asked.at(-1), /\nU: Part 30\./);
+    await I.resetProcessed();
+    await read();
+    assert.match(globalThis.__asked.slice(asked + 2).join(), /\[claude\]\nU: What goes into the plan/, "all over again means from its beginning");
+    fs.rmSync(path.join(exportsTo, "chats.json"));
+    await I.scan();
+  });
+  await t("an export in several parts: one without conversations says nothing when another one has them, or may still bring them", async () => {
+    const gems = { "Takeout/Gemini/gemini_gems_data.html": "<html>" };
+    const rows = { "Takeout/My Activity/Gemini Apps/MyActivity.json": JSON.stringify([row(25_000, "Which beds get hay this year, and how much of it for each?", "All of them.")]) };
+    zip("takeout-20270112T130000Z-1-001.zip", rows);
+    zip("takeout-20270112T130000Z-1-002.zip", gems);
+    const told = globalThis.__told.length;
+    assert.deepEqual((await again()).warnings, []);
+    assert.deepEqual(globalThis.__told.slice(told).map((x) => x.title), ["Your Gemini chats are in"]);
+    zip("takeout-20270112T140000Z-1-001.zip", gems);
+    fs.writeFileSync(path.join(downloads, "Unconfirmed 12.crdownload"), "half");
+    await again();
+    assert.equal(globalThis.__told.length, told + 1, "something is still being loaded");
+    fs.rmSync(path.join(downloads, "Unconfirmed 12.crdownload"));
+    await again();
+    await again();
+    assert.deepEqual(globalThis.__told.slice(told + 1).map((x) => x.body), [R.NONE_IN.gems]);
   });
   await t("a zip under another name in the exports folder: known by what is in it", async () => {
     zip("x.zip", { "Takeout/My Activity/Gemini Apps/MyActivity.json": JSON.stringify([row(20_000, "How long does the hay last, and when is more of it needed?", "Till May.")]), "Takeout/Mail/All mail.mbox": "private", "Takeout/My Activity/Search/MyActivity.json": "[]" });

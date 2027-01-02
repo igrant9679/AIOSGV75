@@ -105,6 +105,8 @@ export function chatsOf(turns: GeminiTurn[]): GeminiChat[] {
 }
 
 /** Google's own name for such a zip: "takeout-20270101T120000Z-1-001.zip". It can hold mail, photos, anything. */
+/** Which export a zip or what came out of it belongs to: a big one comes in several parts ("takeout-<time>-001.zip", "-002.zip"). "" = none of Google's. */
+export const exportOf = (name: string): string => /^takeout-\d{8}T\d{6}Z/i.exec(name)?.[0].toLowerCase() ?? "";
 export const isTakeout = (name: string): boolean => /^takeout-\d{8}T\d{6}Z[\w()\- ]*\.zip$/i.test(name);
 const bare = (s: string): string => s.toLowerCase().replace(/[\s_-]+/g, "");
 /**

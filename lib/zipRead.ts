@@ -57,7 +57,8 @@ export async function zipEntries(file: string): Promise<ZipEntry[] | null> {
     const dir = await part(h, at, length);
     if (!dir) return null;
     const out: ZipEntry[] = [];
-    for (let i = 0; i + 46 <= dir.length && dir.readUInt32LE(i) === TOP; ) {
+    let i = 0;
+    while (i + 46 <= dir.length && dir.readUInt32LE(i) === TOP) {
       const [nameLong, extraLong, noteLong] = [dir.readUInt16LE(i + 28), dir.readUInt16LE(i + 30), dir.readUInt16LE(i + 32)];
       const e: ZipEntry = { name: dir.toString("utf8", i + 46, i + 46 + nameLong), method: dir.readUInt16LE(i + 10), packed: dir.readUInt32LE(i + 20), size: dir.readUInt32LE(i + 24), crc: dir.readUInt32LE(i + 16), at: dir.readUInt32LE(i + 42) };
       const locked = (dir.readUInt16LE(i + 8) & 1) === 1;
@@ -74,7 +75,7 @@ export async function zipEntries(file: string): Promise<ZipEntry[] | null> {
       if (!locked && nameLong && !/[\\/]$/.test(e.name)) out.push(e);
       i += 46 + nameLong + extraLong + noteLong;
     }
-    return out;
+    return i === dir.length ? out : null; // a list that breaks off says nothing about what stood in the rest of it
   } catch {
     return null; // figures that lead nowhere
   } finally {

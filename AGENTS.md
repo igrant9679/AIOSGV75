@@ -6594,7 +6594,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       looks in a row means damaged, and is said once (`DAMAGED`). The form Google makes unless JSON was chosen (a web page) isn't read: Import says what to choose
       (`AS_A_PAGE`); an export with Gems but no conversations, or an empty list, is said as what it is (`NONE_IN`).
     - A later export holds the old conversations again. One is known by its first question AND answer, never by the question alone ("hi" opens many); it is due again
-      when it has gone on by a quarter and two messages (`doneAt`).
+      when it has gone on by a quarter and two messages (`doneAt`), and then only from there on (`condense`): its beginning was paid for and noted before. The
+      same holds for one that comes back under another id. An export in several parts (`exportOf`) is judged as one.
     - The owner leaves the zip and goes away, so one message says what came of it (`broughtIn`: how many are new, or why it can't be read); what couldn't be read
       stands on Import also when nothing at all was found, until a later export from Google could be read.
     - One that can't be opened yet is looked at again at the next pass; a new source of chats needs a name in `chatSource` (sessionReportRules) and `SOURCE_LABEL`

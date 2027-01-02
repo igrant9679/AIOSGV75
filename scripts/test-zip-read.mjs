@@ -38,6 +38,12 @@ await t("no whole zip: nothing, and nothing thrown", async () => {
   const whole = zip(FILES);
   for (const [name, b] of [["half", whole.subarray(0, whole.length / 2)], ["empty", Buffer.alloc(0)], ["zeros", Buffer.alloc(70_000)], ["words", Buffer.from("no zip at all, only words")], ["end only", whole.subarray(whole.length - 22)]]) assert.equal(await Z.zipEntries(save("c.zip", b)), null, name);
   assert.equal(await Z.zipEntries(path.join(dir, "nowhere.zip")), null);
+  // a list that breaks off in the middle says nothing about what stood in the rest of it
+  const torn = Buffer.from(whole);
+  const second = torn.indexOf("PK\x01\x02", torn.indexOf("PK\x01\x02") + 4);
+  assert.ok(second > 0);
+  torn.fill(0, second, torn.length - 22);
+  assert.equal(await Z.zipEntries(save("torn.zip", torn)), null);
 });
 await t("a damaged file is an error, and nothing of it stays", async () => {
   fs.rmSync(path.join(dir, "out"), { recursive: true });
