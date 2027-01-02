@@ -6781,7 +6781,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       (`doorPrompt`'s `before`): in a running session a question comes bare, and was answered from an hour ago.
 386. **A page that stays open asks for little.** (2027-01-02. The Inbox is the page the owner has open most, on the phone over the web front; it asks every
     ten seconds. Each answer was 146 KB, 126 of it three Autopilot runs, each there twice: on its card and among `pilots`. The Hub's and
-    the Board page's /api/board was 99 KB, every 15 and every 6 seconds, runs included that neither page shows.)
+    the Board page's /api/board was 99 KB, every 15 and every 6 seconds, runs included that neither page shows. The web front packs answers: a phone
+    got 47 KB of the 146 each time. Give a figure as what it counts: what the machine sends, or what reaches the phone.)
     - The three pages look through `useParts` (rule 286): only the parts that changed travel. Measured on real answers: the first look 54 KB, one
       with a turn's news about 30, the usual one 2.6 before and 0.4 after the brief's `since` was held to the minute (a part that holds "now"
       always changes: round it or leave it out). The Board: 24 KB, then 0.2 to 0.9.

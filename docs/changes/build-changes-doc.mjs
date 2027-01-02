@@ -57,11 +57,12 @@ const SECTIONS = [
   },
   {
     title: "The Inbox is light on a phone (2 Jan)",
-    intro: "While it was open it fetched everything again every ten seconds, about 150 KB each time (rule 386). Built and tested on 2 January, not released yet.",
+    intro: "While it was open it fetched everything again every ten seconds: 47 KB each time on the way to a phone, about 16 MB an hour (rule 386). Built and tested on 2 January, not released yet.",
     items: [
-      { name: "Only what changed", date: "2 Jan", what: "The **Inbox**, the **Hub** and the **Board** now fetch only the parts that changed since the last look. Measured on real answers of the Inbox: 54 KB when it opens, then usually a few KB or less, where it was 146 KB each time. The Board's went from 99 KB to under 1 KB for most looks. That saves mobile data, and a slow line keeps up." },
+      { name: "Only what changed", date: "2 Jan", what: "The **Inbox**, the **Hub** and the **Board** now fetch only the parts that changed since the last look. Measured on real answers of the Inbox, packed as they travel to a phone: 17 KB when it opens, 10 KB when a session on Autopilot has news, and 0.3 KB when nothing changed, where it was 47 KB each time. The Board's went from 32 KB to under 1 KB for most looks. That saves mobile data, and a slow line keeps up." },
       { name: "An Autopilot run's long story when you ask for it", date: "2 Jan", what: "What a run got done was sent twice at every look, though it stands folded. Its card still says how much there is; open **What it got done** and the lines come then, with the newest in them." },
       { name: "Nothing while you don't look", date: "2 Jan", what: "With its tab in the background, the Hub and the Board no longer ask. They look again the moment you come back." },
+      { name: "Looked through once more", date: "2 Jan", what: "A review the same day found two weak places, both repaired: after you answered something, the fresh list could be made twice, which kept you waiting, and on a slow line looks could pile up." },
     ],
   },
   {
