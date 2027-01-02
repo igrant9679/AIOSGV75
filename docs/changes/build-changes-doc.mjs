@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 2 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "2 January 2027",
-  version: "6.93",
+  version: "6.94",
 };
 
 const SUMMARY = [
@@ -47,6 +47,16 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "You see and choose who an email comes from (2 Jan)",
+    intro: "You asked where to add the email sender for a second network (rule 391). Built and tested on 2 January, not released yet.",
+    items: [
+      { name: "From, on every draft that is emailed", date: "2 Jan", what: "Under who an email goes to now stands **From**, with your other mailboxes to choose from. That goes for a client's update, a meeting's follow-up, a website watcher's email and the note after an incident. Product updates show the mailbox of their stream." },
+      { name: "Your usual sender", date: "2 Jan", what: "**Email → Mailboxes & settings → Your usual sender** is the mailbox your emails go from when nothing else is chosen; it used to be the one connected first. A client can have its own under **Client pulse → Clients & settings**." },
+      { name: "Never from another address", date: "2 Jan", what: "If the mailbox chosen for an email isn't connected any more, the draft says so. The email used to go from another mailbox without a word." },
+      { name: "A network without a mailbox says so", date: "2 Jan", what: "The draft and the page say that no email can go out from there yet, with a link to connect one. For Microsoft the ID of your app can be copied on the **Email** page of the other network." },
+    ],
+  },
   {
     title: "Asked what waits, every question counts (2 Jan)",
     intro: "Tried with the real list: “What should I do first?” (rule 390). Built and tested on 2 January, not released yet.",
@@ -2720,6 +2730,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "2 Jan 2027", change: "6.94: every draft that is emailed shows who it comes from and lets you choose; a usual sender; a network without a mailbox says so (rule 391)." },
   { date: "2 Jan 2027", change: "6.93: asked what waits on you, the Hub counts every question a session on Autopilot keeps for you, and takes no settled sign-in from a to-do list (rule 390)." },
   { date: "2 Jan 2027", change: "6.92: on one computer large answers got lost between its own programs and a page stood still for 19 seconds; Daedalus now sends them in small pieces (rule 389)." },
   { date: "2 Jan 2027", change: "6.91: the Tasks note keeps every word and line written in it, typed text that is too long is refused instead of cut, and texts that are cut say so (rule 388)." },

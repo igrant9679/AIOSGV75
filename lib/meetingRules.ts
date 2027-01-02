@@ -27,6 +27,8 @@ export interface CalEvent {
   /** the owner said no to it */
   declined?: boolean;
   source: string;
+  /** rule 391: the mailbox (its id) whose calendar it stands in: a follow-up goes from there */
+  mailbox?: string;
 }
 
 // ─── iCalendar ───

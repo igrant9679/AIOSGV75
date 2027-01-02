@@ -12,6 +12,7 @@ import { textToHtml } from "@/lib/teamsUpdatesRules";
 import { Btn, Card, post } from "../InboxParts";
 import Glyph from "../ui/Glyph";
 import { SnoozeButton } from "./SnoozeButton";
+import FromPick from "./FromPick";
 import { ago } from "./common";
 import RemoveButton from "../ui/RemoveButton";
 
@@ -47,6 +48,8 @@ export function DraftCard({ id, item, startOpen, canAct, onDone, onClose, onOpen
   /** what should change, being typed (null: not changing it in words) */
   const [say, setSay] = useState<string | null>(null);
   const [address, setAddress] = useState<string | null>(null);
+  /** the mailbox picked here (none: the one the draft names) */
+  const [from, setFrom] = useState<string | undefined>();
   const [no, setNo] = useState(false);
 
   const load = useCallback(async () => {
@@ -149,6 +152,7 @@ export function DraftCard({ id, item, startOpen, canAct, onDone, onClose, onOpen
       {open && d && (
         <div className="mt-2 flex flex-col gap-3">
           <p className="break-words text-[13px] text-ink-dim">To <span className="font-medium text-ink">{d.address !== undefined && d.address && address === null ? d.address : d.to}</span></p>
+          <FromPick from={d.from} id={from} onPick={setFrom} disabled={!can} />
           {d.asked && <p className="break-words text-[13px] text-ink-dim">You asked: {d.asked}</p>}
           {d.covers && d.covers.count > 0 && (
             <div className="text-[13px] text-ink-dim">
@@ -219,7 +223,7 @@ export function DraftCard({ id, item, startOpen, canAct, onDone, onClose, onOpen
             <div className="flex flex-col gap-2">
               {d.yes ? (
                 <>
-                  <div className="flex"><Btn kind="primary" disabled={!can || !ready || !!problem} onClick={() => void settle("yes", d.yes!, yesBody(d, typed))}>{busy === "yes" ? "Sending…" : d.yes.label}</Btn></div>
+                  <div className="flex"><Btn kind="primary" disabled={!can || !ready || !!problem} onClick={() => void settle("yes", d.yes!, yesBody(d, typed, d.from?.list.some((m) => m.id === from) ? from : undefined))}>{busy === "yes" ? "Sending…" : d.yes.label}</Btn></div>
                   <p className={d.held.length ? "text-[13px]" : "text-[12px] text-ink-faint"} style={d.held.length ? { color: ACCENTS.rose.base } : undefined}>{problem ?? d.yes.after}</p>
                 </>
               ) : (

@@ -898,7 +898,7 @@ export async function teamsUpdatesView(now = Date.now(), forPage = false) {
     // the networks a watched session may be on (the page's picker): names stay on this machine
     networks: [{ id: "home", name: "This network" }, ...(await import("./environments")).readEnvConfig().envs.map((e) => ({ id: e.id, name: e.name }))],
     // the owner's mailboxes that can send a post by email (rule 193)
-    mailboxes: await import("./mailAgent").then((m) => m.connectedAccounts()).then((l) => l.map((a) => ({ id: a.id, label: a.label, address: a.address }))).catch(() => []),
+    ...(await import("./mailSend").then((m) => m.senders()).then((x) => (x ? { mailboxes: x.list, usualSender: x.usual } : {}))),
   };
 }
 
@@ -1220,11 +1220,12 @@ export function siteStreamForums(): string[] {
 }
 
 /** One draft, whole, for the Inbox's card (rule 247); one that isn't waiting any more says what became of it. */
-export function teamsDraft(id: string): import("./drafts").DraftAnswer {
+export function teamsDraft(id: string): import("./drafts").DraftAnswer & { /** rule 391: the mailbox its stream's emails go from */ sender?: string } {
   const s = readSync();
   const r = s.runs.find((x) => x.id === id);
   if (!r) return { gone: "That draft isn't in the register any more.", unknown: true };
-  if (r.state === "drafted" && r.text) return { draft: updateDraft(r, s.streams.find((x) => x.id === r.stream)?.email?.people ?? []) };
+  const mail = s.streams.find((x) => x.id === r.stream)?.email;
+  if (r.state === "drafted" && r.text) return { draft: updateDraft(r, mail?.people ?? []), ...(mail?.account ? { sender: mail.account } : {}) };
   const on = (t?: number) => (t ? ` on ${new Date(t).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "");
   if (r.state === "declined" && r.declinedBy === "Daedalus") {
     const next = s.runs.find((x) => x.stream === r.stream && x.state === "drafted" && x.via === r.via && x.kind === r.kind);

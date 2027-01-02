@@ -8,6 +8,7 @@ import path from "path";
 import { realLinks, shownText } from "./mailRules";
 import { briefPrompt, briefWhy, followUpPrompt, meetingLink, othersIn, parseDraft, parseIcs, seriesOf, wantsBrief, type BriefChoice, type CalEvent, type Person } from "./meetingRules";
 import { wholeText } from "./wholeText";
+import { senders } from "./mailSend";
 
 /**
  * Rule 144: meeting prep. Runs on the agents' home (lib/agentHome.ts) with the email agent. Calendars are read from
@@ -61,6 +62,8 @@ export interface Brief {
   followUp?: { to: string; subject: string; text: string; at: number; sentAt?: number; sentFrom?: string; error?: string };
   followUpTried?: number;
   dismissed?: boolean;
+  /** rule 391: the mailbox whose calendar it stood in */
+  mailbox?: string;
   /** rule 321: the owner asked for this brief, the entry itself is no meeting: no follow-up by itself */
   onlyAsked?: true;
 }
@@ -191,7 +194,7 @@ async function refresh(): Promise<void> {
         const list = await calendarView(await graphToken(a), from, to);
         for (const g of list) {
           const e = fromGraph(g, a.label);
-          if (e) events.push(e);
+          if (e) events.push({ ...e, mailbox: a.id });
         }
       } catch (e) {
         const m = (e as Error).message;
@@ -299,7 +302,7 @@ async function makeBrief(e: CalEvent, mine: string[], asked: boolean): Promise<v
   // rule 261: Claude's sign-in ran out just now: not this meeting's only try, it is made when Claude can write again
   if (!asked && isAuthExpired(r.error)) return;
   const text = r.text.trim().slice(0, 6000);
-  const b: Brief = { key: e.key, title: e.title, start: e.start, end: e.end, others, client, text: text || undefined, error: text ? undefined : r.error || "No answer came back.", at: Date.now(), sources };
+  const b: Brief = { key: e.key, title: e.title, start: e.start, end: e.end, others, client, text: text || undefined, error: text ? undefined : r.error || "No answer came back.", at: Date.now(), sources, ...(e.mailbox ? { mailbox: e.mailbox } : {}) };
   await update((s) => {
     if (asked && !wantsBrief(e, mine, s.settings.onlyWithOthers, s.choices[seriesOf(e.title)])) b.onlyAsked = true;
     s.briefs = [b, ...s.briefs.filter((x) => x.key !== e.key)];
@@ -382,6 +385,7 @@ export async function meetingsView() {
   const briefKeys = new Set(s.briefs.map((b) => b.key));
   return {
     settings: s.settings,
+    senders: await senders(),
     calendars: cals.map(publicCal),
     microsoft,
     refreshedAt: s.refreshedAt ?? null,
@@ -491,13 +495,15 @@ export async function meetingsPost(b: Record<string, unknown>): Promise<unknown>
       if (/\[(what we agreed|next steps)\]/i.test(text)) throw Object.assign(new Error("Fill in the [placeholders] first."), { status: 400 });
       return (await import("./drafts")).sendOnce(`meeting:${key}`, async () => {
         if ((await read()).briefs.find((y) => y.key === key)?.followUp?.sentAt) throw Object.assign(new Error("It was sent already."), { status: 409 });
-        const { sendAsOwner } = await import("./mailAgent");
-        const r = await sendAsOwner({ to, subject, text });
+        const m = await import("./mailAgent");
+        const { fromView } = await import("./senderRules");
+        // rule 391: from the mailbox the owner saw, else the one the meeting stood in
+        const r = await m.sendAsOwner({ to, subject, text, account: typeof b.from === "string" && b.from ? b.from : fromView(await m.senders(), x.mailbox).id });
         await update((st) => {
           const y = st.briefs.find((z) => z.key === key);
           if (y) y.followUp = { ...(y.followUp ?? { at: Date.now() }), to, subject, text, sentAt: Date.now(), sentFrom: r.from, error: undefined };
         });
-        return { ok: true, from: r.from, said: `Sent to ${to}.` };
+        return { ok: true, from: r.from, said: `Sent to ${to} from ${r.from}.` };
       });
     }
   }

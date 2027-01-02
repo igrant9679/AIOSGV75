@@ -12,16 +12,19 @@ import { SmallButton } from "./SessionPanel";
 import StandingWishes, { SayLink } from "./StandingWishes";
 import { agentInput, agentNumber, ago, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
 import { useTabInAddress } from "./useTabInAddress";
+import { fromView, type FromView, type Senders } from "@/lib/senderRules";
+import FromPick from "./FromPick";
 
 type Person = { name?: string; email?: string };
 type Upcoming = { key: string; title: string; start: number; end: number; allDay: boolean; cancelled?: boolean; link?: string; location?: string; source: string; others: Person[]; wants: boolean; why?: string; briefed: boolean; asked: boolean };
-type Brief = { key: string; title: string; start: number; end: number; others: Person[]; client?: string | null; text?: string; error?: string; at: number; sources: string[]; notes?: string; followUp?: { to: string; subject: string; text: string; at: number; sentAt?: number; sentFrom?: string; error?: string }; choice?: "always" | "never" };
+type Brief = { key: string; title: string; start: number; end: number; others: Person[]; client?: string | null; text?: string; error?: string; at: number; sources: string[]; notes?: string; followUp?: { to: string; subject: string; text: string; at: number; sentAt?: number; sentFrom?: string; error?: string }; mailbox?: string; choice?: "always" | "never" };
 type View = {
   error?: string;
   home?: { label: string; isThis: boolean };
   settings?: { leadMinutes: number; briefs: boolean; followups: boolean; onlyWithOthers: boolean };
   calendars?: { id: string; name: string; host: string; enabled: boolean; lastOk?: number; lastError?: string; events?: number }[];
   microsoft?: { label: string }[];
+  senders?: Senders;
   refreshedAt?: number | null;
   sourceErrors?: { source: string; error: string }[];
   upcoming?: Upcoming[];
@@ -51,12 +54,14 @@ function Choice({ title, to, busy, run, children }: { title: string; to: "always
   );
 }
 
-function FollowUp({ b, busy, run, redrafting }: { b: Brief; busy: string | null; run: ReturnType<typeof useAgentApi<View>>["run"]; redrafting: boolean }) {
+function FollowUp({ b, from, busy, run, redrafting }: { b: Brief; from?: FromView; busy: string | null; run: ReturnType<typeof useAgentApi<View>>["run"]; redrafting: boolean }) {
   const f = b.followUp;
   const [to, setTo] = useState(f?.to ?? "");
   const [subject, setSubject] = useState(f?.subject ?? "");
   const [text, setText] = useState(f?.text ?? "");
   const [notes, setNotes] = useState(b.notes ?? "");
+  const [box, setBox] = useState<string | undefined>();
+  const at = from?.list.find((m) => m.id === (box ?? from.id));
   const [seen, setSeen] = useState(f?.at);
   if (f && f.at !== seen) {
     setSeen(f.at);
@@ -78,10 +83,11 @@ function FollowUp({ b, busy, run, redrafting }: { b: Brief; busy: string | null;
       {f && !f.error && (
         <>
           <label className="flex flex-col gap-1 text-ink-dim">To<input className={agentInput} value={to} onChange={(e) => setTo(e.target.value)} /></label>
+          {!f.sentAt && <FromPick from={from} id={box} onPick={setBox} disabled={!!busy} />}
           <label className="flex flex-col gap-1 text-ink-dim">Subject<input className={agentInput} value={subject} onChange={(e) => setSubject(e.target.value)} /></label>
           <textarea className={`${agentInput} min-h-40`} value={text} onChange={(e) => setText(e.target.value)} />
           <div className="flex flex-wrap items-center gap-2">
-            <SmallButton accent disabled={!!busy || !!f.sentAt} onClick={() => { if (confirm(`Send this email to ${to}?`)) void run(`s${b.key}`, { action: "send", key: b.key, to, subject, text }, (j) => `Sent from ${j.from}.`); }}>{f.sentAt ? "Sent" : "Send"}</SmallButton>
+            <SmallButton accent disabled={!!busy || !!f.sentAt || from?.list.length === 0} onClick={() => { if (confirm(`Send this email to ${to}${at ? ` from ${at.address}` : ""}?`)) void run(`s${b.key}`, { action: "send", key: b.key, to, subject, text, ...(at ? { from: at.id } : {}) }, (j) => `Sent from ${j.from}.`); }}>{f.sentAt ? "Sent" : "Send"}</SmallButton>
             <SmallButton onClick={() => void navigator.clipboard?.writeText(`${subject}\n\n${text}`)}>Copy</SmallButton>
             {!f.sentAt && <SayLink draft={`meeting:${b.key}`} />}
             {f.sentAt && <span className="text-[12px] text-ink-faint">Sent {ago(f.sentAt)}{f.sentFrom ? ` from ${f.sentFrom}` : ""}</span>}
@@ -166,7 +172,7 @@ export default function MeetingsSection() {
                 {isOpen && (
                   <>
                     <div className="px-4 py-3 text-[13px] text-ink">{b.text ? <Markdown>{b.text}</Markdown> : <span style={ROSE}>{b.error ?? "No brief."}</span>}</div>
-                    {b.end < now + 3600e3 && <FollowUp b={b} busy={busy} run={run} redrafting={!!v?.redraft?.includes(b.key)} />}
+                    {b.end < now + 3600e3 && <FollowUp b={b} from={v?.senders && fromView(v.senders, b.mailbox)} busy={busy} run={run} redrafting={!!v?.redraft?.includes(b.key)} />}
                   </>
                 )}
               </div>

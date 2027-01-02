@@ -6,10 +6,12 @@ import { useCallback, useEffect, useState } from "react";
 import { readAnswer } from "@/lib/apiAnswer";
 import type { WatchChange, WatchState, WebWatch } from "@/lib/webWatchRules";
 import { WATCH_SUGGESTIONS } from "@/lib/watchSuggestions";
+import { fromView, type Senders } from "@/lib/senderRules";
+import FromPick from "./FromPick";
 import { SmallButton } from "./SessionPanel";
 import StandingWishes, { SayLink } from "./StandingWishes";
 
-type View = { home?: { host: string; label: string; isThis: boolean } | null; watches: (WebWatch & { state?: WatchState })[]; changes: WatchChange[]; browser: boolean; error?: string };
+type View = { home?: { host: string; label: string; isThis: boolean } | null; watches: (WebWatch & { state?: WatchState })[]; changes: WatchChange[]; browser: boolean; senders?: Senders; error?: string };
 type Draft = Partial<WebWatch> & { actionOn?: boolean; actionKind?: "email" | "message"; actionTo?: string; actionBrief?: string; actionPolicy?: "ask" | "auto" };
 
 const EMPTY: Draft = { name: "", url: "", every: 30, render: "fast", focus: "", notifyWhen: "", enabled: true, actionOn: false, actionKind: "email", actionTo: "", actionBrief: "", actionPolicy: "ask" };
@@ -41,6 +43,8 @@ export default function WebWatchSection() {
     return () => clearInterval(t);
   }, [load]);
 
+  /** rule 391: the mailbox picked for a draft */
+  const [box, setBox] = useState<Record<string, string>>({});
   const run = async (key: string, body: unknown, done?: string) => {
     setBusy(key);
     setMsg(null);
@@ -253,9 +257,10 @@ export default function WebWatchSection() {
                   {c.draft.subject && <p className="text-[12px] font-semibold text-ink">{c.draft.subject}</p>}
                   <p className="whitespace-pre-wrap text-[13px] text-ink">{c.draft.text}</p>
                   {c.draft.error && <p className="text-[12px]" style={{ color: "var(--ac-amber)" }}>{c.draft.error}</p>}
+                  {c.draft.status === "waiting" && c.draft.kind === "email" && v.senders && <FromPick from={fromView(v.senders)} id={box[c.id]} onPick={(id) => setBox({ ...box, [c.id]: id })} />}
                   <div className="flex flex-wrap gap-1.5">
                     {c.draft.status === "waiting" && c.draft.kind === "email" && (
-                      <SmallButton disabled={busy === `s${c.id}`} onClick={() => void run(`s${c.id}`, { action: "draft", change: c.id, decision: "send" }, "Sent from your mailbox.")}>
+                      <SmallButton disabled={busy === `s${c.id}` || v.senders?.list.length === 0} onClick={() => void run(`s${c.id}`, { action: "draft", change: c.id, decision: "send", from: box[c.id] ?? v.senders?.usual }, "Sent from your mailbox.")}>
                         Send
                       </SmallButton>
                     )}

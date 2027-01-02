@@ -28,6 +28,7 @@ import {
   type WebWatch,
 } from "./webWatchRules";
 import { wholeText } from "./wholeText";
+import { senders } from "./mailSend";
 
 /**
  * Rule 140: the website watcher. Watches live on ONE machine, the agents' home (`keyHome`: the Work home, Legion7,
@@ -306,7 +307,7 @@ export async function removeWatch(id: string): Promise<void> {
  * so it is only ever copied, never sent by Daedalus. An email that didn't go out stays waiting with the reason and the
  * call fails (rule 247): it used to be marked failed while the answer said it was sent. `hash` = the words the owner saw.
  */
-export async function decideDraft(changeId: string, decision: "send" | "dismiss", how: "owner" | "auto" = "owner", hash?: unknown): Promise<WatchChange> {
+export async function decideDraft(changeId: string, decision: "send" | "dismiss", how: "owner" | "auto" = "owner", hash?: unknown, from?: unknown): Promise<WatchChange> {
   const { sameWords, sendOnce } = await import("./drafts");
   return sendOnce(`watch:${changeId}`, async () => {
     const d = await waitingDraft(changeId);
@@ -314,7 +315,7 @@ export async function decideDraft(changeId: string, decision: "send" | "dismiss"
     sameWords(hash, d.subject, d.text);
     if (d.kind === "message") throw Object.assign(new Error("A message through a website is yours to send: copy the draft and send it there."), { status: 400 });
     try {
-      await (await import("./mailSend")).sendMail({ to: d.to, subject: d.subject || "(no subject)", text: d.text, why: `website watch ${how === "auto" ? "(sent automatically)" : "(you pressed Send)"}` });
+      await (await import("./mailSend")).sendMail({ to: d.to, subject: d.subject || "(no subject)", text: d.text, why: `website watch ${how === "auto" ? "(sent automatically)" : "(you pressed Send)"}`, account: typeof from === "string" && from ? from : undefined });
     } catch (e) {
       const why = (e as Error).message.slice(0, 300);
       await patchDraft(changeId, { error: why });
@@ -348,9 +349,9 @@ export async function editDraft(changeId: string, b: { subject?: unknown; text?:
   return patchDraft(changeId, { text, ...(typeof b.subject === "string" ? { subject: b.subject.trim().slice(0, 200) } : {}) });
 }
 
-export async function watchView(): Promise<{ watches: (WebWatch & { state?: WatchState })[]; changes: WatchChange[]; browser: boolean }> {
-  const [watches, states, changes] = await Promise.all([listWatches(), readState(), listChanges()]);
-  return { watches: watches.map((w) => ({ ...w, state: states[w.id] })), changes: changes.slice(0, 100), browser: !!browserPath() };
+export async function watchView(): Promise<{ watches: (WebWatch & { state?: WatchState })[]; changes: WatchChange[]; browser: boolean; senders?: import("./senderRules").Senders }> {
+  const [watches, states, changes, from] = await Promise.all([listWatches(), readState(), listChanges(), senders()]);
+  return { watches: watches.map((w) => ({ ...w, state: states[w.id] })), changes: changes.slice(0, 100), browser: !!browserPath(), senders: from };
 }
 
 export async function lastText(id: string): Promise<string | null> {

@@ -114,7 +114,7 @@ export async function POST(req: Request) {
         return Response.json(await finishMicrosoft());
       case "settings": {
         const patch: Record<string, unknown> = {};
-        for (const k of ["clientId", "policy", "folders", "protectedSenders", "reportHour", "everyMinutes", "enabled", "vips", "tellFailed", "alerts", "money", "suggest"]) if (k in b) patch[k] = b[k];
+        for (const k of ["clientId", "policy", "folders", "protectedSenders", "reportHour", "everyMinutes", "enabled", "vips", "tellFailed", "alerts", "money", "suggest", "sender"]) if (k in b) patch[k] = b[k];
         return Response.json({ settings: await saveSettings(patch) });
       }
       case "decide":

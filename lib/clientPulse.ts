@@ -7,6 +7,8 @@ import fsp from "fs/promises";
 import path from "path";
 import { cleanPulseSettings, draftError, ownClients, parsePulse, pulseNote, PULSE_DEFAULTS, pulseDue, pulsePrompt, quietWeek, weekKey, type PulseFacts, type PulseSettings } from "./clientPulseRules";
 import { wholeText } from "./wholeText";
+import { cleanSenders } from "./senderRules";
+import { senders as mailboxes } from "./mailSend";
 
 /**
  * Rule 146: client pulse. Once a week (the owner's day and hour, Friday 16:00 by default), on the agents' home (the
@@ -198,14 +200,15 @@ export async function clientPulseTick(): Promise<void> {
 
 export async function clientPulseView() {
   const s = await read();
-  return { settings: s.settings, known: await knownClients(), clients: await chosen(s.settings), drafts: s.drafts.slice(0, 120), lastWeek: s.lastWeek ?? null, asked: s.asked, running: s.running && Date.now() - s.running.startedAt < 20 * 60_000 ? s.running : null };
+  return { settings: s.settings, senders: await mailboxes(), known: await knownClients(), clients: await chosen(s.settings), drafts: s.drafts.slice(0, 120), lastWeek: s.lastWeek ?? null, asked: s.asked, running: s.running && Date.now() - s.running.startedAt < 20 * 60_000 ? s.running : null };
 }
 
 export async function clientPulsePost(b: Record<string, unknown>): Promise<unknown> {
   switch (b.action) {
     case "settings": {
       const known = await knownClients();
-      await update((s) => void (s.settings = cleanPulseSettings(b.settings, s.settings, known)));
+      const asked = (b.settings as { senders?: unknown } | undefined)?.senders;
+      await update((s) => void (s.settings = { ...cleanPulseSettings(b.settings, s.settings, known), ...(asked ? { senders: cleanSenders(asked, s.settings.senders ?? {}, known) } : {}) }));
       return { ok: true };
     }
     case "draft": {
@@ -242,15 +245,19 @@ export async function clientPulsePost(b: Record<string, unknown>): Promise<unkno
         const subject = String(b.subject ?? d.subject ?? "").trim().slice(0, 200);
         const text = wholeText(b.text ?? d.text, 8000, "a client update");
         if (!to || !subject || !text) throw Object.assign(new Error("A recipient, a subject and the text are all needed."), { status: 400 });
-        const { sendAsOwner } = await import("./mailAgent");
-        await sendAsOwner({ to, subject, text: text.replace(/\*\*(.+?)\*\*/g, "$1") });
+        const { sendAsOwner, senders } = await import("./mailAgent");
+        // rule 391: from the mailbox the card showed, which is that client's from now on, like the address
+        const from = typeof b.from === "string" && b.from ? b.from : undefined;
+        const usual = (await senders()).usual;
+        const r = await sendAsOwner({ to, subject, text: text.replace(/\*\*(.+?)\*\*/g, "$1"), account: from ?? s.settings.senders?.[d.client] });
         await update((x) => {
           const y = x.drafts.find((z) => z.id === d.id);
-          if (y) Object.assign(y, { sentAt: Date.now(), sentTo: to, subject, text });
+          if (y) Object.assign(y, { sentAt: Date.now(), sentTo: to, sentFrom: r.from, subject, text });
           // 2026-12-20, the owner: don't make me type the address every week. What was sent to is that client's from now on.
           if (b.remember !== false) x.settings.recipients = { ...x.settings.recipients, [d.client]: to };
+          if (b.remember !== false && from) x.settings.senders = cleanSenders({ [d.client]: from === usual ? "" : from }, x.settings.senders ?? {}, [d.client]);
         });
-        return { ok: true, said: `Sent to ${to}.` };
+        return { ok: true, said: `Sent to ${to} from ${r.from}.` };
       });
   }
   throw Object.assign(new Error("Unknown action."), { status: 400 });

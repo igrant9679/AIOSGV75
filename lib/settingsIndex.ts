@@ -32,6 +32,7 @@ export const SETTING_PLACES: SettingPlace[] = [
   p("Add your phone", "Scan a code to get notifications on a phone.", "Inbox → Notifications on this device", "/inbox#notifications", "qr push iphone android"),
   p("Email agent", "Mailboxes, your rules by sender, recipient, subject or word, rules it suggests, what counts as important, folders.", "Agents → Email", "/mail", "gmail outlook mailbox sort rules filter keyword recipient alias inbox suggest"),
   p("Your mailboxes", "Connect Gmail, Apple or Microsoft, sign one in again, pause it, and what the email agent may do by itself.", "Agents → Email → Mailboxes & settings", "/mail?tab=settings", "add account gmail hotmail outlook office 365 icloud app password mailbox connect"),
+  p("Who your emails come from", "Your usual sender, where several mailboxes are connected; each network has its own.", "Agents → Email → Mailboxes & settings", "/mail?tab=settings", "sender from address send usual mailbox network client update"),
   p("Your own rules for mail", "By sender, recipient, subject or words: which folder, Trash, or tell me. And the rules it suggests.", "Agents → Email → Rules", "/mail?tab=rules", "filter sort move folder sender keyword recipient alias"),
   p("Teams and site updates", "Which chat or forum gets which app's updates, when they are drafted.", "Agents → Teams & site updates", "/teams-updates", "microsoft teams chat stream schedule post"),
   p("Incidents", "The apps whose failures are fixed, and who is told.", "Incidents", "/incidents", "errors alert autopilot"),

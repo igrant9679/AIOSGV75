@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 391, day: "2027-01-02", title: "You see and choose who an email comes from", say: "Every draft that is emailed now shows From under who it goes to, and you can pick another of your mailboxes before your Yes. Email, Mailboxes & settings has your usual sender. Where a network has no mailbox yet, the draft says so and brings you there.", href: "/mail?tab=settings" },
   { rule: 390, day: "2027-01-02", title: "Asked what waits, every question counts", say: "When you ask the Hub what waits on you, it now says how many questions each session on Autopilot keeps for you, and what the most pressing one asks. Of six it used to see two.", href: "/" },
   { rule: 389, day: "2027-01-02", title: "No more pages that stand still for 19 seconds", say: "On one computer the Inbox, Work and Email pages now and then stood still for 19 seconds and then showed nothing. Windows lost the large pieces they came in. They now come in small ones, which arrive.", href: "/inbox" },
   { rule: 388, day: "2027-01-02", title: "What you write is never cut without a word", say: "A long task lost its end, and lines written under a task in Obsidian were gone after the next change on the page. Both stay now. An answer or a letter that is too long is refused and stays in its box; it used to be cut on its way.", href: "/tasks" },

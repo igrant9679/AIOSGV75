@@ -607,7 +607,7 @@ export async function incidentsPost(b: Record<string, unknown>): Promise<unknown
         sameWords(b.hash, n.subject, n.text);
         const to = typeof b.to === "string" ? mailTo(b.to) : n.to;
         if (!to) throw fail("Add who it goes to first.");
-        const r = await (await import("./mailAgent")).sendAsOwner({ to, subject: n.subject, text: n.text, account: n.account });
+        const r = await (await import("./mailAgent")).sendAsOwner({ to, subject: n.subject, text: n.text, account: typeof b.from === "string" && b.from ? b.from : n.account });
         await change((x) => {
           const i = x.incidents.find((y) => y.id === id)!;
           i.note!.to = to;

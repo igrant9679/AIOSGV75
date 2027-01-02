@@ -10,6 +10,7 @@ import FolderPicker, { useMailFolders, type FolderLists } from "./FolderPicker";
 import MailRulesTab, { type RuleRun, type RuleSeed } from "./MailRulesTab";
 import type { SuggestView } from "./MailSuggestions";
 import { howMany } from "@/lib/mailHabitRules";
+import { mailboxSay } from "@/lib/senderRules";
 import { payDay, shortDay } from "@/lib/spendRules";
 import { MailLooks, MailMended, MailOver, MailPending, MailTrials, MailTroubles, addr, type Look, type Mended, type MailTroubleRow, type OverRow, type Pending } from "./MailToday";
 import type { SiteLook } from "@/lib/siteLookRules";
@@ -36,7 +37,7 @@ type Cleanout = {
 type View = {
   error?: string;
   home?: { label: string; isThis: boolean };
-  settings?: { enabled: boolean; clientId?: string; policy: { file: Policy; trashJunk: Policy; unsubscribe: Policy; minSure: number }; folders: Record<string, string>; protectedSenders: string[]; reportHour: number; everyMinutes: number; vips: string[]; tellFailed?: string[]; alerts: boolean; rules?: unknown; money?: { levelup: boolean }; suggest?: boolean };
+  settings?: { enabled: boolean; clientId?: string; sender?: string; policy: { file: Policy; trashJunk: Policy; unsubscribe: Policy; minSure: number }; folders: Record<string, string>; protectedSenders: string[]; reportHour: number; everyMinutes: number; vips: string[]; tellFailed?: string[]; alerts: boolean; rules?: unknown; money?: { levelup: boolean }; suggest?: boolean };
   accounts?: Account[];
   pending?: Pending[];
   followups?: FollowUp[];
@@ -540,6 +541,23 @@ export default function MailSection() {
               ))}
             </div>
             {!adding && <p className="px-4 pb-3 text-[12px] text-ink-faint">Add as many as you like, also several of one kind: press the button once for each.</p>}
+            {/* rule 391: who an email comes from; the app's ID so that the same app can be used in another network */}
+            {(v?.accounts ?? []).filter((a) => a.enabled).length > 1 && s && (
+              <label className="flex flex-col gap-1.5 border-t border-line px-4 py-3 text-[13px] text-ink-dim">
+                <span><b className="text-ink">Your usual sender</b>: the emails you send from Daedalus go from</span>
+                <select className={`${input} max-w-md`} disabled={busy === "sender"} value={s.sender && v!.accounts!.some((a) => a.id === s.sender && a.enabled) ? s.sender : v!.accounts!.find((a) => a.enabled)!.id} onChange={(e) => void run("sender", { action: "settings", sender: e.target.value }, () => "Saved.")}>
+                  {v!.accounts!.filter((a) => a.enabled).map((a) => <option key={a.id} value={a.id}>{mailboxSay(a)}</option>)}
+                </select>
+                <span className="text-[12px] text-ink-faint">Each client, each update&apos;s stream and every single email can have another one: you see it before you press Yes. Reports for yourself come to this mailbox too.</span>
+              </label>
+            )}
+            {!adding && s?.clientId && (v?.accounts ?? []).some((a) => a.provider === "microsoft") && (
+              <p className="break-words border-t border-line px-4 py-3 text-[12px] text-ink-faint">
+                Your Microsoft app&apos;s ID: <span className="font-mono">{s.clientId}</span>{" "}
+                <button type="button" className="min-h-[28px] cursor-pointer underline" onClick={() => void navigator.clipboard?.writeText(s.clientId!).then(() => setMsg("Copied."), () => setMsg("Select it and copy it yourself: this browser didn't allow it."))}>Copy</button>
+                . It is no password. In another of your networks, + Microsoft asks for it once: use the same.
+              </p>
+            )}
             {adding && adding !== "microsoft" && (
               <div className="flex flex-col gap-2 border-t border-line px-4 py-3">
                 <p className="text-[13px] text-ink-dim">

@@ -67,6 +67,7 @@ import { buildNotice, keptSubject } from "./buildNoticeRules";
 import { notSpent, paysItself } from "./spendRules";
 import { looksLikeMoney, moneyText } from "./lookBackRules";
 import { cutWords } from "./plainAlertRules";
+import type { Senders } from "./senderRules";
 import { byPath, type FolderBox } from "./mailFolderRules";
 import { MAX_RULES, cleanRule, cleanRuleList, firstRule, isSenderRule, looksSecurity, mergeSaved, movedRule, needsText, quietRule, ruleLabel, ruleMatches, ruleOutcome, tellingRule, withSenderRule, type MailRule, type RuleMail } from "./mailFilterRules";
 
@@ -137,6 +138,8 @@ export interface MailSettings {
   money: { levelup: boolean };
   /** rule 245: suggest rules from how the owner sorts their mail (a weekly look at the headers in every folder) */
   suggest: boolean;
+  /** rule 391: the mailbox (its id) that emails go from when nothing else is chosen; none = the first connected one */
+  sender?: string;
 }
 
 export interface Activity {
@@ -428,6 +431,7 @@ export async function readSettings(): Promise<MailSettings> {
     rules: cleanRuleList(s.rules),
     money: { levelup: (s.money as { levelup?: boolean } | undefined)?.levelup !== false },
     suggest: s.suggest !== false,
+    ...(typeof s.sender === "string" && /^[\w-]{1,60}$/.test(s.sender) ? { sender: s.sender } : {}),
   };
 }
 export async function saveSettings(patch: Partial<MailSettings>): Promise<MailSettings> {
@@ -608,6 +612,19 @@ interface Msg {
 export async function connectedAccounts(): Promise<MailAccount[]> {
   return (await readAccounts()).filter((a) => a.enabled && (a.secret || a.refresh));
 }
+/** Rule 391: the mailboxes an email can go from, and the usual one: what a card or a page shows before the Yes. */
+export async function senders(): Promise<Senders> {
+  const [list, s] = await Promise.all([connectedAccounts(), readSettings()]);
+  return { list: list.map(({ id, label, address }) => ({ id, label, address })), usual: (list.find((a) => a.id === s.sender) ?? list[0])?.id ?? "" };
+}
+/** The mailbox it goes from. One that was chosen and isn't connected is an error: an email must never leave from another address than the owner picked. */
+async function senderFor(account?: string): Promise<MailAccount> {
+  const [list, s] = await Promise.all([connectedAccounts(), readSettings()]);
+  if (!list.length) throw Object.assign(new Error("No mailbox is connected yet: connect one under Email \u2192 Mailboxes & settings. Copy the text for now."), { status: 409 });
+  const own = account ? list.find((x) => x.id === account || x.address === account) : undefined;
+  if (account && !own) throw Object.assign(new Error("The mailbox this goes from isn't connected, or it is paused. Nothing was sent: see Email \u2192 Mailboxes & settings, or choose another one."), { status: 409 });
+  return own ?? list.find((x) => x.id === s.sender) ?? list[0];
+}
 export async function graphToken(a: MailAccount): Promise<string> {
   if (a.access && a.access.expiresAt > Date.now() + 60_000) return a.access.token;
   const s = await readSettings();
@@ -785,9 +802,7 @@ async function fullTextOf(a: MailAccount, imap: Imap | undefined, m: Msg): Promi
  * Gmail / iCloud: an IMAP APPEND to the folder the server marks \Drafts. The owner opens it there and sends it.
  */
 export async function draftAsOwner(m: { account?: string; to?: string; subject: string; text: string }): Promise<{ account: string; label: string }> {
-  const list = (await readAccounts()).filter((a) => a.enabled && (a.secret || a.refresh));
-  const a = (m.account && list.find((x) => x.id === m.account || x.address === m.account)) || list[0];
-  if (!a) throw new Error("No mailbox is connected to the email agent yet: copy the note instead.");
+  const a = await senderFor(m.account);
   if (a.provider === "microsoft") await createDraft(await graphToken(a), { to: m.to, subject: m.subject, text: m.text });
   else {
     const c = await imapFor(a);
@@ -802,9 +817,7 @@ export async function draftAsOwner(m: { account?: string; to?: string; subject: 
 
 /** Send an email from one of the owner's accounts (the website watcher's drafts, the owner's own sends). */
 export async function sendAsOwner(m: Omit<OutMail, "to"> & { to?: string; toSelf?: boolean; account?: string }): Promise<{ from: string }> {
-  const list = (await readAccounts()).filter((a) => a.enabled && (a.secret || a.refresh));
-  const a = (m.account && list.find((x) => x.id === m.account || x.address === m.account)) || list[0];
-  if (!a) throw new Error("No mail account is connected yet (the email agent connects them). Copy the draft for now.");
+  const a = await senderFor(m.account);
   // toSelf: the owner's own mailbox, so no address is kept anywhere else (rule 190)
   const to = m.toSelf ? a.address : m.to;
   if (!to) throw new Error("No recipient.");

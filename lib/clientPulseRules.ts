@@ -19,6 +19,8 @@ export interface PulseSettings {
   hour: number;
   clients: string[];
   recipients: Record<string, string>;
+  /** rule 391: the mailbox (its id) a client's update goes from, where it isn't the usual sender */
+  senders?: Record<string, string>;
 }
 export const PULSE_DEFAULTS: PulseSettings = { enabled: true, day: 5, hour: 16, clients: [], recipients: {} };
 
@@ -42,6 +44,7 @@ export function cleanPulseSettings(v: unknown, prev: PulseSettings, known: strin
     hour: Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : prev.hour,
     clients,
     recipients,
+    ...(prev.senders ? { senders: prev.senders } : {}),
   };
 }
 

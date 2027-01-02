@@ -1,5 +1,6 @@
 import { cleanDraft, draftHref, meetingDraft, noteDraft, parseRef, pulseDraft, updateDraft, watchDraft, type DraftView } from "./draftRules";
 import { textHash } from "./teamsUpdatesRules";
+import { fromView } from "./senderRules";
 
 /**
  * Rule 247: one draft, whole, for whoever is about to say Yes to it (the Inbox's card). Read on the agents' home from
@@ -38,6 +39,12 @@ export async function localDraft(ref: unknown): Promise<DraftAnswer> {
   return "draft" in a ? { draft: (await import("./draftRewrite")).withRewrite(a.draft) } : a;
 }
 
+/** Rule 391: with the mailbox it goes from: `own` is the one chosen for its client, its stream or its meeting. */
+async function mailed(draft: DraftView, own?: string, fixed = false): Promise<DraftAnswer> {
+  const s = await (await import("./mailSend")).senders();
+  return { draft: s ? { ...draft, from: fromView(s, own, fixed) } : draft };
+}
+
 export async function plainDraft(ref: unknown): Promise<DraftAnswer> {
   const r = parseRef(ref);
   if (!r) return { gone: "That link doesn't name a draft." };
@@ -47,7 +54,8 @@ export async function plainDraft(ref: unknown): Promise<DraftAnswer> {
   switch (r.kind) {
     case "update": {
       if (!moduleOn("teamsupdates")) return off;
-      return (await import("./teamsUpdates")).teamsDraft(r.id);
+      const t = (await import("./teamsUpdates")).teamsDraft(r.id);
+      return "draft" in t && t.draft.people?.length ? mailed(t.draft, t.sender, true) : t;
     }
     case "pulse": {
       if (!moduleOn("clientpulse")) return off;
@@ -55,7 +63,7 @@ export async function plainDraft(ref: unknown): Promise<DraftAnswer> {
       const d = v.drafts.find((x) => x.id === r.id);
       if (!d?.text) return none;
       if (d.sentAt) return { gone: `It was emailed to ${d.sentTo ?? "them"} on ${day(d.sentAt)}.` };
-      return { draft: pulseDraft(d, v.settings.recipients[d.client] ?? "", draftHash(d.subject, d.text)) };
+      return mailed(pulseDraft(d, v.settings.recipients[d.client] ?? "", draftHash(d.subject, d.text)), v.settings.senders?.[d.client]);
     }
     case "meeting": {
       if (!moduleOn("meetings")) return off;
@@ -63,7 +71,7 @@ export async function plainDraft(ref: unknown): Promise<DraftAnswer> {
       const f = b?.followUp;
       if (!b || !f?.text) return none;
       if (f.sentAt) return { gone: `It was sent to ${f.to} on ${day(f.sentAt)}.` };
-      return { draft: meetingDraft({ key: b.key, title: b.title, end: b.end, to: f.to, subject: f.subject, text: f.text }) };
+      return mailed(meetingDraft({ key: b.key, title: b.title, end: b.end, to: f.to, subject: f.subject, text: f.text }), b.mailbox);
     }
     case "watch": {
       if (!moduleOn("webwatch")) return off;
@@ -71,14 +79,15 @@ export async function plainDraft(ref: unknown): Promise<DraftAnswer> {
       const c = v.changes.find((x) => x.id === r.id);
       if (!c?.draft) return none;
       if (c.draft.status !== "waiting") return { gone: `That draft was ${c.draft.status}${c.draft.decidedAt ? ` on ${day(c.draft.decidedAt)}` : ""}.` };
-      return { draft: watchDraft({ ...c, draft: c.draft }, v.watches.find((w) => w.id === c.watch)?.name ?? "A watch", draftHash(c.draft.subject, c.draft.text)) };
+      const draft = watchDraft({ ...c, draft: c.draft }, v.watches.find((w) => w.id === c.watch)?.name ?? "A watch", draftHash(c.draft.subject, c.draft.text));
+      return c.draft.kind === "email" ? mailed(draft) : { draft };
     }
     case "note": {
       if (!moduleOn("incidents")) return off;
       const i = await (await import("./incidents")).incidentNote(r.id);
       if (!i) return none;
       if (i.note.sentAt) return { gone: `That note was dealt with on ${day(i.note.sentAt)}.` };
-      return { draft: noteDraft(i, draftHash(i.note.subject, i.note.text)) };
+      return mailed(noteDraft(i, draftHash(i.note.subject, i.note.text)), i.note.account);
     }
   }
 }

@@ -6844,6 +6844,19 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       and the machines' health, never from a to-do list. And a to-do in docs/changes/build-changes-doc.mjs is such a list: put it right
       when it is settled in part.
 
+391. **An email says who it comes from before the Yes, and never leaves from another address.** (2027-01-02, the owner: "Where do I add the
+    email sender?" for a second network. Only product updates could pick one; everything else took the first connected mailbox and no
+    card said so. With none connected a Yes failed, and nothing led to the place where one is added.)
+    lib/senderRules.ts (pure, no imports), `senders` and `senderFor` in lib/mailAgent.ts, components/hub/FromPick.tsx.
+    - `senderFor`: the mailbox asked for, else the usual sender (`MailSettings.sender`), else the first. One that was asked for and isn't
+      connected is an error (409). It used to fall back to the first mailbox without a word.
+    - What a page sends is the mailbox it SHOWED (`from`), not "the usual one": that may have changed in between.
+    - `lost` = the mailbox chosen for it isn't connected: the card offers another and says so. `fixed` = it is chosen elsewhere (an update's
+      stream): with `lost` nothing is emailed. `senders()` in lib/mailSend.ts answers undefined when it can't read: that isn't "none".
+    - A new thing that emails somebody: show `FromPick` under "To", send its `from`, and return `sentFrom`.
+    - Mailboxes belong to a network (rule 84's data stays apart): a second network needs its own sign-in, with the same Microsoft app ID.
+    - Tests: scripts/test-sender.mjs.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

@@ -4,7 +4,9 @@ import FoldPanel from "@/components/ui/FoldPanel";
 import HowItWorks from "@/components/ui/HowItWorks";
 import { counted } from "@/lib/countWords";
 import { timeText } from "@/lib/hourWords";
+import Link from "next/link";
 import { useState } from "react";
+import { CONNECT_AT, NO_MAILBOX } from "@/lib/senderRules";
 import { sessionHref } from "@/lib/sessionAddress";
 import { WhyNot } from "./DraftCard";
 import { SmallButton } from "./SessionPanel";
@@ -28,7 +30,7 @@ type Run = {
 type Flag = { id: string; kind: "draft" | "stale" | "failed" | "replies"; title: string; detail?: string; at: number; runId: string };
 type Watch = { id: string; stream: string; key: string; env?: string; machine?: string; title?: string; quietMin: number; armedAt: number; state: "watching" | "drafted" | "done" | "expired" | "cancelled"; runId?: string; line: string; endedAt?: number };
 type LiveRow = { key: string; machine: string; title: string; project: string; status: string; lastActivity?: number };
-type View = { error?: string; home?: { label: string; isThis: boolean }; routes?: Record<string, "teams" | "site">; areas?: string[]; streams?: Stream[]; runs?: Run[]; flags?: Flag[]; asked?: string[]; questions?: { id: string; stream: string; gist: string; at: number }[]; watches?: Watch[]; networks?: { id: string; name: string }[]; mailboxes?: { id: string; label: string; address: string }[] };
+type View = { error?: string; home?: { label: string; isThis: boolean }; routes?: Record<string, "teams" | "site">; areas?: string[]; streams?: Stream[]; runs?: Run[]; flags?: Flag[]; asked?: string[]; questions?: { id: string; stream: string; gist: string; at: number }[]; watches?: Watch[]; networks?: { id: string; name: string }[]; mailboxes?: { id: string; label: string; address: string }[]; usualSender?: string };
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const STATE: Record<Run["state"], string> = { drafting: "drafting…", nothing: "nothing to post", drafted: "drafted: waiting for your Yes", approved: "approved: posting soon", posting: "posting…", posted: "posted", failed: "failed", declined: "declined" };
@@ -251,11 +253,14 @@ function EmailBox({ s, v, busy, save }: { s: Stream; v: View | null; busy: strin
         <span className="min-w-0 flex-1 text-ink-faint">Email each post to (on your Yes, one email each, from your mailbox):</span>
         <label className="flex items-center gap-2">From
           <select className={`${agentInput} w-auto`} disabled={!!busy || !boxes.length} value={s.email?.account ?? ""} onChange={(e) => put(people, e.target.value)}>
-            <option value="">{boxes.length ? `${boxes[0].label} (the first)` : "no mailbox connected"}</option>
+            <option value="">{boxes.length ? `${(boxes.find((b) => b.id === v?.usualSender) ?? boxes[0]).label} (your usual sender)` : "no mailbox connected"}</option>
             {boxes.map((b) => <option key={b.id} value={b.id}>{`${b.label} (${b.address})`}</option>)}
           </select>
         </label>
       </div>
+      {/* rule 391: said where it is looked for, with the way there; an older home says nothing about its mailboxes */}
+      {v?.mailboxes && !boxes.length && <p style={AMBER}>{NO_MAILBOX} <Link href={CONNECT_AT} className="inline-block min-h-[28px] underline">Connect one</Link></p>}
+      {s.email?.account && !!boxes.length && !boxes.some((b) => b.id === s.email!.account) && <p style={AMBER}>The mailbox chosen here isn&apos;t connected now, so its emails wait. Choose another one, or see <Link href={CONNECT_AT} className="underline">your mailboxes</Link>.</p>}
       {people.length > 0 && (
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           {people.map((p) => (

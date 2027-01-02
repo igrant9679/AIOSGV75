@@ -341,7 +341,7 @@ export default function ProjectReportsPanel() {
                   </label>
                 </div>
                 <p>
-                  It goes from the mailbox connected on the Email page to that same mailbox, and to the addresses below. The daily email goes once the day&apos;s scheduled reports are written (by 18:00 at the latest). With no mailbox connected yet, reports wait for up to 3 days and go out once one is.
+                  It goes from your usual sender (Email &rarr; Mailboxes &amp; settings) to that same mailbox, and to the addresses below. The daily email goes once the day&apos;s scheduled reports are written (by 18:00 at the latest). With no mailbox connected yet, reports wait for up to 3 days and go out once one is.
                   {digest?.sentAt ? ` Last daily email: ${when(digest.sentAt)}, ${digest.count ?? 0} report${digest.count === 1 ? "" : "s"}.` : ""}
                   {digest?.error ? ` Last try: ${digest.error}` : ""}
                 </p>

@@ -11,12 +11,15 @@ import StandingWishes, { SayLink } from "./StandingWishes";
 import { agentInput, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
 import { useTabInAddress } from "./useTabInAddress";
 import RemoveButton from "../ui/RemoveButton";
+import { fromView, mailboxSay, type FromView, type Senders } from "@/lib/senderRules";
+import FromPick from "./FromPick";
 
-type Draft = { id: string; client: string; week: string; at: number; subject?: string; text?: string; quiet?: boolean; error?: string; facts: number; sentAt?: number; sentTo?: string; edited?: boolean };
+type Draft = { id: string; client: string; week: string; at: number; subject?: string; text?: string; quiet?: boolean; error?: string; facts: number; sentAt?: number; sentTo?: string; sentFrom?: string; edited?: boolean };
 type View = {
   error?: string;
   home?: { label: string; isThis: boolean };
-  settings?: { enabled: boolean; day: number; hour: number; clients: string[]; recipients: Record<string, string> };
+  settings?: { enabled: boolean; day: number; hour: number; clients: string[]; recipients: Record<string, string>; senders?: Record<string, string> };
+  senders?: Senders;
   known?: string[];
   clients?: string[];
   drafts?: Draft[];
@@ -27,11 +30,13 @@ type View = {
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /** `bare`: inside a row of the list below, which has a frame of its own */
-function DraftCard({ d, to0, busy, run, bare }: { bare?: boolean; d: Draft; to0: string; busy: string | null; run: ReturnType<typeof useAgentApi<View>>["run"] }) {
+function DraftCard({ d, to0, from, busy, run, bare }: { bare?: boolean; d: Draft; to0: string; from?: FromView; busy: string | null; run: ReturnType<typeof useAgentApi<View>>["run"] }) {
   const [editing, setEditing] = useState(false);
   const [subject, setSubject] = useState(d.subject ?? "");
   const [text, setText] = useState(d.text ?? "");
   const [to, setTo] = useState(d.sentTo ?? to0);
+  const [box, setBox] = useState<string | undefined>();
+  const at = from?.list.find((m) => m.id === (box ?? from.id));
   return (
     <div className={`flex flex-col p-0 ${bare ? "border-t border-line" : "panel"}`}>
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2.5">
@@ -58,8 +63,9 @@ function DraftCard({ d, to0, busy, run, bare }: { bare?: boolean; d: Draft; to0:
       {d.text && (
         <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-2.5 text-[13px]">
           <input className={`${agentInput} max-w-md flex-1`} placeholder="Send to (comma-separated)" value={to} onChange={(e) => setTo(e.target.value)} />
-          <SmallButton accent disabled={!!busy || !to.trim() || !!d.sentAt} onClick={() => { if (confirm(`Email this update to ${to}?`)) void run(`s${d.id}`, { action: "send", id: d.id, to, subject, text }, () => "Sent."); }}>{d.sentAt ? "Sent" : "Email it"}</SmallButton>
-          {d.sentAt && <span className="text-[12px] text-ink-faint">sent {when(d.sentAt)} to {d.sentTo}</span>}
+          {!d.sentAt && <FromPick from={from} id={box} onPick={setBox} disabled={!!busy} />}
+          <SmallButton accent disabled={!!busy || !to.trim() || !!d.sentAt || from?.list.length === 0} onClick={() => { if (confirm(`Email this update to ${to}${at ? ` from ${at.address}` : ""}?`)) void run(`s${d.id}`, { action: "send", id: d.id, to, subject, text, ...(at ? { from: at.id } : {}) }, (j) => String(j.said ?? "Sent.")); }}>{d.sentAt ? "Sent" : "Email it"}</SmallButton>
+          {d.sentAt && <span className="text-[12px] text-ink-faint">sent {when(d.sentAt)} to {d.sentTo}{d.sentFrom ? ` from ${d.sentFrom}` : ""}</span>}
           {!d.sentAt && <span className="text-[12px] text-ink-faint">{to0 && to.trim() === to0 ? `Saved for ${d.client}.` : `Remembered for ${d.client} once sent (change it under Settings).`}</span>}
         </div>
       )}
@@ -106,7 +112,7 @@ export default function ClientPulseSection() {
       {tab === "drafts" && (
         <>
           {!drafts.length && <div className="panel p-4 text-[13px] text-ink-faint">No drafts yet.</div>}
-          {waits.map((d) => <DraftCard key={d.id} d={d} to0={s?.recipients[d.client] ?? ""} busy={busy} run={run} />)}
+          {waits.map((d) => <DraftCard key={d.id} d={d} to0={s?.recipients[d.client] ?? ""} from={v?.senders && fromView(v.senders, s?.senders?.[d.client])} busy={busy} run={run} />)}
           {earlier.length > 0 && !waits.length && <p className="text-[13px] text-ink-dim">Nothing waits to be sent.</p>}
           {earlier.length > 0 && (
             <div className="panel flex flex-col p-0">
@@ -122,7 +128,7 @@ export default function ClientPulseSection() {
                       <span className="font-semibold text-ink">{d.client}</span> <span>{d.week}</span>
                       <span className="text-[12px] text-ink-faint">· {came(d)}</span>
                     </summary>
-                    <DraftCard bare d={d} to0={s?.recipients[d.client] ?? ""} busy={busy} run={run} />
+                    <DraftCard bare d={d} to0={s?.recipients[d.client] ?? ""} from={v?.senders && fromView(v.senders, s?.senders?.[d.client])} busy={busy} run={run} />
                   </details>
                 )}
               />
@@ -155,6 +161,16 @@ export default function ClientPulseSection() {
                 {c}
               </label>
               <input className={`${agentInput} max-w-md flex-1`} placeholder="Who gets it (email, comma-separated)" defaultValue={s.recipients[c] ?? ""} onBlur={(e) => { if (e.target.value !== (s.recipients[c] ?? "")) void run(`r${c}`, { action: "settings", settings: { recipients: { [c]: e.target.value } } }, () => "Saved."); }} />
+              {/* rule 391: this client's own sender, where there is a choice */}
+              {(v?.senders?.list.length ?? 0) > 1 && (
+                <label className="flex min-w-0 max-w-full items-center gap-2">From
+                  <select className={`${agentInput} min-w-0 max-w-full flex-1`} disabled={busy === `f${c}`} value={s.senders?.[c] ?? ""} onChange={(e) => void run(`f${c}`, { action: "settings", settings: { senders: { [c]: e.target.value } } }, () => "Saved.")}>
+                    <option value="">your usual sender</option>
+                    {v!.senders!.list.map((m) => <option key={m.id} value={m.id}>{mailboxSay(m)}</option>)}
+                    {s.senders?.[c] && !v!.senders!.list.some((m) => m.id === s.senders![c]) && <option value={s.senders[c]}>a mailbox that isn&apos;t connected now</option>}
+                  </select>
+                </label>
+              )}
             </div>
           ))}
           <p className="text-[12px] text-ink-faint">Clients come from Work&apos;s areas; a repository belongs to a client by Work → Repositories by area, else by its name.</p>

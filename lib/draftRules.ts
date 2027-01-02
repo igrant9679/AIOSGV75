@@ -6,6 +6,7 @@
  * (scripts/test-drafts.mjs). lib/drafts.ts gathers them on the agents' home; components/hub/DraftCard.tsx draws them.
  */
 import { cleanRewriteState, goodWishKey, type RewriteState } from "./draftRewriteRules";
+import { cleanFrom, LOST_MAILBOX, NO_MAILBOX, type FromView } from "./senderRules";
 
 export type DraftKind = "update" | "pulse" | "meeting" | "watch" | "note";
 
@@ -45,6 +46,8 @@ export interface DraftView {
   emailOnly?: boolean;
   /** who an email goes to, when the owner may type or change it here ("" = nobody yet) */
   address?: string;
+  /** rule 391: the mailbox an email goes from, and the others it could; none when nothing is emailed, or its home doesn't say */
+  from?: FromView;
   /** null: it can't be sent from here (a message through a website is the owner's to send) */
   yes: (DraftCall & { label: string; after: string }) | null;
   /** + { to: [addresses] } */
@@ -90,6 +93,9 @@ export function yesProblem(v: DraftView, address = v.address): string | null {
   if (!v.yes) return null;
   if (v.rewrite?.going) return "It is being rewritten: read the new words first.";
   if (v.held.length) return `Held: ${v.held.join("; ")}. Change it first.`;
+  // an update is posted all the same: only its emails need a mailbox
+  if (v.from && !v.from.list.length && (v.emailOnly || !v.people)) return `${NO_MAILBOX} Your draft stays here until then.`;
+  if (v.from?.lost && v.from.fixed && v.emailOnly) return LOST_MAILBOX;
   if (v.emailOnly && !(v.people ?? []).some((p) => p.on)) return v.people?.length ? "Tick who gets it." : "Nobody is on its email list: add people on its page, or press No.";
   if (v.address !== undefined) {
     if (!(address ?? "").trim()) return "Add who it goes to.";
@@ -98,9 +104,9 @@ export function yesProblem(v: DraftView, address = v.address): string | null {
   return null;
 }
 
-/** What Yes sends: the draft's own call, with the address the owner saw or typed. */
-export function yesBody(v: DraftView, address = v.address): Record<string, unknown> {
-  return { ...(v.yes?.body ?? {}), ...(v.address !== undefined ? { to: addresses(address ?? "").join(", ") } : {}) };
+/** What Yes sends: the draft's own call, with the address the owner saw or typed, and the mailbox they saw or picked. */
+export function yesBody(v: DraftView, address = v.address, from = v.from?.id): Record<string, unknown> {
+  return { ...(v.yes?.body ?? {}), ...(v.address !== undefined ? { to: addresses(address ?? "").join(", ") } : {}), ...(from && v.from && !v.from.fixed ? { from } : {}) };
 }
 
 /**
@@ -156,7 +162,7 @@ export function updateDraft(
 
 const plainBold = (s: string) => s.replace(/\*\*(.+?)\*\*/g, "$1");
 const MAIL_LOOK = "As the email will read";
-const FROM = "Sent from your mailbox as soon as you press it.";
+const FROM = "Sent as soon as you press it.";
 
 export function pulseDraft(d: { id: string; client: string; at: number; subject?: string; text?: string }, to: string, hash: string): DraftView {
   const text = d.text ?? "";
@@ -172,7 +178,7 @@ export function pulseDraft(d: { id: string; client: string; at: number; subject?
     looks: MAIL_LOOK,
     held: d.subject?.trim() ? [] : ["it has no subject"],
     address: to,
-    yes: { label: "Yes, email it", after: `${FROM} The address is kept for ${d.client}'s next one.`, path: "/api/client-pulse", body: { action: "send", id: d.id, hash } },
+    yes: { label: "Yes, email it", after: `${FROM} The address and the mailbox are kept for ${d.client}'s next one.`, path: "/api/client-pulse", body: { action: "send", id: d.id, hash } },
     edit: { path: "/api/client-pulse", body: { action: "edit", id: d.id } },
     no: { label: "Not this week", path: "/api/board", body: { action: "dismiss", ids: [`agent:pulse:${d.id}`] } },
     page: "/pulse",
@@ -285,6 +291,7 @@ export function cleanDraft(v: unknown): DraftView | null {
     ...(Array.isArray(d.people) ? { people: (d.people as Record<string, unknown>[]).filter((p) => p && typeof p.address === "string").slice(0, 60).map((p) => ({ address: s(p.address, 254), ...(p.name ? { name: s(p.name, 120) } : {}), on: p.on === true })) } : {}),
     ...(d.emailOnly === true ? { emailOnly: true } : {}),
     ...(typeof d.address === "string" ? { address: s(d.address, 1000) } : {}),
+    ...(cleanFrom(d.from) ? { from: cleanFrom(d.from) } : {}),
     yes: yes ? { ...yes, label: s(y.label, 60) || "Yes", after: s(y.after, 400) } : null,
     ...(call(d.tick) ? { tick: call(d.tick)! } : {}),
     ...(call(d.edit) ? { edit: call(d.edit)! } : {}),
