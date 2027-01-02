@@ -323,7 +323,9 @@ export function agentItems(f: AgentFacts, now = Date.now()): AgentItem[] {
  * Rule 150: "Today from your agents", for the morning brief (Telegram digest, the Inbox's brief, the phone's brief).
  * Plain lines, no model: today's meetings still to come (tomorrow's after 17:00 when today's are over), bills and
  * renewals due within a week, price rises, sites with serious problems, and what is drafted or waiting for an OK.
- * `short` is one phrase for a notification. Times are written in the machine's own time zone (`clock`).
+ * `short` is one phrase for a notification: what today holds beside the cards that wait, which are counted and named
+ * there already (rule 383). What only says that all is well stands last. Times are written in the machine's own time
+ * zone (`clock`).
  */
 export interface AgentDay {
   lines: string[];
@@ -336,9 +338,18 @@ function pendingWords(pend: { kind?: string }[]): string {
   const leave = pend.filter((p) => p.kind === "unsubscribe").length, move = pend.length - leave;
   return `${[move ? many(move, "email", "emails") : "", leave ? many(leave, "unsubscribe", "unsubscribes") : ""].filter(Boolean).join(" and ")} ${pend.length === 1 ? "waits" : "wait"}`;
 }
+/** Rule 383: the email report's first line without its noughts, and without what waits for an OK: the next line says that. */
+export function reportLine(line: string): string {
+  const m = /^(Email, the last \d+ hours: )(.+?)\.?$/.exec(line.trim());
+  if (!m) return line;
+  const says = m[2].split(", ").filter((p) => !/^0 /.test(p) && !/^\d+ waiting for you$/.test(p));
+  return says.length ? `${m[1]}${says.join(", ")}.` : "";
+}
 
 export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
   const lines: string[] = [];
+  /** all is well, or nothing is on: under what has to be looked at */
+  const calm: string[] = [];
   const short: string[] = [];
   const endOfDay = new Date(now);
   endOfDay.setHours(24, 0, 0, 0);
@@ -349,11 +360,13 @@ export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
     const today = cal.filter((e) => e.end > now && e.start < eod);
     if (today.length) {
       lines.push(`📅 Today: ${today.slice(0, 6).map(meet).join("; ")}${today.length > 6 ? `; and ${today.length - 6} more` : ""}`);
-      short.push(many(today.length, "meeting today", "meetings today"));
+      short.push(many(today.length, "meeting", "meetings"));
     } else if (new Date(now).getHours() >= 17) {
       const tomorrow = cal.filter((e) => e.start >= eod && e.start < eod + DAY);
-      lines.push(tomorrow.length ? `📅 Tomorrow: ${tomorrow.slice(0, 4).map(meet).join("; ")}${tomorrow.length > 4 ? `; and ${tomorrow.length - 4} more` : ""}` : "📅 Nothing left on the calendar today or tomorrow.");
-    } else lines.push("📅 No more meetings today.");
+      if (tomorrow.length) lines.push(`📅 Tomorrow: ${tomorrow.slice(0, 4).map(meet).join("; ")}${tomorrow.length > 4 ? `; and ${tomorrow.length - 4} more` : ""}`);
+      else calm.push("📅 Nothing left on the calendar today or tomorrow.");
+      // what ended over six hours ago isn't in the list any more: in the afternoon "none today" could be wrong
+    } else calm.push(new Date(now).getHours() >= 12 || cal.some((e) => e.end <= now) ? "📅 No more meetings today." : "📅 No meetings today.");
   }
   const money = (f.spend ?? []).filter((s) => s.kind === "due" || s.kind === "renews-soon" || s.kind === "price-up" || s.kind === "extra-use");
   if (money.length) {
@@ -370,17 +383,17 @@ export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
     } else if (f.sites.length) {
       const checked = f.sites.filter((s) => s.at && now - s.at < 2 * DAY).length;
       // nothing looked at is not good news
-      lines.push(`🩺 ${checked === f.sites.length ? `${many(checked, "site", "sites")} checked, nothing serious` : checked ? `${checked} of ${f.sites.length} sites checked in the last two days, nothing serious there` : f.sites.length === 1 ? "Your site wasn't checked in the last two days" : `None of your ${f.sites.length} sites was checked in the last two days`}`);
+      (checked === f.sites.length ? calm : lines).push(`🩺 ${checked === f.sites.length ? `${many(checked, "site", "sites")} checked, nothing serious` : checked ? `${checked} of ${f.sites.length} sites checked in the last two days, nothing serious there` : f.sites.length === 1 ? "Your site wasn't checked in the last two days" : `None of your ${f.sites.length} sites was checked in the last two days`}`);
     }
   }
   // rule 191: incidents that wait on the owner (a fix to ship, a project to name, a note to send)
   const inc = f.incidents ?? [];
   if (inc.length) {
     lines.push(`🚨 ${many(inc.length, "incident waits", "incidents wait")} on you: ${inc.slice(0, 3).map((i) => i.title.slice(0, 90)).join("; ")}${inc.length > 3 ? `; and ${inc.length - 3} more` : ""}`);
-    short.push(many(inc.length, "incident", "incidents"));
   }
   const report = f.mail?.report;
-  if (report && new Date(report.at).toDateString() === new Date(now).toDateString()) lines.push(`📬 ${report.line.slice(0, 260)}`);
+  const reported = report && new Date(report.at).toDateString() === new Date(now).toDateString() ? reportLine(report.line) : "";
+  if (reported) lines.push(`📬 ${reported.slice(0, 260)}`);
   const asks: string[] = [];
   const imp = waitingMail(f.mail?.important, now).length;
   if (imp) asks.push(`${many(imp, "important email", "important emails")} open`);
@@ -400,10 +413,7 @@ export function agentDay(f: AgentFacts, now = Date.now()): AgentDay {
   const pulse = (f.pulse ?? []).filter((p) => now - p.at <= 6 * DAY);
   if (pulse.length) asks.push(`client update${pulse.length === 1 ? "" : "s"} drafted for ${[...new Set(pulse.map((p) => p.client))].join(", ")}`);
   const teams = (f.teams ?? []).filter((t) => t.kind === "draft" || t.kind === "stale");
-  if (teams.length) asks.push(`Update${teams.length === 1 ? "" : "s"} for ${[...new Set(teams.map((t) => t.title.split(":")[0]))].join(", ")} waiting for your Yes`);
-  if (asks.length) {
-    lines.push(`✉️ ${asks.join("; ")}`);
-    short.push(many(imp + broke + pend + asked + watch + follow + pulse.length + teams.length, "agent item for you", "agent items for you"));
-  }
-  return { lines, short: short.join(" · ") };
+  if (teams.length) asks.push(`${many(teams.length, "update waits", "updates wait")} for your Yes: ${[...new Set(teams.map((t) => t.title.split(":")[0].replace(/ updates$/i, "")))].join(", ")}`);
+  if (asks.length) lines.push(`✉️ ${asks.join("; ")}`);
+  return { lines: [...lines, ...calm], short: short.join(" · ") };
 }
