@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 // Rule 306: a session on Autopilot says what it would choose. Read from its own words, kept apart from the question, and the
 // button it means. Run: node --experimental-strip-types scripts/test-advice.mjs
 const { adviceIn, withAdvice, adviceButton, adviceLines, adviseForMe, askedForAdvice, mergeForMe, harvestForMe, withoutLists, untilFooter } = await import("../lib/autopilotRules.ts");
-const { quickAnswers } = await import("../lib/needsYouRules.ts");
+const { asksToDo, quickAnswers, sureWith } = await import("../lib/needsYouRules.ts");
 
 // ── the advice, apart from the question
 for (const [line, text, advice] of [
@@ -109,5 +109,20 @@ assert.deepEqual(quickAnswers(adviceIn("Which colour? I'd say red: it reads bett
   assert.deepEqual(a("May I move the shed? I'd do it: it stands in the shade."), ["May I move the shed?", "Do it: it stands in the shade."]);
   for (const s of ["May I move the shed? I'd need the key first.", "May I move the shed? I'd also paint it, because it is old.", "May I write to the shop? I'd tell them that the bell is broken: they asked.", "May I move the shed? I'd move it on Friday."])
     assert.equal(adviceIn(s).advice, undefined, s);
+}
+// what it would choose stands apart from the question, and still counts for what a tap may cost
+{
+  const ofWhole = (s) => { const r = adviceIn(s); const q = quickAnswers(r.text); return [q.say.join("|"), sureWith(q, r.advice), adviceButton(r.advice, q.say, asksToDo(r.text))]; };
+  assert.deepEqual(ofWhole("Should I keep the old backups? I'd delete them: nobody opened them in a year."), ["Yes|No", "all", undefined], "there the no deletes them");
+  assert.deepEqual(ofWhole("Are any of the old beds still used? I'd delete them: nobody was there in a year."), ["No", "all", undefined]);
+  assert.deepEqual(ofWhole("May I tidy the shed? I'd say yes, and delete the old lists: nobody reads them."), ["Yes|No", true, "Yes"]);
+  assert.deepEqual(ofWhole("May I tidy the shed? I'd say yes: it is full."), ["Yes|No", undefined, "Yes"]);
+  assert.deepEqual(ofWhole("Should I keep the lists? [Yes | No] I'd delete them: nobody reads them."), ["Yes|No", "all", undefined]);
+  assert.deepEqual(ofWhole("May I move the shed? I'd do it: it stands in the shade."), ["Yes|No", undefined, "Yes"]);
+  assert.equal(ofWhole("Is the water bill paid already? I'd do it: it is due on Friday.")[2], undefined, "a yes there says that it is paid");
+  // something else is wanted behind the answers: a tap would leave it open
+  assert.deepEqual(quickAnswers("Which plan? [Free | Pro] I also need the billing address.").say, []);
+  assert.deepEqual(quickAnswers("Which bed? [the long one | the round one] The size of the round one is still missing.").say, []);
+  assert.deepEqual(quickAnswers("Which bed? [the long one | the round one] I found no size on either page.").say, ["the long one", "the round one"]);
 }
 console.log("ok - what the session would choose");
