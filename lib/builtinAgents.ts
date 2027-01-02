@@ -6,7 +6,7 @@
  * Switching one on or off is its module (vault-shared, /api/modules), so any machine can do that itself.
  */
 import { hourText } from "./hourWords";
-import { knownMonths, totalsWords } from "./spendRules";
+import { knownMonths, totalsWords, whatWords } from "./spendRules";
 
 export interface BuiltinAgent {
   id: string;
@@ -95,7 +95,7 @@ async function statusOf(id: BuiltinId): Promise<{ status: string; setup?: string
       return {
         status: v.mailboxes ? `${v.subscriptions.length} subscription${v.subscriptions.length === 1 ? "" : "s"}${per ? ` · about ${per} a month` : ""} · ${v.payments} payment${v.payments === 1 ? "" : "s"} seen` : "Needs the email agent's mailboxes",
         setup: v.mailboxes ? (v.payments ? undefined : "Optional: Open → Look back 12 months fills in the past year.") : "Connect a mailbox to the email agent first.",
-        data: { subscriptions: v.subscriptions.map((s) => ({ name: s.name, cadence: s.cadence, amount: s.amount, monthly: s.monthly, count: s.count, first: s.first, last: s.last, next: s.next, priceUp: s.priceUp, mark: s.mark })), warnings: v.flags, months: knownMonths(v.months).map(({ who, ...m }) => ({ ...m, companies: who.slice(0, 20).map((c) => ({ name: c.name, totals: c.totals, payments: c.count + c.unsaid })), ...(who.length > 20 ? { companiesNotListed: who.length - 20 } : {}) })), recentPayments: v.recent.slice(0, 80).map((p) => ({ at: p.at, merchant: p.merchant, amount: p.amount, subject: p.subject })), aiPlans: v.aiPlans },
+        data: { subscriptions: v.subscriptions.map((s) => ({ name: s.name, cadence: s.cadence, amount: s.amount, monthly: s.monthly, count: s.count, first: s.first, last: s.last, next: s.next, priceUp: s.priceUp, mark: s.mark })), warnings: v.flags, months: knownMonths(v.months).map(({ who, ...m }) => ({ ...m, companies: who.slice(0, 20).map((c) => ({ name: c.name, totals: c.totals, payments: c.count + c.unsaid, ...(c.what?.length ? { for: whatWords(c.what, 8) } : {}) })), ...(who.length > 20 ? { companiesNotListed: who.length - 20 } : {}) })), recentPayments: v.recent.slice(0, 80).map((p) => ({ at: p.at, merchant: p.merchant, amount: p.amount, ...(p.what ? { for: p.what } : {}), subject: p.subject })), aiPlans: v.aiPlans },
       };
     }
     case "community": {
