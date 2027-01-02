@@ -61,8 +61,9 @@ const SECTIONS = [
     title: "Your Gemini app chats can come in too (1 Jan)",
     intro: "Conversations in the Gemini app are kept by Google, not on your computers. Google's own export is the way to them, as it is for ChatGPT and Claude (rule 374). Built and tested on 1 January, not released yet.",
     items: [
-      { name: "From Google's export", date: "1 Jan", what: "**Import** lists the steps on Google Takeout. Leave the zip in Downloads and within half an hour its Gemini conversations are brought in and become notes in the shared memory, where the Hub finds them. A message says how many were new, or that the export can't be read and what to choose instead. A later export adds only what is new." },
-      { name: "Only the Gemini part", date: "1 Jan", what: "Such a zip can also hold mail, photos and searches. Daedalus looks at the list of what is in it and takes out the Gemini file alone; nothing else is copied, unpacked or read." },
+      { name: "From Google's export", date: "1 Jan", what: "**Import** lists the steps on Google Takeout. Leave the zip in Downloads and within half an hour its Gemini conversations are brought in and become notes in the shared memory, where the Hub finds them. A message says how many were new, or that the export can't be read and what to choose instead. A later export adds what is new, and a conversation that has clearly gone on since is noted anew." },
+      { name: "Only the Gemini part", date: "1 Jan", what: "Such a zip can also hold mail, photos and searches. Daedalus looks at the list of what is in it and takes out Google's list of Gemini conversations alone, known by its exact place and by how it begins; nothing else is copied, unpacked or read, also when a folder of yours has Gemini in its name." },
+      { name: "Looked through by a second pair of eyes", date: "2 Jan", what: "A review before the release found eight weak places in this import, all repaired: the first version went by names alone and could have taken other files out of the zip. A damaged download, an export without conversations and the wrong part of a large export are now told apart and said in plain words, and names in other scripts no longer stop it." },
       { name: "Not tried with a real export yet", date: "1 Jan", what: "Google doesn't describe its file, so the reader was built from what others report and tested with made-up ones. If yours can't be read, Import says so and how many rows it found; if it was made as a web page instead of JSON, it says what to choose." },
     ],
   },
@@ -71,7 +72,7 @@ const SECTIONS = [
     intro: "Five answers had waited more than five hours, because their session took one step after another in a single turn and can't read anything while it works (rule 373). Built and tested on 1 January, not released yet.",
     items: [
       { name: "One step a turn", date: "1 Jan", what: "A session on Autopilot that can't read your words while it works is now told so, and asked to end its turn when a step is done, after about an hour at the latest. It is sent on again at once, with your answers. Sessions that can read while they work go on as before." },
-      { name: "What your answer waits for", date: "1 Jan", what: "When you answer such a session, Daedalus says that it gets the answer when its turn is over and how long that turn has been going; if opening its window anew would let it read at once, it says that too." },
+      { name: "What your answer waits for", date: "1 Jan", what: "When you answer such a session, Daedalus says that it gets the answer when its turn is over and how long that turn has been going; if opening its window anew would let it read at once, it says that too. The answer is kept in any case, also when that can't be worked out." },
     ],
   },
   {
@@ -267,7 +268,7 @@ const SECTIONS = [
   },
   {
     title: "Outlook mail is read past its first lines (2 Jan)",
-    intro: "Mail in Outlook and Office 365 mailboxes was sorted on its first 255 characters, a good part of which is often a company's warning about outside email (rule 376). Built and tested on 2 January, not released yet.",
+    intro: "Mail in Outlook and Office 365 mailboxes was sorted on its first 255 characters, a good part of which is often a company's warning about outside email (rule 376). Built, tested and put live by Autopilot on 2 January (3a9f477).",
     items: [
       { name: "What stands further down is found", date: "2 Jan", what: "Each new email now comes with its whole text, and the sorter reads as much of it as in Gmail. In a trial with made-up emails the old way missed a decision to make, a contract to sign and a failed backup; the new way found all three, and left the two harmless ones alone." },
       { name: "A second look at the last week", date: "2 Jan", what: "Once per mailbox, unread emails of the last seven days are read again and listed if somebody asks something, something is due or something failed. Nothing is moved, nothing rings, and what became an incident or belongs to the calendar is left out. Can Microsoft or Claude not answer, it goes on an hour later with what is left." },
