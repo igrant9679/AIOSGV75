@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { amountsWords, lookingWords, type LookBack } from "@/lib/lookBackRules";
 import { agentGlyph } from "@/lib/glyphRules";
-import { companyWords, inMoneyOf, knownMonths, moneyWords, monthWords, together, totalsWords, unsaidWords, type Month } from "@/lib/spendRules";
+import { companyWords, inMoneyOf, knownMonths, moneyWords, monthWords, together, totalsWords, unsaidWords, whatWords, type Month } from "@/lib/spendRules";
 import FewFirst from "../ui/FewFirst";
 import Nothing from "../ui/Nothing";
 import { SmallButton } from "./SessionPanel";
@@ -21,11 +21,11 @@ type View = {
   flags?: Flag[];
   months?: Month[];
   perMonth?: Record<string, number>;
-  recent?: { id: string; at: number; merchant: string; amount?: string; not?: "back" | "card"; subject: string; account?: string }[];
+  recent?: { id: string; at: number; merchant: string; amount?: string; /** rule 379 */ what?: string; not?: "back" | "card"; subject: string; account?: string }[];
   payments?: number;
   mailboxes?: number;
   lookBack?: LookBack | null;
-  /** rule 375: receipts that still wait to be read for their amount */
+  /** rules 375, 379: receipts that still wait to be read whole */
   amounts?: { count: number; why?: string } | null;
   aiPlans?: { id: string; name: string; plan?: string; monthly: number; renewDay?: number }[];
 };
@@ -64,10 +64,13 @@ function MonthRow({ m, name, bar, open, onPress }: { m: Month; name: string; bar
             step={25}
             className="py-1"
             draw={(c) => (
-              <p key={c.key} className="flex items-baseline gap-3 py-1 text-[12.5px] leading-snug">
-                <span className="min-w-0 flex-1 break-words text-ink">{c.name}</span>
-                <span className="max-w-[60%] shrink-0 text-right text-ink-dim">{companyWords(c)}</span>
-              </p>
+              <div key={c.key} className="py-1 leading-snug">
+                <p className="flex items-baseline gap-3 text-[12.5px]">
+                  <span className="min-w-0 flex-1 break-words text-ink">{c.name}</span>
+                  <span className="max-w-[60%] shrink-0 text-right text-ink-dim">{companyWords(c)}</span>
+                </p>
+                {!!c.what?.length && <p className="break-words text-[12px] text-ink-faint" title="What it was for, as the receipts name it">{whatWords(c.what)}</p>}
+              </div>
             )}
           />
         </div>
@@ -159,7 +162,7 @@ export default function SpendSection() {
 
       {months.length > 0 && <div className="panel flex flex-col gap-2 p-4">
         <p className="text-sm font-semibold text-ink">By month</p>
-        <p className="text-[12px] text-ink-dim">Press a month to see who got it, the most first.</p>
+        <p className="text-[12px] text-ink-dim">Press a month to see who got it, the most first, and what it was for.</p>
         <div className="flex flex-col">
           {months.map((m) => (
             <MonthRow key={m.month} m={{ ...m, who: m.who ?? [] }} name={monthName(m.month)} bar={(sumOf(m) / top) * 100} open={openMonth === m.month} onPress={() => press(m.month)} />
@@ -190,7 +193,7 @@ export default function SpendSection() {
             className="px-4 py-1.5"
             draw={(p) => (
               <p key={p.id} className="border-b border-line px-4 py-1.5 text-[12px] text-ink-dim last:border-b-0">
-                <span className="text-ink-faint">{when(p.at)}</span> · <span className="text-ink">{p.merchant}{p.amount ? ` ${p.amount}` : ""}</span>{p.not || !p.amount ? <span className="text-ink-faint"> ({p.not ? WHY_NOT[p.not] : "no amount in the email"})</span> : ""} · {p.subject}{p.account ? ` · ${p.account}` : ""}
+                <span className="text-ink-faint">{when(p.at)}</span> · <span className="text-ink">{p.merchant}{p.amount ? ` ${p.amount}` : ""}</span>{p.not || !p.amount ? <span className="text-ink-faint"> ({p.not ? WHY_NOT[p.not] : "no amount in the email"})</span> : ""}{p.what ? <> · <span className="text-ink">{p.what}</span></> : ""} · {p.subject}{p.account ? ` · ${p.account}` : ""}
               </p>
             )}
           />
