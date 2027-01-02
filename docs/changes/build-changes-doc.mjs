@@ -162,7 +162,7 @@ const SECTIONS = [
   },
   {
     title: "GitHub, Conversations and Timeline fit a phone (1 Jan)",
-    intro: "These three pages drew everything they had: between twenty and thirty screens of scrolling on a phone. Each list now starts with the newest or most urgent few and says how many more there are (rule 351). Built and tested on 1 January, not released yet.",
+    intro: "These three pages drew everything they had: between twenty and thirty screens of scrolling on a phone. Each list now starts with the newest or most urgent few and says how many more there are (rule 351). Built, tested and put live by Autopilot on 1 January (03aebeb).",
     items: [
       { name: "GitHub: a row for each repository", date: "1 Jan", what: "Those that need attention come first, then the active ones, then the quiet ones. Press a row for its report and what waits on you there. What waits on you is shortened to its first sentence and opens to the rest, and what a document calls optional no longer stands between the things that are not." },
       { name: "Conversations you can read", date: "1 Jan", what: "Titles and snippets no longer show list marks, stars and link signs, each agent has one filter instead of two, your machines have the names you gave them, and your own chats come before the topics from imported history." },
