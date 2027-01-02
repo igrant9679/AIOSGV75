@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 2 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "2 January 2027",
-  version: "6.84",
+  version: "6.85",
 };
 
 const SUMMARY = [
@@ -186,6 +186,15 @@ const SECTIONS = [
       { name: "The email's own words count", date: "1 Jan", what: "When an automated email says that the incident is resolved or the site is back up, it is never listed or rung about as a problem, whatever its subject says. “You are told once it is resolved” is not taken for it: in doubt it stays an alarm." },
       { name: "Also when you were quicker", date: "1 Jan", what: "If you had pressed **Done** on the alarm, the later all-clear had nothing left to settle and became a new card. Now your phone says “Solved after 15 min”, once, and the email stands under Email → Today → **Over by itself** for three days." },
       { name: "Incidents too", date: "1 Jan", what: "The page that opens an incident for an app's failure alert read only the first words of an email, so an all-clear that began with the alarm's words could have opened a new one." },
+    ],
+  },
+  {
+    title: "What waits in your other networks (2 Jan)",
+    intro: "Your Inbox and the Hub spoke of their own network only. They could say that you're clear while something waited on you in a network you manage, and you learned of it from one alert or by switching networks to look (rule 382). Built and tested on 2 January, not released yet.",
+    items: [
+      { name: "A line for each other network", date: "2 Jan", what: "**Inbox** and **Waiting on you** on the Hub say how many things wait on you there, how many of them hold something up, and of which kinds. Press the line to open that network's Inbox. In yours it stands above your own cards." },
+      { name: "Only numbers and kinds", date: "2 Jan", what: "Each network counts for itself, and your master machine asks it every three minutes. What the things are about, and on which machine, stays in that network. A sign-in that ran out there isn't in the number, because it has a card of its own in your Inbox." },
+      { name: "The answers say it too", date: "2 Jan", what: "**What should I do first?** on the Hub and on Telegram, and the status Claude reads through the connector, name the other networks with their numbers. So do the first line of the **Brief** and the morning message." },
     ],
   },
   {
@@ -2580,6 +2589,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "2 Jan 2027", change: "6.85: your Inbox and the Hub say what waits on you in your other networks (rule 382)." },
   { date: "2 Jan 2027", change: "6.84: asked what waits on you, the Hub answers from your Inbox (rule 381)." },
   { date: "2 Jan 2027", change: "6.83: the Inbox starts with what holds something up (rule 380)." },
   { date: "2 Jan 2027", change: "6.82: a payment says what it was for, and older receipts are read once more for it (rule 379)." },
