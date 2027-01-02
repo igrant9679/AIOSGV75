@@ -115,6 +115,10 @@ t("rule 379: a company's payments say what they were for, the most frequent firs
   assert.deepEqual(names(mail("Your receipt #1", "Grower plan"), mail("Your receipt #2")), [2, "Grower plan"], "the second names nothing: nothing is guessed from the first");
   assert.deepEqual(names(mail("Your receipt #1", "Grower plan"), mail("Your invoice #7", "Grower plan"), mail("Your receipt #2", "Extra seats"), mail("Your invoice #8", "Extra seats")), [2, "Grower plan · Extra seats"]);
   assert.deepEqual(names(mail("Your receipt #1"), mail("Your receipt #1", "Grower plan")), [1, "Grower plan"], "the same email in two mailboxes");
+  // a name that only says the company again says nothing (seen live, 2 Jan)
+  for (const [merchant, what, says] of [["Garden Cloud", "Garden Cloud", false], ["Seed Ltd. (Garden Cloud)", "Garden Cloud", false], ["Seed, Inc.", "Seed LLC", false], ["Garden Cloud", "Garden Cloud Pro", true], ["Seed", "Grower plan", true]]) assert.equal(R.whatFor({ merchant, what }), says ? what : undefined, `${merchant}: ${what}`);
+  assert.equal(R.whatFor({ merchant: "Seed" }), undefined);
+  assert.equal(R.monthlyTotals([pay("Garden Cloud", 1, "$4", { what: "Garden Cloud" })], 1, NOW)[0].who[0].what, undefined);
   const some = (...w) => w.map((what, i) => ({ what, n: w.length - i }));
   assert.equal(R.whatWords(undefined), "");
   assert.equal(R.whatWords(some("Grower plan", "Extra seats")), "Grower plan ×2 · Extra seats");
