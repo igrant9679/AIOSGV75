@@ -6616,6 +6616,18 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - The Inbox says how many they are, and has two headings while both parts are there and no filter is chosen. The second never says "no hurry": an email
       about a bill may stand there, and all that is known is that nothing stands still for it. The brief's sentence has the number too.
 
+381. **Asked what waits on you, it answers from the Inbox.** (2027-01-02. "What is waiting on me?" is an example in the guide, and no answer was given the
+    Inbox's list: the model got the machines, Work and GitHub's to-dos and had to guess that there was more to read. "What should I do first?" went to Chat,
+    a model that knows nothing of the fleet.)
+    lib/snoozeRules.ts (`waitFacts`), lib/talos.ts (`wholePicture`, `WAITS_ASK`), lib/hubRoute.ts (`WAITS`), lib/frontDoorRules.ts, front/connector.mjs
+    (`statusText`), front/connectorTools.mjs; scripts/test-waits-ask.mjs.
+    - Whoever answers in words gets `wholePicture()`, not `buildSnapshot()`: the same with `waitingOnOwner` on top, the list in rule 380's order with what
+      holds something up marked, 25 at most, and how many aren't shown. `buildSnapshot` can't hold it: the Board is made from that one.
+    - A list that couldn't be read says so (`notRead`): an answer must never turn that into "nothing waits".
+    - Work's tasks and GitHub's items are to-do lists. They are left out of such an answer unless asked for.
+    - Auto sends such questions to Fleet and says why before it is sent. Words that are only alike ("What should I cook first?") stay in Chat.
+    - Claude's and Hermes's `daedalus_status` has the two parts as well; from an older machine, which marks nothing, it is one list as before.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

@@ -60,6 +60,7 @@ function Seg<T extends string>({ label, value, options, onPick }: { label: strin
 }
 
 const IDEAS = [
+  "What should I do first?",
   "What did the fleet work on this week, by project?",
   "What's still open across my sessions?",
   "On all machines: how much free disk space is there?",
