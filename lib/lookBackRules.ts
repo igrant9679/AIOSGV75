@@ -29,12 +29,12 @@ export const hasAmount = (text: string): boolean => new RegExp(AMOUNT).test(text
 
 /**
  * Rule 375: what the sorter reads of an email about money: how it begins, and further down the places that say a total. Outlook's own preview
- * is 255 characters, and a long order names its items first: most receipts were noted without their amount.
+ * is 255 characters, and a long order names its items first: most receipts were noted without their amount. What a person writes about money
+ * keeps more of its beginning (`begin`): what they want to know stands there.
  */
-export function moneyText(text: string, most = 900): string {
+export function moneyText(text: string, most = 900, begin = 450): string {
   const all = readable(text);
   if (all.length <= most) return all;
-  const begin = 450;
   const places = (words: string) => [...all.matchAll(new RegExp(`\\b(?:${words})\\b[^$£€¥₹₦₩\\d]{0,40}(?:${AMOUNT})`, "gi"))].map((m) => ({ from: Math.max(begin, m.index - 30), to: m.index + m[0].length + 30 }));
   const take: { from: number; to: number }[] = [];
   let left = most - begin;

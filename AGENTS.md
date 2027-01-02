@@ -6229,9 +6229,13 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       it is sorted (`readMoney`; in Gmail only when its first lines give no amount), and the sorter gets `moneyText`: how it begins, and the places further down
       that say a total. `readable` takes the invisible characters out of everything the sorter reads, and leaves of a link its site.
     - What was noted without an amount is read whole ONCE, by itself (`amountsStep`, lib/lookBack.ts, from the spend agent's tick): found again by the second it
-      came in (`cameAt`), because a moved email has another id. `noAmount` = the whole email gives none. A mailbox that fails is asked again in half an hour.
+      came in (`cameAt`), because a moved email has another id. `noAmount` = the whole email gives none. A mailbox that fails is asked again in half an hour;
+      one email that can't be opened while others can stays without (so it holds nothing up), one that is gone never takes its neighbour's amount, and answers
+      of Claude's that can't be used end after the third (`amountTries`; its limit and a sign-in that ran out don't count).
+    - What a PERSON writes about money keeps its first 1,150 characters, and 1,600 in all (`SORTED_ON`): the question in it isn't a receipt's filling.
     - `notSpent`: "back" (a refund, a statement credit) and "card" (it pays off the owner's own card: what was bought has its own receipts) are in no total and
-      no subscription; the list says why. The sorter says so itself (`paid.back`, `paid.card`); what was noted before is told by its words. Money back isn't sent
+      no subscription; the list says why. The sorter says so itself (`paid.back`, `paid.card`); what was noted before is told by its words, and a bank's
+      mortgage, loan or membership payment is spending (`OWED`). Money back isn't sent
       to LevelUp as a payment, and settles no bill.
     - The confirmation of a new order that names its total is a payment too; a delivery never is. An amount without a number ("unknown") is none.
     - A payment whose email gives no amount is counted beside the total (`unsaid`), on the page and in the message on the 1st.

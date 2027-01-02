@@ -485,7 +485,7 @@ for (const gm of [false, true]) {
       return say(200, { value: mails.filter((m) => (at === "/me/messages" || m.parentFolderId === "f1") && Date.parse(m.receivedDateTime) >= a && Date.parse(m.receivedDateTime) < b) });
     }
     const x = mails.find((y) => at === `/me/messages/${y.id}`);
-    return x ? say(200, { body: { content: x.text } }) : say(404, {});
+    return x?.stuck ? say(400, { error: { message: "can't be opened" } }) : x ? say(200, { body: { content: x.text } }) : say(404, {});
   };
   const office = { id: "o", label: "Office", provider: "microsoft", address: "sam@oak.example", scopes: 2, refresh: "r", access: { token: "t", expiresAt: now + DAY }, addedAt: now - DAY, enabled: true, seenUntil: now - DAY };
   const noted = (i, hoursAgo) => ({ id: `pay-${i}`, at: now - hoursAgo * 3_600_000, account: "o", ref: `o:before-it-was-moved-${i}`, merchant: "Oakline", domain: "oakline.example", subject: `Your receipt ${i}` });
@@ -535,6 +535,28 @@ for (const gm of [false, true]) {
   asked.length = 0;
   await amountsStep();
   assert.deepEqual([asked.length, W.asked.length], [0, 1], "once");
+
+  // one that can't be opened doesn't hold the others up; one that is gone never gets the amount of its neighbour from the same second
+  mail("Oakline", "Your receipt 5", 510, `${LONG} Amount paid $45.00`, { stuck: true });
+  mail("Oakline", "Your receipt 7", 520, `${LONG} Amount paid $47.00`);
+  mail("Oakline", "Your receipt 8", 530, `${LONG} Amount paid $48.00`);
+  console.error = () => {};
+  const some = (...list) => save("mail-agent-state.json", { ...state(), payments: list });
+  some(noted(5, 510), noted(6, 520), noted(8, 530));
+  await amountsStep();
+  assert.deepEqual([5, 6, 8].map((i) => [of(`pay-${i}`).amount, of(`pay-${i}`).noAmount]), [[undefined, true], [undefined, true], ["$48.00", undefined]]);
+  // Claude's answer can't be used: three times, then they stay without. Its limit doesn't count
+  const good = W.answers;
+  W.answers = () => ({ nothing: true });
+  some(noted(8, 530));
+  for (const n of [1, 2, undefined]) {
+    globalThis.__mcAmounts.clear();
+    await amountsStep();
+    assert.equal(state().amountTries?.o, n);
+  }
+  assert.equal(of("pay-8").noAmount, true);
+  W.answers = good;
+  console.error = say;
 
   // Gmail: the first lines give the amount: that is enough. They don't: the whole email
   globalThis.fetch = real;

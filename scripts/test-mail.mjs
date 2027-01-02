@@ -215,6 +215,9 @@ t("money: amounts and currencies, days seen from the mail's own date", () => {
   assert.deepEqual(R.moneyOf("$1,234.50"), { amount: 1234.5, currency: "USD" });
   assert.deepEqual(R.moneyOf("20.00 EUR"), { amount: 20, currency: "EUR" });
   assert.deepEqual(R.moneyOf("£5"), { amount: 5, currency: "GBP" });
+  // as most of Europe writes them (rule 375)
+  for (const [s, amount] of [["1.234,56 €", 1234.56], ["€ 12,50", 12.5], ["EUR 1.234.567,8", 1234567.8], ["2.500 €", 2500]]) assert.deepEqual(R.moneyOf(s), { amount, currency: "EUR" }, s);
+  for (const [s, amount] of [["$1,234", 1234], ["$12,345.67", 12345.67], ["$0.125", 0.12], ["USD 20", 20], ["$5, 12 months", 5]]) assert.deepEqual(R.moneyOf(s), { amount, currency: "USD" }, s);
   assert.equal(R.moneyOf("free"), null);
   assert.equal(R.moneyOf("$0.00"), null);
   const dec20 = new Date(2026, 11, 20).getTime();
