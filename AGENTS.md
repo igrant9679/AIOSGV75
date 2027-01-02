@@ -6391,6 +6391,8 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - The confirmation of a new order that names its total is a payment too; a delivery never is. An amount without a number ("unknown") is none.
     - A payment whose email gives no amount is counted beside the total (`unsaid`), on the page and in the message on the 1st.
     - A price "went up" only when it is higher than each of the three before it: two plans with one company are no price that rises every time.
+    - Live it filled in nothing at first (2 January 2027): the mail agent looks each minute, in the same second as the spend agent, whether there is anything
+      to do, and `noteMoney` gave up at once when it met it. It now waits three seconds. The page says how many receipts still wait and why (`amountsWaiting`).
 
 376. **What an email or a calendar entry says stands below its first lines: read it there.** (2027-01-02. Mail in Outlook was sorted on Microsoft's preview of 255
     characters, in Gmail on 900. A mail filter's "CAUTION: This email originated from outside…" takes the first 170 of them. With made-up emails the real sorter
