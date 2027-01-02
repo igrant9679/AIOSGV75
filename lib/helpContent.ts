@@ -561,7 +561,7 @@ export const PAGE_HELP: Record<string, PageHelp> = {
       { title: "Launch a mission", items: ["Write the task.", "Pick a strategy: **Single**, **Mixture of Agents** (all answer, best merged), **Debate** (two argue, a judge decides) or **Pipeline** (each improves the last).", "Tick the agents and Launch. You can close the tab."] },
       { title: "Schedule it", items: ["Switch the launcher to **On a schedule**.", "Choose how often, the time, and Telegram or vault-only.", "Use `{{today}}` or `{{recent_notes}}` (the week's sessions and changed notes) in the prompt for fresh context."] },
     ],
-    tips: ["Every finished mission is saved to the vault (Agentic OS/Missions).", "Schedules run on the master computer, whichever one you create them from."],
+    tips: ["Every finished mission is saved to the vault (Agentic OS/Missions).", "Schedules run on the master computer, whichever one you create them from.", "A red row in the Mission Log says in one line why that mission failed."],
     guide: ["missions", "schedules", "watchers", "playbook"],
   },
   "/tasks": {

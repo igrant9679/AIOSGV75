@@ -752,7 +752,7 @@ export function quickAnswers(text: string): QuickAnswers {
     // "[yes | no]" as the session wrote it stood in small letters beside the "No" and "It’s done" of other questions
     const say = answerOptions(own[1].split("|"), false).map((w) => (/^(?:yes|no)\b/.test(w) ? w[0].toUpperCase() + w.slice(1) : w));
     // a list that can't be buttons is still a list: yes or no wouldn't answer it
-    if (say.length < 2 || say.length !== own[1].split("|").length || (rest && !BY_WHEN.test(rest))) return { text, say: [] };
+    if (say.length < 2 || say.length !== own[1].split("|").length || (rest && !saysOnly(rest))) return { text, say: [] };
     const asked = [text.slice(0, own.index).trim(), rest].filter(Boolean).join(" ");
     const sure = costs(asked, true) ?? (say.some(isCostly) ? true : undefined);
     return { text: asked, say, ...(sure ? { sure } : {}) };
@@ -774,6 +774,9 @@ export function quickAnswers(text: string): QuickAnswers {
   if (words) return none;
   return { text, say: YES_NO, ...(sure ? { sure } : {}) };
 }
+/** What stands behind the answers only tells something ("I found none on either page.") or says by when: it asks for nothing more, and hangs on nothing. */
+const saysOnly = (rest: string): boolean =>
+  !/[?\[\]]/.test(rest) && !/\b(?:if|unless|otherwise|or else)\b/i.test(rest) && rest.split(/(?<=[.!])\s+/).every((x) => BY_WHEN.test(x) || !(ORDER.test(x) || OWN_WORDS.test(x) || /^(?:or|please)\b/i.test(x)));
 /** Which answer to it costs money, reaches people or can't be undone: a yes, or perhaps the no as well ("Keep them? If not, I delete them.") */
 function costs(text: string, /** its answers are written out, so each says what it does */ named = false): QuickAnswers["sure"] {
   if (!isCostly(text)) return undefined;

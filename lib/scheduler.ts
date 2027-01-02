@@ -4,7 +4,7 @@ import { nudgeStaleApprovals } from "./attention";
 import { maybeRescan } from "./youtubeWatch";
 import { syncExecuting } from "./pipeline";
 import { ensureScaffold } from "./vault";
-import { readRegistry } from "./registry";
+import { chatLlms, readRegistry } from "./registry";
 import { clusterTick, readConfig } from "./cluster";
 import os from "os";
 import path from "path";
@@ -42,7 +42,7 @@ import { maybePublishLog } from "./remoteLog";
 async function refreshScaffold(): Promise<void> {
   const reg = await readRegistry().catch(() => null);
   const agents = reg
-    ? [...reg.llms.map((l) => ({ id: l.id, tagline: `${l.provider} · ${l.model}` })), ...reg.commandAgents.map((a) => ({ id: a.id, tagline: a.tagline }))]
+    ? [...chatLlms(reg).map((l) => ({ id: l.id, tagline: `${l.provider} · ${l.model}` })), ...reg.commandAgents.map((a) => ({ id: a.id, tagline: a.tagline }))]
     : [];
   await ensureScaffold(agents).catch(() => {});
 }

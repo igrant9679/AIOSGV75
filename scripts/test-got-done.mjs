@@ -43,6 +43,9 @@ const reply = { id: "job:1", kind: "job", kindLabel: "Reply", title: "Price list
   assert.equal(d.groups.length, 1);
   assert.deepEqual([d.groups[0].on, d.groups[0].lines.length, d.groups[0].lines.at(-1).text], [true, 4, "The sign over the door."], "two runs of one session are one block, and what it answered before is not said again");
   assert.equal(lastDay([{ ...shop, quiet: now - 20 * 60e3 }], [], now).groups[0].on, false, "whether it still works isn't known while its machine is silent");
+  const rests = "Autopilot rests until Sun 6:01 PM";
+  assert.deepEqual(lastDay([{ ...shop, rests }], [], now).groups.map((g) => [g.on, g.rests]), [[true, rests]], "one that rests isn't called at work (rule 368)");
+  assert.equal(lastDay([shop], [], now).groups[0].rests, undefined);
   const [g] = lastDay([ended], [], now).groups;
   assert.deepEqual([g.on, g.lines.length], [false, 1], "a run that was stopped keeps what it got done");
   const later = { ...old, id: "job:4", answer: "The sign is blue now.", at: now - 3 * h };
@@ -135,5 +138,18 @@ const reply = { id: "job:1", kind: "job", kindLabel: "Reply", title: "Price list
   const plain = briefFrom({ items }, now);
   assert.deepEqual([plain.did, plain.finishedCount], [undefined, 3], "without the lines it is as it was");
   console.log("ok - the brief says what each session got done, and nothing twice");
+}
+{
+  const { restsSay } = await import("../lib/autopilotViewRules.ts");
+  const friday = new Date(2027, 0, 1, 19, 0).getTime();
+  const r = (more) => restsSay({ ...shop, ...more }, friday);
+  assert.equal(r({}), undefined, "at work");
+  assert.equal(r({ state: "stopped" }), undefined, "over");
+  assert.match(r({ rest: { kind: "plan", why: "The week's share is used.", at: friday - h, until: new Date(2027, 0, 3, 18, 1).getTime() } }), /^Autopilot rests until \S.*6:01/);
+  assert.equal(r({ rest: { kind: "plan", why: "x", at: friday - h, until: friday - 60e3 } }), "Autopilot rests", "a time that has passed isn't said");
+  assert.equal(r({ rest: { kind: "you", why: "x", at: friday - h } }), "waits for you");
+  assert.equal(r({ state: "held" }), "the fleet is paused");
+  assert.equal(r({ stuck: { since: friday - h, why: "x" } }), "Autopilot stands still");
+  console.log("ok - one that rests says so");
 }
 console.log("got done: all passed");

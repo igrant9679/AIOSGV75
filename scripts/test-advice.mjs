@@ -40,6 +40,7 @@ for (const [advice, say, pick] of [
   ["Yes and no: it depends.", YN, undefined], ["Yes, but only after Monday.", YN, undefined], ["Yes if the test passes.", YN, undefined], ["No, unless they ask.", YN, undefined], ["Yes: but look first.", YN, "Yes"],
   // something to do, or not: "leave it" is the No; under a plain question it could mean either
   ["Leave it off, because most of it is noise.", DO, "No"], ["Leave it as it is.", DO, "No"], ["Keep it on: it helps.", DO, "No"], ["Leave it off, unless they ask.", DO, undefined], ["Leave it off until Monday.", DO, undefined], ["Leave it to me.", DO, undefined], ["Leave it off, because most of it is noise.", YN, undefined], ["Leave it off.", ["It’s done"], undefined],
+  ["Do it: it stands in the shade.", YN, "Yes"], ["Do it because it helps.", YN, "Yes"], ["Do it on Friday.", YN, undefined], ["Do it, but ask first.", YN, undefined], ["Do it: it helps.", DO, undefined],
 ]) assert.equal(adviceButton(advice, say), pick, `${advice} / ${say}`);
 
 // ── added later, by its number
@@ -99,4 +100,14 @@ assert.deepEqual(adviceIn("May I take the no view sign down?"), { text: "May I t
 // ── the buttons are those of the question without it
 assert.deepEqual(quickAnswers(adviceIn("May I rename the shop to Oakfield? I'd say yes: its sign says so.").text).say, YN);
 assert.deepEqual(quickAnswers(adviceIn("Which colour? I'd say red: it reads better. [blue | red]").text), { text: "Which colour?", say: ["blue", "red"] });
+
+// ── rule 368: "I'd take those three: …" is advice as well, behind the offered answers or with its reason
+{
+  const a = (s) => { const r = adviceIn(s); return [r.text, r.advice]; };
+  assert.deepEqual(a("Which three beds should be dug first? [the long ones | the three by the gate] I'd take those by the gate: the soil is soft there."), ["Which three beds should be dug first? [the long ones | the three by the gate]", "Take those by the gate: the soil is soft there."]);
+  assert.deepEqual(quickAnswers(a("Which three beds should be dug first? [the long ones | the three by the gate] I'd take those by the gate: the soil is soft there.")[0]).say, ["the long ones", "the three by the gate"]);
+  assert.deepEqual(a("May I move the shed? I'd do it: it stands in the shade."), ["May I move the shed?", "Do it: it stands in the shade."]);
+  for (const s of ["May I move the shed? I'd need the key first.", "May I move the shed? I'd also paint it, because it is old.", "May I write to the shop? I'd tell them that the bell is broken: they asked.", "May I move the shed? I'd move it on Friday."])
+    assert.equal(adviceIn(s).advice, undefined, s);
+}
 console.log("ok - what the session would choose");

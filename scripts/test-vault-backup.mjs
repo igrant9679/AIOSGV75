@@ -10,7 +10,7 @@ const src = fs.readFileSync(new URL("../lib/vaultBackupRules.ts", import.meta.ur
 const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 const f = path.join(os.tmpdir(), `vbr-${process.pid}.cjs`);
 fs.writeFileSync(f, js);
-const { secretIn, BACKUP_EXCLUDE, copySince } = createRequire(import.meta.url)(f);
+const { secretIn, BACKUP_EXCLUDE, copySince, movedOn } = createRequire(import.meta.url)(f);
 fs.unlinkSync(f);
 
 let n = 0;
@@ -47,5 +47,9 @@ t("the repository says whether tonight's copy is made", () => {
   assert.equal(copySince(`${due / 1000 - 1}\tVault backup 2026-12-27 08:00 from Desk PC`, due), null, "last night's");
   assert.deepEqual(copySince(`${at / 1000}\tInitial commit`, due), { at, by: "" });
   for (const x of ["", "fatal: ambiguous argument", "\t"]) assert.equal(copySince(x, due), null);
+});
+t("another machine's copy came in first: that is looked at again, not reported (rule 368)", () => {
+  for (const x of ["error: cannot lock ref 'refs/heads/main': is at a1 but expected b2", "! [rejected] main -> main (fetch first)", "Updates were rejected (non-fast-forward)", "! [remote rejected] main -> main (failed to update ref)"]) assert.ok(movedOn(x), x);
+  for (const x of ["", "fatal: Authentication failed", "remote: Permission denied", "Could not resolve host: github.com", "! [remote rejected] main -> main (push declined due to secret)"]) assert.ok(!movedOn(x), x);
 });
 console.log(`${n} tests passed`);

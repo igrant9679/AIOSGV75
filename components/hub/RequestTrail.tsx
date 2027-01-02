@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { sessionHref } from "@/lib/sessionAddress";
+import { dayTime } from "@/lib/hourWords";
 import Link from "next/link";
 import type { FlowRequest, FlowStage, StepState } from "@/lib/flowRules";
 
@@ -17,7 +18,7 @@ export const STAGE_LABEL: Record<FlowStage, string> = { held: "held", queued: "q
 
 const STEP_COLOR: Record<StepState, string> = { done: "var(--ac-violet)", now: "var(--ac-lime)", todo: "var(--color-line)", failed: "var(--ac-rose)" };
 
-const when = (at?: number) => (at ? new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
+const when = (at?: number) => (at ? dayTime(at, Date.now()) : "");
 
 /**
  * One request's trail: asked → routed (and why) → held / queued (its place in line) → running (the live step) →

@@ -224,6 +224,10 @@ const OFFERED = /\s*\[[^\[\]\n|]*(?:\|[^\[\]\n|]*)+\][.!]?(?:\s+(?:please\s+)?(?
 const QUOTED = /“[^”]*(?:”|$)|"[^"\n]*"/g;
 /** "I'd say yes: …", "I would go with the red one, because …", as a sentence of its own */
 const WOULD = /(?:^|[.?!…)\]”"]\s+|\s[–—-]\s+|\s\()I(?:['’]d| would)\s+(?:say|choose|pick|suggest|advise|recommend|go (?:for|with))\b\s*[:,]?\s+/gi;
+/** …or in any other words: "I'd take those three: they cover both.", "I'd start a new one." Its verb is part of it. Not what it needs, hopes or would do next. */
+const OTHER = /(?:^|[.?!…)\]”"]\s+|\s[–—-]\s+|\s\()I(?:['’]d| would)\s+(?!(?:need|like|love|have|be|then|also|only|never|still|even|already|want|expect|guess|think|hope|get|lose|know|ask|tell|send|write|email|call|say|choose|pick|suggest|advise|recommend)\b)(?=[a-z])/gi;
+/** it gives its reason, as it was asked to: a colon or a "because" in that sentence */
+const REASON = /^[^.?!\n]{2,120}?(?::\s|,?\s+(?:because|since)\s)/i;
 const ADVICE_MAX = 260;
 /** …or that it has none, which says nothing to the owner */
 const NO_VIEW = /(?<=[.?!…)\]])\s+(?:I have )?no (?:strong |clear )?view\b[^?\n]{0,160}$/i;
@@ -233,7 +237,9 @@ export function adviceIn(text: string): { text: string; advice?: string } {
   const offered = OFFERED.exec(text)?.[0] ?? "";
   const body = offered ? text.slice(0, -offered.length) : text;
   const quotes = [...body.matchAll(QUOTED)].map((q) => [q.index, q.index + q[0].length]);
-  const m = [...body.matchAll(WOULD)].filter((x) => { const i = x.index + x[0].search(/I(?:['’]d| would)/i); return !quotes.some(([a, b]) => i > a && i < b); }).at(-1);
+  const own = (x: RegExpMatchArray) => { const i = x.index! + x[0].search(/I(?:['’]d| would)/i); return !quotes.some(([a, b]) => i > a && i < b); };
+  // right behind the answers it wrote out stands what it would do; anywhere else only with a reason is it sure to be that
+  const m = [...body.matchAll(WOULD)].filter(own).at(-1) ?? [...body.matchAll(OTHER)].filter((x) => own(x) && (/\|[^\[\]\n|]*\][.!]?\s*$/.test(body.slice(0, x.index! + 1)) || REASON.test(body.slice(x.index! + x[0].length)))).at(-1);
   if (!m) return { text: body.replace(NO_VIEW, "") + offered };
   const said = body.slice(m.index + m[0].length).trim();
   const lead = m[0].slice(0, m[0].search(/I(?:['’]d| would)/i));
@@ -267,6 +273,8 @@ export function adviceButton(advice: string | undefined, say: string[]): string 
   if (!a) return undefined;
   const left = say.length === 2 && /^it.?s done$/i.test(say[0]) && say[1] === "No" ? LEAVE_IT.exec(a) : null;
   if (left && !ON_TERMS.test(a.slice(left[0].length))) return "No";
+  // "I'd do it: …" under a plain question is its yes (rule 368)
+  if (say.length === 2 && say[0] === "Yes" && say[1] === "No" && /^do (?:it|that|this)(?=$|\s*[.:;!–—(]|\s+(?:because|since)\b)/.test(a)) return "Yes";
   return [...say].sort((x, y) => y.length - x.length).find((w) => {
     const o = norm(w);
     const then = a.slice(o.length);

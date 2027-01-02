@@ -68,7 +68,10 @@ export interface CommandAgentInfo {
 }
 
 export interface RegistryInfo {
+  /** the ones that can answer */
   llms: LlmInfo[];
+  /** models for search by meaning: listed in Settings only (rules 133, 368) */
+  search?: LlmInfo[];
   commandAgents: CommandAgentInfo[];
   workspaces: string[];
 }

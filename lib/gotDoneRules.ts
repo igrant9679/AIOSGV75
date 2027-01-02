@@ -28,7 +28,7 @@ export interface DoneItem {
   sessionKey?: string;
 }
 /** …and of a run on Autopilot, on whichever machine. */
-export type DoneRun = Pick<PilotView, "id" | "key" | "title" | "label" | "state" | "did" | "sofar" | "quiet">;
+export type DoneRun = Pick<PilotView, "id" | "key" | "title" | "label" | "state" | "did" | "sofar" | "quiet"> & { rests?: string };
 export interface DoneLine {
   at: number;
   text: string;
@@ -44,8 +44,10 @@ export interface DoneGroup {
   key?: string;
   title: string;
   machine?: string;
-  /** still at work */
+  /** still on Autopilot */
   on: boolean;
+  /** …but not at work just now: "Autopilot rests until Sun 6:01 PM" */
+  rests?: string;
   /** newest first */
   lines: DoneLine[];
 }
@@ -109,10 +111,11 @@ export function gotDone(runs: DoneRun[], items: DoneItem[], since: number): GotD
     const id = p.key ?? p.id;
     const g = groups.get(id);
     const on = (p.state === "running" || p.state === "held") && !p.quiet; // while its machine says nothing it isn't known (rule 297)
+    const rests = on ? p.rests : undefined;
     if (g) {
       g.lines.push(...lines);
-      g.on ||= on;
-    } else groups.set(id, { id, ...(p.key ? { key: p.key } : {}), title: p.title, machine: p.label, on, lines });
+      if (on) Object.assign(g, { on, rests });
+    } else groups.set(id, { id, ...(p.key ? { key: p.key } : {}), title: p.title, machine: p.label, on, ...(rests ? { rests } : {}), lines });
   }
   const other: GotDone["other"] = [];
   const upkeep: string[] = [];

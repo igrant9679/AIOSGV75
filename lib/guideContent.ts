@@ -467,7 +467,9 @@ Try: *"add a goal to review the migration plan"* — the agent files it for real
 
 Missions run **server-side** — close the tab, they keep flying. Each agent gets relevant shared memory injected. Results show per-agent timing and outputs (with \`auto → whoever\` routing labels), and every finished mission is archived to \`Agentic OS/Missions/\` in your vault with wikilinked attribution.
 
-**Reading the Mission Log** — every card carries a **stage rail**: one thin segment per agent (lime done · amber running · rose failed) plus a violet cap for the synthesis/verdict step, so you can see exactly where a mission is without expanding it. Running missions **breathe amber**, working agents' avatars pulse, and a mission landing fires a confetti burst.`,
+**Who merges** — Claude, or Auto while Claude isn't signed in on this machine, until you pick somebody else next to **Synthesizer** (or **Judge**).
+
+**Reading the Mission Log** — each row says when the mission ran and how long it took, and one that failed says why in a line ("Claude was signed out here."). Six are listed; **Show more** brings the older ones. Schedules run on the master, so their results stand in the log there; on another machine a line says so. A mission with several agents also carries a **stage rail**: one thin segment per agent (lime done · amber running · rose failed) plus a violet cap for the synthesis/verdict step, so you can see exactly where a mission is without expanding it. Running missions **breathe amber**, working agents' avatars pulse, and a mission landing fires a confetti burst.`,
   },
   {
     id: "schedules",

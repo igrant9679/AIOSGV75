@@ -6,6 +6,7 @@ import Panel from "../ui/Panel";
 import { notesSay } from "@/lib/fleetSaysRules";
 import { SmallButton } from "./SessionPanel";
 import { ago } from "./common";
+import { dayTime } from "@/lib/hourWords";
 
 /** Session record and notes (rule 66): every machine's complete session list, and a short note of each session. */
 
@@ -113,7 +114,7 @@ export default function SessionNotesPanel() {
         {Boolean(v.memory?.lines.length) && <OtherPrograms on={s.startContextOthers === true} memory={v.memory!} busy={busy} press={(on) => void save({ startContextOthers: on })} />}
         {v.here.pausedUntil && (
           <p style={{ color: "var(--ac-amber)" }}>
-            Waiting until {new Date(v.here.pausedUntil).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}: {v.here.pausedWhy}.
+            Waiting until {dayTime(v.here.pausedUntil, Date.now())}: {v.here.pausedWhy}.
           </p>
         )}
         {v.here.lastError && !v.here.pausedUntil && <p className="text-ink-faint">Last attempt here: {v.here.lastError}</p>}

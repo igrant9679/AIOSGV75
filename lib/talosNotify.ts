@@ -1,5 +1,6 @@
 import fsp from "fs/promises";
 import path from "path";
+import { dayTime } from "./hourWords";
 import { readStored, replaceFile } from "./safeWrite";
 import { didntFinish } from "./plainAlertRules";
 import { toolLabel } from "./sessionTools";
@@ -170,7 +171,7 @@ export function eventsFrom(snap: Any, s: TalosSettings, now = Date.now(), healin
   if (e.limits)
     for (const m of snap.machines ?? [])
       for (const sub of m.subscriptions ?? [])
-        if (sub.status === "limited") out.push({ key: `limit:${m.host}:${sub.tool}:${sub.resetsAt ?? ""}`, text: `⏳ ${sub.tool} hit its limit on ${m.label}${sub.resetsAt ? `; resets ${new Date(sub.resetsAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}.` });
+        if (sub.status === "limited") out.push({ key: `limit:${m.host}:${sub.tool}:${sub.resetsAt ?? ""}`, text: `⏳ ${sub.tool} hit its limit on ${m.label}${sub.resetsAt ? `; resets ${dayTime(sub.resetsAt, Date.now())}` : ""}.` });
   return out;
 }
 

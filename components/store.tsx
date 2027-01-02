@@ -14,6 +14,7 @@ import type { Accent } from "@/lib/accents";
 import type { AgentInfo, ConsoleEntry, RegistryInfo, RunStats, SystemStats } from "@/lib/types";
 import { renderChatMarkdown } from "@/lib/chatMarkdown";
 import { askFor, untilAnswered } from "@/lib/askFor";
+import { isEmbeddingModel } from "@/lib/modelKind";
 import { REMEMBER_RE, GOAL_RE, JOURNAL_RE, MISSION_RE } from "@/lib/memoryPrompt";
 
 export interface FeedEvent {
@@ -224,7 +225,8 @@ export function MissionProvider({ children }: { children: ReactNode }) {
   const readRegistry = useCallback(async () => {
     const { data } = await askFor<RegistryInfo>("/api/registry");
     if (data) {
-      setRegistry(data);
+      // a search model can't answer: it is in no list of agents, only in Settings (rule 368)
+      setRegistry({ ...data, llms: data.llms.filter((l) => !isEmbeddingModel(l.model)), search: data.llms.filter((l) => isEmbeddingModel(l.model)) });
       setRegistryRead(true);
     }
     return Boolean(data);

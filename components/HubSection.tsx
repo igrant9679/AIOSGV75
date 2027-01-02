@@ -13,7 +13,6 @@ import { mentionsMachine, parseTargets, targetsText, type Targets } from "@/lib/
 import { isSignInFailure } from "@/lib/fleetAgentRules";
 import { stallStep, stallWhy } from "@/lib/hubFollowRules";
 import type { Board } from "@/lib/board";
-import { isEmbeddingModel } from "@/lib/modelKind";
 import MicButton from "./MicButton";
 import WriteBox, { CameBack, useTouch } from "./ui/WriteBox";
 import { useWords } from "./ui/useWords";
@@ -192,7 +191,7 @@ export default function HubSection() {
       { v: "claude", l: "Claude", off: !system?.claudeVersion },
       ...agents.filter((a) => a.id !== "claude").map((a) => ({ v: a.id, l: a.name, off: !a.available })),
       // a search (embedding) model can't chat (rule 133)
-      ...registry.llms.filter((l) => !isEmbeddingModel(l.model)).map((l) => ({ v: l.id, l: l.name, off: !l.hasKey })),
+      ...registry.llms.map((l) => ({ v: l.id, l: l.name, off: !l.hasKey })),
     ],
     [system, agents, registry],
   );

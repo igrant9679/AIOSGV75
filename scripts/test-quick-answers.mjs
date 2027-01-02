@@ -93,7 +93,7 @@ test("a list of answers with the time behind it, or a word of ours in it, is sti
   assert.deepEqual(quickAnswers("Should the sign change? [to blue | to red | leave it] Answer before Friday."), { text: "Should the sign change? Answer before Friday.", say: ["to blue", "to red", "leave it"] });
   assert.deepEqual(quickAnswers("What is the shop on Monday? [open | closed]."), { text: "What is the shop on Monday?", say: ["open", "closed"] });
   // …and one that can't be buttons isn't answered by yes or no
-  for (const q of ["Should the sign [front | back] be painted?", `Should it change? [to blue | ${"x".repeat(61)}]`, "Should it change? [to blue | to red] The painter comes on Monday."]) assert.deepEqual(quickAnswers(q), { text: q, say: [] }, q);
+  for (const q of ["Should the sign [front | back] be painted?", `Should it change? [to blue | ${"x".repeat(61)}]`, "Should it change? [to blue | to red] If not, call the painter."]) assert.deepEqual(quickAnswers(q), { text: q, say: [] }, q);
 });
 test("“Would you like …?” asks yes or no; only a task is “done”", () => {
   is(YES_NO, true, ["Would you like me to delete the old orders for good?"]);
@@ -123,6 +123,11 @@ test("money, other people and no way back, in other words", () => {
   is(YES_NO, true, ["May I post it on the shop's page?", "May I reply to the customer?", "May I write to Dana?", "May I remove the old customer records?", "May I order 200 boxes?", "May I put the page live?", "May I roll it out to everyone?", "Should the 40 photos be removed? They can’t be brought back.", "May I cancel the booking?", "May I share the folder with the painter?", "May I push the change?"]);
   is(YES_NO, false, ["May I remove the extra space?", "May I order the list by date?", "Should the post on the About page be blue?", "Should the live chart show the week?", "May I call the page “News”?", "Should the order of the names change?"]);
   assert.equal(isCostly("May I tell the customers page to load faster?"), false);
+});
+test("a plain remark behind the offered answers leaves them buttons (rule 368)", () => {
+  assert.deepEqual(quickAnswers("Which bed first? [the long one | the round one] The round one gets the most sun."), { text: "Which bed first? The round one gets the most sun.", say: ["the long one", "the round one"] });
+  for (const s of ["Which bed first? [the long one | the round one] If not, name another.", "Which bed first? [the long one | the round one] And which one second?", "Which bed first? [the long one | the round one] Send me the plan."])
+    assert.deepEqual(quickAnswers(s), { text: s, say: [] }, s);
 });
 test("a long question is kept whole", () => {
   const long = `May I press “Look again” on the four pages? ${"It shows which of them still need a person. ".repeat(8)}Nothing is sent.`;

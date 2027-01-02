@@ -1,4 +1,4 @@
-import { readRegistry, isLocalEndpoint } from "./registry";
+import { chatLlms, readRegistry, isLocalEndpoint } from "./registry";
 import { listStandings } from "./arena";
 import { readUsage, type UsageEntry } from "./usage";
 import { hermesInstalled } from "./hermesSessions";
@@ -185,8 +185,8 @@ export async function routablePool(): Promise<RoutablePool> {
   // A keyed, remote model is billed by its provider: it joins the pool only when opted in.
   // The GLM Coding Plan is a flat plan the owner chose to let Auto use (2026-12-04): in unless switched off (autoRoute false).
   const autoOk = (l: { baseUrl: string; autoRoute?: boolean }) => l.autoRoute === true || (l.autoRoute !== false && GLM_PLAN_RE.test(l.baseUrl.trim()));
-  const eligible = reg.llms.filter((l) => isLocalEndpoint(l.baseUrl) || (l.apiKey && autoOk(l)));
-  const excluded = reg.llms.filter((l) => l.apiKey && !isLocalEndpoint(l.baseUrl) && !autoOk(l)).map((l) => ({ id: l.id, name: l.name }));
+  const eligible = chatLlms(reg).filter((l) => isLocalEndpoint(l.baseUrl) || (l.apiKey && autoOk(l)));
+  const excluded = chatLlms(reg).filter((l) => l.apiKey && !isLocalEndpoint(l.baseUrl) && !autoOk(l)).map((l) => ({ id: l.id, name: l.name }));
   const own = (id: string, name: string, band: CostBand, costRank: number): Candidate => ({
     id,
     name,

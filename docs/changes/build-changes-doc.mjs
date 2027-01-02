@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 1 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 January 2027",
-  version: "6.70",
+  version: "6.71",
 };
 
 const SUMMARY = [
@@ -47,6 +47,20 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Small things that said something wrong (1 Jan)",
+    intro: "Every page was opened with a real day's data, and what read wrong was put right (rule 368). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "A time says which day", date: "1 Jan", what: "A weekly limit that \"resets 6:01 PM\" read as tonight; it was Sunday. Limits, waiting messages and Telegram now say \"Sun 6:01 PM\" or \"tomorrow 6:01 PM\" when it isn't today." },
+      { name: "The Mission Log", date: "1 Jan", what: "Its rows had a time but no day, so a dozen failed missions of October and November looked like that morning's. Each row now says the day, how long it took and, when it failed, why in one line (\"Claude was signed out here.\"). Six are listed, the rest open with a press." },
+      { name: "An Autopilot that rests", date: "1 Jan", what: "**What got done** on the Hub called every run \"still at work\", also one that rests until Sunday. It now says until when it rests, that it waits for you, or that the fleet is paused." },
+      { name: "More questions with buttons", date: "1 Jan", what: "Some questions an Autopilot kept for you showed their answers as raw text in brackets, because the session's own advice or a remark stood behind them. They have their buttons now, with the advice beside them." },
+      { name: "A search model is no agent", date: "1 Jan", what: "The small model that only searches by meaning was still offered as an agent for missions and schedules, and Auto could have picked it. It is now listed in Settings only, marked as what it is." },
+      { name: "Who merges a mission's answers", date: "1 Jan", what: "When the page loaded in an unlucky order, a model that is paid per word was filled in. It is now Claude, or Auto while Claude is signed out, until you pick another." },
+      { name: "Two nightly copies at once", date: "1 Jan", what: "When two machines copied the notes to your private backup in the same second, one reported a failure though nothing was lost. It now looks again." },
+      { name: "Work on a phone", date: "1 Jan", what: "**more** had slipped to a line of its own under every task. Each task's buttons fit on one line again." },
+    ],
+  },
   {
     title: "The email agent asks once, and your answer holds (1 Jan)",
     intro: "26 emails waited for your OK, and many of those questions you had answered before (rule 367). Built and tested on 1 January, not released yet.",
@@ -2496,6 +2510,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.71: times say which day, the Mission Log says when and why, a resting Autopilot isn't called at work, and a search model is never an agent (rule 368)." },
   { date: "1 Jan 2027", change: "6.70: the email agent asks once per sender, and an answer holds (rule 367)." },
   { date: "1 Jan 2027", change: "6.69: clips, sounds, PDFs and big pictures play and show in the Workbench, and any file there can be downloaded (rule 366)." },
   { date: "1 Jan 2027", change: "6.68: Codex's steps in plain words instead of raw PowerShell (rule 365)." },

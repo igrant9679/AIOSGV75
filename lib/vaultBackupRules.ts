@@ -39,3 +39,5 @@ export function copySince(line: string, due: number): { at: number; by: string }
   const at = m ? Number(m[1]) * 1000 : 0;
   return m && at >= due ? { at, by: /^Vault backup .* from (.{1,60})$/.exec(m[2])?.[1] ?? "" } : null;
 }
+/** GitHub refused the copy only because another machine's came in first ("cannot lock ref", "fetch first"). */
+export const movedOn = (err: string): boolean => /cannot lock ref|fetch first|non-fast-forward|failed to update ref|stale info/i.test(err);

@@ -5,7 +5,7 @@ import { getEvalData } from "./evals";
 import { listSchedules } from "./schedules";
 import { scheduleStatusText } from "./bridgeRules";
 import { listWatchers } from "./watchers";
-import { readRegistry, isLocalEndpoint } from "./registry";
+import { chatLlms, readRegistry, isLocalEndpoint } from "./registry";
 
 /**
  * Operations digest for the self-tuning review: everything the OS knows
@@ -78,7 +78,7 @@ export async function opsDigest(): Promise<string> {
   // broken, and the Chief of Staff brief duly advised removing it from the fleet.
   const notReady = (l: { apiKey: string; baseUrl: string }) => !l.apiKey && !isLocalEndpoint(l.baseUrl);
   lines.push(
-    `- claude (CLI) + LLMs: ${reg.llms.map((l) => `${l.name}${notReady(l) ? " [NO KEY]" : ""}`).join(", ") || "none"}`,
+    `- claude (CLI) + LLMs: ${chatLlms(reg).map((l) => `${l.name}${notReady(l) ? " [NO KEY]" : ""}`).join(", ") || "none"}`,
   );
   lines.push(`- command agents: openclaw, hermes${reg.commandAgents.length ? ", " + reg.commandAgents.map((a) => a.name).join(", ") : ""}`);
 

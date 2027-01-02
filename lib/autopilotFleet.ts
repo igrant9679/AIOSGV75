@@ -3,7 +3,7 @@ import os from "os";
 import path from "path";
 import { deadlineOf, dueFirst } from "./deadlineRules";
 import { adviceButton, adviceIn } from "./autopilotRules";
-import { isCostly, quickAnswers } from "./needsYouRules";
+import { DONE_IT, isCostly, quickAnswers } from "./needsYouRules";
 import { addSent, cleanKept, cleanPilots, cleanSent, dropSent, freshSent, isOn, isQuiet, keepPilots, settleKept, stillWanted, withSent, type KeptPilots, type PilotView, type SentRow } from "./autopilotViewRules";
 import { mustRead, readStored, replaceFile } from "./safeWrite";
 
@@ -74,7 +74,7 @@ export const dressAsks = (p: PilotView, now: number): PilotView =>
 const dress = <Q extends { text: string; say?: string[] }>(q: Q): Q & { advice?: string; pick?: string; sure?: true | "all" } => {
   const { text, advice } = adviceIn(q.text);
   const fits = quickAnswers(text);
-  const sure = fits.sure ?? (fits.say.includes("Yes") && isCostly(advice ?? "") ? (true as const) : undefined);
+  const sure = fits.sure ?? (fits.say.some((w) => w !== "No" && w !== DONE_IT) && isCostly(advice ?? "") ? (true as const) : undefined);
   const pick = adviceButton(advice, q.say?.length ? q.say : fits.say);
   return { ...q, text: fits.text, ...(advice ? { advice } : {}), ...(pick ? { pick } : {}), ...(q.say?.length ? {} : { say: fits.say, ...(sure ? { sure } : {}) }) };
 };

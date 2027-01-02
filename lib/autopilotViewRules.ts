@@ -226,6 +226,12 @@ export function pilotHow(p: PilotView, now: number): string {
 }
 
 /** What it is doing, or why it isn't. */
+/** Rule 368: on, but not at work by itself just now, in a few words: it stood as "still at work" beside what it got done. (Its session may be at work all the same, on words of the owner's own: so it speaks of the Autopilot.) */
+export function restsSay(p: PilotView, now: number): string | undefined {
+  if (!isOn(p)) return undefined;
+  if (p.rest) return isBlocked(p) ? "waits for you" : p.rest.until && p.rest.until > now ? `Autopilot rests until ${clock(p.rest.until, now)}` : "Autopilot rests";
+  return p.state === "held" ? "the fleet is paused" : p.stuck ? "Autopilot stands still" : undefined;
+}
 export function pilotNow(p: PilotView, now: number): string {
   if (!isOn(p)) return p.why ?? "";
   if (p.rest) return p.rest.until && p.rest.until > now ? `${full(p.rest.why)} It goes on at ${clock(p.rest.until, now)}.` : p.rest.why;

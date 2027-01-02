@@ -1,5 +1,6 @@
 import os from "os";
 import { clusterStatus, readConfig } from "./cluster";
+import { dayTime } from "./hourWords";
 import { sessionsSnapshot, type SessionTool, type SubscriptionMeter } from "./sessions";
 import { mergeRemoteSessions } from "./sessionShare";
 import { listJobs } from "./sessionActions";
@@ -90,7 +91,7 @@ export async function rankMachines(input: { project?: string; tool: SessionTool;
       else if (!blocked && input.tool === "pi") blocked = meter ? "has no Pi or no Qwen 4 on llama.cpp" : "runs an older version that doesn't know Pi";
       else if (!blocked && input.tool !== "claude") blocked = `${toolLabel(input.tool)} isn't set up there`;
     } else if (meter.status === "limited") {
-      if (!blocked) blocked = `${toolName} limit reached${meter.resetsAt ? ` (resets ${new Date(meter.resetsAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })})` : ""}`;
+      if (!blocked) blocked = `${toolName} limit reached${meter.resetsAt ? ` (resets ${dayTime(meter.resetsAt, Date.now())})` : ""}`;
     } else if (typeof meter.usedPercent === "number") {
       used = meter.usedPercent;
       reasons.push(`${toolName} ${Math.round(used)}% used${meter.windowLabel ? ` (${meter.windowLabel})` : ""}`);

@@ -103,6 +103,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `watchWords.ts` (what a watcher waits for, in words), `components/ui/OnOff.tsx` (on or off in a list); rule 360,
   `mailNameRules.ts` (emails whose sender couldn't be read, and how their rows get it back; rule 330),
   `mailAskRules.ts` (what the email agent asks the owner about, and how long an answer holds; rule 367),
+  `missionLogRules.ts` + `components/MissionLog.tsx` (the Mission Log's rows), `hourWords.ts` (`dayTime`: a moment with its day); rule 368,
   `mailFilterRules.ts` (the owner's own rules for their mail: sender, recipient, subject, words; rule 243; what stays, what is listed and what is told: `mailRules.ts`, rule 244),
   `mailIdeas.ts` + `mailIdeaRules.ts` (what a mail rule could be: whole rules, words for its fields, folders to make; rule 328; the form is
   `components/hub/MailRuleForm.tsx` + `MailIdeas.tsx` + `useRuleIdeas.ts`, its styles app/mail-ideas.css),
@@ -2199,7 +2200,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     `isEmbeddingModel` (lib/modelKind.ts, pure; scripts/test-ollama-admin.mjs), is used by the Hub's engine list,
     servedLocalModel (lib/localModel.ts, so routine work never picks it), Hermes's model list, and addModel (no agent
     for a search model); register-local-model.mjs carries the same pattern inline and refuses. An existing entry is
-    hidden, not deleted: the owner can delete it in Settings. Any new list of chat models filters with it.
+    hidden, not deleted: the owner can delete it in Settings. Any new list of chat models filters with it (`chatLlms`, rule 368).
 134. **A task gets its own copy of the project; merging and removing it never lose work.** Several sessions in one
     repository used to edit the same files (2026-12-10, the owner asked for Paseo's worktree-per-agent). lib/worktrees.ts
     (pure parts lib/worktreeRules.ts, scripts/test-worktrees.mjs, which also runs real git): a copy is a git worktree at
@@ -6491,6 +6492,23 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - GET /api/mail no longer hands out the addresses to unsubscribe at (`unsub`): they hold a key of their own, and no page needs them.
     - scripts/next-day.mjs waits for a page that is still loading instead of calling its look gone.
     Tests: scripts/test-mail-asks.mjs, and the whole way through a mailbox in part 15 of scripts/test-gmail-order.mjs.
+368. **What a page says about a time, a rest or a model is true on the day it is read.** (2027-01-02. Every page was opened with a real day's data instead of
+    made-up data, and each of these stood there as a fact.)
+    - A moment on another day says which (`dayTime`, lib/hourWords.ts: "6:01 PM" today, "tomorrow 6:01 PM", "Sun 6:01 PM", "Nov 4, 8:00 AM"; no "at" before
+      it). A weekly limit "resets 6:01 PM" read as tonight. scripts/test-hour-words.mjs refuses a `resetsAt` written as a bare clock time.
+    - The Mission Log (lib/missionLogRules.ts, components/MissionLog.tsx) says when a mission ran and, in one line, why it failed: twelve red rows of October and
+      November read as that morning's. On a machine that isn't the master it says whose log the schedules' results stand in.
+    - An Autopilot run that rests, is held or stands still isn't "still at work" under What got done (`restsSay`, lib/autopilotViewRules.ts; `rests` on a
+      DoneRun). It speaks of the Autopilot, not of the session: the owner may be using that session all the same.
+    - A kept question whose advice begins "I'd take those three: ..." or "I'd do it: ..." keeps its buttons (`OTHER` in `adviceIn`), and so does one with a plain
+      remark behind the offered answers (`saysOnly` in `quickAnswers`; an "if not", an order or a second question there still means the owner's own words).
+      A tap that follows advice about something that costs takes the second tap, whatever the answer is called.
+    - `chatLlms(reg)` (lib/registry.ts) is the list of models that can answer: Auto's pool, missions, schedules and the health of agents took the whole list,
+      with the search model in it (rule 133). In the browser `registry.llms` leaves them out and `registry.search` holds them; only Settings shows both.
+    - Who merges a mission's answers is Claude, else Auto, until the owner picks somebody. It was the first model known, so when the list of models came
+      before Claude's version, one that is paid per word stood there (rule 20).
+    - The nightly copy of the notes: when another machine's copy came in first (`movedOn`, lib/vaultBackupRules.ts) it looks again instead of failing.
+    Tests: scripts/test-mission-log.mjs, and parts of test-hour-words, test-advice, test-quick-answers, test-got-done and test-vault-backup.
 
 ## Dev cycle (production server auto-starts at login)
 

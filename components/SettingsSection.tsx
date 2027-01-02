@@ -288,13 +288,14 @@ export default function SettingsSection() {
             {known?.llms.length === 0 && (
               <EmptyState accent="cyan" title="No LLM agents" hint="Add Kimi, DeepSeek, Grok, Gemini, or anything OpenAI-compatible." />
             )}
-            {registry.llms.map((l) => (
+            {[...registry.llms, ...(registry.search ?? [])].map((l) => (
               <div key={l.id} className="rounded-xl border border-line bg-white/[0.02] px-3 py-2.5">
                 <div className="flex items-center gap-3">
                   <Avatar name={l.name} accent={l.accent} size={32} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-ink">{l.name}</p>
                     <p className="truncate font-mono text-[10px] text-ink-faint">
+                      {registry.search?.includes(l) ? "for search by meaning, not an agent · " : ""}
                       {l.provider} · {l.model}
                     </p>
                   </div>

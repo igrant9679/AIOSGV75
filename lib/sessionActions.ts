@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from "child_process";
 import { findOnPath } from "./onPath";
+import { dayTime } from "./hourWords";
 import { productName } from "./netSettings";
 import fs from "fs";
 import fsp from "fs/promises";
@@ -2014,7 +2015,6 @@ async function waitReasons(jobs: SessionJob[]): Promise<Look> {
   const look: Look = { seen: new Set(waiting.map((j) => j.id)), why: out };
   if (!waiting.length) return look;
   const snap = await sessionsSnapshot();
-  const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   for (const j of waiting) {
     const ahead = jobs.find((x) => x.host === me() && isActive(x) && goesBefore(x, j));
     if (ahead) {
@@ -2031,7 +2031,7 @@ async function waitReasons(jobs: SessionJob[]): Promise<Look> {
       continue;
     }
     const meter = snap.subscriptions.find((m) => m.tool === j.tool && m.status === "limited");
-    if (meter && (!meter.resetsAt || meter.resetsAt > Date.now())) out.set(j.id, `${meter.label}'s limit to reset${meter.resetsAt ? ` (${clock(meter.resetsAt)})` : ""}`);
+    if (meter && (!meter.resetsAt || meter.resetsAt > Date.now())) out.set(j.id, `${meter.label}'s limit to reset${meter.resetsAt ? ` (${dayTime(meter.resetsAt, Date.now())})` : ""}`);
   }
   return look;
 }

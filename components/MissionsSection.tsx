@@ -1,19 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import type { Mission, MissionStrategy } from "@/lib/missions";
 import type { Schedule, Frequency, Delivery } from "@/lib/schedules";
 import Panel from "./ui/Panel";
-import StatusOrb from "./ui/StatusOrb";
 import NumberTicker from "./ui/NumberTicker";
 import GlowTile from "./ui/GlowTile";
 import EmptyState from "./ui/EmptyState";
 import { celebrate } from "./ui/Celebration";
 import Avatar, { type AvatarKind } from "./Avatar";
-import Markdown from "./Markdown";
 import MicButton, { type MicState } from "./MicButton";
+import MissionLog from "./MissionLog";
 import WatchersPanel from "./WatchersPanel";
 import { useMission } from "./store";
 import { IconRocket } from "./icons";
@@ -39,23 +38,16 @@ const STRATEGIES: { id: MissionStrategy; label: string; hint: string }[] = [
 
 const SCHED_BTN = "cursor-pointer rounded-lg border border-line px-2.5 py-1 text-[11px] text-ink-dim transition-colors hover:bg-white/[0.06] hover:text-ink";
 
-function statusAccent(s: string): Accent {
-  if (s === "done") return "lime";
-  if (s === "error") return "rose";
-  if (s === "running") return "amber";
-  return "cyan";
-}
-
 export default function MissionsSection() {
   const { system, agents, registry, addEvent } = useMission();
   const [missions, setMissions] = useState<Mission[]>([]);
   const [prompt, setPrompt] = useState("");
   const [strategy, setStrategy] = useState<MissionStrategy>("moa");
   const [selected, setSelected] = useState<string[]>([]);
-  const [synthesizer, setSynthesizer] = useState("");
+  const [chosenSynth, setSynthesizer] = useState("");
   const [launching, setLaunching] = useState(false);
-  const [err, setErr] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [err, setErr] = useState("");
   const [mic, setMic] = useState<MicState>({ listening: false, interim: "" });
 
   // scheduling
@@ -111,12 +103,9 @@ export default function MissionsSection() {
 
   const candidateById = useCallback((id: string) => candidates.find((c) => c.id === id), [candidates]);
 
-  // default synthesizer: claude when online, else first online LLM
-  useEffect(() => {
-    if (synthesizer) return;
-    const fallback = candidates.find((c) => c.online && (c.id === "claude" || registry.llms.some((l) => l.id === c.id)));
-    if (fallback) setSynthesizer(fallback.id);
-  }, [candidates, registry.llms, synthesizer]);
+  // Who merges, until the owner picks somebody: Claude, else Auto. It used to be the first model that was known, so when the list of
+  // models came before Claude's version, one that is paid per word was chosen and stayed (rules 20, 368).
+  const synthesizer = chosenSynth || (candidateById("claude")?.online ? "claude" : "auto");
 
   // Fire a celebration when a mission we saw running lands as done.
   const prevStatuses = useRef<Map<string, string>>(new Map());
@@ -410,142 +399,19 @@ export default function MissionsSection() {
           </div>
         </Panel>
 
-        {/* mission list */}
-        <Panel title="Mission Log" delay={0.05}>
-          <div className="flex flex-col gap-2 p-4">
-            {missions.length === 0 && (
-              <EmptyState accent="cyan" title="No missions flown" hint="Pick 2+ agents, describe a task, and launch." />
-            )}
-            <AnimatePresence initial={false}>
-              {missions.map((m) => {
-                const open = expanded === m.id;
-                return (
-                  <motion.div
-                    key={m.id}
-                    layout
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className={`overflow-hidden rounded-xl border border-line bg-white/[0.02] ${m.status === "running" ? "mission-running" : ""}`}
-                  >
-                    <button
-                      onClick={() => setExpanded(open ? null : m.id)}
-                      aria-expanded={open}
-                      className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-white/[0.02]"
-                    >
-                      <StatusOrb accent={statusAccent(m.status)} pulsing={m.status === "running"} size={9} />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium text-ink">{m.title}</p>
-                        <p className="font-mono text-[10px] text-ink-faint">
-                          {m.strategy.toUpperCase()} ·{" "}
-                          {new Date(m.createdAt).toLocaleTimeString("en-US", { hour12: false })}
-                          {m.finishedAt ? ` · ${((m.finishedAt - m.createdAt) / 1000).toFixed(0)}s` : " · running"}
-                        </p>
-                      </div>
-                      <div className="flex -space-x-1.5">
-                        {m.results.map((r) => {
-                          const c = candidateById(r.agentId);
-                          return (
-                            <span key={r.agentId} title={`${r.agentId}: ${r.status}`} className="relative">
-                              <Avatar kind={c?.kind} name={c?.name ?? r.agentId} accent={c?.accent ?? "cyan"} size={24} busy={r.status === "running"} />
-                              <span
-                                className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border border-void"
-                                style={{ background: ACCENTS[statusAccent(r.status)].base }}
-                              />
-                            </span>
-                          );
-                        })}
-                      </div>
-                    </button>
-
-                    {/* stage rail — one segment per agent, plus synthesis */}
-                    <div className="flex items-center gap-1 px-4 pb-2.5" aria-label="mission progress">
-                      {m.results.map((r) => (
-                        <span
-                          key={r.agentId}
-                          title={`${candidateById(r.agentId)?.name ?? r.agentId}: ${r.status}`}
-                          className={`h-1 flex-1 rounded-full ${r.status === "running" ? "animate-pulse" : ""}`}
-                          style={{
-                            background: r.status === "pending" ? "var(--color-line)" : ACCENTS[statusAccent(r.status)].base,
-                            opacity: r.status === "pending" ? 0.7 : 0.9,
-                          }}
-                        />
-                      ))}
-                      {m.strategy !== "single" && (
-                        <span
-                          title={`synthesis: ${m.synthesis ? "done" : m.synthesisError ? "error" : m.status === "running" ? "waiting" : "pending"}`}
-                          className={`h-1 w-8 shrink-0 rounded-full ${m.status === "running" && !m.synthesis ? "animate-pulse" : ""}`}
-                          style={{
-                            background: m.synthesis
-                              ? ACCENTS.violet.base
-                              : m.synthesisError
-                                ? ACCENTS.rose.base
-                                : "var(--color-line)",
-                          }}
-                        />
-                      )}
-                    </div>
-
-                    {open && (
-                      <div className="flex flex-col gap-3 border-t border-line px-4 py-3">
-                        <p className="whitespace-pre-wrap rounded-lg bg-white/[0.02] px-3 py-2 font-mono text-[11px] leading-5 text-ink-dim">
-                          {m.prompt}
-                        </p>
-                        {m.results.map((r) => {
-                          const c = candidateById(r.agentId);
-                          return (
-                            <div key={r.agentId} className="rounded-xl border border-line p-3">
-                              <div className="mb-1.5 flex items-center gap-2">
-                                <Avatar kind={c?.kind} name={c?.name ?? r.agentId} accent={c?.accent ?? "cyan"} size={20} />
-                                <span className="text-xs font-semibold" style={{ color: ACCENTS[c?.accent ?? "cyan"].base }}>
-                                  {c?.name ?? r.agentId}
-                                </span>
-                                <span className="font-mono text-[9.5px] text-ink-faint">
-                                  {r.routedTo ? `→ ${r.routedTo} · ` : ""}
-                                  {r.status === "done" ? `${(r.ms / 1000).toFixed(1)}s` : r.status}
-                                </span>
-                              </div>
-                              <div className="max-h-56 overflow-y-auto text-[12.5px] leading-6 text-ink">
-                                {r.error ? (
-                                  <span className="whitespace-pre-wrap text-neon-rose">{r.error}</span>
-                                ) : r.text ? (
-                                  <Markdown>{r.text}</Markdown>
-                                ) : (
-                                  "…"
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                        {m.synthesis && m.strategy !== "single" && (
-                          <div className="rounded-xl border border-neon-violet/40 bg-neon-violet/[0.07] p-3">
-                            <p className="mb-1.5 font-mono text-[10px] tracking-[0.18em] text-neon-violet">
-                              {m.strategy === "moa" ? "✦ SYNTHESIS" : m.strategy === "debate" ? "⚖ VERDICT" : "✦ FINAL OUTPUT"}
-                            </p>
-                            <div className="max-h-72 overflow-y-auto text-[13px] leading-6 text-ink">
-                              <Markdown>{m.synthesis}</Markdown>
-                            </div>
-                          </div>
-                        )}
-                        {m.synthesisError && (
-                          <p className="font-mono text-[11px] text-neon-rose">synthesizer failed: {m.synthesisError}</p>
-                        )}
-                        {m.vaultFile && (
-                          <p className="font-mono text-[10px] text-ink-faint">saved to vault · Agentic OS/Missions</p>
-                        )}
-                      </div>
-                    )}
-                  </motion.div>
-                );
-              })}
-            </AnimatePresence>
-          </div>
-        </Panel>
+        <MissionLog
+          missions={missions}
+          whoIs={candidateById}
+          expanded={expanded}
+          onExpand={setExpanded}
+          note={schedOn && missions.length > 0 && <p className="text-[12px] text-ink-faint">Schedules run on {schedOn.label} now: what they bring stands in its log, not in this one.</p>}
+        />
       </div>
 
       <div className="flex flex-col gap-4">
         <Panel title="Fleet Status" delay={0.05}>
           <div className="grid grid-cols-2 gap-3 p-4">
-            <GlowTile accent="cyan" label="Missions Flown" value={<NumberTicker value={doneCount} />} />
+            <GlowTile accent="cyan" label="Missions done" value={<NumberTicker value={doneCount} />} />
             <GlowTile accent="lime" label="Agents Ready" value={<NumberTicker value={candidates.filter((c) => c.online).length} />} />
           </div>
         </Panel>

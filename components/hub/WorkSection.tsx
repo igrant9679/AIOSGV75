@@ -2,6 +2,7 @@
 
 import Product from "@/components/Product";
 import { sessionHref } from "@/lib/sessionAddress";
+import { dayTime } from "@/lib/hourWords";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import AccountPin from "./AccountPin";
 import OutputsPanel from "./OutputsPanel";
@@ -322,8 +323,8 @@ export default function WorkSection() {
 
 const smartText = (s: NonNullable<View["smartLast"]>): string => {
   const by = s.picker ?? "Claude";
-  if (!s.done) return `Smart assign is running (${by}, since ${new Date(s.at).toLocaleTimeString()})…`;
-  const head = `Last Smart assign (${by}, ${new Date(s.done).toLocaleTimeString()}):`;
+  if (!s.done) return `Smart assign is running (${by}, since ${dayTime(s.at, Date.now())})…`;
+  const head = `Last Smart assign (${by}, ${dayTime(s.done, Date.now())}):`;
   return s.error ? `${head} couldn't finish: ${s.error}` : `${head} looked at ${s.asked ?? 0} tasks, changed ${s.changed ?? 0}.`;
 };
 
@@ -636,7 +637,7 @@ function TaskCard({ t, places, act, busy, showStatus, area }: { t: RepoTask; pla
         </div>
       )}
       <div className="mt-auto flex flex-wrap items-center gap-1.5">
-        <select value={value} onChange={(e) => setAssignee(e.target.value)} disabled={t.status === "doing"} aria-label="Who does it" className="min-w-0 max-w-[136px] rounded-md sm:max-w-[230px] border border-line bg-transparent px-1.5 py-0.5 font-mono text-[10px] text-ink">
+        <select value={value} onChange={(e) => setAssignee(e.target.value)} disabled={t.status === "doing"} aria-label="Who does it" className="w-[124px] min-w-0 rounded-md sm:w-auto sm:max-w-[230px] border border-line bg-transparent px-1.5 py-0.5 font-mono text-[10px] text-ink">
           <option value="none" style={{ background: "var(--color-panel)" }}>Nobody yet</option>
           <option value="me" style={{ background: "var(--color-panel)" }}>You</option>
           {value === "custom" && <option value="custom" style={{ background: "var(--color-panel)" }}>{assigneeText(t.assignee)}</option>}

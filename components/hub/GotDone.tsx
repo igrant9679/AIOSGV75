@@ -96,7 +96,7 @@ function Group({ g, since, few }: { g: DoneGroup; since: number; few: number }) 
   return (
     <div className="done-group">
       <div className="flex items-start gap-2.5">
-        <Glyph of={glyphOf({ kind: "session", kindLabel: g.on ? "On Autopilot" : "Session" })} dot={g.on ? "lime" : undefined} />
+        <Glyph of={glyphOf({ kind: "session", kindLabel: g.on ? "On Autopilot" : "Session" })} dot={g.on && !g.rests ? "lime" : undefined} />
         <div className="min-w-0 flex-1">
           {g.key ? (
             <Link href={sessionHref(g.key)} className="hover:underline">
@@ -105,7 +105,7 @@ function Group({ g, since, few }: { g: DoneGroup; since: number; few: number }) 
           ) : (
             name
           )}
-          <span className="block truncate text-[12px] text-ink-faint">{[g.machine, g.on ? "still at work" : "", `${countOf(g.lines)} done`, fresh && fresh < countOf(g.lines) ? `${fresh} new` : ""].filter(Boolean).join(" · ")}</span>
+          <span className={`block text-[12px] text-ink-faint ${g.on && g.rests ? "" : "truncate"}`}>{[g.machine, g.on ? (g.rests ?? "still at work") : "", `${countOf(g.lines)} done`, fresh && fresh < countOf(g.lines) ? `${fresh} new` : ""].filter(Boolean).join(" · ")}</span>
         </div>
       </div>
       <ul className="done-lines">

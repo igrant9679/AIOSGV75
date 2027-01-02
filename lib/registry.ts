@@ -1,6 +1,7 @@
 import fs from "fs/promises";
 import path from "path";
 import type { Accent } from "./accents";
+import { isEmbeddingModel } from "./modelKind";
 import { readStored, replaceFile } from "./safeWrite";
 
 /**
@@ -67,6 +68,9 @@ export async function readRegistry(): Promise<Registry> {
     return structuredClone(EMPTY);
   }
 }
+
+/** The models that can answer: a search (embedding) model stands in the same list and can't (rules 133, 368). */
+export const chatLlms = (reg: Pick<Registry, "llms">): LlmConfig[] => reg.llms.filter((l) => !isEmbeddingModel(l.model));
 
 export async function writeRegistry(reg: Registry): Promise<void> {
   await fs.mkdir(path.dirname(FILE), { recursive: true });

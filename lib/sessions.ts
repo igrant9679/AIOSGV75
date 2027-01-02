@@ -1,5 +1,6 @@
 import fs from "fs";
 import { productName } from "./netSettings";
+import { dayTime } from "./hourWords";
 import fsp from "fs/promises";
 import path from "path";
 import os from "os";
@@ -1326,8 +1327,6 @@ async function codexAccount(): Promise<string | undefined> {
   return v;
 }
 
-const clock = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-
 function windowLabel(minutes: number): string {
   if (minutes >= 10_000) return "weekly";
   if (minutes >= 1_400) return "daily";
@@ -1373,7 +1372,7 @@ async function buildMeters(cache: CacheFile, foundTools: Set<SessionTool>): Prom
       : !hasClaude
       ? "No Claude Code sessions found on this machine."
       : limitedNow
-        ? `Hit the ${hit!.kind === "other" ? "usage" : hit!.kind} limit at ${clock(hit!.ts)}${hit!.resetsAt ? `; resets at ${clock(hit!.resetsAt)}` : ""}.`
+        ? `Hit the ${hit!.kind === "other" ? "usage" : hit!.kind} limit (${dayTime(hit!.ts, Date.now())})${hit!.resetsAt ? `; resets ${dayTime(hit!.resetsAt, Date.now())}` : ""}.`
         : fullest
           ? "What Claude said about its plan when Daedalus last used it here."
           : "Claude tells how much of its plan is used when Daedalus uses it here, and it hasn't yet. Showing tokens used from local sessions.",
@@ -1402,7 +1401,7 @@ async function buildMeters(cache: CacheFile, foundTools: Set<SessionTool>): Prom
       note: !key
         ? "Add the GLM Coding Plan model with its key in Settings on this machine to run GLM sessions here."
         : glimited
-          ? `Hit the plan's limit at ${clock(ghit!.ts)}${ghit!.resetsAt ? `; resets at ${clock(ghit!.resetsAt)}` : ""}.`
+          ? `Hit the plan's limit (${dayTime(ghit!.ts, Date.now())})${ghit!.resetsAt ? `; resets ${dayTime(ghit!.resetsAt, Date.now())}` : ""}.`
           : "Claude Code on GLM, with this machine's Coding Plan key. Z.ai doesn't report how much of the plan is used; showing tokens from local GLM sessions.",
     });
   }
