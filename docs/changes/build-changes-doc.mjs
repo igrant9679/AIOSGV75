@@ -49,7 +49,7 @@ const SUMMARY = [
 const SECTIONS = [
   {
     title: "Tasks keep every word you wrote (2 Jan)",
-    intro: "Found while looking for texts that stop in the middle of a word (rule 388). Built and tested on 2 January, not released yet.",
+    intro: "Found while looking for texts that stop in the middle of a word (rule 388). Built, tested and put live on 2 January (13affaec), on the owner's word.",
     items: [
       { name: "Repaired: words lost from the Tasks note", date: "2 Jan", what: "The **Tasks** page is a note you can also edit in Obsidian. The page read at most 200 characters of a task and wrote the whole note back at every change, so the rest of a longer line was gone. So were lines written by hand under a task, and with more than 500 tasks the last ones. All of it stays now, each of your own sections where you put it. A task typed on the page may have 2,000 characters; a longer one is refused and stays in the box." },
       { name: "Repaired: long text you typed was cut on its way", date: "2 Jan", what: "An answer to a session on Autopilot was cut at 4,000 characters and a client update or a meeting follow-up at 8,000, and nothing said so: an email pasted into an answer, or a letter to a client, could arrive without its end. Such a text is now refused before anything is saved or sent. The page says how long it is and how long it may be, and your words stay where you typed them." },
@@ -61,7 +61,7 @@ const SECTIONS = [
   },
   {
     title: "No project report gets lost in an update (2 Jan)",
-    intro: "Two December reports said “Writing…” for good (rule 387). Built and tested on 2 January, not released yet.",
+    intro: "Two December reports said “Writing…” for good (rule 387). Built, tested and put live on 2 January (13affaec), on the owner's word.",
     items: [
       { name: "Repaired: a report stuck at “Writing…”", date: "2 Jan", what: "An update restarts Daedalus. A project report it was writing at that moment stayed on the **Reports** page as “Writing…” and was never tried again. Such a report is now ended and written again by itself, within three days of the end of its period. One you asked for yourself says what happened, so you can ask for it once more. Tried on a copy of the real list: the two lost reports come due again, and nothing else does." },
       { name: "Repaired: one report written seven times", date: "2 Jan", what: "On 20 December a daily report failed once, was written well six hours later, and was then written again every ten minutes until the day's limit. The plan looked at the first try; now it looks at the last one." },
@@ -69,7 +69,7 @@ const SECTIONS = [
   },
   {
     title: "The Inbox is light on a phone (2 Jan)",
-    intro: "While it was open it fetched everything again every ten seconds: 47 KB each time on the way to a phone, about 16 MB an hour (rule 386). Built and tested on 2 January, not released yet.",
+    intro: "While it was open it fetched everything again every ten seconds: 47 KB each time on the way to a phone, about 16 MB an hour (rule 386). Built, tested and put live on 2 January (13affaec), on the owner's word.",
     items: [
       { name: "Only what changed", date: "2 Jan", what: "The **Inbox**, the **Hub** and the **Board** now fetch only the parts that changed since the last look. Measured on real answers of the Inbox, packed as they travel to a phone: 17 KB when it opens, 10 KB when a session on Autopilot has news, and 0.3 KB when nothing changed, where it was 47 KB each time. The Board's went from 32 KB to under 1 KB for most looks. That saves mobile data, and a slow line keeps up." },
       { name: "An Autopilot run's long story when you ask for it", date: "2 Jan", what: "What a run got done was sent twice at every look, though it stands folded. Its card still says how much there is; open **What it got done** and the lines come then, with the newest in them." },
@@ -79,7 +79,7 @@ const SECTIONS = [
   },
   {
     title: "The Hub keeps your conversation (2 Jan)",
-    intro: "It was gone as soon as you left the page, and with it any answer that was still on its way (rule 385). Built and tested on 2 January, not released yet.",
+    intro: "It was gone as soon as you left the page, and with it any answer that was still on its way (rule 385). Built, tested and put live on 2 January (13affaec), on the owner's word.",
     items: [
       { name: "Come back to it", date: "2 Jan", what: "Follow a link in an answer, or put the phone away: the conversation is still on the **Hub** when you return, for an hour after its last word. An answer that came meanwhile stands in it, and the next question still knows what was said. It is kept in that browser only, apart for each network and each person." },
       { name: "No answer lost on the way", date: "2 Jan", what: "When the page is closed or the line breaks while a machine is still working on the answer, the machine puts it aside and the page fetches it when it is back. When no answer can come any more, the Hub says so and **Ask again** puts the question back in the box." },
@@ -89,7 +89,7 @@ const SECTIONS = [
   },
   {
     title: "Flow says what came of each request (2 Jan)",
-    intro: "A machine's last results were a tick and a name, and the same name could stand there eight times (rule 384). Built and tested on 2 January, not released yet.",
+    intro: "A machine's last results were a tick and a name, and the same name could stand there eight times (rule 384). Built, tested and put live on 2 January (13affaec), on the owner's word.",
     items: [
       { name: "What was done, and when", date: "2 Jan", what: "Each of the last results on **Flow** now has the first words of its answer under its name, and when it ended. One that failed says why, in red. Press it for the whole trail, as before." },
       { name: "More room for it", date: "2 Jan", what: "The column for results is wider, the one for what waits narrower: it is empty most of the time. On a phone a result takes the whole width." },
@@ -97,7 +97,7 @@ const SECTIONS = [
   },
   {
     title: "Your Gemini app chats can come in too (1 Jan)",
-    intro: "Conversations in the Gemini app are kept by Google, not on your computers. Google's own export is the way to them, as it is for ChatGPT and Claude (rule 374). Built and tested on 1 January, not released yet.",
+    intro: "Conversations in the Gemini app are kept by Google, not on your computers. Google's own export is the way to them, as it is for ChatGPT and Claude (rule 374). Built and tested on 1 January, put live on 2 January (13affaec), on the owner's word.",
     items: [
       { name: "From Google's export", date: "1 Jan", what: "**Import** lists the steps on Google Takeout. Leave the zip in Downloads and within half an hour its Gemini conversations are brought in and become notes in the shared memory, where the Hub finds them. A message says how many were new, or that the export can't be read and what to choose instead. A later export adds what is new; of a conversation that has clearly gone on since, its new part is read, not its beginning again. ChatGPT's and Claude's conversations gain by that too: what was added to one later used to stay unread." },
       { name: "Only the Gemini part", date: "1 Jan", what: "Such a zip can also hold mail, photos and searches. Daedalus looks at the list of what is in it and takes out Google's list of Gemini conversations alone, known by its exact place and by how it begins; nothing else is copied, unpacked or read, also when a folder of yours has Gemini in its name." },
@@ -107,7 +107,7 @@ const SECTIONS = [
   },
   {
     title: "Your answers to Autopilot don't wait for hours (1 Jan)",
-    intro: "Five answers had waited more than five hours, because their session took one step after another in a single turn and can't read anything while it works (rule 373). Built and tested on 1 January, not released yet.",
+    intro: "Five answers had waited more than five hours, because their session took one step after another in a single turn and can't read anything while it works (rule 373). Built and tested on 1 January, put live on 2 January (13affaec), on the owner's word.",
     items: [
       { name: "One step a turn", date: "1 Jan", what: "A session on Autopilot that can't read your words while it works is now told so, and asked to end its turn when a step is done, after about an hour at the latest. It is sent on again at once, with your answers. Sessions that can read while they work go on as before." },
       { name: "What your answer waits for", date: "1 Jan", what: "When you answer such a session, Daedalus says that it gets the answer when its turn is over and how long that turn has been going; if opening its window anew would let it read at once, it says that too. The answer is kept in any case, also when that can't be worked out." },
@@ -115,7 +115,7 @@ const SECTIONS = [
   },
   {
     title: "A memory warning says whose tests it is (1 Jan)",
-    intro: "A machine at 94% of its memory named \"process.js ×19\" as the cause, which told nobody anything (rule 372). Built and tested on 1 January, not released yet.",
+    intro: "A machine at 94% of its memory named \"process.js ×19\" as the cause, which told nobody anything (rule 372). Built and tested on 1 January, put live on 2 January (13affaec), on the owner's word.",
     items: [
       { name: "Whose, and what to do", date: "1 Jan", what: "**Health → Memory** now names the project whose tests are running, how much they hold and for how long, and says that the memory comes back when they end. After two hours it says that they may have been left behind and can be ended." },
       { name: "Names instead of file names", date: "1 Jan", what: "The list of what holds the memory names the tool (\"vitest ×24\"), and Windows' own programs by what they are for, as the list for the processor did already." },
@@ -123,7 +123,7 @@ const SECTIONS = [
   },
   {
     title: "The Overview says what really happened (1 Jan)",
-    intro: "Its Event Stream only held lines the page wrote about itself as it opened (rule 371). Built and tested on 1 January, not released yet.",
+    intro: "Its Event Stream only held lines the page wrote about itself as it opened (rule 371). Built and tested on 1 January, put live on 2 January (13affaec), on the owner's word.",
     items: [
       { name: "Lately", date: "1 Jan", what: "In its place, right under what the fleet did, stands **Lately**: what the sessions on every machine did, newest first. A session that finished several turns in a row is one line with how many; a question says so; the first words of what it said stand below. Press a name to open the session, or **Timeline** for everything." },
       { name: "On a phone", date: "1 Jan", what: "On the Agents page a card's text was pressed into a narrow column beside its buttons, up to seven lines of three words. It goes on under them now, and a meeting's brief has its buttons below its text." },
@@ -132,7 +132,7 @@ const SECTIONS = [
   },
   {
     title: "What a session does, without the jargon (1 Jan)",
-    intro: "The line that says what a session is doing still showed many commands as they were typed (rule 370). Built and tested on 1 January, not released yet.",
+    intro: "The line that says what a session is doing still showed many commands as they were typed (rule 370). Built and tested on 1 January, put live on 2 January (13affaec), on the owner's word.",
     items: [
       { name: "What it is for", date: "1 Jan", what: "\"Running npx tsc --noEmit\" is now \"Checking the code for mistakes\", and \"Running git add -A; git commit -q…\" is \"Saving its work as a commit\". The same for tests, builds, installs, downloads, clips, and programs that are started or stopped. You see it on the Hub, in the Inbox, in Sessions and on Flow." },
       { name: "What could lose work stays as written", date: "1 Jan", what: "A command that throws something away, publishes or reaches other people keeps its own words, so you see exactly what it is. The full command is always there when you hold the mouse over the line." },
@@ -142,7 +142,7 @@ const SECTIONS = [
   },
   {
     title: "Easier on a phone (1 Jan)",
-    intro: "The pages were used on a phone's width with a real day's data, and what was cut off, out of sight or repeated was put right (rule 369). Built and tested on 1 January, not released yet.",
+    intro: "The pages were used on a phone's width with a real day's data, and what was cut off, out of sight or repeated was put right (rule 369). Built and tested on 1 January, put live on 2 January (13affaec), on the owner's word.",
     items: [
       { name: "Projects", date: "1 Jan", what: "On a phone, tapping a project seemed to do nothing: it opened far below the list. The page now goes to it, and **All projects** goes back." },
       { name: "Flow", date: "1 Jan", what: "A machine's last results showed the same session up to eight times. A session that answered several times is now one entry with a count, so the other work of the day shows too. What failed still stands on its own." },
@@ -153,7 +153,7 @@ const SECTIONS = [
   },
   {
     title: "Small things that said something wrong (1 Jan)",
-    intro: "Every page was opened with a real day's data, and what read wrong was put right (rule 368). Built and tested on 1 January, not released yet.",
+    intro: "Every page was opened with a real day's data, and what read wrong was put right (rule 368). Built and tested on 1 January, put live on 2 January (13affaec), on the owner's word.",
     items: [
       { name: "A time says which day", date: "1 Jan", what: "A weekly limit that \"resets 6:01 PM\" read as tonight; it was Sunday. Limits, waiting messages and Telegram now say \"Sun 6:01 PM\" or \"tomorrow 6:01 PM\" when it isn't today." },
       { name: "The Mission Log", date: "1 Jan", what: "Its rows had a time but no day, so a dozen failed missions of October and November looked like that morning's. Each row now says the day, how long it took and, when it failed, why in one line (\"Claude was signed out here.\"). Six are listed, the rest open with a press." },
@@ -167,7 +167,7 @@ const SECTIONS = [
   },
   {
     title: "The email agent asks once, and your answer holds (1 Jan)",
-    intro: "26 emails waited for your OK, and many of those questions you had answered before (rule 367). Built and tested on 1 January, not released yet.",
+    intro: "26 emails waited for your OK, and many of those questions you had answered before (rule 367). Built and tested on 1 January, put live on 2 January (13affaec), on the owner's word.",
     items: [
       { name: "One question per sender", date: "1 Jan", what: "16 of them asked whether to unsubscribe, about 13 senders. Now a sender is asked about once, however many emails they send, and the row says how many came." },
       { name: "A No holds", date: "1 Jan", what: "A No to unsubscribing was forgotten with the next email. It now holds for half a year, also when you press **No to all**. A **No to all** on moving emails is remembered too: it keeps those senders from being filed without asking." },
@@ -180,7 +180,7 @@ const SECTIONS = [
   },
   {
     title: "Play, view or download what a session made (1 Jan)",
-    intro: "For a clip, a sound, a PDF or a Word file the Workbench only said on which machine it lies (rule 366). Built and tested on 1 January, not released yet.",
+    intro: "For a clip, a sound, a PDF or a Word file the Workbench only said on which machine it lies (rule 366). Built and tested on 1 January, put live on 2 January (13affaec), on the owner's word.",
     items: [
       { name: "Clips and sounds play", date: "1 Jan", what: "Pressing a clip or a sound under **Files**, or its name in a session's words, plays it there: MP4, MOV, WebM, MP3, WAV, M4A, OGG and FLAC, as far as your browser can. You can jump in it, and nothing but its beginning is loaded until you press play." },
       { name: "PDFs and big pictures", date: "1 Jan", what: "A PDF is shown in place on a computer; a phone opens it by itself. Pictures over 4 MB, which were refused, are shown too." },
@@ -195,7 +195,7 @@ const SECTIONS = [
   },
   {
     title: "Codex's steps in plain words (1 Jan)",
-    intro: "Codex describes none of its commands, so nearly a third of its steps stood in Daedalus as raw PowerShell (rule 365). Built and tested on 1 January, not released yet.",
+    intro: "Codex describes none of its commands, so nearly a third of its steps stood in Daedalus as raw PowerShell (rule 365). Built and tested on 1 January, put live on 2 January (13affaec), on the owner's word.",
     items: [
       { name: "What it reads, searches or runs", date: "1 Jan", what: "A step now says “Reading beds.md and 2 more”, “Searching the files for …”, “Running sourdough.py 1 merge” or “Running a small Python program”. On one computer 564 of 1,886 Codex steps showed the command as typed; now 143 do, mostly short ones such as “Running npm test”." },
       { name: "Nothing is made to look harmless", date: "1 Jan", what: "A line that also deletes, moves or writes something says so. A second reading found eight ways past that, such as a deletion inside another command's brackets; they are closed, and the new words were compared with the old on 12,653 real commands. The exact command is still one press away, and a permission request shows the command itself, as before." },
@@ -203,7 +203,7 @@ const SECTIONS = [
   },
   {
     title: "Press a file a session names, and read it (1 Jan)",
-    intro: "Sessions name the files they worked on, and pressing such a name led nowhere (rule 364). Built and tested on 1 January, not released yet.",
+    intro: "Sessions name the files they worked on, and pressing such a name led nowhere (rule 364). Built and tested on 1 January, put live on 2 January (13affaec), on the owner's word.",
     items: [
       { name: "It opens at its line", date: "1 Jan", what: "In a session's conversation and in a project run's results, a file's name is a link to the Workbench. The file opens under **Files** with the named lines marked, and the folders above it are open in the list. In the Workbench itself it opens beside the conversation." },
       { name: "Pictures too", date: "1 Jan", what: "**Files** in the Workbench said of every picture that it isn't text. It now shows pictures up to 4 MB. For a video clip or another program's file it says where the file lies, to copy." },
@@ -216,7 +216,7 @@ const SECTIONS = [
   },
   {
     title: "Alerts that read like a sentence (1 Jan)",
-    intro: "Alerts on the phone showed raw formatting signs, stopped in the middle of a word, or said “Important email” for one that only followed a rule (rule 363). Built and tested on 1 January, put live by Autopilot on 2 January (272dbd8d).",
+    intro: "Alerts on the phone showed raw formatting signs, stopped in the middle of a word, or said “Important email” for one that only followed a rule (rule 363). Built and tested on 1 January, put live on 2 January (272dbd8d), on the owner's word.",
     items: [
       { name: "Plain words", date: "1 Jan", what: "Every alert to a phone or Telegram loses its formatting signs and is cut where a word ends. Amounts read “$0.44” and months “December 2026”. What you are asked to allow or send stays letter for letter." },
       { name: "It says what it is about", date: "1 Jan", what: "An email that rings because one of your rules says “tell me” is headed with that rule's name, a website that is down with the website. “Important email” is kept for the ones judged important by themselves." },
@@ -225,7 +225,7 @@ const SECTIONS = [
   },
   {
     title: "Nothing is deleted at one tap (1 Jan)",
-    intro: "In 34 places one press on a small bin, ✕ or Remove deleted something for good, easily done with a finger on a phone (rule 360). Built and tested on 1 January, put live by Autopilot on 2 January (272dbd8d).",
+    intro: "In 34 places one press on a small bin, ✕ or Remove deleted something for good, easily done with a finger on a phone (rule 360). Built and tested on 1 January, put live on 2 January (272dbd8d), on the owner's word.",
     items: [
       { name: "Every bin asks first", date: "1 Jan", what: "The first press turns it into a red question, the second one does it. A double tap doesn't count, and left alone it goes back after four seconds. It covers articles, pictures, test cases, watchers, models, agents, workspaces, stored keys, publishing connections, chats, teammates, people an update is emailed to, passkeys, test accounts and the devices that get notifications." },
       { name: "It says when it didn't work", date: "1 Jan", what: "When something couldn't be deleted, a line at the foot of the screen says so and why. Before, the row just stayed, and on two pages it left the list although it was still there." },
