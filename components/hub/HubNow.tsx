@@ -8,6 +8,7 @@ import { byNeed, byNewest, firstSay } from "@/lib/snoozeRules";
 import { glyphOf } from "@/lib/glyphRules";
 import Glyph from "../ui/Glyph";
 import CardLink from "./CardLink";
+import OtherNetworks from "./OtherNetworks";
 import { ago } from "./common";
 
 /**
@@ -46,10 +47,11 @@ export default function HubNow({ board }: { board: Board | null }) {
         </div>
         {held && <p className="pb-1 text-[12px] text-ink-faint">{held}</p>}
         {!board && <p className="py-2 text-[13px] text-ink-faint">Looking…</p>}
-        {board && !waits.length && <p className="py-2 text-[13px] text-ink-dim">Nothing. You&apos;re clear.</p>}
+        {board && !waits.length && <p className="py-2 text-[13px] text-ink-dim">{board.elsewhere?.length ? "Nothing in this network." : <>Nothing. You&apos;re clear.</>}</p>}
         {waits.slice(0, FEW).map((i) => (
           <Line key={i.id} item={i} href={askHref(i)} waits />
         ))}
+        <OtherNetworks nets={board?.elsewhere} plain />
       </section>
       <section className="panel p-4" aria-label="Running now">
         <div className="flex items-baseline justify-between gap-3 pb-1">
