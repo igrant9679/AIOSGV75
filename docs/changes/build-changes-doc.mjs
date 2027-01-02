@@ -34,10 +34,10 @@ const { Document, Packer, Paragraph, TextRun, HeadingLevel, Table, TableRow, Tab
 
 const META = {
   title: "Mission Control: what changed this week",
-  period: "24 November 2026 to 1 January 2027",
+  period: "24 November 2026 to 2 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
-  updated: "1 January 2027",
-  version: "6.73",
+  updated: "2 January 2027",
+  version: "6.79",
 };
 
 const SUMMARY = [
@@ -222,8 +222,26 @@ const SECTIONS = [
     ],
   },
   {
+    title: "Outlook mail is read past its first lines (2 Jan)",
+    intro: "Mail in Outlook and Office 365 mailboxes was sorted on its first 255 characters, a good part of which is often a company's warning about outside email (rule 376). Built and tested on 2 January, not released yet.",
+    items: [
+      { name: "What stands further down is found", date: "2 Jan", what: "Each new email now comes with its whole text, and the sorter reads as much of it as in Gmail. In a trial with made-up emails the old way missed a decision to make, a contract to sign and a failed backup; the new way found all three, and left the two harmless ones alone." },
+      { name: "A second look at the last week", date: "2 Jan", what: "Once per mailbox, unread emails of the last seven days are read again and listed if somebody asks something, something is due or something failed. Nothing is moved, and emails over a day old don't ring." },
+      { name: "Join the call", date: "2 Jan", what: "The link to a Zoom, Teams, Google Meet, Webex, Whereby or GoTo call is now found anywhere in a calendar entry, also where Microsoft has wrapped it, and the meeting and its brief have a button that opens it. Only links to those services are accepted." },
+    ],
+  },
+  {
+    title: "Your spending adds up (1 Jan)",
+    intro: "The spend page's totals were wrong in both directions: most receipts from Outlook mailboxes had no amount, and money that came back counted as spent (rule 375). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "Receipts read to their total", date: "1 Jan", what: "Of an Outlook email the agent only saw the first 255 characters, and the amount stands below them. Mail about money is now read whole. Payments already noted without an amount are found again and filled in by themselves, once." },
+      { name: "Only what was spent", date: "1 Jan", what: "Refunds and statement credits, and payments of a credit card's own bill, stay in the list with the reason beside them, and are in no total and no subscription. The confirmation of a new order with its total counts, a delivery notice doesn't." },
+      { name: "It says what it doesn't know", date: "1 Jan", what: "Some receipts give no amount at all. The page, and the message on the 1st of the month, say how many those are. The list of payments goes on past the newest forty." },
+    ],
+  },
+  {
     title: "Settings says how things stand (1 Jan)",
-    intro: "On a phone the Settings page was fourteen screens tall, with every form standing open, and what needed you was somewhere in between. It is now two screens: a search field, then one line for each part (rule 352). Built and tested on 1 January, not released yet.",
+    intro: "On a phone the Settings page was fourteen screens tall, with every form standing open, and what needed you was somewhere in between. It is now two screens: a search field, then one line for each part (rule 352). Built and tested on 1 January, put live by Autopilot on 2 January (74e1de5).",
     items: [
       { name: "Find a setting", date: "1 Jan", what: "The field at the top finds any setting of the whole app by a word, also those on other pages, and opens the place it is in. Eleven things Settings holds that the search did not know yet are in it now." },
       { name: "A line for each part", date: "1 Jan", what: "Hermes, Claude & Codex, keys, this network, phone access and the rest each say how they stand before you open them. Amber means something needs you there: a Bot whose Google sign-in ran out, a machine signed out of Claude, a model without a key." },
@@ -2534,6 +2552,8 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "2 Jan 2027", change: "6.79: Outlook mail is read past its first lines, and meetings have a Join the call button (rule 376)." },
+  { date: "1 Jan 2027", change: "6.78: receipts are read to their total, and money back and card payments are no spending (rule 375)." },
   { date: "1 Jan 2027", change: "6.73: what a session does in words instead of commands (rule 370)." },
   { date: "1 Jan 2027", change: "6.72: Projects and Flow on a phone, hints that fit their fields, one way to write a time (rule 369)." },
   { date: "1 Jan 2027", change: "6.71: times say which day, the Mission Log says when and why, a resting Autopilot isn't called at work, and a search model is never an agent (rule 368)." },

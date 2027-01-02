@@ -4,7 +4,8 @@ import { counted } from "@/lib/countWords";
 import Link from "next/link";
 import { lookingWords, type LookBack } from "@/lib/lookBackRules";
 import { agentGlyph } from "@/lib/glyphRules";
-import { inMoneyOf, knownMonths, moneyWords, totalsWords } from "@/lib/spendRules";
+import { inMoneyOf, knownMonths, moneyWords, totalsWords, unsaidWords, type Month } from "@/lib/spendRules";
+import FewFirst from "../ui/FewFirst";
 import Nothing from "../ui/Nothing";
 import { SmallButton } from "./SessionPanel";
 import { ago, AMBER, ROSE, useAgentApi, when } from "./useAgentApi";
@@ -17,9 +18,9 @@ type View = {
   home?: { label: string; isThis: boolean };
   subscriptions?: Sub[];
   flags?: Flag[];
-  months?: { month: string; totals: Record<string, number>; count: number }[];
+  months?: Month[];
   perMonth?: Record<string, number>;
-  recent?: { id: string; at: number; merchant: string; amount?: string; subject: string; account?: string }[];
+  recent?: { id: string; at: number; merchant: string; amount?: string; not?: "back" | "card"; subject: string; account?: string }[];
   payments?: number;
   mailboxes?: number;
   lookBack?: LookBack | null;
@@ -28,6 +29,8 @@ type View = {
 const fmt = totalsWords;
 /** "2026-12" -> "Dec 2026" */
 const monthName = (ym: string) => new Date(`${ym}-15T12:00:00`).toLocaleDateString("en-US", { month: "short", year: "numeric" });
+/** rule 375: why a payment in the list is in no total */
+const WHY_NOT = { back: "money back, not counted", card: "pays off a card, not counted" };
 const money = (m?: Money) => (m ? moneyWords(m) : "?");
 
 export default function SpendSection() {
@@ -35,6 +38,8 @@ export default function SpendSection() {
   const lb = v?.lookBack;
   const lbRunning = !!lb?.requestedAt && !lb.finishedAt;
   const months = knownMonths(v?.months ?? []);
+  const unsaid = months.reduce((n, m) => n + m.unsaid, 0);
+  const older = (v?.payments ?? 0) - (v?.recent?.length ?? 0);
   const top = Math.max(1, ...months.map((m) => Object.values(m.totals).reduce((a, b) => a + b, 0)));
 
   return (
@@ -113,12 +118,12 @@ export default function SpendSection() {
                 <div className="h-2 min-w-0 flex-1 rounded-full" style={{ background: "var(--color-line)" }}>
                   <div className="h-2 rounded-full" style={{ width: `${(sum / top) * 100}%`, background: "var(--page-accent, var(--ac-cyan))" }} />
                 </div>
-                <span className="w-36 shrink-0 text-right text-ink-dim sm:w-48">{m.count ? `${fmt(m.totals)} · ${m.count}` : "nothing seen"}</span>
+                <span className="w-36 shrink-0 text-right text-ink-dim sm:w-48">{m.count ? `${fmt(m.totals)} · ${m.count}` : m.unsaid ? `${counted(m.unsaid, "payment")}, no amount` : "nothing seen"}</span>
               </div>
             );
           })}
         </div>
-        <p className="text-[11px] text-ink-faint">Totals add each currency on its own; a receipt and its invoice on the same day count once.</p>
+        <p className="text-[11px] text-ink-faint">{unsaid ? `${unsaidWords(unsaid)} ` : ""}Money that came back and payments of a card&apos;s own bill don&apos;t count: what was bought with the card has its own receipts. Each currency is added up on its own; a receipt and its invoice on the same day count once.</p>
       </div>}
 
       {!!v?.aiPlans?.length && (
@@ -135,11 +140,18 @@ export default function SpendSection() {
       {!!v?.recent?.length && (
         <div className="panel flex flex-col p-0">
           <p className="border-b border-line px-4 py-2.5 text-sm font-semibold text-ink">Recent payments</p>
-          {v.recent.slice(0, 40).map((p) => (
-            <p key={p.id} className="border-b border-line px-4 py-1.5 text-[12px] text-ink-dim last:border-b-0">
-              <span className="text-ink-faint">{when(p.at)}</span> · <span className="text-ink">{p.merchant}</span> {p.amount ?? ""} · {p.subject}{p.account ? ` · ${p.account}` : ""}
-            </p>
-          ))}
+          <FewFirst
+            of={v.recent}
+            few={15}
+            step={50}
+            className="px-4 py-1.5"
+            draw={(p) => (
+              <p key={p.id} className="border-b border-line px-4 py-1.5 text-[12px] text-ink-dim last:border-b-0">
+                <span className="text-ink-faint">{when(p.at)}</span> · <span className="text-ink">{p.merchant}{p.amount ? ` ${p.amount}` : ""}</span>{p.not || !p.amount ? <span className="text-ink-faint"> ({p.not ? WHY_NOT[p.not] : "no amount in the email"})</span> : ""} · {p.subject}{p.account ? ` · ${p.account}` : ""}
+              </p>
+            )}
+          />
+          {older > 0 && <p className="px-4 py-1.5 text-[11px] text-ink-faint">{counted(older, "older payment")} {older === 1 ? "isn't" : "aren't"} listed here; the totals have {older === 1 ? "it" : "them"}.</p>}
         </div>
       )}
     </div>

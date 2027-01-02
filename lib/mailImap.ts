@@ -1,6 +1,6 @@
 import tls from "tls";
 import { mailLineError } from "./mailCert";
-import { copyUidMap, copyUids, decodeWords, fromImapName, mailText, toImapName, trashAmong } from "./mailRules";
+import { beginning, copyUidMap, copyUids, decodeWords, fromImapName, mailText, toImapName, trashAmong } from "./mailRules";
 
 /**
  * Rule 141: a small IMAP client (RFC 3501 + MOVE, UIDPLUS) for the owner's Gmail and Apple accounts, which accept an
@@ -242,7 +242,7 @@ export class Imap {
         listUnsubscribe: h["list-unsubscribe"],
         listUnsubscribePost: h["list-unsubscribe-post"],
         rcpt: RCPT_HEADERS.map((k) => h[k]).filter(Boolean).map((x) => decodeWords(x)).join(", "),
-        snippet: plain.slice(0, 1200),
+        snippet: beginning(plain),
         ...(text ? { text: plain } : {}),
         seen,
         calendarHint: /text\/calendar|application\/ics|method=request|BEGIN:VCALENDAR|\.ics\b/i.test(`${h["content-type"] ?? ""}\n${body}`),

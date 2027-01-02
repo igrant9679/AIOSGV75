@@ -6547,6 +6547,37 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       "Installing what it needs, then building the app and more". A small program written in the line is named too, for nobody can tell what it does.
     - A script's line leaves out what only the shell knows ("$S") and where its words go. A name and password in an address are never shown (`siteOf`).
 
+375. **A total counts what was spent, all of it, and says what it doesn't know.** (2027-01-02. On the owner's spend page 19 of 29 payments had no amount, all but
+    two of them from an Outlook mailbox, three statement credits and two payments of a card's own bill stood in the ledger as spending, and nothing said so.)
+    lib/spendRules.ts, lib/lookBackRules.ts (pure), lib/mailAgent.ts; scripts/test-spend.mjs, test-look-back.mjs, test-mail.mjs, test-gmail-order.mjs.
+    - Outlook gives a preview of 255 characters, and receipts begin with hundreds of characters nobody sees. So new mail that looks like money is read whole before
+      it is sorted (`readMoney`; in Gmail only when its first lines give no amount), and the sorter gets `moneyText`: how it begins, and the places further down
+      that say a total. `readable` takes the invisible characters out of everything the sorter reads, and leaves of a link its site.
+    - What was noted without an amount is read whole ONCE, by itself (`amountsStep`, lib/lookBack.ts, from the spend agent's tick): found again by the second it
+      came in (`cameAt`), because a moved email has another id. `noAmount` = the whole email gives none. A mailbox that fails is asked again in half an hour.
+    - `notSpent`: "back" (a refund, a statement credit) and "card" (it pays off the owner's own card: what was bought has its own receipts) are in no total and
+      no subscription; the list says why. The sorter says so itself (`paid.back`, `paid.card`); what was noted before is told by its words. Money back isn't sent
+      to LevelUp as a payment, and settles no bill.
+    - The confirmation of a new order that names its total is a payment too; a delivery never is. An amount without a number ("unknown") is none.
+    - A payment whose email gives no amount is counted beside the total (`unsaid`), on the page and in the message on the 1st.
+    - A price "went up" only when it is higher than each of the three before it: two plans with one company are no price that rises every time.
+
+376. **What an email or a calendar entry says stands below its first lines: read it there.** (2027-01-02. Mail in Outlook was sorted on Microsoft's preview of 255
+    characters, in Gmail on 900. A mail filter's "CAUTION: This email originated from outside…" takes the first 170 of them. With made-up emails the real sorter
+    missed a decision to make, a lease to sign and a failed backup, and wrote "the rest is cut off"; read whole it found all three.)
+    lib/mailRules.ts, lib/meetingRules.ts (pure), lib/mailAgent.ts, lib/mailGraph.ts, lib/meetings.ts, components/hub/MeetingsSection.tsx; scripts/test-mail.mjs,
+    test-meetings.mjs, test-gmail-order.mjs.
+    - Outlook's new mail comes with its bodies (`readNew` with `sort`), so nothing is asked for one by one: `Msg.whole`. Can Microsoft not hand out that much (a
+      5xx or no answer), the preview has to do; where a rule looks for words it may not, and the mailbox is read at the next pass.
+    - `beginning` is what is kept of an email, `theirWords` what the sorter gets: without what a mail filter or a newsletter puts above it. Only at the top, and
+      only what such notes say; "Warning: the barn door is broken" is the sender's. A person's email is given to 1,600 characters, one with an unsubscribe
+      header to 900 (`SORTED_ON`).
+    - `realLinks`: Microsoft's Safe Links and Proofpoint put their own address around every link. Whoever looks at a link's site unwraps it first.
+    - `lookAgain`: once per Microsoft mailbox, what came in the week before and lies unread is read again, whole, and listed like new mail. Nothing is moved, and
+      what is over a day old rings nobody. Claude's limit is no try; three failures end it.
+    - A call's link in a calendar entry is looked for in the whole entry. `meetingLink` takes an address only when its SITE is one where calls are held
+      (strangers write invitations, and "evil.example/zoom.us/j/1" used to pass), for **Join the call** opens it: on the meeting's row, and on its brief.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

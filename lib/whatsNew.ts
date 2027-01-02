@@ -17,6 +17,8 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 376, day: "2027-01-02", title: "Outlook mail is read past its first lines", say: "Until now only the first 255 characters were looked at, so a question, a deadline or a failure further down was missed. Unread mail of the last week gets a second look. Meetings with a call link have a Join the call button.", href: "/mail" },
+  { rule: 375, day: "2027-01-02", title: "Your spending adds up", say: "Most receipts in Outlook mailboxes were noted without their amount, so the totals were too low: they are read whole now, older ones too. Refunds, statement credits and payments of a card's own bill no longer count as spending, and orders do.", href: "/spend" },
   { rule: 370, day: "2027-01-02", title: "What a session does, without the jargon", say: "The line under a session at work now says “Running the tests”, “Saving its work as a commit” or “Building the app” where it showed the command itself. Hold the mouse over it for the command; one that could lose work still shows as written.", href: "/sessions" },
   { rule: 369, day: "2027-01-02", title: "Easier on a phone: Projects and Flow", say: "On a phone, a tap on a project now takes you to it, and All projects goes back. Flow shows a session's finished replies as one entry with how many there were, and times read the same on every page.", href: "/projects" },
   { rule: 368, day: "2027-01-02", title: "Times that say which day", say: "A limit says “resets Sun 6:01 PM” instead of “resets 6:01 PM”, and the Mission Log says when each mission ran and why one failed. Under What got done, an Autopilot that rests no longer reads as still at work.", href: "/missions" },
