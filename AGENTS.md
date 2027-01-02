@@ -151,7 +151,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `netAlerts.ts` + `netAlertRules.ts` (rule 216: a managed network's alerts reach the owner through their own network; the
   whole words sealed for the owner's devices, rule 257), `frontLinkRules.ts` (a link that opens one page of one network; rule 257),
   `menuGroups.ts` (the menu's groups, the number beside the Inbox) + `components/useWaiting.ts` (one shared count of what
-  waits), `pageJumpRules.ts` + `components/PageJump.tsx` ("On this page"), `waitGroups.ts` (the Inbox's filter),
+  waits), `pageJumpRules.ts` + `components/PageJump.tsx` ("On this page"), `waitGroups.ts` (the Inbox's filter; what holds something up: `holdsUp` in `snoozeRules.ts`, rule 380),
   `components/hub/HubNow.tsx` (what waits and runs, on the Hub), `gotDoneRules.ts` + `gotDone.ts` + `components/hub/GotDone.tsx` (what got done there; rule 345), `components/ui/Choices.tsx` (one of a few); rule 260,
   `glyphRules.ts` + `components/ui/Glyph.tsx` (a card's picture), `labyrinthRules.ts` + `components/ui/Labyrinth.tsx` (a page's drawing),
   `fleetPictureRules.ts` + `components/hub/HubHero.tsx` (the fleet on the Hub), `components/ui/Nothing.tsx` (an empty place), app/vivid.css; rule 329,
@@ -6479,6 +6479,20 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       nothing never takes another receipt's. The spend agent gets it too, for questions in the Hub.
     - A change to what the sorter is asked is measured on made-up receipts before and after, several runs each: one added clause made it forget
       "recurring" on a receipt that had always had it.
+380. **What holds something up stands first.** (2027-01-02. The Inbox was newest first: a question that a run only keeps while it goes on stood on top, and a
+    sign-in that had run out, without which every task sent to that machine failed, far below it. Nothing told the two apart.)
+    lib/snoozeRules.ts (`holdsUp`, `byNeed`, `holdSay`; pure, no imports), lib/board.ts (`withNeed`), lib/agentWaitingRules.ts, lib/autopilotViewRules.ts,
+    components/InboxSection.tsx (`PartHead`), components/hub/HubNow.tsx; scripts/test-holds-up.mjs.
+    - The Board writes `holds` on what waits, once, for every list. It means: something stands still or fails until the owner has answered, or its time is
+      within a day. By kind: a session's question, a permission, an approval, a card to confirm, a plan, a request nothing starts, a machine's own warning
+      (not one of something that works for more than a day, nor one that rings no phone because others take its work).
+    - Whoever makes a card knows better than its kind, and says so with `holds`: a run that waits for an answer or can't go on (not one that rests to spare the
+      plan, nor a question it keeps while it goes on), a mailbox whose sign-in ended, a bill or renewal on its last day, an incident (nobody works on it
+      until its question is answered; the note to the people it hit can wait), a first reply that is overdue. A new kind of card: decide this for it.
+    - `byNeed` is the order of everything that WAITS (Inbox, Hub, Board, the morning message's list); `byNewest` stays the order of each part and of every
+      other list. One at a time has the same order, sign-ins last all the same: each takes a page of its own.
+    - The Inbox says how many they are, and has two headings while both parts are there and no filter is chosen. The second never says "no hurry": an email
+      about a bill may stand there, and all that is known is that nothing stands still for it. The brief's sentence has the number too.
 
 ## Dev cycle (production server auto-starts at login)
 

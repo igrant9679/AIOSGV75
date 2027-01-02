@@ -384,6 +384,8 @@ export function pilotItems(pilots: PilotView[], now: number) {
           state: "waiting" as const,
           at: card ? from : Math.max(...asks.map((x) => x.at)),
           ...(card ? {} : { told: true }),
+          // rule 380: one that rests to spare the plan goes on by itself
+          ...(blocked || stuck ? { holds: true } : {}),
           actions: blocked ? [post("Go on", { action: "go", ...at }, "It goes on now.", "primary"), stop] : stuck ? [...(p.stuck!.shut ? [post(SHUT, { action: "shut", ...at }, "That window is closed. It goes on now.", "primary")] : []), stop] : sparing ? [post("Go on, use the rest", { action: "go", ...at }, "It goes on now and uses the rest of your plan.", "primary"), post("Let it rest", { action: "rest", ...at }, "It rests until the plan resets.")] : [],
           pilot: p,
         });
