@@ -24,6 +24,7 @@ import {
   readTurn,
   saysIt,
   withoutLists,
+  inTheForm,
   type CheckFacts,
   type DidLine,
   type ForMe,
@@ -960,7 +961,7 @@ async function stepUntil(
   if (reply && !hand.busy) {
     // the Claude app's question card ends a turn too, and its words are in the tool, not in the reply (rule 68)
     const tool = hand.turn?.lastTool && hand.turn.ended ? needs.askFromTool(hand.turn.lastTool.name, hand.turn.lastTool.input) : null;
-    const ask = tool && !needs.answeredByResult(tool.tool) ? tool : kept.length ? null : needs.asksOwner(plain, true);
+    const ask = tool && !needs.answeredByResult(tool.tool) ? tool : kept.length ? null : needs.asksOwner(plain, true, inTheForm(reply));
     if (ask) {
       asked = ask.text;
       own = (ask.reason === "question" || ask.reason === "approve") && !needs.cantUndo(ask.text) && (isLive || !needs.onlyOwners(ask.text));
