@@ -17,6 +17,8 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 376, day: "2027-01-02", title: "Outlook mail is read past its first lines", say: "Until now only the first 255 characters were looked at, so a question, a deadline or a failure further down was missed. Unread mail of the last week gets a second look. Meetings with a call link have a Join the call button.", href: "/mail" },
+  { rule: 375, day: "2027-01-02", title: "Your spending adds up", say: "Most receipts in Outlook mailboxes were noted without their amount, so the totals were too low: they are read whole now, older ones too. Refunds, statement credits and payments of a card's own bill no longer count as spending, and orders do.", href: "/spend" },
   { rule: 365, day: "2027-01-02", title: "Codex's steps in plain words", say: "What a Codex session is doing now reads “Reading beds.md and 2 more” or “Running sourdough.py” instead of a long line of PowerShell. The exact command is still there when you open the step.", href: "/sessions" },
   { rule: 364, day: "2027-01-02", title: "Press a file a session names, and read it", say: "When a session writes that it changed a file, its name is now a link: it opens in the Workbench at the very line, from a phone too, and a picture is shown. In the Workbench itself it opens beside the conversation.", href: "/workbench" },
   { rule: 363, day: "2027-01-02", title: "Alerts that read like a sentence", say: "No raw signs, no words cut in half, and an email's alert says which of your rules or which website it is about. A rule that tells you too much? Stop telling me about these, behind more on the email, ends it for that sender.", href: "/mail" },
