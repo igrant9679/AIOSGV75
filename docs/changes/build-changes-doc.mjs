@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 2 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "2 January 2027",
-  version: "6.85",
+  version: "6.86",
 };
 
 const SUMMARY = [
@@ -47,6 +47,15 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "The morning brief on your phone says what comes first (2 Jan)",
+    intro: "Your written brief comes on weekdays. On other days the phone's message was numbers only, and it counted the same things twice: once as waiting on you, once as items from your agents (rule 383). Built and tested on 2 January, not released yet.",
+    items: [
+      { name: "What to do first, by name", date: "2 Jan", what: "On a day without a written brief the message says how many things wait on you and how many hold something up, then names up to three, a line each, in the Inbox's order. Several of one kind share a line: **Sign in to Claude again on Attic PC, and 2 more like it**. Your other networks and what today holds (meetings, bills, a site with problems) come after them." },
+      { name: "Whole lines only", date: "2 Jan", what: "A line that no longer fits is left out instead of being cut in the middle. When nothing holds something up, the message gives the number and doesn't judge the rest." },
+      { name: "Today from your agents, shorter", date: "2 Jan", what: "In the Inbox's **Brief** and the morning message, the line about your email leaves out what is zero and what the next line says anyway, updates are listed as **2 updates wait for your Yes: Garden shop, Barn**, and what only says that all is well stands last." },
+    ],
+  },
   {
     title: "What waits in your other networks (2 Jan)",
     intro: "Your Inbox and the Hub spoke of their own network only. They could say that you're clear while something waited on you in a network you manage, and you learned of it from one alert or by switching networks to look (rule 382). Built and tested on 2 January, not released yet.",
@@ -2449,6 +2458,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "2 Jan 2027", change: "6.86: on a day without a written brief, the morning brief on your phone names what to do first (rule 383)." },
   { date: "2 Jan 2027", change: "6.85: your Inbox and the Hub say what waits on you in your other networks (rule 382)." },
   { date: "2 Jan 2027", change: "6.84: asked what waits on you, the Hub answers from your Inbox (rule 381)." },
   { date: "2 Jan 2027", change: "6.83: the Inbox starts with what holds something up (rule 380)." },
