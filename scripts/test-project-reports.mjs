@@ -280,4 +280,60 @@ t("the day's email names them in a line each, once, and never goes for them alon
   assert.equal(R.cleanSettings({ once: false }).once, false);
 });
 
+t("rule 387: a report that a restart cut off is ended and written again; one that is being written isn't touched", () => {
+  const NOW = Date.UTC(2027, 0, 2, 15), MIN = 60_000, no = () => false;
+  const e = (more) => ({ id: "garden-1", key: "garden", periodKey: "monthly:2026-12", by: "schedule", state: "running", at: NOW - 25 * 60 * MIN, ...more });
+  const log = [e({ id: "barn-1", key: "barn", state: "done" }), e()];
+  assert.equal(R.endCut(log, (id) => id === "garden-1"), log, "its server writes it: the very same list");
+  const ended = R.endCut(log, no);
+  assert.deepEqual([ended[0], ended[1].state, ended[1].cuts, ended[1].error], [log[0], "failed", 1, "Daedalus restarted while it was being written. It is tried again by itself."]);
+  assert.match(R.endCut([e({ by: "you" })], no)[0].error, /Ask for it once more\.$/);
+  assert.equal(R.endCut(ended, no), ended);
+  const may = (l, key = "garden", now = NOW) => R.mayWrite(l, key, "monthly:2026-12", now, (x) => /sign/.test(x ?? ""));
+  assert.deepEqual([may(log), may(ended), may(log, "barn"), may(log, "mill")], [false, true, false, true], "before, it was never due again");
+  // the new try stands in its place, and knows
+  const again = e({ id: "garden-2", at: NOW });
+  const next = R.withTry(ended, again);
+  assert.deepEqual(next.map((x) => [x.id, x.state, x.cuts]), [["barn-1", "done", undefined], ["garden-2", "running", 1]]);
+  assert.deepEqual(R.withTry(ended, e({ id: "garden-3", by: "you" })).map((x) => x.id), ["barn-1", "garden-1", "garden-3"], "one you ask for doesn't settle the schedule's");
+  // a machine that restarts over and over: three tries at once, then every six hours
+  let l = next;
+  for (let i = 3; i < 5; i++) l = R.withTry(R.endCut(l, no), e({ id: `garden-${i}`, at: NOW }));
+  l = R.endCut(l, no);
+  assert.deepEqual([l.length, l[1].cuts, may(l), may(l, "garden", NOW + 361 * MIN)], [2, 4, false, true]);
+  // another failure after a cut is an ordinary one
+  assert.equal(R.isCut(e({ state: "failed", cuts: 1, error: "The writer's answer wasn't in the expected shape." })), false);
+});
+t("rule 387: the last try decides, so a report that failed once and then worked isn't written again", () => {
+  const NOW = Date.UTC(2026, 11, 20, 19), H = 3600_000;
+  const log = [{ id: "a", key: "garden", periodKey: "daily:2026-12-19", by: "schedule", state: "failed", at: NOW - 7 * H, error: "No." }, { id: "b", key: "garden", periodKey: "daily:2026-12-19", by: "schedule", state: "done", at: NOW - 10 * 60_000 }];
+  const may = (l, now = NOW) => R.mayWrite(l, "garden", "daily:2026-12-19", now, (x) => x === "Sign in.");
+  assert.equal(may(log), false);
+  assert.deepEqual([may(log.slice(0, 1)), may(log.slice(0, 1), NOW - 2 * H)], [true, false], "a failed one: after six hours");
+  assert.equal(may([{ ...log[0], error: "Sign in.", at: NOW - 11 * 60_000 }]), true, "signed out: after ten minutes");
+  assert.equal(may([{ ...log[1], by: "you" }]), true, "yours doesn't count for the schedule");
+});
+
+// the real pass, on a log of its own: the fleet is paused, so it ends what was cut off and writes nothing
+{
+  const { registerHooks } = await import("node:module");
+  const fs = await import("node:fs"), os = await import("node:os");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mc-reports-")), was = process.cwd();
+  fs.mkdirSync(path.join(dir, "data")); fs.mkdirSync(path.join(dir, "vault"));
+  Object.assign(process.env, { VAULT_DIR: path.join(dir, "vault") });
+  const file = path.join(dir, "data", "project-reports.json");
+  const one = { id: "garden-1", key: "garden", project: "Garden", kind: "monthly", label: "December 2026", periodKey: "monthly:2026-12", at: Date.now() - 3600_000, state: "running", by: "schedule" };
+  fs.writeFileSync(file, JSON.stringify([one, { ...one, id: "barn-1", key: "barn" }]));
+  process.chdir(dir);
+  registerHooks({ resolve: (s, c, next) => (/\/fleetPause$/.test(s) ? { url: "data:text/javascript,export const isPaused = () => true;", shortCircuit: true } : next(/^@\//.test(s) ? pathToFileURL(path.join(here, "..", `${s.slice(2)}.ts`)).href : /^\.\.?\//.test(s) && !/\.\w+$/.test(s) ? `${s}.ts` : s, c)) });
+  const M = await import(pathToFileURL(path.join(here, "..", "lib", "projectReports.ts")).href);
+  globalThis.__mcReportsWriting.add("barn-1");
+  await M.projectReportsTick();
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).map((e) => [e.id, e.state, e.cuts]), [["garden-1", "failed", 1], ["barn-1", "running", undefined]]);
+  process.chdir(was);
+  for (let i = 0; i < 20; i++) try { fs.rmSync(dir, { recursive: true, force: true }); break; } catch { await new Promise((r) => setTimeout(r, 100)); }
+  n++;
+  console.log("ok: the real pass ends what a restart cut off");
+}
+
 console.log(`\n${n} tests passed`);

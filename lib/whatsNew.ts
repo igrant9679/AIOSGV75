@@ -17,6 +17,7 @@ export interface NewThing {
 }
 
 export const WHATS_NEW: NewThing[] = [
+  { rule: 387, day: "2027-01-02", title: "No project report gets lost in an update", say: "When an update restarted the machine that was writing a project report, the report said “Writing…” for good and never came. It is now written again by itself. And a report that failed once is no longer written several times over.", href: "/reports" },
   { rule: 386, day: "2027-01-02", title: "The Inbox is light on a phone", say: "While the Inbox, the Hub or the Board is open, it now fetches only what changed: usually a few KB where it was about 150 each time. That saves mobile data, and a slow line keeps up.", href: "/inbox" },
   { rule: 385, day: "2027-01-02", title: "The Hub keeps your conversation", say: "You can follow a link in an answer, or put your phone away, and the conversation is still there when you come back, with any answer that came meanwhile. It stays for an hour after its last word. Start over empties the box, also while you wait for an answer.", href: "/" },
   { rule: 384, day: "2027-01-02", title: "Flow says what came of each request", say: "Each of a machine's last results on Flow now says in a line or two what was done, or why it failed, and when. Before, it was a tick and a name, and you had to press it to learn more.", href: "/flow" },

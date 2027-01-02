@@ -6794,6 +6794,15 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Who sends no `have` gets everything whole, as before: Claude's connector, Hermes, scripts, another machine, an older page.
     - Hidden pages don't ask; a page that comes to the front asks at once.
     scripts/test-answer-parts.mjs.
+387. **Work that a restart cuts off is ended and done again.** (2027-01-02, seen on the owner's Reports page: two December reports said
+    "Writing…", one since the day before. An update had restarted the server while it wrote them, and the plan took "running" for under way:
+    they would never have been written. And on 20 December one daily report was written seven times.)
+    - lib/projectReportRules.ts (pure, scripts/test-project-reports.mjs): `endCut` ends what says "running" though this server isn't writing it
+      (`writing` in lib/projectReports.ts, on globalThis), at the start of every pass, on every machine, also while the fleet is paused. A scheduled
+      one is due again at once, three times, then every six hours (`cuts`); it doesn't count towards the day's number. One the owner asked
+      for says so and waits for them. The new try takes the place of the one that was cut off (`withTry`).
+    - `mayWrite` asks the LAST try. `log.find` gave the first: failed once, then written well, it was due again every ten minutes.
+    - Whoever keeps "running" in a file needs both: who is at it now (a Set in memory), and what becomes of it when nobody is.
 
 ## Dev cycle (production server auto-starts at login)
 

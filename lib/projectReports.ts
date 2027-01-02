@@ -37,6 +37,10 @@ import {
   reportPrompt,
   safeName,
   sessionInPeriod,
+  endCut,
+  isCut,
+  mayWrite,
+  withTry,
   type CommitFact,
   type Facts,
   type Period,
@@ -90,6 +94,8 @@ export interface ReportEntry {
   commits?: number;
   sessions?: number;
   error?: string;
+  /** rule 387: how often a restart cut it off while it was being written */
+  cuts?: number;
   /** rule 190: when it was emailed, how many tries, and the last reason it couldn't be */
   emailedAt?: number;
   emailTries?: number;
@@ -417,11 +423,20 @@ async function saveToOutputs(project: ProjectInfo, fileName: string, data: Buffe
   return path.relative(root, target);
 }
 
+/** the reports this server is writing: whatever else says "running" was cut off by a restart (rule 387) */
+const writing = ((globalThis as { __mcReportsWriting?: Set<string> }).__mcReportsWriting ??= new Set<string>());
+async function endCutOnes(): Promise<void> {
+  const here = (id: string) => writing.has(id);
+  const log = readLog();
+  if (endCut(log, here) !== log) await updateLog((l) => endCut(l, here));
+}
+
 /** Make one report now. Resolves when it is written (a minute or two). */
 export async function makeReport(project: ProjectInfo, period: Period, by: ReportEntry["by"], id = newId(project.key)): Promise<ReportEntry> {
   const shown = project.alias ?? project.name;
   const entry: ReportEntry = { id, key: project.key, project: shown, kind: period.kind, label: period.label, periodKey: period.key, at: Date.now(), state: "running", by };
-  await updateLog((l) => [...l.filter((x) => x.id !== id), entry]);
+  writing.add(id);
+  await updateLog((l) => withTry(l, entry));
   const finish = async (patch: Partial<ReportEntry>) => {
     Object.assign(entry, patch);
     await updateLog((l) => l.map((x) => (x.id === id ? entry : x)));
@@ -453,6 +468,8 @@ export async function makeReport(project: ProjectInfo, period: Period, by: Repor
     return done;
   } catch (e) {
     return finish({ state: "failed", error: (e as Error).message.slice(0, 300) });
+  } finally {
+    writing.delete(id);
   }
 }
 
@@ -591,6 +608,7 @@ async function amReporter(): Promise<boolean> {
 export async function projectReportsTick(now = Date.now()): Promise<void> {
   if (G.__mcProjReportBusy || now - (G.__mcProjReportAt ?? 0) < TICK_MS) return;
   G.__mcProjReportAt = now;
+  await endCutOnes().catch(() => {});
   const { isPaused } = await import("./fleetPause");
   if (isPaused() || !(await amReporter())) return;
   await emailPending(now).catch(() => {});
@@ -601,15 +619,14 @@ export async function projectReportsTick(now = Date.now()): Promise<void> {
   const log = readLog();
   const todayStart = new Date(now).setHours(0, 0, 0, 0);
   if (await import("./standIn").then((m) => m.claudeOut())) return; // rule 261: nothing can write them now
-  if (log.filter((x) => x.by === "schedule" && x.at >= todayStart && (x.state === "done" || x.state === "failed" || x.state === "running")).length >= s.perDay) return void (await allWritten());
+  if (log.filter((x) => x.by === "schedule" && x.at >= todayStart && !isCut(x) && (x.state === "done" || x.state === "failed" || x.state === "running")).length >= s.perDay) return void (await allWritten());
   // a project with sessions before one without: of two copies of a repository, the one the work was done in tells it (rule 268)
   const projects = (await listProjects(now)).filter((p) => !p.leftOut && !s.skip.includes(p.key)).sort((a, b) => Number(b.sessions90 > 0) - Number(a.sessions90 > 0));
   let free = 0;
   for (const period of due) {
     for (const p of projects) {
       if ((p.lastActive ?? 0) < period.from) continue; // nothing since the period began
-      const prev = log.find((x) => x.key === p.key && x.periodKey === period.key && x.by === "schedule");
-      if (prev && (prev.state !== "failed" || now - prev.at < (isAuthExpired(prev.error) ? 10 : 360) * 60_000)) continue;
+      if (!mayWrite(log, p.key, period.key, now, (e) => isAuthExpired(e))) continue;
       G.__mcProjReportBusy = true;
       try {
         const e = await makeReport(p, period, "schedule");

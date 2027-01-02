@@ -157,6 +157,38 @@ export function duePeriods(s: ReportSettings, now: number): Period[] {
   return KINDS.filter((k) => s.kinds[k as "daily"]).map((k) => lastPeriod(k as "daily", now)).filter((p) => now - p.to < 3 * DAY);
 }
 
+/**
+ * Rule 387: a try at a report. An update restarts the server, and a report it was writing then said "Writing…" for good:
+ * nobody wrote it any more, and the plan took it for one that is under way. `cuts`: how often that happened to this report.
+ */
+export interface Tried { id: string; key: string; periodKey: string; by: string; state: string; at: number; error?: string; cuts?: number }
+const CUT_SAYS = "Daedalus restarted while it was being written.";
+export const isCut = (e: Tried): boolean => e.state === "failed" && !!e.cuts && !!e.error?.startsWith(CUT_SAYS);
+/** Ends what says "running" though nobody here writes it. The very same list when there is nothing to end. */
+export function endCut<T extends Tried>(log: T[], writing: (id: string) => boolean): T[] {
+  const cut = (e: T) => e.state === "running" && !writing(e.id);
+  if (!log.some(cut)) return log;
+  return log.map((e) => (cut(e) ? { ...e, state: "failed", cuts: (e.cuts ?? 0) + 1, error: `${CUT_SAYS} ${e.by === "schedule" ? "It is tried again by itself." : "Ask for it once more."}` } : e));
+}
+/** A try that begins: it stands in place of those that were cut off, and knows how many they were. */
+export function withTry<T extends Tried>(log: T[], entry: T): T[] {
+  const was = log.filter((x) => isCut(x) && x.key === entry.key && x.periodKey === entry.periodKey && x.by === entry.by);
+  if (was.length) entry.cuts = Math.max(...was.map((x) => x.cuts ?? 1));
+  return [...log.filter((x) => x.id !== entry.id && !was.includes(x)), entry];
+}
+const CUTS_MOST = 4;
+/**
+ * May the schedule write this report now? Its LAST try decides. The first one did: a report that failed once and then
+ * worked was written again every ten minutes, seven times on 20 December 2026, until the day's number was used up.
+ */
+export function mayWrite(log: Tried[], key: string, periodKey: string, now: number, signedOut: (error?: string) => boolean): boolean {
+  const last = log.findLast((x) => x.key === key && x.periodKey === periodKey && x.by === "schedule");
+  if (!last) return true;
+  if (last.state !== "failed") return false;
+  if (isCut(last) && (last.cuts ?? 0) < CUTS_MOST) return true;
+  return now - last.at >= (signedOut(last.error) ? 10 : 360) * 60_000;
+}
+
 // ─── projects ───
 
 /** A name reduced for matching: "CFResourcePlanner" = "cf-resource-planner" = "cfresourceplanner". */
