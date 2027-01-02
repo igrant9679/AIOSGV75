@@ -133,6 +133,8 @@ const THEN_I = /\b(?:i(?:'ll| will| can|'m| am)|me|ready|say|reply|carry on|cont
 /** it stands still in front of one: "the sign-in has expired", "the tab is still on the sign-in page" */
 const AT_SIGN_IN =
   /\b(?:sign-?in|log-?in|session|token)s?\b[^.?!,;:]{0,40}?\b(?:(?:has|have|is|are|'s)\s+(?:\w+\s+)?(?:expired|ended|run out)|expired(?=[.!]|$| and could))\b|\b(?:sign-?in|log-?in) (?:page|screen|window|form) is (?:still )?(?:open|up|waiting)\b|\b(?:still|is|are|it's|now|again) (?:open )?(?:shows?|showing|lands?|landing|on|at)(?: on| at)? (?:its|the|a) (?:[\w-]+ ){0,3}?(?:sign-?in|log-?in) (?:page|screen)\b/i;
+/** …and the work stopped for it, whatever form the report has: "the sign-in has expired, and I can't deploy without it" */
+const STOPPED = /\b(?:i|we) (?:had to stop|stopped|can['’]?t|cannot|couldn['’]?t)\b|\bnothing (?:was|could be|can be)\b/i;
 /** "If its sign-in has run out, the usual rules …": what would happen, not what happened */
 const CASE = /\b(?:if|when(?:ever)?|while|unless|once|until|after|before|in case)\b/i;
 /** "I'd make it your account only, sign it in with your own login": the session's own plan */
@@ -153,7 +155,7 @@ export function asksSignIn(s: string, report = false): boolean {
     if (m && (to || !FOR_USERS.test(own)) && !I_WOULD.test(own.slice(0, m.index))) return true;
   }
   if (ONCE_SIGNED.test(own) && THEN_I.test(own)) return true;
-  const at = report ? null : AT_SIGN_IN.exec(own);
+  const at = report && !STOPPED.test(own) ? null : AT_SIGN_IN.exec(own);
   return !!at && !FOR_USERS.test(own) && !CASE.test(own.slice(0, at.index));
 }
 

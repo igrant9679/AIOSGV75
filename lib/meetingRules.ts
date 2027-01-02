@@ -220,7 +220,7 @@ const CALLS: [RegExp, RegExp][] = [
 export function meetingLink(...texts: (string | undefined)[]): string | undefined {
   for (const t of texts)
     for (const [all] of (t ?? "").replace(/&amp;/g, "&").matchAll(/https:\/\/[^\s<>"'`]+/gi)) {
-      const link = all.replace(/[).,;:!?\]]+$/, "");
+      const link = all.slice(0, 2000).replace(/[).,;:!?\]]+$/, ""); // (a stranger wrote it: 100,000 signs took seconds)
       try {
         const u = new URL(link);
         if (!u.username && !u.port && CALLS.some(([site, way]) => site.test(u.hostname) && way.test(u.pathname))) return link;
