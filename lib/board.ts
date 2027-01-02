@@ -27,6 +27,7 @@ import { isOn, openAsks, pilotItems, type AskPart, type PilotView } from "./auto
 import { deadlineOf, dueOn } from "./deadlineRules";
 import { againBody, askedAgain, askedSince, cardAsk, cardCanRetry, cardStands, cardView, pressUntil, changeItHref, nothingDone, type FullText } from "./cardRules";
 import { missedCards } from "./missedRules";
+import type { NetWaits } from "./netWaitsRules";
 import { readStoredSync, replaceFile } from "./safeWrite";
 
 type Any = any;
@@ -140,6 +141,8 @@ export interface Board {
   notes: string[];
   /** GET /api/board only (rule 241): what stands behind the shorter Done list */
   folded?: { updates: number; lines: number; looks: number };
+  /** GET /api/board only, the owner's (rule 382): what waits on them in the other networks they manage, in numbers */
+  elsewhere?: NetWaits[];
 }
 
 const DAY = 24 * 3600e3;
