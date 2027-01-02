@@ -159,6 +159,53 @@ ok("what another machine reports is cleaned", () => {
   assert.equal(R.cleanServers(Array(20).fill(srv)).length, 6);
 });
 
+ok("rule 372: a project's tests at work are one thing, with their start, and nothing else counts as tests", () => {
+  const at = (dir, file) => `"C:\\Program Files\\nodejs\\node.exe" ${dir}\\node_modules\\${file}`;
+  const shop = "C:\\w\\garden-shop";
+  const runs = R.testRuns([
+    p(10, 1, at(shop, "vitest\\vitest.mjs run"), 0.5, T0),
+    ...Array.from({ length: 19 }, (_, i) => p(20 + i, 10, at(shop, "tinypool\\dist\\entry\\process.js"), 0.2, T0 + 60_000)),
+    p(50, 1, "python -m pytest -p no:cacheprovider tests", 1.2, T0, "python.exe"),
+    p(51, 1, 'python -c "import pytest" ', 3, T0, "python.exe"),
+    p(60, 1, at("C:\\w\\barn", "jest\\bin\\jest.js"), 0.4), // small: not worth a word
+    p(61, 1, at(shop, "next\\dist\\compiled\\jest-worker\\processChild.js"), 3), // a build's helper
+    p(62, 1, NEXT(shop), 6),
+    p(63, 1, 'node -e "require(\'vitest\')"', 4),
+    p(64, 1, "C:\\tools\\vitest\\code.exe", 9, T0, "code.exe"),
+  ]);
+  assert.deepEqual(runs, [
+    { project: "garden-shop", tool: "vitest", count: 20, gb: 4.3, born: T0 },
+    { tool: "pytest", count: 1, gb: 1.2, born: T0 },
+  ]);
+  assert.deepEqual(R.testRuns([]), []);
+});
+
+ok("rule 372: the warning says that tests give their memory back, or that they were left behind", () => {
+  const t = { project: "garden-shop", tool: "vitest", count: 20, gb: 4.3, born: T0 };
+  assert.equal(R.testsSay(undefined, T0), "");
+  assert.equal(R.testsSay([], T0), "");
+  assert.equal(R.testsSay([t], T0 + 12 * 60_000), " Tests of “garden-shop” are running (vitest ×20, 4.3 GB, for 12 minutes): they give the memory back when they end.");
+  assert.equal(R.testsSay([{ tool: "pytest", count: 1, gb: 1.2 }], T0), " Tests are running (pytest, 1.2 GB): they give the memory back when they end.");
+  assert.equal(R.testsSay([t], T0 + 9 * H), " Tests of “garden-shop” (vitest ×20, 4.3 GB) have been running for 9 hours: if nobody waits for them any more, they were left behind and can be ended.");
+});
+
+{
+  const { group } = await import("../lib/machineLoad.ts");
+  ok("rule 372: the list of what holds the memory names tools, not the files of their helpers", () => {
+    const rows = [
+      ...Array.from({ length: 19 }, () => ({ name: "node.exe", cmd: '"node" C:\\w\\garden-shop\\node_modules\\tinypool\\dist\\entry\\process.js', bytes: 0.2 * GB })),
+      ...Array.from({ length: 5 }, () => ({ name: "node.exe", cmd: "node C:\\w\\garden-shop\\node_modules\\vitest\\vitest.mjs run", bytes: 0.3 * GB })),
+      { name: "claude.exe", cmd: "claude --resume x", bytes: 2 * GB },
+      { name: "python.exe", cmd: "python C:\\w\\wgp.py", bytes: 3.9 * GB },
+      { name: "MsMpEng.exe", cmd: "", bytes: 1 * GB },
+      { name: "node.exe", cmd: "x", bytes: 8 * GB, as: "test server of garden-shop" },
+      { name: "ollama.exe", cmd: "ollama serve", bytes: 0.5 * GB },
+      { name: "nothing.exe", cmd: "", bytes: 0 },
+    ];
+    assert.deepEqual(group(rows, "Daedalus").map((x) => `${x.name} ×${x.count} ${x.gb}`), ["test server of garden-shop ×1 8", "vitest ×24 5.3", "wgp.py ×1 3.9", "claude ×1 2", "Windows Defender ×1 1", "ollama ×1 0.5"]);
+  });
+}
+
 // the real thing, on the real list of programs: a pretend test server that holds some memory, and the button
 if (process.platform === "win32") {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mc-server-"));

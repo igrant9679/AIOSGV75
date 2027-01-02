@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 1 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "1 January 2027",
-  version: "6.74",
+  version: "6.75",
 };
 
 const SUMMARY = [
@@ -47,6 +47,14 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "A memory warning says whose tests it is (1 Jan)",
+    intro: "A machine at 94% of its memory named \"process.js ×19\" as the cause, which told nobody anything (rule 372). Built and tested on 1 January, not released yet.",
+    items: [
+      { name: "Whose, and what to do", date: "1 Jan", what: "**Health → Memory** now names the project whose tests are running, how much they hold and for how long, and says that the memory comes back when they end. After two hours it says that they may have been left behind and can be ended." },
+      { name: "Names instead of file names", date: "1 Jan", what: "The list of what holds the memory names the tool (\"vitest ×24\"), and Windows' own programs by what they are for, as the list for the processor did already." },
+    ],
+  },
   {
     title: "The Overview says what really happened (1 Jan)",
     intro: "Its Event Stream only held lines the page wrote about itself as it opened (rule 371). Built and tested on 1 January, not released yet.",
@@ -2541,6 +2549,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "1 Jan 2027", change: "6.75: a memory warning names the project whose tests hold the memory (rule 372)." },
   { date: "1 Jan 2027", change: "6.74: the Overview lists what the sessions did; text beside buttons on a phone (rule 371)." },
   { date: "1 Jan 2027", change: "6.73: what a session does in words instead of commands (rule 370)." },
   { date: "1 Jan 2027", change: "6.72: Projects and Flow on a phone, hints that fit their fields, one way to write a time (rule 369)." },

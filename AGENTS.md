@@ -149,7 +149,7 @@ manual is `/guide` (source: `lib/guideContent.ts`).
   `planUseRules.ts` + `planUse.ts` (how much of the Claude plan is used, in percent; rule 277),
   `snoozeRules.ts` + `snooze.ts` + `components/hub/SnoozeButton.tsx` (Inbox items put off until later; rule 275),
   `cpuLookRules.ts` + `cpuLook.ts` (who uses the processor, exactly; rule 272), `workBoardRules.ts` (Work's sections and numbers; rule 333), `testServerRules.ts` + `memoryWatch.ts` + `stopServer.ts` (projects' test
-  servers that hold a machine's memory; rule 332), `giveWayRules.ts` + `giveWay.ts` (coding sessions run below normal priority; rule 273),
+  servers that hold a machine's memory; rule 332; and their tests, rule 372), `giveWayRules.ts` + `giveWay.ts` (coding sessions run below normal priority; rule 273),
   `keepGoingRules.ts` ("Yes, and keep going": the owner's words that let a session take its next steps by itself, and how they
   are recognised again; rule 250),
   `liveReplyRules.ts` (what a session answered to a reply that went into its open window, rule 241; whether it has gone on
@@ -6548,6 +6548,12 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       (components/hub/BuiltinAgents.tsx); a wider pair of buttons gets a line of its own (`basis-full sm:flex-1`). scripts/phone-widths.mjs names such a text
       (five lines or more in about half of its card); it needs real data to show, so look at the page with some.
     - A version is shown without the commit it was built from (`plainVersion`, lib/agentVersion.ts), a role in full ("backup", not "BACK").
+372. **Whose tests hold the memory.** (2027-01-01: a machine at 94% named "process.js ×19": the workers of one project's vitest run. Nothing was wrong, and nothing said so.)
+    - `testRuns` (lib/testServerRules.ts, scripts/test-test-servers.mjs) adds up vitest, jest, pytest and Playwright per project, from 1 GB; the load carries the three
+      biggest as `tests`. Health's memory check says whose they are, and that the memory comes back when they end; past two hours, that they may have been left
+      behind (`testsSay`). A test server that holds much is named first: that one can be stopped.
+    - The list of what holds the memory uses the same names as the one for the processor (`useLabel`, lib/machineLoad.ts): the tool, not its helper's file name, and
+      Windows' own programs by what they are for.
 
 ## Dev cycle (production server auto-starts at login)
 

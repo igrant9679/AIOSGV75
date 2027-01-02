@@ -1,4 +1,4 @@
-import { parentsOf, type Prog } from "./cpuLookRules";
+import { parentsOf, toolName, type Prog } from "./cpuLookRules";
 
 /**
  * Rule 332: whose memory it is. Pure: scripts/test-test-servers.mjs.
@@ -101,6 +101,51 @@ export function testServers<T extends Prog & { bytes: number }>(list: T[], o: { 
     roots.set(root.pid, g);
   }
   return [...roots.values()].map(({ bytes, ...g }) => ({ ...g, gb: Math.round((bytes / 1024 ** 3) * 10) / 10 })).sort((a, b) => b.gb - a.gb);
+}
+
+/** Rule 372: a project's tests at work. They hold gigabytes while they run and give them back by themselves. */
+export interface TestRun {
+  /** the folder's name; python's tests don't say where they run */
+  project?: string;
+  tool: string;
+  count: number;
+  gb: number;
+  /** when the oldest of them started, ms */
+  born?: number;
+}
+const TESTS = new Set(["vitest", "jest", "pytest", "Playwright"]);
+const RUNS_TESTS = /^(node|bun|deno|pythonw?|python3)(\.exe)?$/i;
+/** Words of code after the program's name are no test run; pytest's own -p names a plugin. */
+const asksHere = (p: Prog): boolean => (/^python/i.test(p.name) ? /\s-c\s/ : ASKS).test((p.cmd ?? "").slice(0, 120));
+/** The tests that run here, those of one project and tool together, the biggest first, from 1 GB. */
+export function testRuns<T extends Prog & { bytes: number }>(list: T[]): TestRun[] {
+  const by = new Map<string, TestRun & { bytes: number }>();
+  for (const p of list) {
+    const tool = RUNS_TESTS.test(p.name) && !asksHere(p) ? toolName(p.cmd) : null;
+    if (!tool || !TESTS.has(tool)) continue;
+    const folder = projectFolder(p.cmd);
+    const project = folder ? projectName(folder) : undefined;
+    const key = `${tool}|${folder?.toLowerCase() ?? ""}`;
+    const g = by.get(key) ?? { ...(project ? { project } : {}), tool, count: 0, gb: 0, bytes: 0 };
+    g.count++;
+    g.bytes += p.bytes;
+    if (p.born) g.born = Math.min(g.born ?? p.born, p.born);
+    by.set(key, g);
+  }
+  return [...by.values()].map(({ bytes, ...g }) => ({ ...g, gb: Math.round((bytes / 1024 ** 3) * 10) / 10 })).filter((g) => g.gb >= 1).sort((a, b) => b.gb - a.gb);
+}
+/** Past this, a test run is no longer one somebody waits for. */
+const LONG_RUN = 2 * 3600e3;
+/** What the memory check says about them: nothing to do, or that they were left behind. */
+export function testsSay(runs: TestRun[] | undefined, now: number): string {
+  const t = runs?.[0];
+  if (!t) return "";
+  const up = t.born ? now - t.born : 0;
+  const what = `${t.project ? `Tests of “${t.project}”` : "Tests"}`;
+  const size = `${t.tool}${t.count > 1 ? ` ×${t.count}` : ""}, ${gb(t.gb)}`;
+  return up > LONG_RUN
+    ? ` ${what} (${size}) have been running for ${upFor(t.born!, now)}: if nobody waits for them any more, they were left behind and can be ended.`
+    : ` ${what} are running (${size}${t.born ? `, for ${upFor(t.born, now)}` : ""}): they give the memory back when they end.`;
 }
 
 /** How a list of programs names one. */

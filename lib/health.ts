@@ -28,7 +28,7 @@ import { hasCard, healthAlerts } from "./healthAlertRules";
 import { TOOL_TRIES } from "./hermesGatewayRules";
 import { readStored, readStoredSync, replaceFile } from "./safeWrite";
 import { serverTaskSay } from "./restartRules";
-import { bigOnes, upFor } from "./testServerRules";
+import { bigOnes, testsSay, upFor } from "./testServerRules";
 
 /**
  * Health checks — the things that, when broken, make Mission Control quietly
@@ -946,7 +946,7 @@ async function checkDisk(): Promise<HealthCheck> {
 /** Rule 332: a project's test server among what holds the memory, whose it is, and that it can go. */
 function serversHint(l: NonNullable<ReturnType<typeof readLoad>>): string {
   const s = bigOnes(l.servers, l.commitLimitGb ?? l.memTotalGb)[0];
-  if (!s) return "";
+  if (!s) return testsSay(l.tests, Date.now()); // rule 372: tests at work give it back by themselves
   return ` The test server of “${s.project}” (${s.tool}, ${s.gb} GB, up for ${upFor(s.born, Date.now())}${s.session ? `, started by the session “${s.session}”` : ""}) is only for trying that project out: stopping it loses nothing. ${s.told ? "Its session has been told." : "The Inbox offers to stop it once the memory has been short for 10 minutes."}`;
 }
 
