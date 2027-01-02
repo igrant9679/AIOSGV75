@@ -354,8 +354,8 @@ interface State {
   seen: string[];
   /** rule 330: per mailbox, the emails that were sorted while their sender couldn't be read */
   mends?: Record<string, Mend>;
-  /** rule 376: per Microsoft mailbox, how often the one second look was tried (AGAIN.tries = that was it) */
-  again?: Record<string, number>;
+  /** rule 376: per Microsoft mailbox, the one second look: `over`, or how often it broke off, when it goes on and which emails (refs) it has behind it */
+  again?: Record<string, { over?: true; tries?: number; next?: number; done?: string[] }>;
   /** rule 151: Message-IDs the owner put back: never moved again */
   keep?: string[];
   lastReport?: number;
@@ -1028,7 +1028,7 @@ async function readPart(p: Pass, a: MailAccount, since: number): Promise<{ until
     // meeting invites (2026-12-20): listed and told, left in the inbox, never classified or moved
     if (!o.ledgerOnly) {
       for (const m of fresh) {
-        if (!(m.calendarHint || (m.graphType ?? "").startsWith("#microsoft.graph.eventMessage"))) continue;
+        if (!ofCalendar(m)) continue;
         if (await noteInvite(st, a, conn.imap, m, !isNew).catch(() => false)) {
           take(m);
           out.invites++;
@@ -1039,7 +1039,7 @@ async function readPart(p: Pass, a: MailAccount, since: number): Promise<{ until
     // rule 191: an app's failure alert becomes an incident and stays in the inbox, never classified or moved
     if (isNew && !o.ledgerOnly) {
       const inc = await import("./incidents");
-      for (const m of fresh) if (await inc.takeMailAlert({ account: a.id, ref: m.ref, from: m.from, subject: m.subject, snippet: m.snippet, date: m.date }, () => fullTextOf(a, conn.imap, m)).catch(() => false)) take(m);
+      for (const m of fresh) if (await inc.takeMailAlert({ account: a.id, ref: m.ref, from: m.from, subject: m.subject, snippet: m.snippet.slice(0, a.provider === "microsoft" ? 255 : 1200), date: m.date }, () => fullTextOf(a, conn.imap, m)).catch(() => false)) take(m);
       fresh = fresh.filter((m) => !seen.has(m.ref));
     }
     await readMoney(a, conn.imap, fresh);
@@ -1118,29 +1118,51 @@ async function handle(p: Pass, a: MailAccount, imap: Imap | undefined, m: Msg, v
   }
 }
 
-/** Rule 376: the second look: how many days back, the most emails, and how often it is tried. */
-const AGAIN = { days: 7, most: 150, tries: 3 };
+/** An invitation, an answer to one, a cancellation: the calendar's, not the sorter's. */
+const ofCalendar = (m: Msg): boolean => !!m.calendarHint || (m.graphType ?? "").startsWith("#microsoft.graph.eventMessage");
+
+/** Rule 376: the second look: how many days back, the most emails (fewer when Microsoft can't hand out that many), how often it is tried, and the time between. */
+const AGAIN = { days: 7, most: [150, 60, 25], tries: 6, wait: 3_600_000 };
 /**
  * Rule 376: until 2 January 2027 mail in Outlook was sorted on its first 255 characters, so what stood below them was missed. Once per mailbox,
  * what came in the week before and still lies unread in the inbox is read again, whole: what somebody asks, what is due, what failed. It is
- * listed like new mail, and nothing is moved. Left out: newsletters, what one of the owner's rules takes, and what is on a list already.
+ * listed like new mail, but rings nobody, and nothing is moved. Left out: newsletters, the calendar's own, what one of the owner's rules
+ * takes, and what is on a list or in an incident already.
  */
 async function lookAgain(p: Pass, a: MailAccount): Promise<void> {
   const { st, s, seen } = p;
   if (a.provider !== "microsoft") return;
   const again = (st.again ??= {});
-  const tries = again[a.id] ?? 0;
-  if (tries >= AGAIN.tries) return;
-  if (!a.seenUntil) return void (again[a.id] = AGAIN.tries); // connected just now: all of it is read whole the first time
+  const way = (again[a.id] ??= {});
+  if (way.over || (way.next ?? 0) > Date.now()) return;
+  const end = () => void (again[a.id] = { over: true });
+  if (!a.seenUntil) return end(); // connected just now: all of it is read whole the first time
+  const tries = way.tries ?? 0;
+  const done = new Set(way.done);
+  const through = (list: Msg[]) => {
+    for (const m of list) done.add(m.ref);
+    way.done = [...done];
+  };
+  let bad = undefined as Error | undefined; // what Claude had to say instead of an answer
   try {
-    const conn = await readNew(a, { since: Date.now() - AGAIN.days * 86_400_000, max: AGAIN.most, text: needsText(s.rules), sort: true, skip: (ref) => !seen.has(ref) });
+    // `text`: the emails themselves or nothing; the previews, good enough for new mail on a bad day, were read already
+    const conn = await readNew(a, { since: Date.now() - AGAIN.days * 86_400_000, max: AGAIN.most[Math.min(tries, AGAIN.most.length - 1)], text: true, skip: (ref) => !seen.has(ref) || done.has(ref) });
     const key = (x: { messageId?: string; from: string; subject: string }) => x.messageId || `${addressOf(x.from)} ${x.subject}`;
     const listed = new Set([...(st.important ?? []), ...(st.looks ?? []), ...st.pending, ...st.followups, ...(st.invites ?? [])].filter((x) => x.account === a.id).map(key));
-    const list = conn.msgs.filter((m) => m.unread && !m.unsub && !listed.has(key(m)) && !(m.messageId && st.keep?.includes(m.messageId)) && !firstRule(s.rules, ruleMail(a, m)));
-    for (let i = 0; i < list.length; i += 20) {
-      const batch = list.slice(i, i + 20);
-      const r = await sortAll(batch, p.ask);
-      if (r.silent) throw new Error("no readable answer");
+    const incidents = await (await import("./incidents")).mailsOfIncidents();
+    const list = conn.msgs.filter((m) => m.unread && !m.unsub && !ofCalendar(m) && !incidents.has(m.ref) && !listed.has(key(m)) && !(m.messageId && st.keep?.includes(m.messageId)) && !firstRule(s.rules, ruleMail(a, m)));
+    const size = Math.ceil(20 / 2 ** tries); // one email Claude can't take must not keep the others from being looked at
+    let before = false;
+    for (let i = 0; i < list.length; i += size) {
+      const batch = list.slice(i, i + size);
+      const r = await sortAll(batch, p.ask).catch((e: Error) => e);
+      if (r instanceof Error || r.silent) {
+        bad = r instanceof Error ? r : new Error("Claude's answer couldn't be read");
+        if (before || (await claudeWaits(bad.message))) throw bad; // two in a row: it isn't the emails
+        before = true;
+        continue;
+      }
+      before = false;
       for (const v of r.verdicts) {
         const m = batch.find((x) => x.ref === v.ref)!;
         const known = knownSender(m.from, { wroteTo: st.wroteTo?.[a.id]?.addrs ?? null, own: [a.address], protectedSenders: s.protectedSenders });
@@ -1149,15 +1171,22 @@ async function lookAgain(p: Pass, a: MailAccount): Promise<void> {
         const alert = alertFor(v, { vip, known, protectedSender: isProtected(m.from, s.protectedSenders), tellFailed: isVip(m.from, s.tellFailed) });
         const look = lookFor(v, { alert: alert.alert, at: m.date });
         if (alert.alert) {
-          (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: alert.why.slice(0, 200), ...(v.summary && v.summary !== alert.why ? { says: v.summary.slice(0, 160) } : {}), ...(vip ? { vip: true } : {}), status: "open", messageId: m.messageId });
+          (st.important ??= []).unshift({ id: `i-${crypto.randomBytes(4).toString("hex")}`, at: m.date, account: a.id, ref: m.ref, from: m.from, subject: keptSubject(m.from, m.subject), why: alert.why.slice(0, 200), ...(v.summary && v.summary !== alert.why ? { says: v.summary.slice(0, 160) } : {}), ...(vip ? { vip: true } : {}), status: "open", messageId: m.messageId, toldAt: 0 });
           p.out.important++;
         } else if (look?.list) noteLook(p, a, m, look.kind, look.why);
       }
+      through(batch);
       await saveState(st);
     }
-    again[a.id] = AGAIN.tries;
+    if (bad) throw bad;
+    through(conn.msgs);
+    if (!conn.more || done.size >= AGAIN.most[0]) end(); // fewer at once: the rest at the next pass
   } catch (e) {
-    if (!(e as Error).message.startsWith("Claude couldn't sort")) again[a.id] = tries + 1; // its limit is no try
+    // no try: Claude's limit, no network, a sign-in that ran out, "too many requests". Tried again in an hour, with what is left
+    const { name, graphStatus } = e as Error & { graphStatus?: number };
+    const failed = bad ? !(await claudeWaits(bad.message)) : (graphStatus ?? 0) >= 500 || name === "TimeoutError";
+    way.next = Date.now() + AGAIN.wait;
+    if (failed && (way.tries = tries + 1) >= AGAIN.tries) end();
     throw e;
   }
 }

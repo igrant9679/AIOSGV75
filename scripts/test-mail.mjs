@@ -78,8 +78,22 @@ t("rule 376: a mail filter's notes above somebody's email are left out, and noth
     "Warning: the barn door is broken. Be careful with the links of the chain.",
     "Important! The external wall is dry. Sam, please call.",
     "Hi Sam, this email is about people outside the company. Do not click the old link unless Tom says so.",
+    "Can you open the invoice in the browser and approve it today?",
+    "Hi Sam, please email me the signed lease before we meet outside the office tomorrow.",
+    "Please email the plan to the external address by Friday.",
+    "We could not deliver your e-mail to recipients outside your organization. The mailbox is full.",
+    "Your mail server stopped sending messages outside the company at 03:12. Restart it.",
   ])
     assert.equal(R.theirWords(own), own);
+  // …and right below a filter's note
+  for (const own of [
+    "Hi Sam, please open the attached trust deed and sign it by Friday.",
+    "Sam, there is an unexpected charge of $4,000 on the account, please reply today.",
+    "Hi Sam - can you reply whether it's safe to start on Monday?",
+    "Be careful with the new lease of the barn, page 9 has a trap.",
+  ])
+    assert.equal(R.theirWords(`${CAUTION}\n\n${own}`), own);
+  assert.equal(R.theirWords(`This message came from outside your organization.\nReport Suspicious\n____________\nBe careful.\n${NINA}`), want);
   assert.equal(R.theirWords(CAUTION), CAUTION, "nothing else in it: then that");
   assert.equal(R.theirWords(`${CAUTION}\n${"Hi Sam, one more line. ".repeat(200)}`).length, "Hi Sam, one more line. ".repeat(200).length - 1, "the rest is whole");
 });

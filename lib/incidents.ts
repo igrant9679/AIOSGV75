@@ -145,6 +145,11 @@ export async function takeMailAlert(m: { account: string; ref: string; from: str
   return true;
 }
 
+/** The emails that stand in an incident already: nobody has to hear of them a second time (rule 376). */
+export async function mailsOfIncidents(): Promise<Set<string>> {
+  return new Set((await read()).incidents.flatMap((i) => i.alerts.flatMap((x) => (x.source === "email" && x.ref ? [x.ref] : []))));
+}
+
 /** Site health found a new serious problem on a site that belongs to an app on the map. */
 export async function fromSite(site: { id: string; name: string; url: string }, added: { key: string; severity: string; kind: string; text: string; url?: string; on?: string }[]): Promise<void> {
   if (!(await on())) return;

@@ -4975,8 +4975,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       of one ("the sign-in has expired", "still on the sign-in page"). Not: what an app does for its users (FOR_USERS), what would
       happen (CASE), the session's own plan (I_WOULD), how to look at a link or a preview, an offer.
     - A question at the very end comes first when the sign-in only stands in a list above it.
-    - A report in Autopilot's form (`inTheForm`: it has TESTS: or FOR ME:) keeps what it needs on its own list, so "its sign-in has run out" in its
-      text is news. Taken for a wait, it stood on the owner's list as a question without one (2 January 2027). Orders and questions still count.
+    - A report in Autopilot's form (`inTheForm`: it has FOR ME:, or TESTS: with a list below it or "none"; "Tests: 212 pass" is a sentence) keeps what it
+      needs on its own list, so "its sign-in has run out" in its text is news. Taken for a wait, it stood on the owner's list as a question without one
+      (2 January 2027). Orders and questions still count, and so does a sign-in the work stopped for ("…, and I can't deploy without it": STOPPED).
     - A closing list of what is the owner's ("Still yours:", "What I need from you:", "Your step:") is a wait (YOURS).
     - Any change here: compare old and new on real endings first; they stay out of the repository.
 282. **What Autopilot keeps for the owner stays one short, true list.** (2026-12-30.) The session never saw what stood on it: it asked the
@@ -6254,8 +6255,13 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       only what such notes say; "Warning: the barn door is broken" is the sender's. A person's email is given to 1,600 characters, one with an unsubscribe
       header to 900 (`SORTED_ON`).
     - `realLinks`: Microsoft's Safe Links and Proofpoint put their own address around every link. Whoever looks at a link's site unwraps it first.
-    - `lookAgain`: once per Microsoft mailbox, what came in the week before and lies unread is read again, whole, and listed like new mail. Nothing is moved, and
-      what is over a day old rings nobody. Claude's limit is no try; three failures end it.
+    - What an independent review found: `theirWords` cut the sender's own request below a filter's note ("Hi Sam, please open the attached trust deed…"). A
+      sentence that greets, asks for something or is a question is never cut (`THEIRS`), and a note's second sentence has to warn ("do not", "be careful").
+    - `lookAgain`: once per Microsoft mailbox, what came in the week before and lies unread is read again, whole, and listed like new mail. Nothing is moved and
+      nothing rings (`toldAt: 0`); left out is the calendar's own and what stands in an incident (`mailsOfIncidents`). It never looks at the previews: they were
+      read already. State.again keeps which emails it has behind it, so a break costs no second Claude call. No try: Claude's limit, no network, a sign-in that
+      ran out, 429. Six failures an hour apart end it, each with fewer emails at once, so that one Claude can't take doesn't hold up the others.
+    - An app's alerts are still judged on the first lines (255 characters in Outlook, 1,200 in Gmail), and "received in error" is no failure (`looksLikeAlert`).
     - A call's link in a calendar entry is looked for in the whole entry. `meetingLink` takes an address only when its SITE is one where calls are held
       (strangers write invitations, and "evil.example/zoom.us/j/1" used to pass), for **Join the call** opens it: on the meeting's row, and on its brief.
 

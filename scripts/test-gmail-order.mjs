@@ -117,7 +117,7 @@ const stubs = {
   "./githubReport": `const w = globalThis.__w;
     export const extractJson = (t) => JSON.parse(t);
     export const claudeNoTools = async (p) => { w.asked.push(p); return { text: JSON.stringify(w.answers(p)) }; };`,
-  "./incidents": `export const takeMailAlert = async () => false;`,
+  "./incidents": `export const takeMailAlert = async () => false; export const mailsOfIncidents = async () => new Set(globalThis.__w.incidents ?? []);`,
   "./aiModels": `export const modelFor = () => "claude-haiku-5-5";`,
   // rule 334: what the phone and Telegram are told, and the hours in which they aren't
   "./push": `export const sendPush = async (m) => void globalThis.__w.told.push(["phone", m.title, m.body]);`,
@@ -603,6 +603,50 @@ for (const gm of [false, true]) {
   W.asked = [];
   await agent.runMail({ force: true });
   assert.deepEqual([W.asked.length, state().followups.length, state().important.length], [0, 0, 0]);
+  assert.deepEqual(state().again, { o: { over: true } });
+  // it isn't over before it has looked: Microsoft can't hand it out, Claude's limit, one batch Claude can't take. And it rings nobody,
+  // not for what the calendar or an incident has already
+  const look = async () => {
+    const st = state();
+    delete st.again?.o?.next; // an hour later
+    save("mail-agent-state.json", st);
+    W.asked = [];
+    await agent.runMail({ force: true });
+    return state();
+  };
+  console.error = () => {};
+  mails.length = 0;
+  for (let i = 0; i < 45; i++) mail("", `Lease ${i}`, 30 + i, ASK, person("Nina Otten"));
+  mail("", "Canceled: Tide talk", 5, ASK, { ...person("Tom Reed"), "@odata.type": "#microsoft.graph.eventMessage" });
+  mail("", "Deploy failed", 6, ASK, person("Ann Moss"));
+  mail("", "Lease of today", 7, ASK, person("Nina Otten"));
+  W.incidents = [`o:${mails[46].id}`];
+  save("mail-agent-state.json", { seen: mails.map((m) => `o:${m.id}`), activity: [], pending: [], reports: [], payments: [], followups: [] });
+  const answer = W.answers;
+  busyNow = true;
+  let st = await look();
+  assert.deepEqual([st.again.o.tries, st.again.o.over, W.asked.length], [1, undefined, 0], "the previews were read already");
+  busyNow = false;
+  save("mail-agent-state.json", { ...st, again: {} });
+  W.answers = () => {
+    throw new Error("usage limit reached");
+  };
+  st = await look();
+  assert.deepEqual([st.again.o.tries, st.again.o.over, W.asked.length], [undefined, undefined, 1], "its limit is no try");
+  await agent.runMail({ force: true });
+  assert.equal(W.asked.length, 1, "not before an hour is over");
+  W.answers = (p) => {
+    if (/Subject: Lease 30\n/.test(p)) throw new Error("timed out");
+    return answer(p);
+  };
+  st = await look();
+  assert.deepEqual([st.again.o.tries, st.important.length, W.asked.length], [1, 26, 3], "the other two batches");
+  for (let i = 0; i < 9 && !st.again.o.over; i++) st = await look();
+  assert.equal(st.again.o.over, true);
+  assert.deepEqual(mails.filter((m) => !st.important.some((x) => x.subject === m.subject)).map((m) => m.subject), ["Lease 30", "Canceled: Tide talk", "Deploy failed"]);
+  assert.ok(st.important.every((x) => x.toldAt === 0), "listed, and nothing rings");
+  console.error = say;
+  W.incidents = [];
   W.answers = money;
   save("mail-agent.json", { enabled: true, rules: [], reportHour: 23, suggest: false });
 
