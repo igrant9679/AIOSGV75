@@ -25,6 +25,12 @@ const NOTIFIED = /\b(?:(?:did|have|has|was|were)\s+(?:i|you|we|daedalus|it|they)
 const AGENTS = /\b(?:(?:email|mail|watcher|site ?health|meeting(?: prep)?|spend(?:ing)?|subscriptions?|client ?pulse|community|tester|incidents?) agent|\b(?:open|any|new|latest|recent)\s+incidents?\b|\bincidents?\b.{0,20}\b(?:open|today|this week|fixed|shipped|waiting)\b|\btester\b.{0,30}\b(?:found|find|failed|results?|tested|testing)\b|(?:the )?(?:meyousocial )?(?:community )?(?:queue|forums?)\b.{0,30}\b(?:new|bugs?|posts?|problems?|requests?|waiting|due|today)\b|\b(?:new|any)\b.{0,20}\b(?:bugs?|posts?|problems?|requests?)\b.{0,20}\b(?:in|on) the (?:queue|forums?)\b|(?:my|our)\s+(?:new\s+|unread\s+|recent\s+|watched\s+)?(?:emails?|mail|inbox|mailbox(?:es)?|subscriptions?|bills?|receipts?|invoices?|meetings?|calendar|spend(?:ing)?|websites?|sites?|watch(?:es|ed pages)?|pages|client updates?)\b|renew(?:s|al|als|ing)?\b|how much (?:did|have|do) (?:i|we) (?:spend|spent|pay|paid)|broken links?|site health|(?:lsi-media|meyousocial)\.com|next meeting|meeting (?:brief|follow-?up)|client (?:update|pulse)|(?:what'?s|what is|anything) due\b|price (?:went up|increase))/i;
 /** what the owner asked the Hub before, and what it answered (rule 158): only Fleet reads the Hub's history */
 const ASKED = new RegExp(String.raw`\b(?:what (?:did|have) i (?:ask|asked)(?: you| the hub| daedalus)?|(?:did|have) i (?:ever )?ask(?:ed)? (?:you|the hub|daedalus)|(?:(?:my|the) )?(?:past|previous|earlier|old|recent) (?:questions?|asks|requests|prompts)|(?:my|the) last (?:questions?|asks)|questions? (?:that )?i(?:'ve| have)? (?:asked|sent|typed|put)|(?:remember|keep|store|save|access to|record of)\w* (?:my |the |all )?(?:questions?|what i (?:asked|typed))|hub(?:'s)? history|(?:the )?answers? you gave me|what (?:did|have) you (?:tell|told|answer(?:ed)?) me)\b`, "i");
+/**
+ * what waits for the owner (rule 381): the Inbox's own list, which only Fleet is given. "What should I do first?" used to go to
+ * a chat model that knows nothing of it.
+ */
+const WAITS =
+  /\bwait(?:s|ing)? (?:on|for) (?:me|you|my (?:answer|attention|ok|okay|yes|reply|approval|decision))\b|\bneed(?:s|ed)? (?:me (?:right )?now\b|me\s*\?|my (?:attention|answer|ok|okay|yes|reply|approval|decision)\b)|\bneed(?:s|ed)? from me\b|\b(?:is|are) (?:anything|something|any work|everything) (?:held up|stuck|blocked|urgent)\b|\bwhat(?:'s| is) (?:held up|stuck|blocked|urgent)\b|\bhold(?:s|ing) (?:things|anything|something|everything|the work|work|us) up\b|^anything urgent\b|\bwhat (?:should|do|must) i (?:do|answer|settle|handle|look at) first(?: today| now)?\s*[?.!]*$|\banything (?:for me )?to (?:answer|approve|settle|decide)\b|\bhow many (?:things|items|questions|cards) (?:are )?wait(?:ing)?\b/i;
 const DO =/^(please\s+)?(fix|build|implement|refactor|create|write|add|update|debug|test|review|rename|migrate|install|run|deploy|clean up|investigate|find out why|look into|audit|scaffold|generate)\b/i;
 const CODE = /\b(repo(sitory)?|code(base)?|files?|folders?|bugs?|functions?|components?|pages?|scripts?|projects?|branch(es)?|commits?|tests?|builds?|api|endpoint|database|css|typescript|python|package|dependenc\w+|readme|pull request|pr)\b/i;
 
@@ -65,6 +71,7 @@ export function hubRoute(
   if (PAST.test(t)) return { route: "fleet", why: "it is about past sessions (their notes)" };
   if (SESSIONS.test(t)) return { route: "fleet", why: "it draws on your sessions across the fleet (their notes)" };
   if (DO.test(t) && CODE.test(t)) return { route: "agent", why: "it asks for work on code or files" };
+  if (WAITS.test(t)) return { route: "fleet", why: "it asks what waits on you (your Inbox)" };
   if (AGENTS.test(t)) return { route: "fleet", why: "it is for one of your standing agents (their records)" };
   if (NOTIFIED.test(t)) return { route: "fleet", why: "it asks what you were told (the notifications log)" };
   if (FLEET.test(t) || ctx.namesMachine) return { route: "fleet", why: "it is about your fleet or its work" };

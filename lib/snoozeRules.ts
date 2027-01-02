@@ -166,6 +166,36 @@ export const firstSay = (items: { holds?: boolean }[]): string => {
   return say && `${say}, and ${n === 1 ? "stands" : "stand"} first`;
 };
 
+/**
+ * Rule 381: the same list for whoever answers a question in words (the Hub, Telegram, JARVIS, the Claude connector): "what is
+ * waiting on me?", "what should I do first?". It stood in no answer's facts: they had the machines, Work and GitHub, and guessed.
+ */
+export function waitFacts(items: (Placed & { state: string; title: string; kindLabel: string; detail?: string; machine?: string; ends?: number; holds?: boolean })[], now: number, most = 25) {
+  const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
+  // a day is kept as its last minute: said as the day, not as "11:59 PM"
+  const due = (t: number) => {
+    const d = new Date(t), day = { weekday: "short", month: "short", day: "numeric" } as const;
+    return d.toLocaleString("en-US", d.getHours() === 23 && d.getMinutes() === 59 ? day : { ...day, hour: "numeric", minute: "2-digit" });
+  };
+  const waits = items.filter((i) => i.state === "waiting").sort(byNeed);
+  return {
+    howToRead: "The owner's Inbox in Daedalus, in its own order: what holds something up first (work stands still until the owner acts, or its day is near), then the rest, newest first. Each is settled in the Inbox (/inbox).",
+    count: waits.length,
+    holdSomethingUp: waits.filter((i) => i.holds).length,
+    putOff: items.filter((i) => i.state === "snoozed").length,
+    items: waits.slice(0, most).map((i) => ({
+      ...(i.holds ? { holdsSomethingUp: true } : {}),
+      title: cut(i.title, 160),
+      kind: i.kindLabel,
+      ...(i.detail ? { detail: cut(i.detail, 240) } : {}),
+      ...(i.machine ? { machine: i.machine } : {}),
+      ...(i.at ? { hoursWaiting: Math.max(0, Math.round((now - i.at) / HOUR)) } : {}),
+      ...(i.ends ? { dueBy: due(i.ends) } : {}),
+    })),
+    ...(waits.length > most ? { notShown: waits.length - most } : {}),
+  };
+}
+
 // ─── until when ───
 
 /** An AI's permission request runs out in ten minutes: putting that off is saying no. */
