@@ -10,6 +10,7 @@ import { knownPush, ownerDevices, ownerPhones, pushPublicKey, pushView, sayDevic
 import { ALERTS_TO, alertsToSay, cleanAlertsTo, maybePhone } from "@/lib/alertRouteRules";
 import { telegramRetire } from "@/lib/hermesPushRules";
 import { moduleOn } from "@/lib/modules";
+import { waitsElsewhere } from "@/lib/netWaits";
 import { effectiveNetSettings, writeNetSettings } from "@/lib/netSettings";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,7 @@ export const dynamic = "force-dynamic";
  *                      Items are the Board's own (same ids, same action buttons). `brief` covers the last 16 hours unless `since` says otherwise; brief.written { text (Markdown), at, marks? (its points that are done: rule 270) } is today's written brief, the owner's only (rule 238).
  *                      `fresh=1` waits for a list made after this call (right after an action).
  *                      `alerts` { to: "both"|"phone"|"telegram"|"hermes", phones, hermes (the machine whose Hermes the phone app is paired with), viaHome (rule 221: the owner's own network passes this one's alerts on), say, retire[] (what is left before Telegram can go) } is the owner's only (rules 197, 206).
+ *                      `elsewhere[]` (rule 382, the owner's): what waits on them in the other networks they manage, in numbers: { id, name, href?, at, waiting, holds, kinds[] {label, n, holds} }.
  * POST { action: "subscribe", subscription: { endpoint, keys: { p256dh, auth } }, label?, touch? }   this browser wants phone notifications (`touch`: it has a touch screen)
  * POST { action: "known", endpoint, label?, touch? }   is this browser's address on the list? → { known, id } (a wrong name is put right)
  * POST { action: "unsubscribe", endpoint | id }      stop them for a browser (a device id from GET needs the owner)
@@ -41,12 +43,13 @@ export async function GET(req: Request) {
     const q = new URL(req.url).searchParams;
     const since = Number(q.get("since")) || undefined;
     const me = await actorOf(req);
-    const [{ board, old }, push, agents, alerts, written] = await Promise.all([
+    const [{ board, old }, push, agents, alerts, written, elsewhere] = await Promise.all([
       q.get("fresh") === "1" ? freshBoard().then((board) => ({ board, old: false })) : currentBoard(INBOX_SHOW_MS),
       pushView().catch(() => ({ publicKey: null, devices: [] })),
       me.role === "owner" ? import("@/lib/agentWaiting").then((m) => m.agentDayView(true)).catch(() => null) : null,
       me.role === "owner" ? alertsView() : undefined,
       me.role === "owner" ? import("@/lib/morning").then((m) => m.todaysBrief()).catch(() => null) : null,
+      me.role === "owner" ? waitsElsewhere().catch(() => []) : [],
     ]);
     const now = Date.now();
     const b = boardFor(board, me.role);
@@ -61,8 +64,9 @@ export async function GET(req: Request) {
       offers: b.items.filter((i) => i.id.startsWith("next:") && (i.back ?? i.at ?? 0) > now - DAY && i.state === "done").sort(byNewest).slice(0, 12),
       finished: foldFinished(b.items.filter((i) => i.state === "done" && !i.id.startsWith("next:") && (i.at ?? 0) > now - DAY)).items.slice(0, 12),
       running: b.counts.running,
+      ...(elsewhere.length ? { elsewhere } : {}),
       pilots: pilotsOf(b.items),
-      brief: { ...briefFrom(b, now, since, did), agents, written },
+      brief: { ...briefFrom({ ...b, elsewhere }, now, since, did), agents, written },
       push: { publicKey: push.publicKey, devices: me.role === "owner" ? push.devices : push.devices.filter((d) => d.person === me.name) },
       alerts,
       notes: b.notes,
