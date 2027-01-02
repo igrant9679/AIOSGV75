@@ -1,4 +1,6 @@
 import os from "os";
+import { answerParts } from "@/lib/answerParts";
+import { splitLive } from "@/lib/liveListRules";
 import { commandRun, createRun, listRuns, readRun, type RunCommand } from "@/lib/runs";
 import { resolveApproval } from "@/lib/approvals";
 import { vaultAvailable } from "@/lib/vault";
@@ -28,14 +30,17 @@ export const dynamic = "force-dynamic";
 /**
  * GET → every project run in the vault, newest first, which machine this is, and each worker's record over them;
  * `picker`: the network's default Bot that picks workers for new runs (unset = the usual rules), `pickerBots`: the Bots that could.
+ * A page that looks again (`?have=`, rules 286 and 392) gets the runs as { order, live, rest }, and of all parts those that changed.
  */
-export async function GET() {
+export async function GET(req: Request) {
   if (!(await vaultAvailable())) return Response.json({ error: "vault not reachable" }, { status: 503 });
   const runs = await listRuns();
   const [picker, bots] = await Promise.all([readRunPicker().then((b) => b ?? null), pickerBots().catch(() => [] as string[])]);
   // rule 175: how each run picker's choices turned out, read from the runs' own attempt notes
   const { runPickRecords } = await import("@/lib/pickTrackRules");
-  return Response.json({ host: os.hostname(), runs, record: workerRecord(runs), picker, pickerBots: bots, picks: runPickRecords(runs) });
+  const about = { host: os.hostname(), record: workerRecord(runs), picker, pickerBots: bots, picks: runPickRecords(runs) };
+  if (new URL(req.url).searchParams.get("have") === null) return Response.json({ ...about, runs });
+  return answerParts(req, { ...about, ...splitLive(runs, (r) => r.status !== "done" && r.status !== "failed" && r.status !== "stopped") });
 }
 
 /**

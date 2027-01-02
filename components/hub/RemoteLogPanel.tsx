@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Panel from "../ui/Panel";
 import { actionsSay } from "@/lib/fleetSaysRules";
 import { ACCENTS, type Accent } from "@/lib/accents";
 import type { CheckedAction } from "@/lib/remoteCheck";
 import { ago } from "./common";
+import { useAgain } from "./useAgain";
+import { useParts } from "./useParts";
 
 interface LogView {
   self: string;
@@ -42,17 +44,9 @@ export default function RemoteLogPanel() {
   const [filter, setFilter] = useState<Filter>("all");
   const [more, setMore] = useState(false);
 
-  const load = useCallback(() => {
-    fetch("/api/hub/actions")
-      .then((r) => r.json())
-      .then((b: LogView) => setView(b))
-      .catch(() => {});
-  }, []);
-  useEffect(() => {
-    load();
-    const t = setInterval(load, 30_000);
-    return () => clearInterval(t);
-  }, [load]);
+  const look = useParts<LogView>("/api/hub/actions", "the remote actions");
+  const load = useCallback(() => void look().then((b) => setView((was) => (b.error && was ? was : b)), () => {}), [look]);
+  useAgain(load, 30_000);
 
   const rows = useMemo(() => {
     const all = view?.rows ?? [];

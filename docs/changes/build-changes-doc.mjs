@@ -37,7 +37,7 @@ const META = {
   period: "24 November 2026 to 2 January 2027",
   since: "2026-11-20", // git log --since (the last 7 days when first written)
   updated: "2 January 2027",
-  version: "6.94",
+  version: "6.95",
 };
 
 const SUMMARY = [
@@ -47,6 +47,14 @@ const SUMMARY = [
 
 // Each section: a title, an optional intro, and items { name, what, date }. "what" may use **bold**.
 const SECTIONS = [
+  {
+    title: "Missions and Runs are light to keep open (2 Jan)",
+    intro: "After the Inbox, the Hub and the Board, twenty more pages were weighed for a minute each (rule 392). Built and tested on 2 January, not released yet.",
+    items: [
+      { name: "Only what changed", date: "2 Jan", what: "An open **Missions** page fetched its whole list again every 8 seconds, and every 2 while a mission ran; **Runs** did so every 6. That came to about 90 MB an hour each, for lists in which nothing had changed. They now fetch what is under way and what is new, and so do **Overview**, **Arena** and **Fleet → Remote actions**." },
+      { name: "Not in a tab you don't see", date: "2 Jan", what: "These pages rest while another tab is in front, and look again the moment you come back." },
+    ],
+  },
   {
     title: "You see and choose who an email comes from (2 Jan)",
     intro: "You asked where to add the email sender for a second network (rule 391). Built and tested on 2 January, not released yet.",
@@ -2730,6 +2738,7 @@ const WAITING = [
 
 // Changes to this document itself.
 const HISTORY = [
+  { date: "2 Jan 2027", change: "6.95: the Missions and Runs pages fetch only what changed while they are open (rule 392)." },
   { date: "2 Jan 2027", change: "6.94: every draft that is emailed shows who it comes from and lets you choose; a usual sender; a network without a mailbox says so (rule 391)." },
   { date: "2 Jan 2027", change: "6.93: asked what waits on you, the Hub counts every question a session on Autopilot keeps for you, and takes no settled sign-in from a to-do list (rule 390)." },
   { date: "2 Jan 2027", change: "6.92: on one computer large answers got lost between its own programs and a page stood still for 19 seconds; Daedalus now sends them in small pieces (rule 389)." },

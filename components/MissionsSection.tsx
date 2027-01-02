@@ -15,6 +15,9 @@ import MicButton, { type MicState } from "./MicButton";
 import MissionLog from "./MissionLog";
 import WatchersPanel from "./WatchersPanel";
 import { useMission } from "./store";
+import { useAgain } from "./hub/useAgain";
+import { useParts } from "./hub/useParts";
+import { missionsOf, type MissionsAnswer } from "@/lib/liveListRules";
 import { IconRocket } from "./icons";
 import Link from "next/link";
 import { nextSays, otherClock, whenWords } from "@/lib/scheduleChangeRules";
@@ -109,11 +112,12 @@ export default function MissionsSection() {
 
   // Fire a celebration when a mission we saw running lands as done.
   const prevStatuses = useRef<Map<string, string>>(new Map());
+  const look = useParts<MissionsAnswer>("/api/missions", "the missions");
   const poll = useCallback(async () => {
     try {
-      const res = await fetch("/api/missions");
-      if (!res.ok) return;
-      const list = ((await res.json()) as { missions: Mission[] }).missions ?? [];
+      const a = await look();
+      if (a.error) return;
+      const list = missionsOf(a);
       for (const m of list) {
         if (prevStatuses.current.get(m.id) === "running" && m.status === "done") celebrate("cyan");
       }
@@ -122,14 +126,10 @@ export default function MissionsSection() {
     } catch {
       /* server restarting */
     }
-  }, []);
+  }, [look]);
 
   const anyRunning = missions.some((m) => m.status === "running");
-  useEffect(() => {
-    poll();
-    const iv = setInterval(poll, anyRunning ? 2000 : 8000);
-    return () => clearInterval(iv);
-  }, [poll, anyRunning]);
+  useAgain(poll, anyRunning ? 2000 : 8000);
 
   const toggleAgent = (id: string) =>
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id].slice(-6)));

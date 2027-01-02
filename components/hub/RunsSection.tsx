@@ -13,6 +13,9 @@ import type { HubSnapshot } from "@/lib/activity";
 import type { RecordRow } from "@/lib/runLessons";
 import { workerLabel } from "@/lib/sessionTools";
 import { useHub, HubError, Chip, ago } from "./common";
+import { useAgain } from "./useAgain";
+import { useParts } from "./useParts";
+import { joinLive, type LiveList } from "@/lib/liveListRules";
 import { SmallButton } from "./SessionPanel";
 import AccountPin from "./AccountPin";
 import PickTrack from "./PickTrack";
@@ -416,14 +419,14 @@ export default function RunsSection() {
     if (r.error) setMsg({ text: r.error, ok: false });
   };
 
+  const look = useParts<Partial<LiveList<Run>> & { runs?: Run[]; host?: string; record?: RecordRow[]; picks?: PickRecord[]; picker?: string | null; pickerBots?: string[]; error?: string }>("/api/runs", "the runs");
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/runs");
-      const body = (await res.json()) as { runs?: Run[]; host?: string; record?: RecordRow[]; picks?: PickRecord[]; picker?: string | null; pickerBots?: string[]; error?: string };
-      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      const body = await look();
+      if (body.error) throw new Error(body.error);
       setPickerBots(body.pickerBots ?? []);
       setPicker((cur) => (cur === undefined ? (body.picker ?? "") : cur));
-      setRuns(body.runs ?? []);
+      setRuns(body.order ? joinLive(body) : (body.runs ?? []));
       setRecord(body.record ?? []);
       setPicks(body.picks ?? []);
       setHost(body.host ?? "");
@@ -431,12 +434,8 @@ export default function RunsSection() {
     } catch (e) {
       setError((e as Error).message);
     }
-  }, []);
-  useEffect(() => {
-    load();
-    const t = setInterval(load, 6_000);
-    return () => clearInterval(t);
-  }, [load]);
+  }, [look]);
+  useAgain(load, 6_000);
 
   // where a run can work: a project's folder on a machine that has it, or a machine's home folder
   const places = useMemo(() => {

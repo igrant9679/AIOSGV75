@@ -1,6 +1,8 @@
 import { listMissions, startMission, type MissionStrategy } from "@/lib/missions";
 import { readRegistry } from "@/lib/registry";
 import { AGENT_DEFS } from "@/lib/agents-config";
+import { answerParts } from "@/lib/answerParts";
+import { splitLive } from "@/lib/liveListRules";
 import { tellWhy } from "@/lib/tellWhy";
 
 export const dynamic = "force-dynamic";
@@ -18,8 +20,11 @@ async function validAgentIds(): Promise<Set<string>> {
   ]);
 }
 
-export async function GET() {
-  return Response.json({ missions: await listMissions() });
+/** GET → { missions }, newest first. A page that looks again (`?have=`, rules 286 and 392) gets { order, live, rest }, and of those what changed. */
+export async function GET(req: Request) {
+  const missions = await listMissions();
+  if (new URL(req.url).searchParams.get("have") === null) return Response.json({ missions });
+  return answerParts(req, { ...splitLive(missions, (m) => m.status === "running") });
 }
 
 export const POST = tellWhy(async (request: Request) => {

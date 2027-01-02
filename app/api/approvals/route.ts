@@ -1,12 +1,13 @@
 import { listApprovals, createApproval, resolveApproval, syncApprovedMissions } from "@/lib/approvals";
+import { answerParts } from "@/lib/answerParts";
 import { isMasterNow } from "@/lib/cluster";
 import { tellWhy } from "@/lib/tellWhy";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: Request) {
   const all = await listApprovals();
-  return Response.json({
+  return answerParts(req, {
     pending: all.filter((a) => a.status === "pending"),
     recent: all.filter((a) => a.status !== "pending").slice(-10),
   });

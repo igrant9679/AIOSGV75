@@ -12,6 +12,8 @@ import Avatar, { type AvatarKind } from "./Avatar";
 import Markdown from "./Markdown";
 import MicButton, { type MicState } from "./MicButton";
 import { useMission } from "./store";
+import { useParts } from "./hub/useParts";
+import { missionsOf, type MissionsAnswer } from "@/lib/liveListRules";
 import { IconSwords } from "./icons";
 
 interface Candidate {
@@ -68,14 +70,15 @@ export default function ArenaSection() {
   }, [loadStandings]);
 
   // poll the active battle
+  const look = useParts<MissionsAnswer>("/api/missions", "the battle");
   useEffect(() => {
     if (!battleId) return;
     let alive = true;
     const tick = async () => {
       try {
-        const res = await fetch("/api/missions");
-        if (!res.ok || !alive) return;
-        const m = ((await res.json()) as { missions: Mission[] }).missions.find((x) => x.id === battleId) ?? null;
+        const a = await look();
+        if (a.error || !alive) return;
+        const m = missionsOf(a).find((x) => x.id === battleId) ?? null;
         setBattle(m);
       } catch {
         /* ignore */
@@ -87,7 +90,7 @@ export default function ArenaSection() {
       alive = false;
       clearInterval(iv);
     };
-  }, [battleId]);
+  }, [battleId, look]);
 
   const fighting = battle?.status === "running";
 

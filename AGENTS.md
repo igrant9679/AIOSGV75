@@ -6857,6 +6857,19 @@ manual is `/guide` (source: `lib/guideContent.ts`).
     - Mailboxes belong to a network (rule 84's data stays apart): a second network needs its own sign-in, with the same Microsoft app ID.
     - Tests: scripts/test-sender.mjs.
 
+392. **Every page that stays open is weighed, and a long list brings only what moves.** (2027-01-02. Rule 386 did the Inbox, the Hub and the
+    Board. Weighed for a minute each on a real machine, twenty pages: Missions sent 90 MB an hour and Runs 85 while nothing changed, the
+    next one 28. Missions asked every 2 seconds while one ran.)
+    - lib/liveListRules.ts (pure): `splitLive` gives such a list as { order, live, rest }, each a part of rule 286; `joinLive` is the page's
+      side and gives the very same list for the same answer. Who sends no `have` gets the plain list as before.
+    - In use: /api/missions (Missions, Arena, Overview) and /api/runs. Fleet's remote actions and the approvals every page asks for go through
+      `useParts` too.
+    - components/hub/useAgain.ts: look now, then every so often while the page is in front, and at once when it comes back. Use it for a new
+      page; a bare `setInterval` keeps asking in a tab nobody sees.
+    - Weigh with a browser that counts `encodedDataLength` for a minute after the first 8 seconds. The size of one answer says little: an
+      updates page of 1.4 MB asks for almost none of it again.
+    - Tests: scripts/test-live-list.mjs.
+
 ## Dev cycle (production server auto-starts at login)
 
 - The **prod** server starts at Windows login via the "Mission Control Watchdog"

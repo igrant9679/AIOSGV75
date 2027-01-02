@@ -1,4 +1,5 @@
 import os from "os";
+import { answerParts } from "@/lib/answerParts";
 import { readConfig } from "@/lib/cluster";
 import { crossCheck, localLog, maybePublishLog, remoteLogs } from "@/lib/remoteLog";
 
@@ -10,13 +11,13 @@ export const dynamic = "force-dynamic";
  * sending flagged (lib/remoteLog.ts). This machine's log is read live, the others from the vault.
  * POST { action: "publish" } → share this machine's log now.
  */
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const cfg = await readConfig().catch(() => null);
     const label = cfg?.label || os.hostname();
     const [mine, others] = await Promise.all([localLog(label), remoteLogs()]);
     const rows = crossCheck([mine, ...others]);
-    return Response.json({
+    return answerParts(req, {
       self: os.hostname(),
       machines: [mine, ...others].map((l) => ({ host: l.host, label: l.label, publishedAt: l.publishedAt, coversFrom: l.coversFrom, entries: l.entries.length })),
       rows: rows.slice(0, 400),

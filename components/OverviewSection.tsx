@@ -2,7 +2,7 @@
 
 import { counted } from "@/lib/countWords";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { ACCENTS } from "@/lib/accents";
 import Panel from "./ui/Panel";
@@ -14,6 +14,9 @@ import NumberTicker from "./ui/NumberTicker";
 import Avatar, { type AvatarKind } from "./Avatar";
 import SystemVitals from "./SystemVitals";
 import Lately from "./hub/Lately";
+import { useAgain } from "./hub/useAgain";
+import { useParts } from "./hub/useParts";
+import { missionsOf, type MissionsAnswer } from "@/lib/liveListRules";
 import AttentionPanel from "./AttentionPanel";
 import { useMission } from "./store";
 
@@ -63,23 +66,17 @@ export default function OverviewSection() {
   const [usage, setUsage] = useState<UsageLite[]>([]);
   const [queue, setQueue] = useState(0);
 
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const [u, m] = await Promise.all([fetch("/api/usage?days=7"), fetch("/api/missions")]);
-        if (u.ok) setUsage((((await u.json()) as { entries: UsageLite[] }).entries ?? []).map(({ ts, agent, ok }) => ({ ts, agent, ok })));
-        if (m.ok) {
-          const missions = ((await m.json()) as { missions: { status: string }[] }).missions ?? [];
-          setQueue(missions.filter((x) => x.status === "running" || x.status === "pending").length);
-        }
-      } catch {
-        /* ignore */
-      }
-    };
-    load();
-    const t = setInterval(load, 45_000);
-    return () => clearInterval(t);
-  }, []);
+  const lookMissions = useParts<MissionsAnswer>("/api/missions", "the missions");
+  const load = useCallback(async () => {
+    try {
+      const [u, m] = await Promise.all([fetch("/api/usage?days=7"), lookMissions()]);
+      if (u.ok) setUsage((((await u.json()) as { entries: UsageLite[] }).entries ?? []).map(({ ts, agent, ok }) => ({ ts, agent, ok })));
+      if (!m.error) setQueue(missionsOf(m).filter((x) => x.status === "running").length);
+    } catch {
+      /* ignore */
+    }
+  }, [lookMissions]);
+  useAgain(load, 45_000);
 
   const dayMs = 86_400_000;
   const todayStart = new Date().setHours(0, 0, 0, 0);

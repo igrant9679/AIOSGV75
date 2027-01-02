@@ -16,6 +16,7 @@ import { renderChatMarkdown } from "@/lib/chatMarkdown";
 import { askFor, untilAnswered } from "@/lib/askFor";
 import { isEmbeddingModel } from "@/lib/modelKind";
 import { REMEMBER_RE, GOAL_RE, JOURNAL_RE, MISSION_RE } from "@/lib/memoryPrompt";
+import { useParts } from "./hub/useParts";
 
 export interface FeedEvent {
   id: string;
@@ -133,14 +134,15 @@ export function MissionProvider({ children }: { children: ReactNode }) {
 
   const [pendingApprovals, setPendingApprovals] = useState<PendingApproval[]>([]);
 
+  const lookApprovals = useParts<{ pending?: PendingApproval[]; error?: string }>("/api/approvals", "the approvals");
   const pollApprovals = useCallback(async () => {
     try {
-      const res = await fetch("/api/approvals");
-      if (res.ok) setPendingApprovals((((await res.json()) as { pending: PendingApproval[] }).pending ?? []));
+      const a = await lookApprovals();
+      if (!a.error) setPendingApprovals(a.pending ?? []);
     } catch {
       /* server restarting */
     }
-  }, []);
+  }, [lookApprovals]);
   useEffect(() => {
     pollApprovals();
     const iv = setInterval(pollApprovals, 8000);
