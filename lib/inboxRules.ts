@@ -41,6 +41,8 @@ export interface InboxItem {
   actions?: unknown[];
   /** one line for several machines: their names */
   machines?: string[];
+  /** rule 380: something stands still until it is answered, or its time is within a day */
+  holds?: boolean;
 }
 export interface BriefLine {
   title: string;
@@ -180,10 +182,12 @@ export function briefFrom(board: { items: InboxItem[]; machines?: { label: strin
   const upkeep = upkeepOnes.length + looks;
   const failed = board.items.filter((i) => i.state === "failed" && (recent(i) || i.at === undefined)).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
   const waiting = board.items.filter((i) => i.state === "waiting").length;
+  const held = board.items.filter((i) => i.state === "waiting" && i.holds).length;
   const running = board.items.filter((i) => i.state === "running").length;
   const ms = board.machines ?? [];
   const down = ms.filter((m) => !m.online).map((m) => m.label);
-  const parts = [waiting ? `${plural(waiting, "thing is", "things are")} waiting on you` : "Nothing is waiting on you"];
+  // holdSay in lib/snoozeRules.ts, written out: this file imports nothing
+  const parts = [waiting ? `${plural(waiting, "thing is", "things are")} waiting on you${held && held < waiting ? `, ${held} ${held === 1 ? "holds" : "hold"} something up` : ""}` : "Nothing is waiting on you"];
   const steps = did.reduce((n, d) => n + d.n, 0);
   if (steps) parts.push(`${plural(steps + finished.length, "thing", "things")} got done`);
   else if (finished.length) parts.push(`${finished.length} finished`);
