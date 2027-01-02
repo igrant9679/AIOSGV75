@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import type { Board, BoardItem } from "./board";
 import type { SessionEvent } from "./sessionEvents";
-import { checkUntil, isAbout, liveSnoozes, heldBySnooze, withSnoozes, canSnooze, STAYS_MS, type Snooze, type Snoozes } from "./snoozeRules";
+import { checkUntil, isAbout, liveSnoozes, heldBySnooze, withSnoozes, boardOrder, canSnooze, STAYS_MS, type Snooze, type Snoozes } from "./snoozeRules";
 import { vaultAvailable, vaultInfo } from "./vault";
 import { readStoredSync } from "./safeWrite";
 
@@ -27,7 +27,7 @@ export function snoozedBoard(b: Board, now = Date.now()): Board {
   const items = withSnoozes(b.items, readSnoozes(), now);
   const counts: Board["counts"] = { waiting: 0, snoozed: 0, pending: 0, running: 0, done: 0, failed: 0 };
   for (const i of items) counts[i.state]++;
-  return { ...b, items, counts };
+  return { ...b, items: boardOrder(items), counts };
 }
 
 /** What a snooze keeps on the list past its usual days: the sessions' own events, and how long each stands. */
