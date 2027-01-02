@@ -113,11 +113,10 @@ export async function zipStart(file: string, e: ZipEntry, most = 65_536): Promis
   return Buffer.concat(got).subarray(0, most).toString("utf8");
 }
 
-/** One file to `out`, whole or not at all. */
+/** One file to `out`, whole or not at all. (Into a folder nobody reads yet: a part of it stands there while it is written.) */
 export async function zipTake(file: string, e: ZipEntry, out: string): Promise<void> {
   await fs.mkdir(path.dirname(out), { recursive: true });
   const { from, steps } = await open(file, e);
-  const half = `${out}.part`;
   let n = 0;
   let crc = 0;
   const count = new Transform({
@@ -128,12 +127,11 @@ export async function zipTake(file: string, e: ZipEntry, out: string): Promise<v
     },
   });
   try {
-    if (!from) await fs.writeFile(half, "");
-    else await pipeline([from, ...steps, count, createWriteStream(half)]);
+    if (!from) await fs.writeFile(out, "");
+    else await pipeline([from, ...steps, count, createWriteStream(out)]);
     if (n !== e.size || crc !== e.crc) throw new Error(`${e.name}: the zip is damaged.`);
-    await fs.rename(half, out);
   } catch (x) {
-    await fs.rm(half, { force: true }).catch(() => {});
+    await fs.rm(out, { force: true }).catch(() => {});
     throw x;
   }
 }

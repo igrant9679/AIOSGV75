@@ -7,7 +7,7 @@ import { execFile } from "child_process";
 import { promisify } from "util";
 import { runAgentText } from "./runners";
 import { vaultInfo, vaultAvailable, todayStamp } from "./vault";
-import { readStored, replaceFile } from "./safeWrite";
+import { readStored, renameOver, replaceFile } from "./safeWrite";
 import { AS_A_PAGE, broughtIn, chatsOf, DAMAGED, geminiFile, isEmptyList, isGeminiList, isGeminiRow, isTakeout, NONE_IN, NOT_READ, turnOf, type GeminiTurn } from "./geminiExportRules";
 import { zipEntries, zipStart, zipTake } from "./zipRead";
 
@@ -368,7 +368,7 @@ async function takeGemini(zip: string, out: string): Promise<"rows" | "page" | "
     if (!n && !page) return empty ? "empty" : all.some((e) => /^Takeout[\\/]Gemini[\\/]/i.test(e.name)) ? "gems" : "none";
     await fs.mkdir(path.join(out, "Takeout"), { recursive: true });
     await fs.rm(path.join(out, OURS), { recursive: true, force: true }); // what an earlier look at the same export left
-    await fs.rename(half, path.join(out, OURS));
+    await renameOver(half, path.join(out, OURS));
     return n ? "rows" : "page";
   } catch {
     return null;
