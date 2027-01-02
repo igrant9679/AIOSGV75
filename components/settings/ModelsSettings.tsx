@@ -160,7 +160,7 @@ function FrontDoorPick({ view, reload }: { view: View; reload: () => Promise<voi
   const [setting, setSetting] = useState<DoorSetting | null>(null);
   const [note, setNote] = useState("");
   // the models of the plan the answering Hermes already uses (rule 210): nothing here can land on another bill
-  const [offer, setOffer] = useState<{ on: string; name: string; models: ProviderChoice["models"] } | null>(null);
+  const [offer, setOffer] = useState<{ on: string; name: string; models: ProviderChoice["models"]; why?: string } | null>(null);
   const answers = view.door?.host ? { host: view.door.host, bot: view.door.bot ?? "default" } : null;
   const on = answers ? `${answers.host}|${answers.bot}` : "";
   useEffect(() => {
@@ -169,7 +169,7 @@ function FrontDoorPick({ view, reload }: { view: View; reload: () => Promise<voi
     const [host, bot] = on.split("|");
     void readAnswer(fetch(`/api/controls?models=1&host=${encodeURIComponent(host)}&bot=${encodeURIComponent(bot)}`), "the model list").then((r) => {
       const p = ((r.providers as ProviderChoice[]) ?? []).find((x) => x.current);
-      if (!off) setOffer({ on, name: p?.name ?? "", models: p?.models ?? [] });
+      if (!off) setOffer({ on, name: p?.name ?? "", models: p?.models ?? [], ...(p?.models.length ? {} : { why: "It didn't say which models it has." }) });
     });
     return () => {
       off = true;
@@ -190,6 +190,9 @@ function FrontDoorPick({ view, reload }: { view: View; reload: () => Promise<voi
   const offered = offer?.on === on ? offer : null;
   const ownModel = view.machines.find((m) => m.host === answers?.host)?.bots.find((b) => b.name === answers?.bot)?.model;
   const now = setting?.host ? `${setting.host}|${setting.bot ?? "default"}` : "";
+  const beside = !offered
+    ? "Asking it which models it can use…"
+    : (offered.why ?? (setting?.model && !offered.models.some((x) => x.id === setting.model) ? `The plan of the Hermes that answers now doesn't have it, so its own model answers${ownModel ? `: ${ownModel}` : ""}.` : ""));
   return (
     <div className="flex flex-col gap-1.5 rounded-xl border border-line p-3">
       <label className="flex flex-wrap items-center gap-2 text-[13px] text-ink">
@@ -213,12 +216,12 @@ function FrontDoorPick({ view, reload }: { view: View; reload: () => Promise<voi
         Which model answers your questions there
         <select className={sel} value={setting?.model ?? ""} disabled={!setting || !offered} onChange={(e) => void save({ model: e.target.value || null }, SAVED)}>
           <option value="">{`${ownModel ? `Its own (${ownModel})` : "Its own"}`}</option>
-          {setting?.model && !offered?.models.some((x) => x.id === setting.model) && <option value={setting.model}>{`${setting.model} (not offered there, so its own answers)`}</option>}
+          {setting?.model && !offered?.models.some((x) => x.id === setting.model) && <option value={setting.model}>{setting.model}</option>}
           {(offered?.models ?? []).filter((x) => x.id !== ownModel || x.id === setting?.model).map((x) => (
             <option key={x.id} value={x.id}>{`${x.id}${x.free ? " · free" : x.in && x.out ? ` · ${x.in} in, ${x.out} out` : ""}`}</option>
           ))}
         </select>
-        {on && !offered && <span className="text-[11px] text-ink-faint">Asking it which models it can use…</span>}
+        {on && beside && <span className="text-[11px] text-ink-faint">{beside}</span>}
       </label>
       <label className="flex flex-wrap items-center gap-2 text-[13px] text-ink">
         How hard it thinks about your questions there
