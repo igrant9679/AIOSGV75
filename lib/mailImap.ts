@@ -287,13 +287,13 @@ export class Imap {
   }
 
   /** Rule 245: who, to whom, what and whether it was opened, for these messages in the selected folder. No text. */
-  async briefs(uids: number[], labels = false): Promise<{ from: string; rcpt: string; subject: string; date: number; seen: boolean; messageId?: string; labels?: string[] }[]> {
+  async briefs(uids: number[], labels = false): Promise<{ uid: number; from: string; rcpt: string; subject: string; date: number; seen: boolean; messageId?: string; labels?: string[] }[]> {
     const out: Awaited<ReturnType<Imap["briefs"]>> = [];
     for (let i = 0; i < uids.length; i += 400) {
       const got = await this.rows(uids.slice(i, i + 400), `FLAGS INTERNALDATE ${labels ? "X-GM-LABELS " : ""}BODY.PEEK[HEADER.FIELDS (FROM ${RCPT_HEADERS.join(" ").toUpperCase()} SUBJECT MESSAGE-ID)]`);
-      for (const { date, seen, head, labels: has } of got) {
+      for (const { uid, date, seen, head, labels: has } of got) {
         const h = parseHeaders(head);
-        out.push({ from: decodeWords(h["from"] ?? ""), rcpt: RCPT_HEADERS.map((k) => h[k]).filter(Boolean).map((x) => decodeWords(x)).join(", "), subject: decodeWords(h["subject"] ?? ""), date, seen, messageId: h["message-id"], ...(labels ? { labels: has } : {}) });
+        out.push({ uid, from: decodeWords(h["from"] ?? ""), rcpt: RCPT_HEADERS.map((k) => h[k]).filter(Boolean).map((x) => decodeWords(x)).join(", "), subject: decodeWords(h["subject"] ?? ""), date, seen, messageId: h["message-id"], ...(labels ? { labels: has } : {}) });
       }
     }
     return out;
