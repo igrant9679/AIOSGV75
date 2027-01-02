@@ -7,6 +7,7 @@ import fsp from "fs/promises";
 import path from "path";
 import { realLinks, shownText } from "./mailRules";
 import { briefPrompt, briefWhy, followUpPrompt, meetingLink, othersIn, parseDraft, parseIcs, seriesOf, wantsBrief, type BriefChoice, type CalEvent, type Person } from "./meetingRules";
+import { wholeText } from "./wholeText";
 
 /**
  * Rule 144: meeting prep. Runs on the agents' home (lib/agentHome.ts) with the email agent. Calendars are read from
@@ -453,13 +454,13 @@ export async function meetingsPost(b: Record<string, unknown>): Promise<unknown>
     case "notes":
       await update((s) => {
         const x = s.briefs.find((y) => y.key === key);
-        if (x) x.notes = String(b.notes ?? "").slice(0, 4000);
+        if (x) x.notes = wholeText(b.notes, 4000, "a note on a meeting");
       });
       return { ok: true };
     case "redraft":
       await update((s) => {
         const x = s.briefs.find((y) => y.key === key);
-        if (x && typeof b.notes === "string") x.notes = b.notes.slice(0, 4000);
+        if (x && typeof b.notes === "string") x.notes = wholeText(b.notes, 4000, "a note on a meeting");
         if (x && !s.redraft.includes(key)) s.redraft.push(key);
       });
       return { ok: true };
@@ -470,7 +471,7 @@ export async function meetingsPost(b: Record<string, unknown>): Promise<unknown>
         if (!x?.followUp) throw Object.assign(new Error("No such follow-up."), { status: 404 });
         if (x.followUp.sentAt) throw Object.assign(new Error("It was sent already."), { status: 409 });
         if (typeof b.subject === "string") x.followUp.subject = b.subject.trim().slice(0, 200);
-        if (typeof b.text === "string" && b.text.trim()) x.followUp.text = b.text.replace(/\r\n?/g, "\n").trim().slice(0, 8000);
+        x.followUp.text = wholeText(b.text, 8000, "a follow-up") || x.followUp.text;
       });
       return { ok: true, said: "Saved." };
     case "dismiss":
@@ -485,7 +486,7 @@ export async function meetingsPost(b: Record<string, unknown>): Promise<unknown>
       if (!x) throw Object.assign(new Error("No such meeting."), { status: 404 });
       const to = String(b.to ?? "").split(",").map((t) => t.trim()).filter((t) => /^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(t)).slice(0, 20).join(", ");
       const subject = String(b.subject ?? "").trim().slice(0, 200);
-      const text = String(b.text ?? "").trim().slice(0, 8000);
+      const text = wholeText(b.text, 8000, "a follow-up");
       if (!to || !subject || !text) throw Object.assign(new Error("A recipient, a subject and the text are all needed."), { status: 400 });
       if (/\[(what we agreed|next steps)\]/i.test(text)) throw Object.assign(new Error("Fill in the [placeholders] first."), { status: 400 });
       return (await import("./drafts")).sendOnce(`meeting:${key}`, async () => {

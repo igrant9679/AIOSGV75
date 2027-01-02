@@ -60,6 +60,7 @@ import { mustRead, readStored, replaceFile } from "./safeWrite";
 import { inFolder } from "./testServerRules";
 import { freshSoFar, SO_FAR_WANT, soFar, takeSoFar, writtenSince, type SoFar } from "./turnSoFarRules";
 import { standsStill, type Still } from "./waitLineRules";
+import { wholeText } from "./wholeText";
 
 /**
  * Autopilot (rule 155): a coding session that carries on by itself until its goal is met. It runs on the machine
@@ -389,8 +390,8 @@ export async function autopilotStart(b: StartBody): Promise<{ reply: string; run
   const keep = cleanKeep(b.keep);
   const until = b.until === true ? { live: b.live === true, ...(keep ? { keep } : {}) } : undefined;
   const key = typeof b.key === "string" && /^[a-z]+:[\w-]{6,80}$/.test(b.key) ? b.key : undefined;
-  const goal = typeof b.goal === "string" ? b.goal.trim().slice(0, 4000) : "";
-  const say = until && typeof b.say === "string" ? b.say.trim().slice(0, 20_000) : "";
+  const goal = wholeText(b.goal, 4000, "what to work on");
+  const say = until ? wholeText(b.say, 20_000, "a message") : "";
   let folder: string;
   if (until && key) {
     // on a session it goes where the session is, also when that is no project folder: it is the session that works
@@ -436,7 +437,7 @@ export async function autopilotStart(b: StartBody): Promise<{ reply: string; run
     key,
     tool: key ? key.split(":")[0] : typeof b.tool === "string" && /^[a-z]{2,12}$/.test(b.tool) ? b.tool : "claude",
     goal,
-    done: typeof b.done === "string" && b.done.trim() ? b.done.trim().slice(0, 2000) : undefined,
+    done: wholeText(b.done, 2000, "when it is done") || undefined,
     ...caps,
     permitAuto: b.permitAuto === true,
     branch,
@@ -490,7 +491,7 @@ export async function autopilotTell(b: { id?: unknown; what?: unknown; item?: un
     if (!run) throw Object.assign(new Error("That Autopilot run isn't on this machine any more."), { status: 404 });
     return { reply: await (await import("./tester")).tryAt(run, b.text, b.live !== false) };
   }
-  const text = typeof b.text === "string" ? b.text.trim().slice(0, 4000) : "";
+  const text = wholeText(b.text, 4000, "an answer");
   const at = (await readRuns()).find((x) => x.id === b.id);
   // rule 293: a session that can read while it works has this at its next step
   const soon = Boolean(at?.key?.startsWith("claude:")) && (await (await import("./sessionInbox")).takesNow(at!.key!.slice("claude:".length)));
@@ -682,7 +683,7 @@ export async function autopilotTest(folderIn: unknown, b: { run?: unknown; id?: 
     t.status = status;
     t.sentAt = undefined;
     if (status === "open") t.since = Date.now();
-    t.note = typeof b.note === "string" && b.note.trim() ? b.note.trim().slice(0, 1000) : t.note;
+    t.note = wholeText(b.note, 1000, "a note on a test") || t.note;
     t.by = typeof b.by === "string" ? b.by.slice(0, 30) : "owner";
     return status === "failed" ? "Marked failed. If Autopilot is running, its next turn is told to fix it." : "Saved.";
   });

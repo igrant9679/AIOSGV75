@@ -6819,7 +6819,9 @@ manual is `/guide` (source: `lib/guideContent.ts`).
       (`said` in mailRules, `cut` in agentWaitingRules, `fit` in autopilotRules, `short` in autopilotViewRules): where a word ends, then "…". `cut` also mends one an older version cut.
     - A question for the owner over 600 characters gives way in the middle (`fitAsk`): what the session would choose and the answers in
       brackets stand at its end and make its buttons. A session is shown 300 characters of its open questions, not 200.
-    - Tests: scripts/test-task-board.mjs, test-cut-words.mjs (it also refuses a bare `.slice(0, N)` on such a text in five files).
+    - What a person typed goes through `wholeText(typed, most, what)` (lib/wholeText.ts): whole, or a 413 that says so before anything is saved
+      or sent; the page keeps the text. An answer to a run on Autopilot was cut at 4,000 characters, an email to a client at 8,000.
+    - Tests: scripts/test-task-board.mjs, test-cut-words.mjs (it also refuses a bare `.slice(0, N)` on such texts in the files that had them).
 
 ## Dev cycle (production server auto-starts at login)
 

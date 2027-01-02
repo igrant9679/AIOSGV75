@@ -58,6 +58,17 @@ const e = H.newEntry({ q: long, route: "fleet", answer: words(50_000) }, "h-1", 
 assert.equal(e.q, long);
 assert.ok(e.answer.length <= H.ANSWER_MAX && /\p{L}…$/u.test(e.answer));
 
+// what a person typed is taken whole, or refused in words before anything happens
+const { wholeText } = await import("../lib/wholeText.ts");
+assert.equal(wholeText("  Two lines\r\nof it ", 30, "an answer"), "Two lines\nof it");
+assert.equal(wholeText(undefined, 30, "an answer"), "");
+assert.equal(wholeText("x".repeat(4000), 4000, "an answer").length, 4000);
+assert.throws(() => wholeText("x".repeat(5210), 4000, "an answer"), (err) => err.status === 413 && err.message === "That is 5,210 characters, and an answer takes 4,000. Nothing was saved or sent: shorten it and try again.");
+for (const f of ["autopilot", "incidents", "meetings", "clientPulse", "webWatch", "teamsUpdates", "watchers"]) {
+  const src = fs.readFileSync(path.join(root, `lib/${f}.ts`), "utf8");
+  assert.deepEqual(src.match(/\b(?:b|input)\.(?:text|goal|done|say|notes?|gist|prompt)\b[^;\n]{0,60}\.slice\(0, [\d_]{4,}\)/g) ?? [], [], f);
+}
+
 // the places that show such texts don't cut them by length alone again
 for (const f of ["lib/mailAgent.ts", "lib/agentWaitingRules.ts", "lib/githubReport.ts", "lib/board.ts", "lib/community.ts"]) {
   const bad = fs.readFileSync(path.join(root, f), "utf8").split("\n").filter((l) => /\b(?:why|says|summary|headline|narrative|quiet|health|first|cert)(?: \?\? "")?\)?\.slice\(0, \d{2,4}\)/.test(l) && !/^\s*const id = /.test(l)); // an id is never read

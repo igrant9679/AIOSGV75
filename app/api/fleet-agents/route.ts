@@ -1,6 +1,7 @@
 import { deleteAgent, listPersonas, readAgents, readPersona, runAgent, saveAgent, savePersona, setAgentEnabled } from "@/lib/fleetAgents";
 import { AGENT_TEMPLATES } from "@/lib/fleetAgentRules";
 import { rankMachines } from "@/lib/dispatch";
+import { wholeText } from "@/lib/wholeText";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -50,7 +51,7 @@ export async function POST(req: Request) {
         return Response.json({ text: readPersona(String(b.name ?? "")) });
       case "run":
         if (!b.id) throw new Error("Which agent?");
-        return Response.json({ run: await runAgent(b.id, { note: typeof b.note === "string" ? b.note.slice(0, 2000) : undefined }) });
+        return Response.json({ run: await runAgent(b.id, { note: wholeText(b.note, 2000, "what an agent is told") || undefined }) });
       default:
         return Response.json({ error: "unknown action" }, { status: 400 });
     }

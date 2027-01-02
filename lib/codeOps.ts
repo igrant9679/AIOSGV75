@@ -5,6 +5,7 @@ import path from "path";
 import { cleanEnv } from "./runners";
 import { mediaOf, textOf, type Media } from "./clipRules";
 import { inside, isProjectFolder, samePath } from "./projectFolders";
+import { wholeText } from "./wholeText";
 
 /**
  * The Workbench's view of a project folder on THIS machine (rule 80): what changed, the files, and the git steps
@@ -705,7 +706,7 @@ export async function codePr(folderIn: unknown, input: { title?: unknown; body?:
   if (st.files.length) throw new Error(`${st.files.length} changed file${st.files.length > 1 ? "s aren't" : " isn't"} committed yet. Commit first, so the pull request holds the work.`);
   if (!st.upstream || (st.ahead ?? 0) > 0) await codePush(folder);
   const title = typeof input.title === "string" ? input.title.trim().slice(0, 200) : "";
-  const body = typeof input.body === "string" ? input.body.trim().slice(0, 8000) : "";
+  const body = wholeText(input.body, 8000, "a pull request's text");
   const args = ["pr", "create", ...(title ? ["--title", title, "--body", body || " "] : ["--fill"]), ...(input.draft === true ? ["--draft"] : [])];
   const r = await run("gh", args, folder, { timeoutMs: 90_000 });
   if (r.missing) throw new Error("The GitHub CLI isn't installed on that machine, so it can't open a pull request.");
