@@ -15,6 +15,8 @@ export interface RoundRow {
   ends?: number;
   /** rule 301: the card it is a part of, which is what an alert names */
   of?: string;
+  /** rule 380: something stands still until it is answered */
+  holds?: boolean;
 }
 
 export interface Round {
@@ -54,18 +56,21 @@ export function keptRound(raw: string | null, now: number): Round | null {
 
 /**
  * What holds work up comes first: a permission prompt gives up after ten minutes, a session stands still until its
- * question is answered. A sign-in takes a page of its own and a few minutes, so those come last.
+ * question is answered. So does whatever else holds something up (rule 380), before the kinds are looked at. A sign-in takes
+ * a page of its own and a few minutes, so those come last all the same.
  */
 const ORDER = ["approvals", "questions", "incidents", "drafts", "email", "other", "signins"];
 const rank = (g: string) => (ORDER.includes(g) ? ORDER.indexOf(g) : ORDER.indexOf("other"));
 
-/** The order of a round: what the alert named, then what gives up within minutes, then what has to be answered within a day, then by kind, the one that waited longest first; what was put off before, last. */
+const urgent = (r: RoundRow) => (r.holds && r.group !== "signins" ? 0 : 1);
+
+/** The order of a round: what the alert named, then what gives up within minutes, then what has to be answered within a day, then what holds something up, then by kind, the one that waited longest first; what was put off before, last. */
 export function roundOrder(rows: RoundRow[], first: string[], putOff: Record<string, number> = {}): string[] {
   // a run's card says in its id since when it stands still: answered once, it goes on, and what is left still belongs to that alert
   const place = (r: RoundRow) => Math.max(first.indexOf(r.id), r.of ? first.findIndex((f) => f === r.of || f.startsWith(`${r.of}:`)) : -1);
   const named = (r: RoundRow) => (place(r) >= 0 ? place(r) : first.length);
   const off = (r: RoundRow) => (place(r) >= 0 ? 0 : (putOff[r.id] ?? 0));
-  return [...rows].sort((a, b) => named(a) - named(b) || (a.ends ?? Infinity) - (b.ends ?? Infinity) || (a.due ?? Infinity) - (b.due ?? Infinity) || off(a) - off(b) || rank(a.group) - rank(b.group) || (a.at ?? 0) - (b.at ?? 0) || (a.id < b.id ? -1 : 1)).map((r) => r.id);
+  return [...rows].sort((a, b) => named(a) - named(b) || (a.ends ?? Infinity) - (b.ends ?? Infinity) || (a.due ?? Infinity) - (b.due ?? Infinity) || off(a) - off(b) || urgent(a) - urgent(b) || rank(a.group) - rank(b.group) || (a.at ?? 0) - (b.at ?? 0) || (a.id < b.id ? -1 : 1)).map((r) => r.id);
 }
 
 /** The card to show: the one on screen, else the first that isn't put off. `after`: the one that would follow it. */
