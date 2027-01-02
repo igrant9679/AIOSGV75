@@ -58,6 +58,8 @@ export interface Brief {
   since: number;
   /** one sentence: the whole brief */
   line: string;
+  /** rule 383: the same for a phone: what waits, what to do first (a line each), and what else there is to tell */
+  phone: { head: string; first: string[]; news: string };
   waiting: number;
   /** rule 382: "4 wait in Barn, 1 holds something up", a phrase for each of the owner's other networks */
   elsewhere?: string[];
@@ -192,13 +194,15 @@ export function briefFrom(board: { items: InboxItem[]; machines?: { label: strin
   const parts = [waiting ? `${plural(waiting, "thing is", "things are")} waiting on you${held && held < waiting ? `, ${held} ${held === 1 ? "holds" : "hold"} something up` : ""}` : `Nothing is waiting on you${board.elsewhere?.length ? " here" : ""}`];
   const elsewhere = (board.elsewhere?.slice(0, 3) ?? []).map((n) => `${n.waiting} ${n.waiting === 1 ? "waits" : "wait"} in ${n.name}${n.holds ? `, ${n.holds} ${n.holds === 1 ? "holds" : "hold"} something up` : ""}`);
   parts.push(...elsewhere);
+  const beside = parts.length; // what follows is news, not what waits
   const steps = did.reduce((n, d) => n + d.n, 0);
   if (steps) parts.push(`${plural(steps + finished.length, "thing", "things")} got done`);
   else if (finished.length) parts.push(`${finished.length} finished`);
   if (failed.length) parts.push(`${failed.length} didn't finish`);
   if (running) parts.push(`${running} running now`);
   if (down.length) parts.push(`${down.length === 1 ? `${down[0]} is` : `${down.length} machines are`} off`);
-  return { since, line: `${parts.join(" · ")}.`, waiting, ...(elsewhere.length ? { elsewhere } : {}), running, finished: finished.slice(0, 12).map(line), finishedCount: finished.length, ...(did.length ? { did: did.slice(0, BRIEF_SESSIONS) } : {}), ...(did.length > BRIEF_SESSIONS ? { didMore: { sessions: did.length - BRIEF_SESSIONS, n: did.slice(BRIEF_SESSIONS).reduce((n, d) => n + d.n, 0) } } : {}), upkeep, failed: failed.slice(0, 8).map(line), failedCount: failed.length, machinesUp: ms.length - down.length, machines: ms.length, machinesDown: down, yours: board.yours ?? 0 };
+  const phone = { head: parts[0], first: firstOf(board.items), news: parts.slice(beside).join(" · ") };
+  return { since, line: `${parts.join(" · ")}.`, phone, waiting, ...(elsewhere.length ? { elsewhere } : {}), running, finished: finished.slice(0, 12).map(line), finishedCount: finished.length, ...(did.length ? { did: did.slice(0, BRIEF_SESSIONS) } : {}), ...(did.length > BRIEF_SESSIONS ? { didMore: { sessions: did.length - BRIEF_SESSIONS, n: did.slice(BRIEF_SESSIONS).reduce((n, d) => n + d.n, 0) } } : {}), upkeep, failed: failed.slice(0, 8).map(line), failedCount: failed.length, machinesUp: ms.length - down.length, machines: ms.length, machinesDown: down, yours: board.yours ?? 0 };
 }
 
 /**
@@ -332,11 +336,48 @@ export function waitingNote(fresh: InboxItem[], all = fresh.length): PushNote | 
   return { title: `${fresh.length} things are waiting on you`, body: fresh.slice(0, 3).map((i) => cutTo(i.title.replace(/\s+/g, " ").trim(), 60) + whereOf(i)).join(" · ") + (fresh.length > 3 ? ` · and ${fresh.length - 3} more` : "") + (all > fresh.length ? ` · ${all} wait in all` : ""), tag: MANY_TAG, url: roundHref(fresh.map((i) => i.id)) };
 }
 
-/** `points`: the first things the written brief says (rule 238); they stand in for the counts, except what waits. */
+/** How many things the phone's brief names, and how long it may be (the sender's own limit is 320 characters). */
+const FIRST = 3, BRIEF_MAX = 300;
+/** a name cut where a word ends, without the period at its end */
+const shortName = (s: string, n: number) => {
+  const t = s.replace(/\s+/g, " ").trim().replace(/\.$/, "");
+  return [...t].length > n ? `${cutTo(t, n).slice(0, -1).replace(/[\s,;:·–-]+\S{0,20}$/, "")}…` : t;
+};
+/**
+ * Rule 383: what to do first, a line each: what holds something up (rule 380), in the order it came (the Board's own).
+ * With more of them than lines, several of one kind share one. A machine's or an agent's card says in its title what it
+ * is; anything else is a name, so what it needs stands before it.
+ */
+export function firstOf(items: InboxItem[], most = FIRST): string[] {
+  const holds = items.filter((i) => i.state === "waiting" && i.holds);
+  const kinds = new Map<string, InboxItem[]>();
+  for (const i of holds) {
+    const key = holds.length > most ? i.kindLabel : i.id;
+    kinds.set(key, [...(kinds.get(key) ?? []), i]);
+  }
+  return [...kinds.values()].slice(0, most).map(([i, ...more]) => {
+    const says = (i.kind === "fleet" || i.kind === "agent") && !i.kindLabel.endsWith(" overdue");
+    return `${says ? "" : `${LEAD[i.kindLabel] ?? i.kindLabel}: `}${shortName(i.title, 80)}${whereOf(i)}${more.length ? `, and ${more.length} more like it` : ""}`;
+  });
+}
+
+/**
+ * The morning brief on the phone. `points`: the first things the written brief says (rule 238); they stand in for the
+ * counts, except what waits. On a day without one (a weekend) it was counts alone, "7 things are waiting on you": rule
+ * 383 names what to do first. Whole lines, as many as fit.
+ */
 export function briefNote(b: Brief, points: string[] = []): PushNote {
-  const counts = b.agents?.short ? `${b.line} Today: ${b.agents.short}.` : b.line;
-  const said = points.length ? [b.waiting ? `${b.waiting} waiting on you` : "", ...(b.elsewhere ?? []), ...points.map((p) => clip(p, 130))].filter(Boolean).join(" · ") : counts;
-  return { title: "Morning brief", body: clip(said, 280), tag: "brief", url: "/inbox#brief" };
+  const note = (body: string): PushNote => ({ title: "Morning brief", body, tag: "brief", url: "/inbox#brief" });
+  if (points.length) return note(clip([b.waiting ? `${b.waiting} waiting on you` : "", ...(b.elsewhere ?? []), ...points.map((p) => clip(p, 130))].filter(Boolean).join(" · "), 280));
+  const { head, first, news } = b.phone;
+  const lines = [
+    `${head}${!first.length ? "." : first.length === b.waiting ? ":" : ". First:"}`,
+    ...first.map((f) => `• ${f}`),
+    ...(b.elsewhere ?? []).map((e) => `${e}.`),
+    b.agents?.short ? `Today: ${b.agents.short}.` : "",
+    news ? `${news}.` : "",
+  ];
+  return note(lines.filter(Boolean).reduce((body, l) => (!body ? clip(l, BRIEF_MAX) : body.length + 1 + l.length <= BRIEF_MAX ? `${body}\n${l}` : body), ""));
 }
 
 /** A session that says again what the owner was told, with nothing written to it since, rings again only after this long. */
