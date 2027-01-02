@@ -83,4 +83,12 @@ assert.ok(!asksOwner(both, true)?.yesNo, "a choice, and it reaches people: typed
 assert.ok(asksOwner("All 44 tests pass.\n\nDo you want me to push it?", true)?.yesNo);
 assert.equal(asksOwner("Everything is live.\n\nWant me to also tidy the old pictures?", true), null, "an extra is still an offer");
 assert.equal(asksOwner("All the steps are done and live.\n\n**Not checked:**\n- I didn't run the tests against the live copy.\n\nNothing waits for you."), null);
+// a report in Autopilot's form has a list for what it needs: that a sign-in ran out is then news, no question (rule 281)
+const report = "The page is shorter now.\n\nYou picked oak-4 for the barn, and the barn's sign-in has run out. The other one stands in until you sign in to the barn again.\n\n**Next:** the shop's page goes out at 1:34, and I tell you what came of it once it is there, with the figures of both pages.";
+assert.equal(asksOwner(report, true)?.reason, "sign-in", "it may stand still in front of one");
+assert.equal(asksOwner(report, true, true), null);
+assert.equal(asksOwner("The page is ready.\n\nSign in to the shop in Chrome, then I can put it there.", true, true)?.reason, "sign-in", "an order stays one");
+assert.equal(asksOwner("All 44 tests pass.\n\nShould I push it?", true, true)?.reason, "approve");
+const { inTheForm } = await import("../lib/autopilotRules.ts");
+assert.ok(inTheForm(`${report}\n\nTESTS: none`) && inTheForm("Built it.\n\n**FOR ME:**\n- Which colour?") && !inTheForm(report) && !inTheForm(undefined));
 console.log("ok - its ending says whether it needs the owner");
